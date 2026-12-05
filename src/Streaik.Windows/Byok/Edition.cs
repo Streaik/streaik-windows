@@ -95,11 +95,13 @@ internal sealed class ProviderKeys(string directory)
 
     public bool TryGet(string provider, out string? key) => Read().TryGetValue(provider.ToLowerInvariant(), out key);
 
+    internal static bool IsValidProviderId(string id) => id.Length is >= 1 and <= 80
+        && char.IsAsciiLetterOrDigit(id[0]) && id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
+
     public void Set(string provider, string? key)
     {
         provider = provider.Trim().ToLowerInvariant();
-        if (provider.Length is < 1 or > 80 || !char.IsAsciiLetterOrDigit(provider[0])
-            || provider.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-'))
+        if (!IsValidProviderId(provider))
             throw new ClientFailure("Enter a Streaik provider ID, such as openai or anthropic.");
         if (key is not null && (key.Length is 0 or > 8192 || key.Any(c => c <= ' ' || c >= '\x7f' || c == ',')))
             throw new ClientFailure("Enter a key without spaces, control characters or commas.");

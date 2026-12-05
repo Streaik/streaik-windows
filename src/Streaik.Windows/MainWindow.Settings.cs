@@ -75,7 +75,6 @@ public sealed partial class MainWindow
         colorMode.SizeChanged += (_, args) => colorMode.ContentAlignment = args.NewSize.Width < 280
             ? ContentAlignment.Vertical : ContentAlignment.Right;
         general.Children.Add(colorMode);
-        general.Children.Add(new SettingsCard { Header = "Storage", Description = "Conversation history is stored on this PC." });
 #if STREAIK_CLOUD
         var retry = new Button { Content = "Refresh models", HorizontalAlignment = HorizontalAlignment.Left };
         retry.Click += async (_, _) => await ConnectAsync();
@@ -269,11 +268,16 @@ public sealed partial class MainWindow
     private static StackPanel SettingsPanel(string title)
     {
         var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(SettingsHeading(title));
+        return panel;
+    }
+
+    private static TextBlock SettingsHeading(string title)
+    {
         var heading = BodyText(title);
         heading.Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"];
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
-        panel.Children.Add(heading);
-        return panel;
+        return heading;
     }
 
     private static ScrollViewer SettingsScroll(FrameworkElement panel) => new()
@@ -290,70 +294,7 @@ public sealed partial class MainWindow
         ItemsHeader = new Border { Child = content, Padding = new(16) }
     };
 
-#if STREAIK_BYOK
-    private FrameworkElement BuildKeySettings(List<Action> refreshActions)
-    {
-        var panel = SettingsPanel("API keys");
-        var fields = new StackPanel { Spacing = 10 };
-        var provider = new TextBox { Header = "Provider ID", PlaceholderText = "openai", MinWidth = 0 };
-        var secret = new PasswordBox { Header = "Provider API key", PasswordRevealMode = PasswordRevealMode.Hidden, MinWidth = 0 };
-        var status = BodyText("");
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
-        var saved = new SettingsCard { Header = "Configured providers" };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var save = new Button { Content = "Save key" };
-        var remove = new Button { Content = "Remove key" };
-        fields.SizeChanged += (_, args) => actions.Orientation = args.NewSize.Width < 235
-            ? Orientation.Vertical : Orientation.Horizontal;
-        refreshActions.Add(() => save.IsEnabled = remove.IsEnabled = CanChangeConnection);
-        save.Click += async (_, _) => await UpdateAsync(false);
-        remove.Click += async (_, _) => await UpdateAsync(true);
-        actions.Children.Add(save);
-        actions.Children.Add(remove);
-#if STREAIK_CLOUD
-        var description = $"Windows protects saved keys. The app sends them only to {Edition.CloudGateway}, which calls your provider.";
-#else
-        const string description = "Windows protects saved keys. Only the bundled services on this PC receive them to call your provider.";
-#endif
-        panel.Children.Add(saved);
-        fields.Children.Add(provider);
-        fields.Children.Add(secret);
-        fields.Children.Add(actions);
-        var editor = SettingsGroup("Manage provider keys", description, fields);
-        editor.IsExpanded = true;
-        panel.Children.Add(editor);
-        panel.Children.Add(status);
-        RefreshSaved();
-        return panel;
-
-        void RefreshSaved()
-        {
-            try
-            {
-                var providers = string.Join(", ", _edition.KeyProviders);
-                saved.Description = providers.Length == 0 ? "No keys configured." : providers;
-            }
-            catch (Exception e) { saved.Description = Problem(e); }
-        }
-
-        async Task UpdateAsync(bool delete)
-        {
-            if (!CanChangeConnection) return;
-            save.IsEnabled = remove.IsEnabled = false;
-            try
-            {
-                _edition.SetKey(provider.Text, delete ? null : secret.Password.Trim());
-                secret.Password = "";
-                RefreshSaved();
-                status.Text = delete ? "Key removed." : "Key saved.";
-                await ConnectAsync();
-                if (_status.Length > 0) status.Text += " " + _status;
-            }
-            catch (Exception e) { status.Text = Problem(e); }
-            finally { save.IsEnabled = remove.IsEnabled = CanChangeConnection; }
-        }
-    }
-#else
+#if !STREAIK_BYOK
     private FrameworkElement BuildAccountSettings(List<Action> refreshActions)
     {
         var panel = SettingsPanel("Account");
