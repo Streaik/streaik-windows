@@ -284,7 +284,7 @@ public sealed partial class MainWindow : Window
             _page = page;
             RenderRail();
         }
-        _refreshImagePage = _refreshImageReferences = _refreshImageResults = null;
+        _refreshImagePage = _refreshImageReferences = null;
         _leaveSkillsPage?.Invoke();
         _leaveSkillsPage = _refreshSkillsConnection = null;
         PageHost.Children.Clear();

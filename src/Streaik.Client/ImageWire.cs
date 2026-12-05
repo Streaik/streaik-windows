@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Streaik.Client;
@@ -10,7 +11,7 @@ internal static class ImageWire
     internal const int MaxResponseBytes = 128 * 1024 * 1024;
     private const int MaxEncodedImage = 40 * 1024 * 1024;
 
-    internal static HttpContent Request(ImageRoute route, string model, ImageDraft draft, ImageSettings settings, int count)
+    internal static HttpContent Request(ImageRoute route, string model, ImageDraft draft, ImageSettings settings, int count, out JsonObject savedOptions)
     {
         if (string.IsNullOrWhiteSpace(draft.Prompt)) throw new ClientFailure("Enter an image prompt.");
         if (ImageRoutes.Issue(route, model, draft, settings) is { } issue) throw new ClientFailure(issue);
@@ -34,11 +35,21 @@ internal static class ImageWire
         var options = route != ImageRoute.ApiImages || provider == "openai"
             ? OpenAIFields(model, settings.OpenAI, edit) : new Dictionary<string, object>();
 
+        // Capture the exact scalar options sent, using the Vercel envelope for native routes too.
+        Add(body, "size", route == ImageRoute.ApiImages ? settings.Vercel.Size : settings.Native.Size);
         if (route == ImageRoute.ApiImages)
         {
-            Add(body, "size", settings.Vercel.Size);
             if (provider != "openai") Add(body, "aspectRatio", settings.Vercel.AspectRatio);
             if (provider is not ("openai" or "google")) Add(body, "seed", settings.Vercel.Seed);
+        }
+        savedOptions = JsonSerializer.SerializeToNode(body)!.AsObject();
+        savedOptions.Remove("model");
+        savedOptions.Remove("prompt");
+        if (options.Count > 0)
+            savedOptions["providerOptions"] = new JsonObject { [provider] = JsonSerializer.SerializeToNode(options) };
+
+        if (route == ImageRoute.ApiImages)
+        {
             if (draft.References.Count > 0) body["files"] = draft.References.Select(input => input is ImageLink link
                 ? (object)new { type = "url", url = link.Url.AbsoluteUri } : VercelFile((ImageFile)input)).ToArray();
             if (draft.Mask is { } mask) body["mask"] = VercelFile(mask);
@@ -48,7 +59,6 @@ internal static class ImageWire
         else
         {
             foreach (var (key, value) in options) body[key] = value;
-            Add(body, "size", settings.Native.Size);
             if (route == ImageRoute.Generations)
             {
                 // GPT Image already returns base64 and rejects response_format.
@@ -125,23 +135,71 @@ internal static class ImageWire
         form.Add(content, field, file.FileName);
     }
 
-    internal static ImageBatch Read(ImageRoute route, JsonElement result, string model)
+    internal static ImageBatch Read(ImageRoute route, JsonElement result, string model, JsonObject options)
     {
         var vercel = route == ImageRoute.ApiImages;
         var data = Property(result, vercel ? "images" : "data");
         if (data.ValueKind != JsonValueKind.Array || data.GetArrayLength() is 0 or > ImageRoutes.VercelLimit) throw Invalid();
         var images = data.EnumerateArray().Select(item => Decode(vercel ? String(item) : String(Property(item, "b64_json")))).ToArray();
-        if (!vercel) return new(images, [], model);
+        if (!vercel) return ReadNative(result, data, model, images, options);
 
         var metadata = Property(result, "response");
         var warnings = Property(result, "warnings");
         var modelId = String(Property(metadata, "modelId"));
         if (warnings.ValueKind != JsonValueKind.Array || string.IsNullOrWhiteSpace(modelId)
-            || !DateTimeOffset.TryParse(String(Property(metadata, "timestamp")), out _)) throw Invalid();
+            || !DateTimeOffset.TryParse(String(Property(metadata, "timestamp")), out var timestamp)) throw Invalid();
         var messages = warnings.EnumerateArray().Select(Warning).Where(text => !string.IsNullOrWhiteSpace(text))
             .Select(text => text!.Length > 500 ? text[..500] : text).Distinct().Take(10).ToArray();
-        return new(images, messages, modelId);
+        // Keep structured warnings, usage, and provider-specific extensions verbatim. Never
+        // carry transport headers (which can contain secrets) or duplicate the image payloads.
+        var response = CopyProperties(result, "images", "headers", "response");
+        response["response"] = CopyProperties(metadata, "headers");
+        return new(images, messages, modelId, timestamp, response, options);
     }
+
+    private static ImageBatch ReadNative(JsonElement result, JsonElement data, string model, GeneratedImage[] images, JsonObject options)
+    {
+        var timestamp = DateTimeOffset.UtcNow;
+        if (Property(result, "created") is { ValueKind: JsonValueKind.Number } created && created.TryGetInt64(out var seconds) && seconds > 0)
+        {
+            if (seconds > DateTimeOffset.MaxValue.ToUnixTimeSeconds()) throw Invalid();
+            timestamp = DateTimeOffset.FromUnixTimeSeconds(seconds);
+        }
+        var response = new JsonObject
+        {
+            ["warnings"] = new JsonArray(),
+            ["response"] = new JsonObject { ["modelId"] = model, ["timestamp"] = timestamp }
+        };
+        var providers = new JsonObject();
+        if (Number(Property(result, "cost")) is { } cost) providers["gateway"] = new JsonObject { ["cost"] = cost };
+        var native = CopyProperties(result, "data", "created", "cost", "usage", "headers");
+        var outputs = new JsonArray(data.EnumerateArray().Select(item => (JsonNode?)CopyProperties(item, "b64_json", "url", "headers")).ToArray());
+        if (outputs.Any(item => item is JsonObject { Count: > 0 })) native["images"] = outputs;
+        if (Property(result, "usage") is { ValueKind: JsonValueKind.Object } usage)
+        {
+            var normalized = new JsonObject();
+            foreach (var (key, name) in new[] { ("input_tokens", "inputTokens"), ("output_tokens", "outputTokens"), ("total_tokens", "totalTokens") })
+                if (Property(usage, key) is { ValueKind: JsonValueKind.Number } token && token.TryGetInt64(out var count) && count >= 0)
+                    normalized[name] = count;
+            response["usage"] = normalized;
+            var details = CopyProperties(usage, "input_tokens", "output_tokens", "total_tokens");
+            if (details.Count > 0) native["usage"] = details;
+        }
+        if (native.Count > 0) providers["openai"] = native;
+        if (providers.Count > 0) response["providerMetadata"] = providers;
+        return new(images, [], model, timestamp, response, options);
+    }
+
+    private static JsonObject CopyProperties(JsonElement value, params string[] excluded)
+    {
+        var copy = new JsonObject();
+        foreach (var property in value.EnumerateObject())
+            if (!excluded.Contains(property.Name, StringComparer.OrdinalIgnoreCase)) copy[property.Name] = property.Value.Deserialize<JsonNode>();
+        return copy;
+    }
+
+    private static double? Number(JsonElement value) => value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number)
+        && double.IsFinite(number) ? number : null;
 
     private static string? Warning(JsonElement value)
     {

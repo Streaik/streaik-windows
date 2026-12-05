@@ -1,15 +1,13 @@
-using System.Runtime.InteropServices.WindowsRuntime;
+using System.Collections.ObjectModel;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Streaik.Client;
 using Windows.Storage;
 using Windows.Storage.Pickers;
-using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI.Core;
 using Icon = FluentIcons.Common.Icon;
@@ -26,17 +24,18 @@ public sealed partial class MainWindow
     private readonly List<ImageReference> _imageReferences = [];
     private ImageFile? _imageMask;
     private ImageFile? _imageMarkup;
-    private readonly List<ImageResult> _imageResults = [];
+    private readonly ObservableCollection<ImageGalleryItem> _imageGallery = [];
     private readonly List<string> _imageWarnings = [];
+    private ImageLibrary? _imageLibrary;
+    private bool _loadingImageLibrary;
+    private string? _imageLibraryError;
+    private int _pendingImageCount;
     private CancellationTokenSource? _imageRun;
     private bool _generating => _imageRun is not null;
     private string? _imageStatus;
     private string? _imageError;
     private Action? _refreshImagePage;
     private Action? _refreshImageReferences;
-    private Action? _refreshImageResults;
-
-    private sealed record ImageResult(GeneratedImage Image, string Model, ImageSource? Thumbnail);
 
     private void LoadImagePreferences()
     {
@@ -62,7 +61,10 @@ public sealed partial class MainWindow
         _imagePrompt = "";
         _imageReferences.Clear();
         _imageMask = _imageMarkup = null;
-        _imageResults.Clear();
+        _imageLibrary = null;
+        _loadingImageLibrary = false;
+        _imageLibraryError = null;
+        _imageGallery.Clear();
         _imageWarnings.Clear();
         _imageStatus = _imageError = null;
         LoadImagePreferences();
@@ -98,7 +100,7 @@ public sealed partial class MainWindow
         var resetModel = new Button { Content = "Use app default" };
         Place(page, model, 0);
 
-        var panel = new StackPanel { Padding = new(22, 16, 22, 24), Spacing = 12 };
+        var panel = new StackPanel { Padding = new(0, 16, 0, 12), Spacing = 12 };
         panel.Children.Add(heading);
         var attachments = new StackPanel { Spacing = 4 };
         var removeButtons = new List<Button>();
@@ -145,24 +147,51 @@ public sealed partial class MainWindow
 
         var notice = new InfoBar { IsClosable = false };
         panel.Children.Add(notice);
-        var progress = new ProgressBar { IsIndeterminate = true };
-        AutomationProperties.SetName(progress, "Generating images");
-        panel.Children.Add(progress);
         var status = Caption("");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         panel.Children.Add(status);
         var warnings = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
         panel.Children.Add(warnings);
 
-        var gallery = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 186, ItemHeight = 174,
-            HorizontalAlignment = HorizontalAlignment.Left };
-        panel.Children.Add(SettingsHeading("My images"));
-        var empty = Caption("Generated images appear here for this session.");
+        var libraryHeader = new Grid { ColumnSpacing = 12, Margin = new(0, 12, 0, 0) };
+        libraryHeader.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        libraryHeader.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var libraryTitle = SettingsHeading("My images");
+        libraryTitle.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetHeadingLevel(libraryTitle, AutomationHeadingLevel.Level2);
+        libraryHeader.Children.Add(libraryTitle);
+        var folder = IconButton("Open images folder", Icon.FolderOpen, async (_, _) => await OpenImageFolderAsync());
+        Grid.SetColumn(folder, 1);
+        libraryHeader.Children.Add(folder);
+        panel.Children.Add(libraryHeader);
+        var libraryNotice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
+        var empty = Caption("");
+        AutomationProperties.SetLiveSetting(empty, AutomationLiveSetting.Polite);
+        panel.Children.Add(libraryNotice);
         panel.Children.Add(empty);
-        panel.Children.Add(gallery);
-        Place(page, CenterColumn(new ScrollViewer { Content = panel, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 940), 1);
+
+        // The GridView owns the scroll viewport so only realized tiles load thumbnails.
+        var gallery = new GridView
+        {
+            Margin = new(22, 0, 22, 8),
+            Header = panel, ItemsSource = _imageGallery, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true,
+            ItemTemplate = (DataTemplate)Shell.Resources["ImageGalleryTileTemplate"],
+            ItemsPanel = (ItemsPanelTemplate)Shell.Resources["ImageGalleryPanel"]
+        };
+        AutomationProperties.SetLabeledBy(gallery, libraryTitle);
+        ScrollViewer.SetHorizontalScrollMode(gallery, ScrollMode.Disabled);
+        ScrollViewer.SetHorizontalScrollBarVisibility(gallery, ScrollBarVisibility.Disabled);
+        gallery.ContainerContentChanging += (_, args) =>
+        {
+            if (args.InRecycleQueue || args.Item is not ImageGalleryItem item) return;
+            args.ItemContainer.IsEnabled = !item.Pending;
+            AutomationProperties.SetName(args.ItemContainer, item.Pending ? "Generating image" : $"Open generated image preview · {item.Model}");
+        };
+        gallery.ItemClick += async (_, args) =>
+        {
+            if (args.ClickedItem is ImageGalleryItem { Pending: false } item) await PreviewImageAsync(item);
+        };
+        Place(page, CenterColumn(gallery, 940), 1);
         resetModel.Click += (_, _) => SelectModel(null);
         model.Flyout = CatalogPicker("Search image models", () => options, SelectModel, resetModel);
         prompt.TextChanged += (_, _) =>
@@ -175,9 +204,12 @@ public sealed partial class MainWindow
         stop.Click += (_, _) => { _imageRun?.Cancel(); Update(); };
         _refreshImagePage = Update;
         _refreshImageReferences = RenderAttachments;
-        _refreshImageResults = RenderGallery;
+        if (_imageLibrary is null && _edition.Profile is { } profile)
+        {
+            _imageLibrary = _state.ImageLibrary(profile);
+            _ = LoadImageLibraryAsync(_imageLibrary, profile);
+        }
         RenderAttachments();
-        RenderGallery();
         return page;
 
         void SelectModel(CatalogItem? selection)
@@ -204,11 +236,17 @@ public sealed partial class MainWindow
             if (prompt.Text != _imagePrompt) prompt.Text = _imagePrompt;
             add.IsEnabled = CanAddImageReferences;
             settings.IsEnabled = CanEditImageDraft;
-            send.IsEnabled = CanChangeConnection && available && _imageModel is not null && issue is null && !string.IsNullOrWhiteSpace(_imagePrompt);
+            send.IsEnabled = CanChangeConnection && available && _imageLibrary is not null && !_loadingImageLibrary
+                && _imageModel is not null && issue is null && !string.IsNullOrWhiteSpace(_imagePrompt);
             send.Visibility = _generating ? Visibility.Collapsed : Visibility.Visible;
             stop.Visibility = _generating ? Visibility.Visible : Visibility.Collapsed;
             stop.IsEnabled = _imageRun?.IsCancellationRequested != true;
-            progress.Visibility = _generating ? Visibility.Visible : Visibility.Collapsed;
+            folder.IsEnabled = _imageLibrary is not null && !_connecting;
+            libraryNotice.Message = _imageLibraryError ?? "";
+            libraryNotice.IsOpen = _imageLibraryError is not null;
+            empty.Text = _loadingImageLibrary ? "Loading saved images…" : _edition.Profile is null ? "Sign in to view your saved images."
+                : "Generated images are saved here automatically.";
+            empty.Visibility = _imageGallery.Count == 0 && _imageLibraryError is null ? Visibility.Visible : Visibility.Collapsed;
             var message = _imageError ?? (_connecting ? "Connecting to the Gateway…" : !available ? "Connect to a Gateway to generate images."
                 : _imageModel is null ? "No image models are available. Connect an image-capable provider." : issue);
             notice.Message = message ?? "";
@@ -252,27 +290,6 @@ public sealed partial class MainWindow
             Update();
         }
 
-        void RenderGallery()
-        {
-            gallery.Children.Clear();
-            empty.Visibility = _imageResults.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var result in _imageResults)
-            {
-                var tile = new StackPanel { Spacing = 6, Width = 154 };
-                if (result.Thumbnail is { } thumbnail)
-                    tile.Children.Add(new Image { Source = thumbnail, Height = 112, Stretch = Stretch.Uniform });
-                else tile.Children.Add(new TextBlock { Text = "Preview unavailable", Height = 112, TextWrapping = TextWrapping.Wrap });
-                var label = Caption(result.Model);
-                label.MaxLines = 1;
-                label.TextTrimming = TextTrimming.CharacterEllipsis;
-                tile.Children.Add(label);
-                var open = new Button { Content = tile, Margin = new(0, 0, 8, 8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-                AutomationProperties.SetName(open, $"Open generated image preview · {result.Model}");
-                open.Click += async (_, _) => await PreviewImageAsync(result);
-                gallery.Children.Add(open);
-            }
-        }
-
         async Task SendAsync()
         {
             var instructions = _imageModelOverride is null && _imageModel?.Id == defaultModel?.Id ? assigned?.Definition.Instructions : null;
@@ -283,7 +300,7 @@ public sealed partial class MainWindow
     private async Task GenerateImagesAsync(string? instructions)
     {
         if (!CanChangeConnection || !CanEditImageDraft || _edition.Gateway is not { } gateway || _imageModel is not { } model
-            || string.IsNullOrWhiteSpace(_imagePrompt)) return;
+            || _imageLibrary is not { } library || _loadingImageLibrary || string.IsNullOrWhiteSpace(_imagePrompt)) return;
         var (route, settings) = (_imagePreferences.Route, _imagePreferences.Settings);
         var draft = CurrentImageDraft(string.IsNullOrWhiteSpace(instructions) ? _imagePrompt.Trim() : $"{instructions}\n\n{_imagePrompt.Trim()}");
         if (ImageRoutes.Issue(route, model.Id, draft, settings) is not null) return;
@@ -293,33 +310,46 @@ public sealed partial class MainWindow
         _imageError = null;
         _imageWarnings.Clear();
         var count = settings.Count(route);
-        var finished = 0;
-        _imageStatus = count == 1 ? "Generating image…" : $"Generating images (0 of {count})…";
+        _imageStatus = count == 1 ? "Generating image…" : "Generating images…";
+        _pendingImageCount = count;
+        for (var i = 0; i < count; i++) _imageGallery.Insert(0, new());
         RefreshImageRun();
         try
         {
             foreach (var batch in ImageRoutes.Batches(route, model.Id, settings))
             {
-                var reply = await gateway.GenerateImagesAsync(route, model, draft, settings, batch, run.Token);
                 run.Token.ThrowIfCancellationRequested();
-                // Keep completed batches even if another batch fails or is stopped.
-                var results = new List<ImageResult>();
-                foreach (var image in reply.Images)
-                    results.Add(new(image, reply.ModelId, await LoadImageSourceAsync(image, 320)));
+                var reply = await gateway.GenerateImagesAsync(route, model, draft, settings, batch, run.Token);
                 foreach (var warning in reply.Warnings)
                     if (_imageWarnings.Count < 10 && !_imageWarnings.Contains(warning)) _imageWarnings.Add(warning);
+                IReadOnlyList<LibraryImage> saved;
+                try { saved = await library.SaveAsync(reply, model.Id, route, draft); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    if (!_closed)
+                    {
+                        RemovePendingImages(_pendingImageCount);
+                        // Keep the latest failed write available to preview/export without retaining unbounded image bytes.
+                        for (var i = _imageGallery.Count - 1; i >= 0; i--)
+                            if (_imageGallery[i].Unsaved is not null) _imageGallery.RemoveAt(i);
+                        for (var i = 0; i < reply.Images.Count; i++)
+                            _imageGallery.Insert(i, new(Unsaved: reply.Images[i], UnsavedModel: reply.ModelId));
+                        _imageError = "Windows could not save the generated images to My images. Open a preview to save a copy.";
+                        _imageStatus = null;
+                    }
+                    return;
+                }
                 if (_closed) return;
-                _imageResults.InsertRange(0, results);
-                TrimImageResults();
-                finished += results.Count;
-                _imageStatus = $"Generated {finished} of {count} requested images…";
-                _refreshImageResults?.Invoke();
-                _refreshImagePage?.Invoke();
+                RemovePendingImages(batch);
+                var index = _pendingImageCount;
+                if (saved.Count > 0)
+                    while (index < _imageGallery.Count && (_imageGallery[index].Saved is not { } previous || previous.CreatedAt > saved[0].CreatedAt)) index++;
+                foreach (var image in saved) _imageGallery.Insert(index++, new(image));
                 run.Token.ThrowIfCancellationRequested();
             }
             _imagePrompt = "";
             _imageReferences.Clear();
-            _imageStatus = finished == 1 ? "Image generated." : $"{finished} images generated.";
+            _imageStatus = null;
             _refreshImageReferences?.Invoke();
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested) { _imageStatus = "Image generation stopped."; }
@@ -328,7 +358,11 @@ public sealed partial class MainWindow
         finally
         {
             _imageRun = null;
-            if (!_closed) RefreshImageRun();
+            if (!_closed)
+            {
+                RemovePendingImages(_pendingImageCount);
+                RefreshImageRun();
+            }
         }
     }
 
@@ -339,15 +373,50 @@ public sealed partial class MainWindow
         _refreshSettingsConnectionActions?.Invoke();
     }
 
-    private void TrimImageResults()
+    private void RemovePendingImages(int count)
     {
-        long bytes = 0;
-        for (var index = 0; index < _imageResults.Count; index++)
+        for (var i = 0; i < count && _pendingImageCount > 0; i++, _pendingImageCount--)
+            _imageGallery.RemoveAt(0);
+    }
+
+    private async Task LoadImageLibraryAsync(ImageLibrary library, string profile)
+    {
+        bool Current() => !_closed && ReferenceEquals(_imageLibrary, library) && _edition.Profile == profile;
+        _loadingImageLibrary = true;
+        try
         {
-            bytes += _imageResults[index].Image.Bytes.Length;
-            if (index < 40 && bytes <= 128L * 1024 * 1024) continue;
-            _imageResults.RemoveRange(index, _imageResults.Count - index);
-            return;
+            var images = await Task.Run(() => library.ListAsync(_lifetime.Token), _lifetime.Token);
+            if (Current()) foreach (var image in images) _imageGallery.Add(new(image));
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { if (Current()) _imageLibraryError = "Windows could not load your saved images."; }
+        finally
+        {
+            if (Current())
+            {
+                _loadingImageLibrary = false;
+                _refreshImagePage?.Invoke();
+            }
+        }
+    }
+
+    private async Task OpenImageFolderAsync()
+    {
+        if (_closed || _connecting || _page != "images" || _imageLibrary is not { } library) return;
+        var profile = _edition.Profile;
+        bool Current() => !_closed && !_connecting && _page == "images" && _edition.Profile == profile;
+        try
+        {
+            Directory.CreateDirectory(library.Folder);
+            var folder = await StorageFolder.GetFolderFromPathAsync(library.Folder);
+            if (Current() && !await Launcher.LaunchFolderAsync(folder)) throw new IOException();
+        }
+        catch (Exception)
+        {
+            if (!Current()) return;
+            _imageError = "Windows could not open the images folder.";
+            _refreshImagePage?.Invoke();
         }
     }
 
@@ -427,54 +496,36 @@ public sealed partial class MainWindow
         return new(file.Name, type, bytes);
     }
 
-    private static async Task<ImageSource?> LoadImageSourceAsync(GeneratedImage image, int width)
-    {
-        try
-        {
-            using var stream = new InMemoryRandomAccessStream();
-            await stream.WriteAsync(image.Bytes.AsBuffer());
-            stream.Seek(0);
-            if (image.Extension == ".svg")
-            {
-                var vector = new SvgImageSource { RasterizePixelWidth = width };
-                return await vector.SetSourceAsync(stream) == SvgImageSourceLoadStatus.Success ? vector : null;
-            }
-            var bitmap = new BitmapImage { DecodePixelWidth = width, AutoPlay = false };
-            await bitmap.SetSourceAsync(stream);
-            return bitmap;
-        }
-        catch (ArgumentException) { return null; }
-        catch (IOException) { return null; }
-        catch (System.Runtime.InteropServices.COMException) { return null; }
-    }
-
-    private async Task PreviewImageAsync(ImageResult result)
+    private async Task PreviewImageAsync(ImageGalleryItem item)
     {
         if (!CanShowSettings) return;
         var profile = _edition.Profile;
-        var preview = await LoadImageSourceAsync(result.Image, 1600);
-        if (_closed || _page != "images" || _edition.Profile != profile) return;
-        FrameworkElement body = preview is null ? BodyText("Windows can save this image but couldn’t preview it.")
+        var preview = await item.LoadSourceAsync(1600, autoplay: true);
+        if (!CanShowSettings || _page != "images" || _edition.Profile != profile) return;
+        FrameworkElement body = preview is null ? BodyText("Windows couldn’t preview this image.")
             : new Image { Source = preview, Stretch = Stretch.Uniform };
-        if (preview is BitmapImage bitmap) bitmap.AutoPlay = true;
-        AutomationProperties.SetName(body, $"Generated image · {result.Model}");
+        AutomationProperties.SetName(body, $"Generated image · {item.Model}");
         var save = false;
         await ShowSettingsDialogAsync("Image preview", body, 720, preview is null ? 80 : 570, dialog =>
         {
             dialog.PrimaryButtonText = "Save image…";
             dialog.PrimaryButtonClick += (_, _) => save = true;
         });
-        if (save && !_closed && _edition.Profile == profile) await SaveImageAsync(result.Image);
+        if (save && !_closed && _edition.Profile == profile) await SaveImageAsync(item);
     }
 
-    private async Task SaveImageAsync(GeneratedImage image)
+    private async Task SaveImageAsync(ImageGalleryItem item)
     {
+        var profile = _edition.Profile;
         try
         {
             var picker = new FileSavePicker { SuggestedFileName = "streaik-image", SuggestedStartLocation = PickerLocationId.PicturesLibrary };
             WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-            picker.FileTypeChoices.Add($"{image.Extension[1..].ToUpperInvariant()} image", new List<string> { image.Extension });
-            if (await picker.PickSaveFileAsync() is { } file) await FileIO.WriteBytesAsync(file, image.Bytes);
+            picker.FileTypeChoices.Add($"{item.Extension[1..].ToUpperInvariant()} image", new List<string> { item.Extension });
+            if (await picker.PickSaveFileAsync() is not { } file || _closed || _edition.Profile != profile) return;
+            if (item.Unsaved is { } image) await FileIO.WriteBytesAsync(file, image.Bytes);
+            else if (item.Saved is { } saved && !string.Equals(file.Path, saved.Path, StringComparison.OrdinalIgnoreCase))
+                await (await StorageFile.GetFileFromPathAsync(saved.Path)).CopyAndReplaceAsync(file);
         }
         catch (Exception error) when (!_closed) { _imageError = Problem(error); _refreshImagePage?.Invoke(); }
         catch (Exception) when (_closed) { }

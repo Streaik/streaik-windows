@@ -86,7 +86,8 @@ internal static class ImageChecks
             return NativeResponse();
         }, token);
 
-        await Send(ImageRoute.Edits, OpenAI, edit with { References = [File], Mask = null, Markup = File }, settings, 2, async request =>
+        var markup = edit with { References = [File], Mask = null, Markup = File };
+        var marked = await Send(ImageRoute.Edits, OpenAI, markup, settings, 2, async request =>
         {
             var body = await Json(request);
             Check(body.GetProperty("markup").GetProperty("image_url").GetString() == "data:image/png;base64," + Png, "A markup attachment uses the JSON edit contract.");
@@ -120,6 +121,64 @@ internal static class ImageChecks
             Check(state.ReadImagePreferences("one") == new ImagePreferences { Route = ImageRoute.Edits, Settings = settings }
                 && state.ReadImagePreferences("two").Route == ImageRoute.ApiImages && state.ReadPreferences().GatewayProtocol == ChatProtocol.Messages,
                 "Image route and scalar settings must round-trip per profile without affecting chat.");
+
+            var library = state.ImageLibrary("one");
+            Check((await library.ListAsync(token)).Count == 0, "A profile starts with an empty library.");
+            var saved = await library.SaveAsync(vercel, OpenAI.Id, ImageRoute.ApiImages, edit);
+            var batchFolder = Path.GetDirectoryName(saved[0].Path)!;
+            var manifestText = await System.IO.File.ReadAllTextAsync(Path.Combine(batchFolder, "generation.json"), token);
+            using var manifest = JsonDocument.Parse(manifestText);
+            var root = manifest.RootElement;
+            var response = root.GetProperty("response");
+            var options = root.GetProperty("options");
+            var outputs = root.GetProperty("outputs");
+            Check(root.GetProperty("version").GetInt32() == 1 && root.GetProperty("model").GetString() == OpenAI.Id
+                && root.GetProperty("createdAt").GetDateTimeOffset() == vercel.Timestamp && root.GetProperty("prompt").GetString() == edit.Prompt
+                && response.GetProperty("response").GetProperty("modelId").GetString() == vercel.ModelId
+                && response.GetProperty("warnings")[0].GetProperty("type").GetString() == "other"
+                && response.GetProperty("usage").GetProperty("totalTokens").GetInt32() == 42
+                && response.GetProperty("providerMetadata").GetProperty("fixture").GetProperty("seed").GetInt32() == 123
+                && !response.TryGetProperty("images", out _) && !manifestText.Contains("fixture-secret") && !manifestText.Contains(Png),
+                "A Vercel generation must preserve metadata and omit transport headers and inline image payloads.");
+            Check(options.GetProperty("n").GetInt32() == 2 && options.GetProperty("providerOptions").GetProperty("openai").GetProperty("quality").GetString() == "high"
+                && options.GetProperty("files")[0].GetProperty("file").GetString() == "input-1.png"
+                && options.GetProperty("files")[1].GetProperty("url").GetString() == Link.Url.AbsoluteUri
+                && options.GetProperty("mask").GetProperty("file").GetString() == "mask.png"
+                && outputs[0].GetProperty("cost").GetDouble() == 0.01 && outputs[1].GetProperty("cost").GetDouble() == 0.04
+                && System.IO.File.ReadAllBytes(saved[0].Path).SequenceEqual(File.Bytes)
+                && System.IO.File.ReadAllBytes(Path.Combine(batchFolder, "input-1.png")).SequenceEqual(File.Bytes)
+                && System.IO.File.ReadAllBytes(Path.Combine(batchFolder, "mask.png")).SequenceEqual(File.Bytes),
+                "The manifest must locate unchanged output, reference, and mask files and retain costs and sent options.");
+
+            var markedFiles = await library.SaveAsync(marked, OpenAI.Id, ImageRoute.Edits, markup);
+            var markedFolder = Path.GetDirectoryName(markedFiles[0].Path)!;
+            using var normalized = JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(Path.Combine(markedFolder, "generation.json"), token));
+            var normalizedResponse = normalized.RootElement.GetProperty("response");
+            Check(normalizedResponse.GetProperty("response").GetProperty("timestamp").GetDateTimeOffset() == DateTimeOffset.FromUnixTimeSeconds(1796493600)
+                && normalizedResponse.GetProperty("usage").GetProperty("inputTokens").GetInt32() == 7
+                && normalizedResponse.GetProperty("providerMetadata").GetProperty("openai").GetProperty("images")[0].GetProperty("revised_prompt").GetString() == "A revised prompt"
+                && normalizedResponse.GetProperty("providerMetadata").GetProperty("gateway").GetProperty("cost").GetDouble() == 0.06
+                && markedFiles.All(item => item.Cost == 0.03)
+                && normalized.RootElement.GetProperty("options").GetProperty("providerOptions").GetProperty("openai").GetProperty("markup").GetProperty("file").GetString() == "markup.png"
+                && System.IO.File.ReadAllBytes(Path.Combine(markedFolder, "markup.png")).SequenceEqual(File.Bytes),
+                "Native generations must normalize metadata to Vercel style and store markup as a file.");
+
+            // Simulate a canceled subsequent request, an interrupted staging directory, and a corrupt generation.
+            using var stopped = new CancellationTokenSource();
+            stopped.Cancel();
+            try
+            {
+                await Send(ImageRoute.ApiImages, OpenAI, edit, settings, 2, _ => Task.FromCanceled<HttpResponseMessage>(stopped.Token), stopped.Token);
+                throw new InvalidOperationException("Expected cancellation of the subsequent image request.");
+            }
+            catch (OperationCanceledException) when (stopped.IsCancellationRequested) { }
+            Directory.CreateDirectory(Path.Combine(library.Folder, ".interrupted.tmp"));
+            var corrupt = Directory.CreateDirectory(Path.Combine(library.Folder, Guid.NewGuid().ToString("N")));
+            System.IO.File.WriteAllText(Path.Combine(corrupt.FullName, "generation.json"), "not-json");
+            var reopened = new LocalState(directory);
+            var history = await reopened.ImageLibrary("one").ListAsync(token);
+            Check(history.SequenceEqual(markedFiles.Concat(saved)) && (await reopened.ImageLibrary("two").ListAsync(token)).Count == 0,
+                "Completed batches survive cancellation and reopen newest first, even beside a broken manifest, and are isolated by profile.");
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
@@ -151,10 +210,16 @@ internal static class ImageChecks
 
     private static HttpResponseMessage VercelResponse() => Response(new
     {
-        images = new[] { Png, "data:image/png;base64," + Png }, warnings = new[] { new { message = "The image was resized." } },
-        response = new { modelId = "fixture/image", timestamp = "2026-12-05T17:21:00Z" }
+        images = new[] { Png, "data:image/png;base64," + Png }, warnings = new[] { new { type = "other", message = "The image was resized." } },
+        response = new { modelId = "fixture/image", timestamp = "2026-12-05T17:21:00Z", headers = new { authorization = "fixture-secret" } },
+        usage = new { totalTokens = 42 },
+        providerMetadata = new { gateway = new { cost = 0.08, images = new[] { new { cost = 0.01 } } }, fixture = new { seed = 123 } }
     });
-    private static HttpResponseMessage NativeResponse() => Response(new { data = new[] { new { b64_json = Png }, new { b64_json = Png } } });
+    private static HttpResponseMessage NativeResponse() => Response(new
+    {
+        data = new[] { new { b64_json = Png, revised_prompt = "A revised prompt" }, new { b64_json = Png, revised_prompt = "Another prompt" } },
+        created = 1796493600, cost = 0.06, usage = new { input_tokens = 7, output_tokens = 11, total_tokens = 18 }
+    });
     private static HttpResponseMessage Response(object value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
 
     private static void Check(bool condition, string message)

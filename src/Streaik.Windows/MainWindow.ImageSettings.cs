@@ -27,13 +27,10 @@ public sealed partial class MainWindow
         var model = _imageModel?.Id;
         var edit = new ImageSettingsEdit(_imagePreferences.Settings, _imageMask, _imageMarkup);
         var body = new Grid();
-        body.RowDefinitions.Add(new() { Height = GridLength.Auto });
         body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        var endpoint = Caption("/" + route.Path());
-        Place(body, endpoint, 0);
         var sections = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, IsTabStop = false };
-        Place(body, sections, 1);
+        Place(body, sections, 0);
         var footer = new StackPanel { Spacing = 6 };
         var note = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false };
         footer.Children.Add(note);
@@ -45,7 +42,7 @@ public sealed partial class MainWindow
             note.IsOpen = false;
         };
         footer.Children.Add(reset);
-        Place(body, footer, 2);
+        Place(body, footer, 1);
         BuildSections();
 
         var save = false;

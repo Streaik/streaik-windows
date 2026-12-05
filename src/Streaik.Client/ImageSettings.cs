@@ -55,7 +55,8 @@ public sealed record ImageLink(Uri Url) : ImageReference(Url.AbsoluteUri)
 
 public sealed record ImageDraft(string Prompt, IReadOnlyList<ImageReference> References, ImageFile? Mask = null, ImageFile? Markup = null);
 public sealed record GeneratedImage(byte[] Bytes, string Extension);
-public sealed record ImageBatch(IReadOnlyList<GeneratedImage> Images, IReadOnlyList<string> Warnings, string ModelId);
+public sealed record ImageBatch(IReadOnlyList<GeneratedImage> Images, IReadOnlyList<string> Warnings, string ModelId,
+    DateTimeOffset Timestamp, System.Text.Json.Nodes.JsonObject Response, System.Text.Json.Nodes.JsonObject Options);
 
 public static class ImageRoutes
 {

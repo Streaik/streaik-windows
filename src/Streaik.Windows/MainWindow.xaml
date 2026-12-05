@@ -8,6 +8,12 @@
             <DataTemplate x:Key="CatalogCardTemplate">
                 <local:CatalogCard />
             </DataTemplate>
+            <DataTemplate x:Key="ImageGalleryTileTemplate">
+                <local:ImageGalleryTile />
+            </DataTemplate>
+            <ItemsPanelTemplate x:Key="ImageGalleryPanel">
+                <ItemsWrapGrid Orientation="Horizontal" />
+            </ItemsPanelTemplate>
         </Grid.Resources>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="52" />

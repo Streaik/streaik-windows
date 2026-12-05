@@ -210,7 +210,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         deadline.CancelAfter(TimeSpan.FromMinutes(3));
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, route.Path()))
         {
-            Content = ImageWire.Request(route, model.Id, draft, settings, count)
+            Content = ImageWire.Request(route, model.Id, draft, settings, count, out var options)
         };
         request.Headers.Accept.ParseAdd("application/json");
         try
@@ -219,7 +219,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
             await response.Content.LoadIntoBufferAsync(ImageWire.MaxResponseBytes, deadline.Token);
             using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(deadline.Token), cancellationToken: deadline.Token);
             // The response must be inline: never follow provider-returned URLs with credentials.
-            return ImageWire.Read(route, json.RootElement, model.Id);
+            return ImageWire.Read(route, json.RootElement, model.Id, options);
         }
         catch (JsonException) { throw new ClientFailure("The service returned an invalid image response."); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && deadline.IsCancellationRequested)
