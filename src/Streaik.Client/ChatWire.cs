@@ -14,6 +14,33 @@ internal static class ChatWire
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
+    private static readonly HashSet<string> OwnedResponsesFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "model", "input", "messages", "instructions", "prompt", "stream", "stream_options", "store", "background",
+        "previous_response_id", "conversation", "tools", "tool_choice", "authorization", "api_key", "apikey", "x-api-key",
+        "headers", "openai", "providerMetadata"
+    };
+
+    public static object WithProviderSettings(object payload, ChatProtocol protocol, ChatProviderRequest provider)
+    {
+        if (payload is ChatRequest chat)
+        {
+            chat.ProviderMetadata = new() { [provider.Provider] = provider.Options };
+            return chat;
+        }
+        if (protocol != ChatProtocol.Responses) return payload;
+
+        var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
+        foreach (var property in provider.Options.EnumerateObject())
+            if (!OwnedResponsesFields.Contains(property.Name)) body[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        if (provider.Options.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array)
+        {
+            if (body["tools"] is not JsonArray existing) body["tools"] = existing = new();
+            foreach (var tool in tools.EnumerateArray()) existing.Add(JsonNode.Parse(tool.GetRawText()));
+        }
+        return body;
+    }
+
     public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions,
         ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null, ToolOutputPreferences? toolOutput = null)
     {

@@ -223,16 +223,17 @@ public sealed partial class MainWindow
             panel.Children.Add(card);
         }
         else panel.Children.Add(BodyText("Hosted agents manage their own tool choice."));
-        _refreshSettingsConnectionActions = () =>
+        void RefreshGeneral()
         {
             choices.IsEnabled = supported && CanChangeConnection;
             foreach (var toggle in switches) toggle.IsEnabled = CanChangeConnection && (!supported || choices.SelectedIndex != 1);
-        };
+        }
+        _refreshSettingsConnectionActions = RefreshGeneral;
         choices.SelectionChanged += (_, _) => _refreshSettingsConnectionActions?.Invoke();
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", [("General", panel), ("Tools", tools)]), 550, 420);
+            await ShowChatSettingsTabsAsync(panel, tools, RefreshGeneral);
         }
         finally { _refreshSettingsConnectionActions = null; }
     }

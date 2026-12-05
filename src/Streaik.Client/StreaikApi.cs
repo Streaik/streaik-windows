@@ -10,7 +10,7 @@ namespace Streaik.Client;
 public enum ChatProtocol { ApiChat, Responses, Messages, ChatCompletions }
 public enum ChatTarget { Gateway, Agents }
 public enum ChatToolChoice { Automatic, None }
-public enum ApiOperation { Catalog, Chat, Image }
+public enum ApiOperation { Catalog, Chat, Image, Skill }
 
 public static class ChatRoutes
 {
@@ -32,7 +32,7 @@ public sealed record CatalogItem(string Id, string Name, string? Description, st
     public int? ContextWindow { get; init; }
     public int? MaxTokens { get; init; }
 }
-public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null);
+public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null, string? Provider = null);
 public sealed class ClientFailure(string message) : Exception(message);
 public sealed record CentralSkill(string Id, string Name, string Description, string? DefaultVersion, string? LatestVersion);
 public sealed record CentralSkillPage(IReadOnlyList<CentralSkill> Skills, string? NextCursor);
@@ -102,17 +102,46 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         return new(skills, next);
     }
 
+    public async Task<JsonObject> PrepareShellSkillAsync(CentralSkill entry, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!OpenAIShellSkills.TryCentralId(entry.Id, out var provider, out var skill)) throw new ClientFailure("Invalid skill ID.");
+        if (provider == "openai") return OpenAIShellSkills.Reference(skill);
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = deadline.Token;
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, $"v1/skills/{provider}/{Uri.EscapeDataString(skill)}/content"));
+        request.Headers.Accept.ParseAdd("application/zip");
+        using var response = await SendAsync(request, new(ApiOperation.Skill, Provider: provider), token);
+        if (response.Content.Headers.ContentType?.MediaType != "application/zip" || response.Content.Headers.ContentLength > LocalSkills.BundleLimit)
+            throw new ClientFailure("The gateway did not return a supported skill ZIP.");
+        using var archive = new MemoryStream();
+        using var stream = await response.Content.ReadAsStreamAsync(token);
+        var buffer = new byte[64 * 1024];
+        int count;
+        while ((count = await stream.ReadAsync(buffer.AsMemory(), token)) > 0)
+        {
+            if (archive.Length + count > LocalSkills.BundleLimit) throw new ClientFailure("The skill ZIP exceeds 16 MiB.");
+            archive.Write(buffer, 0, count);
+        }
+        archive.Position = 0;
+        return await OpenAIShellSkills.InlineCentralAsync(archive, token);
+    }
+
     public async IAsyncEnumerable<string> StreamChatAsync(ChatProtocol protocol, CatalogItem model,
         Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken, RequestContext? context = null,
         ReplyAccumulator? reply = null, string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic,
         IReadOnlyList<LocalTool>? tools = null, LocalToolContext? toolContext = null,
-        ToolOutputPreferences? toolOutput = null, Action? onProgress = null, AppAgentDefinition? inlineAgent = null)
+        ToolOutputPreferences? toolOutput = null, Action? onProgress = null, AppAgentDefinition? inlineAgent = null,
+        IReadOnlyDictionary<string, JsonObject>? providerSettings = null)
     {
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
             throw new ArgumentException("Inline agents require the Agents route.", nameof(inlineAgent));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
+        var provider = ChatProviderSettings.Prepare(conversation.Target, protocol, model.Id, providerSettings);
         var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).ToArray();
         if (enabled.Length > 0)
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
@@ -123,7 +152,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         for (var round = 0; ; round++)
         {
             var native = enabled.Length != 0 && protocol != ChatProtocol.ApiChat ? new NativeToolCalls(protocol) : null;
-            await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress, inlineAgent))
+            await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress, inlineAgent, provider))
                 yield return delta;
 
             if (enabled.Length == 0 || reply is null) yield break;
@@ -159,9 +188,10 @@ public sealed class StreaikApi(HttpClient http, Uri root,
     private async IAsyncEnumerable<string> StreamRoundAsync(ChatProtocol protocol, CatalogItem model, Conversation conversation,
         [EnumeratorCancellation] CancellationToken token, RequestContext? context, ReplyAccumulator? reply, string? instructions,
         ChatToolChoice toolChoice, IReadOnlyList<LocalTool> tools, NativeToolCalls? native, ToolOutputPreferences? toolOutput, Action? onProgress,
-        AppAgentDefinition? inlineAgent)
+        AppAgentDefinition? inlineAgent, ChatProviderRequest? provider)
     {
         var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput);
+        if (provider is not null) payload = ChatWire.WithProviderSettings(payload, protocol, provider);
         if (inlineAgent is not null)
         {
             var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
@@ -174,6 +204,8 @@ public sealed class StreaikApi(HttpClient http, Uri root,
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)
         };
         request.Headers.Accept.ParseAdd("text/event-stream");
+        if (provider?.Headers is { } headers)
+            foreach (var (name, value) in headers) request.Headers.Add(name, value);
         using var response = await SendAsync(request, new(ApiOperation.Chat, model), token);
         if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
             throw new ClientFailure("The service did not return a chat stream.");

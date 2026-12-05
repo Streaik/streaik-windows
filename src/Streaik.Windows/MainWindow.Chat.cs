@@ -270,6 +270,13 @@ public sealed partial class MainWindow
             || SelectedChatItem(route) is not { } selected || _edition.Profile is not { } profile) return;
         var input = _prompt.Text.Trim();
         if (input.Length == 0) return;
+        IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonObject>? providerSettings;
+        try { providerSettings = ModelChatOptions(profile, route, selected.Id); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            SetStatus("Windows could not read provider settings. The message was not sent.");
+            return;
+        }
 
         var conversation = _conversation;
         _welcomeRequest?.Cancel();
@@ -303,7 +310,7 @@ public sealed partial class MainWindow
         try
         {
             await foreach (var _ in api.StreamChatAsync(route.Protocol, selected, conversation, token.Token, context,
-                assembler, instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender, inlineAgent)) { }
+                assembler, instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender, inlineAgent, providerSettings)) { }
             completed = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus("Reply stopped."); }

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Streaik.Vercel.Models;
 
 namespace Streaik.Client;
@@ -43,6 +44,11 @@ public sealed class LocalState(string editionDirectory)
     }
     public void SaveImagePreferences(string profile, ImagePreferences preferences) => Write(ImagePreferencesPath(profile), preferences);
     private string ImagePreferencesPath(string profile) => Path.Combine(editionDirectory, "images", Key(profile) + ".json");
+    public Dictionary<string, JsonObject> ReadChatProviderSettings(string profile) =>
+        ChatProviderSettings.Persistent(Read<Dictionary<string, JsonObject>>(ChatProviderSettingsPath(profile)));
+    public void SaveChatProviderSettings(string profile, Dictionary<string, JsonObject> options) =>
+        Write(ChatProviderSettingsPath(profile), ChatProviderSettings.Persistent(options));
+    private string ChatProviderSettingsPath(string profile) => Path.Combine(editionDirectory, "chat-providers", Key(profile) + ".json");
     public ImageLibrary ImageLibrary(string profile) => new(Path.Combine(editionDirectory, "images", Key(profile)));
     public Dictionary<string, AppAgentChoice> ReadAgentChoices(string profile) => Read<Dictionary<string, AppAgentChoice>>(AgentChoicesPath(profile)) ?? [];
     public void SaveAgentChoices(string profile, Dictionary<string, AppAgentChoice> choices) => Write(AgentChoicesPath(profile), choices);

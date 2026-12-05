@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <StreaikEdition>CloudByok</StreaikEdition>
+    <StreaikIncludeShell>false</StreaikIncludeShell>
+  </PropertyGroup>
+  <Import Project="../../src/Streaik.Windows/WinUI.Shared.props" />
+  <ItemGroup>
+    <Compile Include="ProviderSettingsSmoke.cs;$(StreaikShell)ChatProviderForms.cs;$(StreaikShell)ChatProviderFields.cs;$(StreaikShell)OpenAIChatSettingsForm*.cs" />
+  </ItemGroup>
+</Project>

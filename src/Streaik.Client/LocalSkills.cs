@@ -37,19 +37,25 @@ public static partial class LocalSkills
         var result = draft with { Name = name, Description = description, Instructions = draft.Instructions.Trim(),
             License = draft.License.Trim(), Compatibility = compatibility, AllowedTools = draft.AllowedTools.Trim() };
 
-        // JSON-quoted scalars are valid in YAML and give a concrete size for the SKILL.md frontmatter.
-        var manifest = new StringBuilder("---\n");
-        void Field(string key, string value) => manifest.Append(key).Append(": ").Append(JsonSerializer.Serialize(value)).Append('\n');
-        Field("name", result.Name);
-        Field("description", result.Description);
-        if (result.License.Length > 0) Field("license", result.License);
-        if (result.Compatibility.Length > 0) Field("compatibility", result.Compatibility);
-        if (result.AllowedTools.Length > 0) Field("allowed-tools", result.AllowedTools);
-        var size = (long)Encoding.UTF8.GetByteCount(manifest.Append("---\n").ToString())
-            + (result.Instructions.Length == 0 ? 0 : Encoding.UTF8.GetByteCount(result.Instructions) + 2L);
+        var size = Encoding.UTF8.GetByteCount(Manifest(result));
         if (size > ManifestLimit) throw new ClientFailure("SKILL.md exceeds 256 KiB.");
         ValidateResources(result.Files, size);
         return result;
+    }
+
+    internal static string Manifest(SkillDraft draft)
+    {
+        // JSON-quoted scalars are valid YAML.
+        var manifest = new StringBuilder("---\n");
+        void Field(string key, string value) => manifest.Append(key).Append(": ").Append(JsonSerializer.Serialize(value)).Append('\n');
+        Field("name", draft.Name);
+        Field("description", draft.Description);
+        if (draft.License.Length > 0) Field("license", draft.License);
+        if (draft.Compatibility.Length > 0) Field("compatibility", draft.Compatibility);
+        if (draft.AllowedTools.Length > 0) Field("allowed-tools", draft.AllowedTools);
+        manifest.Append("---\n");
+        if (draft.Instructions.Length > 0) manifest.Append('\n').Append(draft.Instructions).Append('\n');
+        return manifest.ToString();
     }
 
     public static string ResourcePath(string path)

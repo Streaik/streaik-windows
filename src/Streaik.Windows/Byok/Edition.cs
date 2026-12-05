@@ -76,6 +76,7 @@ internal sealed class Edition : IEditionSession
     private ValueTask AddKeys(HttpRequestMessage request, ApiAccess access, bool agents)
     {
         var ids = access.Operation == ApiOperation.Catalog ? _keys.Providers.ToArray()
+            : access.Operation == ApiOperation.Skill && access.Provider is { } skillProvider ? [skillProvider]
             : agents ? access.Item?.Providers ?? []
             : access.Item?.Id.Split('/', 2) is { Length: 2 } model ? [model[0]] : [];
         if (agents && access.Operation == ApiOperation.Catalog)

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Streaik.Client;
 using Streaik.Vercel.Models;
 
@@ -28,13 +29,27 @@ internal static class LocalToolChecks
                 var parts = new ReplyAccumulator(model, target, DateTimeOffset.UtcNow);
                 var count = 0;
                 var local = LocalPlugins.Enabled(["local-charts"]);
+                var providerSettings = new Dictionary<string, JsonObject> { ["openai"] = JsonNode.Parse("""
+                    {"service_tier":"flex","multi_agent":{"enabled":true},"tools":[{"type":"web_search"}]}
+                    """)!.AsObject() };
+                var configured = target == ChatTarget.Gateway && ChatProviderSettings.Supports("openai", protocol);
                 using var http = Http(async request =>
                 {
                     Require(request.RequestUri!.AbsolutePath == "/" + protocol.Path(), "Wrong tool endpoint.");
                     var body = await request.Content!.ReadAsStringAsync();
                     using var json = JsonDocument.Parse(body);
                     var defs = json.RootElement.GetProperty("tools");
-                    Require(defs.GetArrayLength() == 1 && defs[0].GetRawText().Contains(Chart), "Wrong declarations.");
+                    Require(defs.GetArrayLength() == (configured && protocol == ChatProtocol.Responses ? 2 : 1)
+                        && defs[0].GetRawText().Contains(Chart), "Wrong declarations.");
+                    if (configured)
+                    {
+                        var options = protocol == ChatProtocol.ApiChat ? json.RootElement.GetProperty("providerMetadata").GetProperty("openai") : json.RootElement;
+                        var nativeTools = options.GetProperty("tools");
+                        Require(options.GetProperty("service_tier").GetString() == "flex"
+                            && nativeTools[nativeTools.GetArrayLength() - 1].GetProperty("type").GetString() == "web_search"
+                            && request.Headers.GetValues("OpenAI-Beta").Single() == "responses_multi_agent=v1", "Provider settings were lost on a tool round.");
+                        providerSettings["openai"].Clear(); // A turn must have captured the options before its first request.
+                    }
                     if (++count == 1) return Sse(Call(protocol, Chart, "{}"));
                     var resultType = protocol switch
                     {
@@ -50,7 +65,8 @@ internal static class LocalToolChecks
                     }
                     return Sse(Final(protocol));
                 });
-                Require(await Run(http, conversation, protocol, model, local, toolContext, parts) == "Here is the answer.", $"{target}/{protocol}: final streamed reply lost.");
+                Require(await Run(http, conversation, protocol, model, local, toolContext, parts, settings: providerSettings) == "Here is the answer.",
+                    $"{target}/{protocol}: final streamed reply lost.");
                 Require(count == 2 && conversation.Messages.Count == 2 && PortableConversations.PartState(conversation.Messages[1].Parts.Single()) == "output-available",
                     $"{target}/{protocol} did not settle the tool call.");
                 conversation.Messages.Add(parts.Snapshot(true));
@@ -147,11 +163,11 @@ internal static class LocalToolChecks
     };
 
     private static async Task<string> Run(HttpClient http, Conversation chat, ChatProtocol protocol, CatalogItem model, IReadOnlyList<LocalTool> tools,
-        LocalToolContext context, ReplyAccumulator? reply = null, CancellationToken token = default)
+        LocalToolContext context, ReplyAccumulator? reply = null, CancellationToken token = default, IReadOnlyDictionary<string, JsonObject>? settings = null)
     {
         var api = new StreaikApi(http, new Uri("https://test.invalid"), (_, _, _) => ValueTask.CompletedTask);
         var text = new StringBuilder();
-        await foreach (var delta in api.StreamChatAsync(protocol, model, chat, token, reply: reply, tools: tools, toolContext: context)) text.Append(delta);
+        await foreach (var delta in api.StreamChatAsync(protocol, model, chat, token, reply: reply, tools: tools, toolContext: context, providerSettings: settings)) text.Append(delta);
         return text.ToString();
     }
 

@@ -1,0 +1,136 @@
+using System.Text.Json.Nodes;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Streaik.Client;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow
+{
+    private string? _chatProviderProfile;
+    private Dictionary<string, JsonObject> _chatProviderOptions = new(StringComparer.OrdinalIgnoreCase);
+
+    private void LoadChatProviderSettings(string? profile)
+    {
+        if (_chatProviderProfile == profile) return;
+        _chatProviderOptions = profile is null ? new(StringComparer.OrdinalIgnoreCase) : _state.ReadChatProviderSettings(profile);
+        _chatProviderProfile = profile;
+    }
+
+    private IReadOnlyDictionary<string, JsonObject>? ModelChatOptions(string profile, AgentChatRoute route, string modelId)
+    {
+        if (_agentMode || route.Target != ChatTarget.Gateway || ChatProviderSettings.ProviderId(modelId) is not { } provider
+            || !ChatProviderSettings.Supports(provider, route.Protocol)) return null;
+        LoadChatProviderSettings(profile);
+        return _chatProviderOptions;
+    }
+
+    private async Task ShowChatSettingsTabsAsync(StackPanel general, StackPanel tools, Action refreshGeneral)
+    {
+        var sections = new List<(string Label, FrameworkElement Panel)> { ("General", general), ("Tools", tools) };
+        var route = ActiveChatRoute;
+        var model = !_agentMode && route?.Target == ChatTarget.Gateway ? SelectedChatItem(route) : null;
+        var profile = _edition.Profile;
+        if (model is null || profile is null || ChatProviderSettings.ProviderId(model.Id) is not { } provider
+            || ChatProviderForms.Find(provider) is not { } registration)
+        {
+            await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", sections.ToArray()), 550, 420);
+            return;
+        }
+
+        try { LoadChatProviderSettings(profile); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            sections.Add((registration.Label, new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Error,
+                Message = "Windows could not read provider settings. The saved settings were not changed." }));
+            await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", sections.ToArray()), 550, 420);
+            return;
+        }
+        var host = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var panel = new StackPanel { Spacing = 10 };
+        var reset = new Button { Content = "Reset provider settings" };
+        var feedback = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
+        if (route is { } selectedRoute && !ChatProviderSettings.Supports(provider, selectedRoute.Protocol))
+        {
+            var paths = Enum.GetValues<ChatProtocol>().Where(protocol => ChatProviderSettings.Supports(provider, protocol))
+                .Select(protocol => "/" + protocol.Path());
+            panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational,
+                Title = "These settings are saved but not used on this route.", Message = "Supported routes: " + string.Join(", ", paths) });
+        }
+        panel.Children.Add(reset);
+        panel.Children.Add(feedback);
+        panel.Children.Add(host);
+        sections.Add((registration.Label, panel));
+
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var gateway = _edition.Gateway;
+        var catalog = new ChatProviderSkillCatalog(
+            token => Task.Run(() => _state.ReadSkills(profile), token),
+            gateway is null ? null : gateway.ListSkillsAsync,
+            gateway is null ? null : gateway.PrepareShellSkillAsync);
+        var editorLife = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        ContentDialog? dialog = null;
+        var dirty = false;
+        var busy = false;
+        bool Current() => !_closed && CanChangeConnection && !_agentMode && profile == _edition.Profile
+            && ActiveChatRoute == route && SelectedChatItem(route)?.Id == model.Id;
+        IChatProviderForm Create(JsonObject options) => registration.Create(new(model, options, () => { dirty = true; Refresh(); },
+            editorLife.Token, catalog, value => { busy = value; Refresh(); }));
+        var form = Create(_chatProviderOptions.GetValueOrDefault(provider) ?? new());
+        host.Content = form.View;
+        reset.Click += (_, _) =>
+        {
+            if (!Current() || busy) return;
+            editorLife.Cancel();
+            editorLife.Dispose();
+            editorLife = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            form = Create(new());
+            host.Content = form.View;
+            dirty = true;
+            feedback.IsOpen = false;
+            Refresh();
+        };
+        _refreshSettingsConnectionActions = Refresh;
+        try
+        {
+            await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", sections.ToArray()), 620, 545, value =>
+            {
+                dialog = value;
+                dialog.PrimaryButtonText = "Save";
+                dialog.PrimaryButtonClick += (_, args) =>
+                {
+                    if (!Current() || busy || !dirty) { args.Cancel = true; return; }
+                    var options = new Dictionary<string, JsonObject>(_chatProviderOptions, StringComparer.OrdinalIgnoreCase);
+                    if (form.Draft.Count == 0) options.Remove(provider);
+                    else options[provider] = (JsonObject)form.Draft.DeepClone();
+                    try { _state.SaveChatProviderSettings(profile, options); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    {
+                        args.Cancel = true;
+                        feedback.Message = "Windows could not save provider settings. Try again.";
+                        feedback.IsOpen = true;
+                        feedback.StartBringIntoView();
+                        return;
+                    }
+                    _chatProviderOptions = options;
+                };
+                Refresh();
+            });
+        }
+        finally
+        {
+            editorLife.Cancel();
+            editorLife.Dispose();
+        }
+
+        void Refresh()
+        {
+            refreshGeneral();
+            reset.IsEnabled = Current() && !busy;
+            host.IsEnabled = Current();
+            if (dialog is null) return;
+            dialog.CloseButtonText = dirty ? "Cancel" : "Close";
+            dialog.IsPrimaryButtonEnabled = Current() && dirty && !busy;
+        }
+    }
+}

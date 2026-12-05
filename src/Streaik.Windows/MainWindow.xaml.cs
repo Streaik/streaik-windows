@@ -113,6 +113,7 @@ public sealed partial class MainWindow : Window
             {
                 if (previousProfile != _edition.Profile)
                 {
+                    LoadChatProviderSettings(null);
                     LoadAgentChoices();
                     SetHistoryTransferStatus("");
                     RestoreChatMode(new());
