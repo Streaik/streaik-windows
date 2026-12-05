@@ -2,30 +2,30 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "BYOK · Cloud Gateway",
+      "name": "Streaik Light",
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build Cloud BYOK sample",
-      "program": "${workspaceFolder}/samples/Streaik.Windows.CloudByok/bin/Debug/net10.0-windows10.0.26100.0/win-x64/Streaik.Windows.CloudByok.exe",
-      "cwd": "${workspaceFolder}/samples/Streaik.Windows.CloudByok/bin/Debug/net10.0-windows10.0.26100.0/win-x64",
+      "program": "${workspaceFolder}/samples/Streaik.Windows.CloudByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64/Streaik.Windows.CloudByok.exe",
+      "cwd": "${workspaceFolder}/samples/Streaik.Windows.CloudByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64",
       "console": "internalConsole"
     },
     {
-      "name": "BYOK · Bundled Gateway + Agents",
+      "name": "Streaik",
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build and stage Bundled BYOK sample",
-      "program": "${workspaceFolder}/samples/Streaik.Windows.BundledByok/bin/Debug/net10.0-windows10.0.26100.0/win-x64/Streaik.Windows.BundledByok.exe",
-      "cwd": "${workspaceFolder}/samples/Streaik.Windows.BundledByok/bin/Debug/net10.0-windows10.0.26100.0/win-x64",
+      "program": "${workspaceFolder}/samples/Streaik.Windows.BundledByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64/Streaik.Windows.BundledByok.exe",
+      "cwd": "${workspaceFolder}/samples/Streaik.Windows.BundledByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64",
       "console": "internalConsole"
     },
     {
-      "name": "Azure Auth · Microsoft Entra",
+      "name": "Azure Auth",
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build Azure Auth sample",
-      "program": "${workspaceFolder}/samples/Streaik.Windows.AzureAuth/bin/Debug/net10.0-windows10.0.26100.0/win-x64/Streaik.Windows.AzureAuth.exe",
-      "cwd": "${workspaceFolder}/samples/Streaik.Windows.AzureAuth/bin/Debug/net10.0-windows10.0.26100.0/win-x64",
+      "program": "${workspaceFolder}/samples/Streaik.Windows.AzureAuth/bin/Debug/net11.0-windows10.0.26100.0/win-x64/Streaik.Windows.AzureAuth.exe",
+      "cwd": "${workspaceFolder}/samples/Streaik.Windows.AzureAuth/bin/Debug/net11.0-windows10.0.26100.0/win-x64",
       "console": "internalConsole"
     }
   ]

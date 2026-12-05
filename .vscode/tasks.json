@@ -5,7 +5,8 @@
       "label": "Build Cloud BYOK sample",
       "type": "process",
       "command": "dotnet",
-      "args": ["build", "samples/Streaik.Windows.CloudByok/Streaik.Windows.CloudByok.csproj", "--configuration", "Debug"],
+      "args": ["build", "samples/Streaik.Windows.CloudByok/Streaik.Windows.CloudByok.csproj", "--configuration", "Debug",
+        "-p:StreaikAppAgentsConfig=${workspaceFolder}/samples/shared/app-agents.json"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": "$msCompile"
     },
@@ -13,7 +14,8 @@
       "label": "Build and stage Bundled BYOK sample",
       "type": "process",
       "command": "powershell.exe",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Prepare-BundledByok.ps1"],
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Prepare-BundledByok.ps1",
+        "-p:StreaikAppAgentsConfig=${workspaceFolder}/samples/shared/app-agents.json"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": "$msCompile"
     },
