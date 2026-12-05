@@ -17,6 +17,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <EnableDefaultItems>false</EnableDefaultItems>
+    <StreaikIncludeShell Condition="'$(StreaikIncludeShell)' == ''">true</StreaikIncludeShell>
     <StreaikEdition Condition="'$(StreaikEdition)' == ''">Byok</StreaikEdition>
     <AssemblyName Condition="'$(StreaikExeName)' != ''">$(StreaikExeName)</AssemblyName>
     <StreaikDisplayName Condition="'$(StreaikDisplayName)' == ''">Streaik</StreaikDisplayName>
@@ -41,20 +42,23 @@
     <AssemblyMetadata Include="StreaikDisplayName" Value="$(StreaikDisplayName)" />
     <EmbeddedResource Include="$(StreaikAppAgentsConfig)" LogicalName="Streaik.AppAgents.json" />
     <ApplicationDefinition Include="$(StreaikShell)App.xaml" Link="App.xaml" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(StreaikIncludeShell)' == 'true'">
     <Page Include="$(StreaikShell)MainWindow.xaml" Link="MainWindow.xaml" />
     <Compile Include="$(StreaikShell)*.cs" Link="%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Condition="'$(StreaikEdition)' == 'Byok' Or '$(StreaikEdition)' == 'CloudByok'">
-    <Compile Include="$(StreaikShell)Byok/Edition.cs" Link="Byok/Edition.cs" />
+    <Compile Include="$(StreaikShell)Byok/Edition.cs" Link="Byok/Edition.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.12" />
   </ItemGroup>
   <ItemGroup Condition="'$(StreaikEdition)' == 'Byok'">
-    <Compile Include="$(StreaikShell)Byok/RuntimePair.cs" Link="Byok/RuntimePair.cs" />
+    <Compile Include="$(StreaikShell)Byok/RuntimePair.cs" Link="Byok/RuntimePair.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />
   </ItemGroup>
   <ItemGroup Condition="'$(StreaikEdition)' == 'Entra'">
-    <Compile Include="$(StreaikShell)Entra/Edition.cs" Link="Entra/Edition.cs" />
+    <Compile Include="$(StreaikShell)Entra/Edition.cs" Link="Entra/Edition.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.93.0" />
   </ItemGroup>
+  <Import Project="CloudByok.Endpoints.targets" Condition="'$(StreaikEdition)' == 'CloudByok' and '$(StreaikIncludeShell)' == 'true'" />
   <Target Name="ValidateEdition" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(StreaikEdition)' != 'Byok' and '$(StreaikEdition)' != 'CloudByok' and '$(StreaikEdition)' != 'Entra'" Text="Unsupported Streaik edition." />
   </Target>

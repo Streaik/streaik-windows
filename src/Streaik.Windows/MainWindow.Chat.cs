@@ -15,6 +15,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
+    private const double ChatScrollGutter = 16;
     private Grid _chat = null!;
     private Grid _chatBody = null!;
     private StackPanel _dock = null!;
@@ -65,21 +66,22 @@ public sealed partial class MainWindow
         });
         _chat.Children.Add(BuildChatPickerBar());
 
-        _chatBody = new Grid { Padding = new(20, 0, 20, 8) };
+        // Move the overlay scrollbar into the right padding without moving the message/composer edge.
+        _chatBody = new Grid { Padding = new(20, 0, 20 - ChatScrollGutter, 8) };
         _chatBody.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         _chatBody.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var chatViewport = CenterColumn(_chatBody, 940);
         Grid.SetRow(chatViewport, 1);
         _chat.Children.Add(chatViewport);
 
-        _turns = new StackPanel { Spacing = 20, Padding = new(0, 12, 0, 16) };
+        _turns = new StackPanel { Spacing = 20, Padding = new(0, 12, ChatScrollGutter, 16) };
         _transcript = new ScrollViewer { Content = _turns, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         AutomationProperties.SetName(_transcript, "Chat messages");
         _chatBody.Children.Add(_transcript);
 
-        _dock = new StackPanel { Spacing = 8, Margin = new(0, 4, 0, 8) };
+        _dock = new StackPanel { Spacing = 8, Margin = new(0, 4, ChatScrollGutter, 8) };
         _welcome = BodyText("Welcome");
         _welcome.Style = (Style)Application.Current.Resources["TitleTextBlockStyle"];
         _welcome.TextAlignment = TextAlignment.Center;
@@ -125,6 +127,7 @@ public sealed partial class MainWindow
         disclaimer.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         Grid.SetRow(disclaimer, 2);
         _chat.Children.Add(disclaimer);
+        InitializeMessageTimeRefresh();
         RenderTurns();
     }
 
@@ -176,11 +179,12 @@ public sealed partial class MainWindow
     {
         _turns.Children.Clear();
         _replyViews.Clear();
+        _messageTimes.Clear();
         var messages = _conversation.Messages;
         for (var i = 0; i < messages.Count; i++)
         {
             var turn = messages[i];
-            if (turn.Role == Role.user) AppendUserTurn(PortableConversations.Text(turn), PartSummary(turn));
+            if (turn.Role == Role.user) AppendUserTurn(turn);
             else if (turn.Role == Role.assistant)
             {
                 var reply = AppendReply(_conversation.TargetFor(turn), PortableConversations.MetadataString(turn, "model"),
@@ -192,21 +196,24 @@ public sealed partial class MainWindow
         FollowTranscript();
     }
 
-    private void AppendUserTurn(string content, string? other = null)
+    private void AppendUserTurn(UIMessage message)
     {
         var row = new Grid();
         row.ColumnDefinitions.Add(new() { Width = new(15, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new() { Width = new(85, GridUnitType.Star) });
         var bubble = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
         Grid.SetColumn(bubble, 1);
-        var label = BodyText("You");
-        label.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
-        label.HorizontalAlignment = HorizontalAlignment.Right;
-        bubble.Children.Add(label);
-        var text = BodyText(content);
+        if (ChatMessageTime.Read(message) is { } timestamp)
+        {
+            var label = TimestampLabel();
+            label.HorizontalAlignment = HorizontalAlignment.Right;
+            SetMessageTime(label, timestamp);
+            bubble.Children.Add(label);
+        }
+        var text = BodyText(PortableConversations.Text(message));
         text.IsTextSelectionEnabled = true;
         bubble.Children.Add(new Border { Style = (Style)Application.Current.Resources["UserChatBubbleStyle"], Child = text });
-        if (other is not null) bubble.Children.Add(BodyText(other));
+        if (PartSummary(message) is { } other) bubble.Children.Add(BodyText(other));
         row.Children.Add(bubble);
         _turns.Children.Add(row);
     }
@@ -269,18 +276,21 @@ public sealed partial class MainWindow
         var context = _activeRequestContext = CaptureContext(route.Target);
         var token = _turn = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var firstTurn = conversation.Messages.Count == 0;
-        var assembler = new ReplyAccumulator(selected, route.Target, DateTimeOffset.UtcNow);
+        var sentAt = DateTimeOffset.UtcNow;
+        var assembler = new ReplyAccumulator(selected, route.Target, sentAt);
         var instructions = route.Target != ChatTarget.Gateway ? null
             : _agentMode ? SelectedAgentDefinition?.Instructions : ActiveChatInstructions(selected);
         var inlineAgent = route.Target == ChatTarget.Agents ? InlineChatAgent() : null;
         var completed = false;
         if (!_agentMode) _selectedModelId = selected.Id;
         conversation.SetChatSelection(route, _agentMode ? _selectedAgentKey : null, selected.Id);
-        conversation.Messages.Add(PortableConversations.TextMessage(Role.user, input, timestamp: DateTimeOffset.UtcNow));
+        var messageSent = PortableConversations.TextMessage(Role.user, input, timestamp: sentAt);
+        conversation.Messages.Add(messageSent);
         _prompt.Text = "";
-        AppendUserTurn(input);
+        AppendUserTurn(messageSent);
         var providerId = ReplyIdentity.ProviderId(conversation.Target, selected);
         var output = AppendReply(conversation.Target, selected.Id, providerId);
+        SetMessageTime(output.Timestamp, ChatMessageTime.Read(messageSent));
         PlaceComposer();
         FollowTranscript();
         SetStatus("");
@@ -320,6 +330,7 @@ public sealed partial class MainWindow
                 {
                     _turns.Children.Remove(output.Root);
                     _replyViews.Remove(output);
+                    _messageTimes.Remove(output.Timestamp);
                     var last = _replyViews.LastOrDefault();
                     if (last?.Message is { } previous && conversation.Messages.LastOrDefault() == previous)
                         UpdateReply(last, previous, live: false, foldTrailing: true);

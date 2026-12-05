@@ -1,11 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <StreaikEdition>CloudByok</StreaikEdition>
+    <StreaikIncludeShell>false</StreaikIncludeShell>
   </PropertyGroup>
   <Import Project="../../src/Streaik.Windows/WinUI.Shared.props" />
   <ItemGroup>
-    <Compile Remove="$(StreaikShell)*.cs;$(StreaikShell)Byok/Edition.cs" />
-    <Page Remove="$(StreaikShell)MainWindow.xaml" />
     <Compile Include="*.cs;$(StreaikShell)ChatChartJson.cs;$(StreaikShell)NativeChartAppearance.cs;$(StreaikShell)ReplyMarkdown.cs" />
   </ItemGroup>
 </Project>

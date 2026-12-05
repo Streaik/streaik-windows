@@ -27,6 +27,27 @@ var conversation = new Conversation { Model = model.Id,
 var identity = RequestUserIdentity.FromEntra(" Taylor Smith ", " taylor@example.test ", "different@example.test", "local-id", "home-id");
 var timezone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Amsterdam");
 var instant = new DateTimeOffset(2026, 12, 1, 23, 4, 5, 6, TimeSpan.Zero);
+var timedUser = PortableConversations.TextMessage(Role.user, "Hello", timestamp: instant);
+var timedReply = new ReplyAccumulator(model, ChatTarget.Gateway, instant).Snapshot(completed: false);
+var timedConversation = PortableConversations.Parse(PortableConversations.Write(new Conversation { Messages = [timedUser, timedReply] }));
+Check(ChatMessageTime.Read(timedUser) == instant && ChatMessageTime.Read(timedReply) == instant
+    && timedConversation.Messages.All(message => ChatMessageTime.Read(message) == instant),
+    "Relative timestamps must use the same metadata for live messages and reopened history.");
+Check(ChatMessageTime.Read(PortableConversations.TextMessage(Role.user, "Imported")) is null,
+    "Older messages must not receive an invented timestamp.");
+var importedMetadata = new Dictionary<string, object> { ["timestamp"] = JsonSerializer.SerializeToElement("2026-12-02T00:04:05.006+01:00") };
+var importedTime = new UIMessage { Id = "imported", Role = Role.user, Parts = [], Metadata = importedMetadata };
+Check(ChatMessageTime.Read(importedTime) == instant, "An imported timestamp with an offset did not resolve to the original instant.");
+importedMetadata["timestamp"] = "12:30";
+Check(ChatMessageTime.Read(importedTime) is null, "Invalid metadata must not be interpreted as today's date.");
+foreach (var (age, expected) in new (TimeSpan, string)[]
+{
+    (TimeSpan.FromMinutes(-1), "Just now"), (TimeSpan.FromSeconds(59), "Just now"),
+    (TimeSpan.FromMinutes(1), "1 min ago"), (TimeSpan.FromMinutes(59), "59 min ago"),
+    (TimeSpan.FromHours(1), "1 hr ago"), (TimeSpan.FromHours(23), "23 hr ago"),
+    (TimeSpan.FromDays(1), "1 day ago"), (TimeSpan.FromDays(2), "2 days ago"),
+    (TimeSpan.FromDays(7), "1 week ago"), (TimeSpan.FromDays(30), "1 month ago"), (TimeSpan.FromDays(365), "1 year ago")
+}) Check(ChatMessageTime.Relative(instant, instant + age) == expected, $"Incorrect relative timestamp for age {age}.");
 var context = RequestContext.Capture("Streaik", "nl", true, identity, instant, timezone);
 const string systemJson = """{"systemInformation":{"appName":"Streaik","timezone":"Europe/Amsterdam","utcNow":"2026-12-01T23:04:05.006Z","localNow":"02/12/2026, 00:04:05"}}""";
 const string userJson = """{"preferredLanguage":"nl","darkMode":true,"name":"Taylor Smith","email":"taylor@example.test"}""";

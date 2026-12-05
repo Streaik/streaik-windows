@@ -76,9 +76,10 @@ public sealed partial class MainWindow
             ? ContentAlignment.Vertical : ContentAlignment.Right;
         general.Children.Add(colorMode);
 #if STREAIK_CLOUD
-        var retry = new Button { Content = "Refresh models", HorizontalAlignment = HorizontalAlignment.Left };
+        var agentBackend = Edition.CloudAgentBackend is { } agents ? agents.AbsoluteUri : "Not configured";
+        var retry = new Button { Content = "Refresh connection", HorizontalAlignment = HorizontalAlignment.Left };
         retry.Click += async (_, _) => await ConnectAsync();
-        general.Children.Add(SettingsGroup("Connection", $"Uses {Edition.CloudGateway}. No services run on this PC.", retry));
+        general.Children.Add(SettingsGroup("Connection", $"Configured at build time.\nGateway: {Edition.CloudGateway.AbsoluteUri}\nAgent backend: {agentBackend}", retry));
         refreshActions.Add(() => retry.IsEnabled = CanChangeConnection);
 #elif STREAIK_BYOK
         var bundled = new ToggleSwitch { Header = "Use bundled Gateway and Agents", IsOn = _preferences.UseBundledRuntimes };

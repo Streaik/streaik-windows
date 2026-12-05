@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Streaik.Client;
 using Windows.Storage;
 using Windows.Storage.Pickers;
@@ -7,6 +8,12 @@ namespace Streaik.Windows;
 public sealed partial class MainWindow
 {
     private bool _transferring;
+
+    private void SetHistoryTransferStatus(string message)
+    {
+        HistoryTransferStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        HistoryTransferStatus.Text = message;
+    }
 
     private async Task ExportConversationAsync(string profile, string id)
     {
@@ -21,9 +28,9 @@ public sealed partial class MainWindow
             picker.FileTypeChoices.Add("Conversation JSON", new List<string> { ".json" });
             if (await picker.PickSaveFileAsync() is not { } file || _closed || _edition.Profile != profile) return;
             await FileIO.WriteTextAsync(file, PortableConversations.Write(conversation));
-            if (!_closed) HistoryTransferStatus.Text = "Conversation exported.";
+            if (!_closed) SetHistoryTransferStatus("Conversation exported.");
         }
-        catch (Exception e) when (IsTransferError(e)) { if (!_closed) HistoryTransferStatus.Text = "Windows could not export this conversation."; }
+        catch (Exception e) when (IsTransferError(e)) { if (!_closed) SetHistoryTransferStatus("Windows could not export this conversation."); }
         finally { _transferring = false; }
     }
 

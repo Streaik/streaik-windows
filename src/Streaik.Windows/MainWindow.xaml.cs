@@ -58,6 +58,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            _messageTimeTimer.Stop();
             _lifetime.Cancel();
             _edition.Dispose();
         };
@@ -93,8 +94,8 @@ public sealed partial class MainWindow : Window
                 _agentCatalogReady = true;
             }));
 #if STREAIK_CLOUD
-            SetStatus(_edition.Gateway is null ? "Add a provider key in Settings → API keys to start chatting through the cloud Gateway."
-                : _models.Count == 0 ? "The cloud Gateway returned no models. Check your provider keys." : "");
+            SetStatus(_edition.Gateway is null ? "Add a provider key in Settings → API keys to start chatting through the Gateway."
+                : _models.Count == 0 ? "The Gateway returned no models. Check your provider keys." : "");
 #elif STREAIK_BYOK
             SetStatus(!_preferences.UseBundledRuntimes ? "Bundled runtimes are off. Re-enable them in Settings to chat in this version."
                 : _models.Count == 0 ? "Add a provider key in Settings → API keys to start chatting." : "");
@@ -113,7 +114,7 @@ public sealed partial class MainWindow : Window
                 if (previousProfile != _edition.Profile)
                 {
                     LoadAgentChoices();
-                    HistoryTransferStatus.Text = "";
+                    SetHistoryTransferStatus("");
                     RestoreChatMode(new());
                     ResetConversation();
                     ResetImagesForProfile();

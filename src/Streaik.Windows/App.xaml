@@ -17,6 +17,10 @@
                 <Setter Property="CornerRadius" Value="4" />
                 <Setter Property="Padding" Value="6,3" />
             </Style>
+            <Style x:Key="ChatTimestampStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
             <Style x:Key="UserChatBubbleStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource ControlFillColorSecondaryBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />

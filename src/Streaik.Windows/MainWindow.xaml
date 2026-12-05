@@ -31,7 +31,7 @@
         </Border>
         <SplitView x:Name="Layout" Grid.Column="1" DisplayMode="Inline" OpenPaneLength="245" PaneClosed="HistoryClosed">
             <SplitView.Pane>
-                <Grid Padding="12" RowSpacing="8">
+                <Grid Padding="12">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -41,9 +41,10 @@
                             <fluent:FluentIcon Icon="Search" FontSize="18" />
                         </Button>
                     </Grid>
-                    <TextBox x:Name="HistorySearch" Grid.Row="1" PlaceholderText="Search chats" Visibility="Collapsed"
+                    <TextBox x:Name="HistorySearch" Grid.Row="1" Margin="0,8,0,0" PlaceholderText="Search chats" Visibility="Collapsed"
                         TextChanged="HistorySearchChanged" AutomationProperties.Name="Search chats" />
-                    <TextBlock x:Name="HistoryTransferStatus" Grid.Row="2" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="HistoryTransferStatus" Grid.Row="2" Margin="0,8,0,0" Visibility="Collapsed"
+                        TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                     <ScrollViewer Grid.Row="3" HorizontalScrollMode="Disabled" VerticalScrollMode="Auto">
                         <StackPanel x:Name="HistoryItems" Spacing="4" />
                     </ScrollViewer>

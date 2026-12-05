@@ -16,7 +16,8 @@ public sealed partial class MainWindow
         public string? Model { get; } = model;
         public string? Provider { get; } = provider;
         public StackPanel Root { get; } = new() { Spacing = 6 };
-        public Grid Header { get; } = new();
+        public Grid Header { get; } = new() { HorizontalAlignment = HorizontalAlignment.Left };
+        public TextBlock Timestamp { get; } = TimestampLabel();
         public StackPanel Body { get; } = new() { Spacing = 8 };
         public StackPanel Actions { get; } = new() { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
         public StackPanel Badges { get; } = new() { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
@@ -83,6 +84,9 @@ public sealed partial class MainWindow
         {
             view.Header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             view.Header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            view.Header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            Grid.SetColumn(view.Timestamp, 2);
+            view.Timestamp.Margin = new(8, 0, 0, 0);
         }
         var label = BodyText(ReplyIdentity.DisplayModelId(view.Target, view.Model, view.Provider, false) ?? "Assistant");
         label.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
@@ -97,10 +101,12 @@ public sealed partial class MainWindow
         }
         Grid.SetColumn(label, 1);
         view.Header.Children.Add(label);
+        view.Header.Children.Add(view.Timestamp);
     }
 
     private void UpdateReply(ReplyView view, UIMessage message, bool live, bool foldTrailing)
     {
+        if (view.Message?.Id != message.Id) SetMessageTime(view.Timestamp, ChatMessageTime.Read(message));
         view.Message = message;
         view.Live = live;
         view.FoldTrailing = foldTrailing;

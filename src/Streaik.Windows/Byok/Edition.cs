@@ -1,4 +1,5 @@
 using System.Net.Http;
+using System.Reflection;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -11,7 +12,9 @@ internal sealed class Edition : IEditionSession
 {
     internal const string Id = "byok";
 #if STREAIK_CLOUD
-    internal const string CloudGateway = "https://ai.streaik.net/";
+    internal static Uri CloudGateway { get; } = ReadEndpoint("StreaikGatewayUrl")
+        ?? throw new InvalidOperationException("The Cloud BYOK build is missing its Gateway URL.");
+    internal static Uri? CloudAgentBackend { get; } = ReadEndpoint("StreaikAgentBackendUrl");
     private readonly HttpClient _http = IEditionSession.CreateRemoteClient();
 #else
     private readonly RuntimePair _runtimes = new();
@@ -37,12 +40,18 @@ internal sealed class Edition : IEditionSession
     public Task StartAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        Gateway = null;
-        Gateway = _keys.Providers.Any()
-            ? new(_http, new Uri(CloudGateway), (request, access, _) => AddKeys(request, access, false))
-            : null;
+        Gateway = Agents = null;
+        if (_keys.Providers.Any())
+        {
+            Gateway = new(_http, CloudGateway, (request, access, _) => AddKeys(request, access, false));
+            if (CloudAgentBackend is { } agents)
+                Agents = new(_http, agents, (request, access, _) => AddKeys(request, access, true));
+        }
         return Task.CompletedTask;
     }
+
+    private static Uri? ReadEndpoint(string key) => typeof(Edition).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .FirstOrDefault(attribute => attribute.Key == key)?.Value is { } value ? new Uri(value, UriKind.Absolute) : null;
 
     public void Dispose() => _http.Dispose();
 #else

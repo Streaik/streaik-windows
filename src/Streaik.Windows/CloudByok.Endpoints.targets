@@ -1,0 +1,60 @@
+<Project>
+  <UsingTask TaskName="ValidateStreaikCloudEndpoints" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <GatewayUrl ParameterType="System.String" />
+      <AgentBackendUrl ParameterType="System.String" />
+      <GatewayBase ParameterType="System.String" Output="true" />
+      <AgentBackendBase ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        bool IsLoopbackHttp(Uri uri)
+        {
+            if (uri.Scheme != Uri.UriSchemeHttp || !uri.IsLoopback) return false;
+            if (uri.HostNameType == UriHostNameType.IPv4 || uri.HostNameType == UriHostNameType.IPv6) return true;
+
+            // Uri canonicalizes the hostname "loopback" to "localhost". Require the explicit name.
+            const string localhost = "http://localhost";
+            var original = uri.OriginalString;
+            return original.StartsWith(localhost, StringComparison.OrdinalIgnoreCase)
+                && (original.Length == localhost.Length || original[localhost.Length] == ':' || original[localhost.Length] == '/');
+        }
+
+        string Normalize(string value, string property, bool required)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                if (required) Log.LogError("Cloud BYOK requires an explicit {0}. Set -p:{0}=<base URL>.", property);
+                return null;
+            }
+
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || !uri.IsWellFormedOriginalString()
+                || uri.Host.Length == 0 || uri.UserInfo.Length != 0 || uri.GetLeftPart(UriPartial.Authority).Contains("@")
+                || uri.Query.Length != 0 || uri.Fragment.Length != 0
+                || (uri.Scheme != Uri.UriSchemeHttps && !IsLoopbackHttp(uri)))
+            {
+                Log.LogError("{0} must be an absolute HTTPS base URL (HTTP is allowed only on localhost or a loopback IP). Do not include credentials, a query string, or a fragment.", property);
+                return null;
+            }
+
+            return uri.AbsoluteUri.EndsWith("/", StringComparison.Ordinal) ? uri.AbsoluteUri : uri.AbsoluteUri + "/";
+        }
+
+        GatewayBase = Normalize(GatewayUrl, "StreaikGatewayUrl", required: true);
+        AgentBackendBase = Normalize(AgentBackendUrl, "StreaikAgentBackendUrl", required: false);
+        Success = !Log.HasLoggedErrors;
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="ConfigureStreaikCloudEndpoints" BeforeTargets="PrepareForBuild;GetAssemblyAttributes" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ValidateStreaikCloudEndpoints GatewayUrl="$(StreaikGatewayUrl)" AgentBackendUrl="$(StreaikAgentBackendUrl)">
+      <Output TaskParameter="GatewayBase" PropertyName="_StreaikGatewayBase" />
+      <Output TaskParameter="AgentBackendBase" PropertyName="_StreaikAgentBackendBase" />
+    </ValidateStreaikCloudEndpoints>
+    <ItemGroup>
+      <AssemblyMetadata Include="StreaikGatewayUrl" Value="$(_StreaikGatewayBase)" />
+      <AssemblyMetadata Include="StreaikAgentBackendUrl" Value="$(_StreaikAgentBackendBase)" Condition="'$(_StreaikAgentBackendBase)' != ''" />
+    </ItemGroup>
+  </Target>
+</Project>
