@@ -38,8 +38,9 @@ public sealed record AppAgentEntry(string Id, AppAgentDefinition Definition)
 public sealed record AppAgentRole(string Id, string Label, string? DefaultAgentId)
 {
     public const string Welcome = "welcome-message", ConversationName = "conversation-name", Chat = "chat", Image = "image";
+    public const string SelectModel = "select-model", SelectAgent = "select-agent", SelectRoute = "select-route";
     [JsonIgnore] public string? DefaultKey => DefaultAgentId is null ? null : $"sample:{DefaultAgentId}";
-    [JsonIgnore] public bool RunsOnWindows => Id is Welcome or ConversationName or Chat or Image;
+    [JsonIgnore] public bool RunsOnWindows => Id is Welcome or ConversationName or Chat or Image or SelectModel or SelectAgent or SelectRoute;
 }
 
 public sealed record AppAgentChoice(bool Enabled = true, string? AgentKey = null);

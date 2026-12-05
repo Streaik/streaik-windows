@@ -23,6 +23,9 @@ public sealed class Preferences
     public bool ShowProviderLogo { get; set; } = true;
     public bool ShowMetrics { get; set; }
     public bool ShowDecisions { get; set; }
+    public DecisionEndpoint DecisionEndpoint { get; set; } = DecisionEndpoint.V1;
+    public DecisionExecution DecisionExecution { get; set; }
+    public bool RouteDecision { get; set; }
     public ToolOutputPreferences ToolOutput { get; set; } = new();
 }
 
@@ -33,6 +36,8 @@ public sealed class LocalState(string editionDirectory)
     {
         var preferences = Read<Preferences>(Path.Combine(editionDirectory, "settings.json")) ?? new();
         preferences.ToolOutput ??= new();
+        if (!Enum.IsDefined(preferences.DecisionEndpoint)) preferences.DecisionEndpoint = DecisionEndpoint.V1;
+        if (!Enum.IsDefined(preferences.DecisionExecution)) preferences.DecisionExecution = DecisionExecution.Client;
         return preferences;
     }
     public void Save(Preferences preferences) => Write(Path.Combine(editionDirectory, "settings.json"), preferences);

@@ -32,13 +32,18 @@ public sealed class Conversation
     }
     [JsonIgnore] public string? AgentKey => Hint("agentKey") ?? (Target == ChatTarget.Agents && Model is { } id ? $"remote:{id}" : null);
     [JsonIgnore] public ChatProtocol? AgentProtocol => AgentChatRoute.ParseTransport(Hint("agentProtocol"));
+    [JsonIgnore] public AgentChatRoute? RequestedAgentRoute => PortableConversations.Value(WindowsMetadata, "agentRouteDefault").ValueKind == JsonValueKind.True
+        ? null : AgentProtocol is { } protocol ? new(Target, protocol) : null;
+    [JsonIgnore] public string[]? ModelCandidates => CandidateHint("modelCandidates");
+    [JsonIgnore] public string[]? AgentCandidates => CandidateHint("agentCandidates");
 
     public ChatTarget TargetFor(UIMessage message) => PortableConversations.MetadataString(message, ReplyTarget) switch
     {
         "agents" => ChatTarget.Agents, "gateway" => ChatTarget.Gateway, _ => Target
     };
 
-    public void SetChatSelection(AgentChatRoute route, string? agentKey, string model)
+    public void SetChatSelection(AgentChatRoute route, string? agentKey, string model, string[]? modelCandidates = null,
+        string[]? agentCandidates = null, ChatProtocol? originalProtocol = null, bool agentRouteDefault = false)
     {
         if (Target != route.Target)
         {
@@ -54,13 +59,26 @@ public sealed class Conversation
         }
         Target = route.Target;
         SetHint("agentKey", agentKey);
-        SetHint("agentProtocol", agentKey is null ? null : route.Protocol.Path());
+        SetHint("agentProtocol", agentKey is null ? null : (originalProtocol ?? route.Protocol).Path());
+        SetHint<bool?>("agentRouteDefault", agentKey is not null && agentRouteDefault ? true : null);
+        RememberChatCandidates(modelCandidates, agentCandidates);
         Model = model;
     }
 
-    private string? Hint(string key) => Metadata?.TryGetValue(WindowsHints, out var hints) == true ? PortableConversations.String(hints, key) : null;
+    public void RememberChatCandidates(string[]? modelCandidates, string[]? agentCandidates)
+    {
+        SetHint("modelCandidates", modelCandidates is { Length: > 1 } ? modelCandidates : null);
+        SetHint("agentCandidates", agentCandidates is { Length: > 1 } ? agentCandidates : null);
+    }
 
-    private void SetHint(string key, string? value)
+    private JsonElement WindowsMetadata => Metadata?.GetValueOrDefault(WindowsHints) ?? default;
+    private string? Hint(string key) => PortableConversations.String(WindowsMetadata, key);
+
+    private string[]? CandidateHint(string key) => PortableConversations.Value(WindowsMetadata, key) is
+        { ValueKind: JsonValueKind.Array } values ? values.EnumerateArray().Where(value => value.ValueKind == JsonValueKind.String)
+            .Select(value => value.GetString()!).Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.Ordinal).ToArray() : null;
+
+    private void SetHint<T>(string key, T? value)
     {
         var hints = Get<Dictionary<string, JsonElement>>(WindowsHints) ?? [];
         if (value is null) hints.Remove(key);

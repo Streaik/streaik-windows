@@ -27,6 +27,7 @@ public sealed partial class MainWindow
 #endif
         sections.Add(("Chat", Icon.Chat, BuildChatPreferences()));
         if (_appAgentCatalog.Roles.Length > 0) sections.Add(("Agents", Icon.Bot, BuildAgentSettings(refreshActions)));
+        sections.Add(("Decisions", Icon.BrainCircuit, BuildDecisionSettings(refreshActions)));
 
         _refreshSettingsConnectionActions = () => refreshActions.ForEach(refresh => refresh());
         try
@@ -147,6 +148,37 @@ public sealed partial class MainWindow
                 if (refresh) RefreshChatPresentation();
             };
             return toggle;
+        }
+    }
+
+    private FrameworkElement BuildDecisionSettings(List<Action> refreshActions)
+    {
+        var panel = new StackPanel { Spacing = 12 };
+        var execution = new ComboBox { Header = "Execution", ItemsSource = new[] { "Client", "Hosted" }, SelectedIndex = (int)_preferences.DecisionExecution };
+        AutomationProperties.SetName(execution, "Execution");
+        var route = LabelSwitch("Route decision", _preferences.RouteDecision);
+        execution.SelectionChanged += (_, _) =>
+        {
+            if (!CanChangeConnection || execution.SelectedIndex < 0) return;
+            _preferences.DecisionExecution = (DecisionExecution)execution.SelectedIndex;
+            SavePreferences();
+            Refresh();
+        };
+        route.Toggled += (_, _) =>
+        {
+            if (!CanChangeConnection || _preferences.DecisionExecution != DecisionExecution.Client) return;
+            _preferences.RouteDecision = route.IsOn;
+            SavePreferences();
+        };
+        panel.Children.Add(execution);
+        panel.Children.Add(route);
+        refreshActions.Add(Refresh);
+        return panel;
+
+        void Refresh()
+        {
+            execution.IsEnabled = CanChangeConnection;
+            route.IsEnabled = CanChangeConnection && _preferences.DecisionExecution == DecisionExecution.Client;
         }
     }
 

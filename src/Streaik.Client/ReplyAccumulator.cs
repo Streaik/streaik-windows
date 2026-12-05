@@ -6,14 +6,19 @@ using Streaik.Vercel.Models;
 namespace Streaik.Client;
 
 /// <summary>Reduces stream chunks to ordered Vercel UI parts. Tool events are data only.</summary>
-public sealed class ReplyAccumulator(CatalogItem model, ChatTarget target, DateTimeOffset timestamp)
+public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, DateTimeOffset timestamp)
 {
     private readonly List<PartState> _parts = [];
     private readonly Dictionary<(string Type, string Id), PartState> _live = [];
     private readonly Dictionary<string, object> _metadata = [];
     private readonly Dictionary<string, JsonElement> _nativeUsage = [];
     private string _id = Guid.NewGuid().ToString();
+    private CatalogItem? _model = model;
     public string? FinishReason { get; private set; }
+
+    internal void SetAnswerModel(CatalogItem selected) => _model = selected;
+
+    public void PrependDecision(UIMessagePart part) => _parts.Insert(0, new(Node(PortableConversations.Element(part))));
 
     internal void Reset()
     {
@@ -165,10 +170,12 @@ public sealed class ReplyAccumulator(CatalogItem model, ChatTarget target, DateT
     {
         var metadata = new Dictionary<string, object>(_metadata)
         {
-            ["model"] = model.Id, ["timestamp"] = PortableConversations.Timestamp(timestamp)
+            ["timestamp"] = PortableConversations.Timestamp(timestamp)
         };
+        if (_model is { } answer) metadata["model"] = answer.Id;
+        else { metadata.Remove("model"); metadata.Remove("provider"); }
         if (_nativeUsage.Count != 0) metadata["usage"] = JsonSerializer.SerializeToElement(_nativeUsage);
-        if (ReplyIdentity.ProviderId(target, model) is { } provider) metadata["provider"] = provider;
+        if (_model is { } selected && ReplyIdentity.ProviderId(target, selected) is { } provider) metadata["provider"] = provider;
         if (!completed) metadata["streaikWindows"] = new { partial = true };
         var parts = new List<UIMessagePart>();
         foreach (var part in _parts) parts.Add(part.Snapshot(completed));

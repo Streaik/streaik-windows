@@ -10,7 +10,183 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://openai.com"
+      "homepageOrigin": "https://openai.com",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses"
+      ],
+      "tokenPricing": {
+        "openai/gpt-6.1-terra": {
+          "input": 0.000001,
+          "output": 0.000005,
+          "cacheRead": 5e-8,
+          "cacheWrite": 0.00000125
+        },
+        "openai/gpt-6-astra": {
+          "input": 0.00001,
+          "output": 0.00005,
+          "cacheRead": 0.000001,
+          "cacheWrite": 0.0000125
+        },
+        "openai/gpt-5.2-2025-12-11": {
+          "input": 0.00000175,
+          "output": 0.000014,
+          "cacheRead": 1.75e-7
+        },
+        "openai/gpt-5.2": {
+          "input": 0.00000175,
+          "output": 0.000014,
+          "cacheRead": 1.75e-7
+        },
+        "openai/gpt-5.2-pro": {
+          "input": 0.000021,
+          "output": 0.000168
+        },
+        "openai/gpt-5-mini": {
+          "input": 2.5e-7,
+          "output": 0.000002,
+          "cacheRead": 2.5e-8
+        },
+        "openai/gpt-5.2-chat-latest": {
+          "input": 0.00000175,
+          "output": 0.000014,
+          "cacheRead": 1.75e-7
+        },
+        "openai/gpt-5.1-chat-latest": {
+          "input": 0.00000125,
+          "output": 0.00001,
+          "cacheRead": 1.25e-7
+        },
+        "openai/gpt-5-chat-latest": {
+          "input": 0.00000125,
+          "output": 0.00001,
+          "cacheRead": 1.25e-7
+        },
+        "openai/gpt-5.2-codex": {
+          "input": 0.00000175,
+          "output": 0.000014,
+          "cacheRead": 1.75e-7
+        },
+        "openai/gpt-5.1-codex-max": {
+          "input": 0.00000125,
+          "output": 0.00001,
+          "cacheRead": 1.25e-7
+        },
+        "openai/gpt-5.5-2026-04-23": {
+          "input": 0.000005,
+          "output": 0.00003,
+          "cacheRead": 5e-7
+        },
+        "openai/gpt-5.5": {
+          "input": 0.000005,
+          "output": 0.00003,
+          "cacheRead": 5e-7
+        },
+        "openai/gpt-5.4": {
+          "input": 0.0000025,
+          "output": 0.000015,
+          "cacheRead": 2.5e-7
+        },
+        "openai/gpt-5.4-2026-03-05": {
+          "input": 0.0000025,
+          "output": 0.000015,
+          "cacheRead": 2.5e-7
+        },
+        "openai/gpt-5.4-mini": {
+          "input": 7.5e-7,
+          "output": 0.0000045,
+          "cacheRead": 7.5e-8
+        },
+        "openai/gpt-5.4-mini-2026-03-17": {
+          "input": 7.5e-7,
+          "output": 0.0000045,
+          "cacheRead": 7.5e-8
+        },
+        "openai/gpt-5.4-nano": {
+          "input": 2e-7,
+          "output": 0.00000125,
+          "cacheRead": 2e-8
+        },
+        "openai/gpt-5.4-nano-2026-03-17": {
+          "input": 2e-7,
+          "output": 0.00000125,
+          "cacheRead": 2e-8
+        },
+        "openai/gpt-5.3-chat-latest": {
+          "input": 0.00000175,
+          "output": 0.000014,
+          "cacheRead": 1.75e-7
+        },
+        "openai/gpt-5.3-codex": {
+          "input": 0.00000175,
+          "output": 0.000014,
+          "cacheRead": 1.75e-7
+        },
+        "openai/gpt-5.6-sol": {
+          "input": 0.000004,
+          "output": 0.00002,
+          "cacheRead": 4e-7,
+          "cacheWrite": 0.000005
+        },
+        "openai/gpt-5.6-terra": {
+          "input": 0.000002,
+          "output": 0.000012,
+          "cacheRead": 2e-7,
+          "cacheWrite": 0.0000025
+        },
+        "openai/gpt-5.6-luna": {
+          "input": 2e-7,
+          "output": 0.0000012,
+          "cacheRead": 2e-8,
+          "cacheWrite": 2.5e-7
+        },
+        "openai/gpt-6-sol": {
+          "input": 0.000002,
+          "output": 0.00001,
+          "cacheRead": 2e-7,
+          "cacheWrite": 0.0000025
+        },
+        "openai/gpt-6-luna": {
+          "input": 1e-7,
+          "output": 5e-7,
+          "cacheRead": 1e-8,
+          "cacheWrite": 1.25e-7
+        },
+        "openai/gpt-6.1-sol": {
+          "input": 0.000002,
+          "output": 0.00001,
+          "cacheRead": 1e-7,
+          "cacheWrite": 0.0000025
+        },
+        "openai/gpt-6.2-sol": {
+          "input": 0.000002,
+          "output": 0.00001,
+          "cacheRead": 1e-7,
+          "cacheWrite": 0.0000025
+        },
+        "openai/gpt-6.2-astra-healthcare": {
+          "input": 0.000008,
+          "output": 0.00004,
+          "cacheRead": 4e-7,
+          "cacheWrite": 0.00001
+        },
+        "openai/gpt-6.2-sol-healthcare": {
+          "input": 0.000002,
+          "output": 0.00001,
+          "cacheRead": 1e-7,
+          "cacheWrite": 0.0000025
+        },
+        "openai/gpt-6-astra-healthcare": {
+          "input": 0.00001,
+          "output": 0.00005,
+          "cacheRead": 0.000001
+        },
+        "openai/gpt-6.1-sol-healthcare": {
+          "input": 0.000002,
+          "output": 0.00001,
+          "cacheRead": 1e-7
+        }
+      }
     },
     {
       "id": "anthropic",
@@ -21,7 +197,96 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://www.anthropic.com"
+      "homepageOrigin": "https://www.anthropic.com",
+      "chatEndpoints": [
+        "/v1/messages"
+      ],
+      "tokenPricing": {
+        "anthropic/claude-mythos-5-1": {
+          "input": 0.00001,
+          "output": 0.00005,
+          "cacheRead": 2.5e-7,
+          "cacheWrite": 0.0000125
+        },
+        "anthropic/claude-mythos-5": {
+          "input": 0.00001,
+          "output": 0.00005,
+          "cacheRead": 0.000001,
+          "cacheWrite": 0.0000125
+        },
+        "anthropic/claude-haiku-5-5": {
+          "input": 1e-7,
+          "output": 5e-7,
+          "cacheRead": 1e-8,
+          "cacheWrite": 1.25e-7
+        },
+        "anthropic/claude-sonnet-5-5": {
+          "input": 0.000002,
+          "output": 0.00001,
+          "cacheRead": 1e-7,
+          "cacheWrite": 0.0000025
+        },
+        "anthropic/claude-opus-5-5": {
+          "input": 0.000004,
+          "output": 0.00002,
+          "cacheRead": 2e-7,
+          "cacheWrite": 0.000005
+        },
+        "anthropic/claude-opus-5": {
+          "input": 0.000005,
+          "output": 0.000025,
+          "cacheRead": 5e-7,
+          "cacheWrite": 0.00000625
+        },
+        "anthropic/claude-opus-4-8": {
+          "input": 0.000005,
+          "output": 0.000025,
+          "cacheRead": 5e-7,
+          "cacheWrite": 0.00000625
+        },
+        "anthropic/claude-opus-4-7": {
+          "input": 0.000005,
+          "output": 0.000025,
+          "cacheRead": 5e-7,
+          "cacheWrite": 0.00000625
+        },
+        "anthropic/claude-sonnet-4-6": {
+          "input": 0.000003,
+          "output": 0.000015,
+          "cacheRead": 3e-7,
+          "cacheWrite": 0.00000375
+        },
+        "anthropic/claude-opus-4-6": {
+          "input": 0.000005,
+          "output": 0.000025
+        },
+        "anthropic/claude-opus-4-5-20251101": {
+          "input": 0.000005,
+          "output": 0.000025
+        },
+        "anthropic/claude-haiku-4-5-20251001": {
+          "input": 0.000001,
+          "output": 0.000005
+        },
+        "anthropic/claude-fable-5-1": {
+          "input": 0.00001,
+          "output": 0.00005,
+          "cacheRead": 2.5e-7,
+          "cacheWrite": 0.0000125
+        },
+        "anthropic/claude-fable-5": {
+          "input": 0.00001,
+          "output": 0.00005,
+          "cacheRead": 0.000001,
+          "cacheWrite": 0.0000125
+        },
+        "anthropic/claude-sonnet-5": {
+          "input": 0.000002,
+          "output": 0.00001,
+          "cacheRead": 2e-7,
+          "cacheWrite": 0.0000025
+        }
+      }
     },
     {
       "id": "deepgram",
@@ -54,7 +319,10 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://openrouter.ai"
+      "homepageOrigin": "https://openrouter.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "fireworks",
@@ -138,14 +406,20 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://greenjoules.cloud"
+      "homepageOrigin": "https://greenjoules.cloud",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "raven",
       "name": "Raven",
       "description": "OpenAI-compatible inference for chat, embeddings and reranking.",
       "category": "inference_compute",
-      "homepageOrigin": "https://raven.graphn.ai"
+      "homepageOrigin": "https://raven.graphn.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "juicefactory",
@@ -156,14 +430,22 @@
       "regions": [
         "Europe"
       ],
-      "homepageOrigin": "https://juicefactory.ai"
+      "homepageOrigin": "https://juicefactory.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "paperinstruments",
       "name": "PaperInstruments",
       "description": "Ultramarine model API with native streaming Chat Completions, Responses, and Anthropic Messages support.",
       "category": "model_provider",
-      "homepageOrigin": "https://paperinstruments.com"
+      "homepageOrigin": "https://paperinstruments.com",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages"
+      ]
     },
     {
       "id": "coralbricks",
@@ -177,7 +459,10 @@
       "name": "Particle",
       "description": "OpenAI-compatible inference for Particle-1, DeepSeek V4.1 Flash, and GLM 5.3 Flash with 1M-token context, reasoning, vision, and tool use.",
       "category": "model_provider",
-      "homepageOrigin": "https://particle.ai"
+      "homepageOrigin": "https://particle.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "upivia",
@@ -504,7 +789,11 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://doubleword.ai"
+      "homepageOrigin": "https://doubleword.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses"
+      ]
     },
     {
       "id": "routera",
@@ -871,7 +1160,10 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://rebyte.ai"
+      "homepageOrigin": "https://rebyte.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "rebytetasks",
@@ -925,7 +1217,10 @@
       "regions": [
         "Europe"
       ],
-      "homepageOrigin": "https://hostyourai.com"
+      "homepageOrigin": "https://hostyourai.com",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "myrouter",
@@ -1292,7 +1587,12 @@
         "Europe",
         "Asia"
       ],
-      "homepageOrigin": "https://opencode.ai"
+      "homepageOrigin": "https://opencode.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages"
+      ]
     },
     {
       "id": "wayscloud",
@@ -1441,7 +1741,10 @@
       "name": "XALEN",
       "description": "OpenAI-compatible AI gateway with frontier models and Vedika astrology models.",
       "category": "gateway_router",
-      "homepageOrigin": "https://xalen.io"
+      "homepageOrigin": "https://xalen.io",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "tiarina",
@@ -2408,7 +2711,12 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://mimo.xiaomi.com"
+      "homepageOrigin": "https://mimo.xiaomi.com",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ]
     },
     {
       "id": "vivgrid",
@@ -3019,7 +3327,10 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://www.sargalay.com"
+      "homepageOrigin": "https://www.sargalay.com",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "piapi",
@@ -3432,7 +3743,10 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://cline.bot"
+      "homepageOrigin": "https://cline.bot",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "paxalabs",
@@ -4191,7 +4505,12 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://infron.ai"
+      "homepageOrigin": "https://infron.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages"
+      ]
     },
     {
       "id": "edenai",
@@ -4628,7 +4947,12 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://apertis.ai"
+      "homepageOrigin": "https://apertis.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages"
+      ]
     },
     {
       "id": "modal",
@@ -5000,7 +5324,10 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://reka.ai"
+      "homepageOrigin": "https://reka.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "aicc",
@@ -5055,7 +5382,104 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://mistral.ai"
+      "homepageOrigin": "https://mistral.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses"
+      ],
+      "tokenPricing": {
+        "mistral/mistral-large-2512": {
+          "input": 5e-7,
+          "output": 0.0000015
+        },
+        "mistral/mistral-medium-3-5": {
+          "input": 0.0000015,
+          "output": 0.0000075
+        },
+        "mistral/mistral-large-4": {
+          "input": 0.00000136,
+          "output": 0.00000418,
+          "cacheRead": 1.4e-7
+        },
+        "mistral/mistral-small-2603": {
+          "input": 1.5e-7,
+          "output": 6e-7,
+          "cacheRead": 1.5e-8
+        },
+        "mistral/ministral-14b-2512": {
+          "input": 2e-7,
+          "output": 2e-7,
+          "cacheRead": 2e-8
+        },
+        "mistral/ministral-8b-2512": {
+          "input": 1.5e-7,
+          "output": 1.5e-7,
+          "cacheRead": 1.5e-8
+        },
+        "mistral/ministral-3b-2512": {
+          "input": 1e-7,
+          "output": 1e-7,
+          "cacheRead": 1e-8
+        },
+        "mistral/zai-glm-5-3": {
+          "input": 0.0000014,
+          "output": 0.0000044,
+          "cacheRead": 1.4e-7
+        },
+        "mistral/zai-glm-5-3-flash": {
+          "input": 1.5e-7,
+          "output": 5e-7,
+          "cacheRead": 3e-8
+        },
+        "mistral/mistral-large-latest": {
+          "input": 4.4e-7,
+          "output": 0.0000013
+        },
+        "mistral/mistral-small-latest": {
+          "input": 1.2e-7,
+          "output": 5e-7
+        },
+        "mistral/mistral-medium-latest": {
+          "input": 0.00000125,
+          "output": 0.0000064
+        },
+        "mistral/mistral-medium-3": {
+          "input": 0.00000125,
+          "output": 0.0000064
+        },
+        "mistral/mistral-medium-2508": {
+          "input": 4e-7,
+          "output": 0.000002
+        },
+        "mistral/mistral-medium-2505": {
+          "input": 4e-7,
+          "output": 0.000002
+        },
+        "mistral/magistral-medium-latest": {
+          "input": 0.000002,
+          "output": 0.000005
+        },
+        "mistral/magistral-medium-2509": {
+          "input": 0.000002,
+          "output": 0.000005
+        },
+        "mistral/magistral-small-latest": {
+          "input": 5e-7,
+          "output": 0.0000015
+        },
+        "mistral/magistral-small-2509": {
+          "input": 5e-7,
+          "output": 0.0000015
+        },
+        "mistral/codestral-latest": {
+          "input": 3e-7,
+          "output": 9e-7
+        },
+        "mistral/codestral-2508": {
+          "input": 3e-7,
+          "output": 9e-7
+        }
+      }
     },
     {
       "id": "lectoai",
@@ -5154,7 +5578,46 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://groq.com"
+      "homepageOrigin": "https://groq.com",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses"
+      ],
+      "tokenPricing": {
+        "groq/meta-llama/llama-4-scout-17b-16e-instruct": {
+          "input": 1.1e-7,
+          "output": 3.4e-7
+        },
+        "groq/openai/gpt-oss-20b": {
+          "input": 7.5e-8,
+          "output": 3e-7
+        },
+        "groq/openai/gpt-oss-safeguard-20b": {
+          "input": 7.5e-8,
+          "output": 3e-7
+        },
+        "groq/openai/gpt-oss-120b": {
+          "input": 1.5e-7,
+          "output": 6e-7
+        },
+        "groq/qwen/qwen3-32b": {
+          "input": 2.9e-7,
+          "output": 5.9e-7
+        },
+        "groq/llama-3.3-70b-versatile": {
+          "input": 5.9e-7,
+          "output": 7.9e-7
+        },
+        "groq/llama-3.1-8b-instant": {
+          "input": 5e-8,
+          "output": 8e-8
+        },
+        "groq/moonshotai/kimi-k2-instruct-0905": {
+          "input": 0.000001,
+          "output": 0.000003,
+          "cacheRead": 5e-7
+        }
+      }
     },
     {
       "id": "spacexsi",
@@ -5165,7 +5628,12 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://x.ai"
+      "homepageOrigin": "https://x.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses"
+      ],
+      "tokenPricing": {}
     },
     {
       "id": "hyperrouter",
@@ -5186,7 +5654,10 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://www.together.ai"
+      "homepageOrigin": "https://www.together.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "researchagent",
@@ -5241,7 +5712,11 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://www.siliconflow.com"
+      "homepageOrigin": "https://www.siliconflow.com",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/messages"
+      ]
     },
     {
       "id": "deepbricks",
@@ -5331,7 +5806,11 @@
       "regions": [
         "Europe"
       ],
-      "homepageOrigin": "https://cortecs.ai"
+      "homepageOrigin": "https://cortecs.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/messages"
+      ]
     },
     {
       "id": "opperai",
@@ -5386,7 +5865,10 @@
       "regions": [
         "Europe"
       ],
-      "homepageOrigin": "https://cloud.ionos.com"
+      "homepageOrigin": "https://cloud.ionos.com",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "bergetai",
@@ -5397,7 +5879,10 @@
       "regions": [
         "Europe"
       ],
-      "homepageOrigin": "https://berget.ai"
+      "homepageOrigin": "https://berget.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "regoloai",
@@ -5454,7 +5939,12 @@
         "Europe",
         "Americas"
       ],
-      "homepageOrigin": "https://www.requesty.ai"
+      "homepageOrigin": "https://www.requesty.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages"
+      ]
     },
     {
       "id": "recraft",
@@ -5555,7 +6045,45 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://www.moonshot.ai"
+      "homepageOrigin": "https://www.moonshot.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ],
+      "tokenPricing": {
+        "moonshot/kimi-k3.1-pro": {
+          "input": 0.000002,
+          "output": 0.00001,
+          "cacheRead": 2e-7,
+          "cacheWrite": 0.000002
+        },
+        "moonshot/kimi-k3.1-pro-highspeed": {
+          "input": 0.000004,
+          "output": 0.00002,
+          "cacheRead": 2e-7,
+          "cacheWrite": 0.000004
+        },
+        "moonshot/kimi-k3": {
+          "input": 0.000003,
+          "output": 0.000015,
+          "cacheRead": 3e-7,
+          "cacheWrite": 0.000003
+        },
+        "moonshot/kimi-k2.7-code": {
+          "input": 9.5e-7,
+          "output": 0.000004,
+          "cacheRead": 1.9e-7
+        },
+        "moonshot/kimi-k2.7-code-highspeed": {
+          "input": 0.0000019,
+          "output": 0.000008,
+          "cacheRead": 3.8e-7
+        },
+        "moonshot/kimi-k2.6": {
+          "input": 9.5e-7,
+          "output": 0.000004,
+          "cacheRead": 1.6e-7
+        }
+      }
     },
     {
       "id": "greenpt",
@@ -5588,7 +6116,10 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://venice.ai"
+      "homepageOrigin": "https://venice.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "relaxai",
@@ -6003,7 +6534,10 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://featherless.ai"
+      "homepageOrigin": "https://featherless.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "cambai",
@@ -6080,7 +6614,10 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://aetherapi.dev"
+      "homepageOrigin": "https://aetherapi.dev",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "blackbox",
@@ -6123,7 +6660,11 @@
       "regions": [
         "Europe"
       ],
-      "homepageOrigin": "https://blade.sh"
+      "homepageOrigin": "https://blade.sh",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses"
+      ]
     },
     {
       "id": "commandcode",
@@ -6203,7 +6744,12 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://abliteration.ai"
+      "homepageOrigin": "https://abliteration.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages"
+      ]
     },
     {
       "id": "truefoundry",
@@ -6427,7 +6973,12 @@
       "regions": [
         "Americas"
       ],
-      "homepageOrigin": "https://opencode.ai"
+      "homepageOrigin": "https://opencode.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages"
+      ]
     },
     {
       "id": "chaingpt",
@@ -6543,7 +7094,65 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://www.minimax.io"
+      "homepageOrigin": "https://www.minimax.io",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses"
+      ],
+      "tokenPricing": {
+        "minimax/MiniMax-M3.1-Flash": {
+          "input": 1.5e-7,
+          "output": 6e-7,
+          "cacheRead": 1.5e-8
+        },
+        "minimax/MiniMax-M3": {
+          "input": 3e-7,
+          "output": 0.0000012,
+          "cacheRead": 6e-8
+        },
+        "minimax/MiniMax-M2.7": {
+          "input": 3e-7,
+          "output": 0.0000012,
+          "cacheRead": 6e-8,
+          "cacheWrite": 3.75e-7
+        },
+        "minimax/MiniMax-M2.7-highspeed": {
+          "input": 6e-7,
+          "output": 0.0000024,
+          "cacheRead": 6e-8,
+          "cacheWrite": 3.75e-7
+        },
+        "minimax/MiniMax-M2.5": {
+          "input": 3e-7,
+          "output": 0.0000012,
+          "cacheRead": 3e-8,
+          "cacheWrite": 3.75e-7
+        },
+        "minimax/MiniMax-M2.5-highspeed": {
+          "input": 6e-7,
+          "output": 0.0000024,
+          "cacheRead": 3e-8,
+          "cacheWrite": 3.75e-7
+        },
+        "minimax/MiniMax-M2.1": {
+          "input": 3e-7,
+          "output": 0.0000012,
+          "cacheRead": 3e-8,
+          "cacheWrite": 3.75e-7
+        },
+        "minimax/MiniMax-M2.1-highspeed": {
+          "input": 6e-7,
+          "output": 0.0000024,
+          "cacheRead": 3e-8,
+          "cacheWrite": 3.75e-7
+        },
+        "minimax/MiniMax-M2": {
+          "input": 3e-7,
+          "output": 0.0000012,
+          "cacheRead": 3e-8,
+          "cacheWrite": 3.75e-7
+        }
+      }
     },
     {
       "id": "tetrate",
@@ -6829,7 +7438,10 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://tinfoil.sh"
+      "homepageOrigin": "https://tinfoil.sh",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "llmapi",
@@ -7071,7 +7683,10 @@
       "regions": [
         "Europe"
       ],
-      "homepageOrigin": "https://www.scaleway.com"
+      "homepageOrigin": "https://www.scaleway.com",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "sambanova",
@@ -7126,7 +7741,24 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://www.cerebras.ai"
+      "homepageOrigin": "https://www.cerebras.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ],
+      "tokenPricing": {
+        "cerebras/qwen-3.8-27b": {
+          "input": 9.9e-7,
+          "output": 0.00000149,
+          "cacheRead": 9.9e-7,
+          "cacheWrite": 9.9e-7
+        },
+        "cerebras/gpt-oss-120b": {
+          "input": 3.5e-7,
+          "output": 7.5e-7,
+          "cacheRead": 3.5e-7,
+          "cacheWrite": 3.5e-7
+        }
+      }
     },
     {
       "id": "zai",
@@ -7691,14 +8323,22 @@
       "name": "CreeksideCompute",
       "description": "Fast inference for open-weight models with OpenAI-compatible Chat Completions, Responses and Anthropic Messages, streaming, tool calling and reasoning.",
       "category": "inference_compute",
-      "homepageOrigin": "https://creeksidecompute.ai"
+      "homepageOrigin": "https://creeksidecompute.ai",
+      "chatEndpoints": [
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages"
+      ]
     },
     {
       "id": "opinference",
       "name": "OPInference",
       "description": "One OpenAI-compatible API for text, image, video, speech, transcription and music.",
       "category": "gateway_router",
-      "homepageOrigin": "https://opinference.com"
+      "homepageOrigin": "https://opinference.com",
+      "chatEndpoints": [
+        "/v1/chat/completions"
+      ]
     },
     {
       "id": "inferenceclub",

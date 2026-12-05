@@ -18,7 +18,12 @@ public sealed partial class MainWindow
     private DropDownButton _agentPicker = null!;
     private TextBlock _agentChatHint = null!;
     private bool _agentMode;
-    private string? _selectedAgentKey;
+    private readonly List<string> _agentCandidates = [];
+    private string? _selectedAgentKey
+    {
+        get => _agentCandidates.FirstOrDefault();
+        set { _agentCandidates.Clear(); if (value is not null) _agentCandidates.Add(value); }
+    }
     private AgentChatRoute? _requestedAgentRoute;
     private string? _resolvedAgentId;
     private AppAgentDefinition? _remoteAgentDefinition;
@@ -49,7 +54,14 @@ public sealed partial class MainWindow
         clear.Click += (_, _) => { SelectChatAgent(null); _agentPicker.Flyout.Hide(); };
         _agentPicker = new DropDownButton { MaxWidth = 310 };
         AutomationProperties.SetName(_agentPicker, "Select agent");
-        _agentPicker.Flyout = CatalogPicker("Search agents", ChatAgentOptions, entry => SelectChatAgent(entry.Id), clear);
+        _agentPicker.Flyout = ChatPicker("Search agents", ChatAgentOptions, () => SelectorFor(AppAgentRole.SelectAgent) is not null,
+            () => AgentChoices().Select(agent => agent.Id).ToArray(), (removed, added, multiple) =>
+            {
+                if (!CanChangeConnection) return;
+                ChangeCandidates(_agentCandidates, AgentChoices().Select(agent => agent.Id).ToArray(), removed, added, multiple);
+                LoadChatAgentDetails();
+                RefreshChatControls();
+            }, clear);
         row.Children.Add(_agentPicker);
         header.Children.Add(row);
 
@@ -84,6 +96,8 @@ public sealed partial class MainWindow
         .Concat(_agents.Select(agent => agent with { Id = RemoteAgentPrefix + agent.Id }))
         .OrderBy(agent => agent.Name, StringComparer.CurrentCultureIgnoreCase);
 
+    private CatalogItem[] AgentChoices() => PickedItems(ChatAgentOptions(), _agentCandidates, SelectorFor(AppAgentRole.SelectAgent) is not null);
+
     private void SelectChatAgent(string? key)
     {
         if (!CanChangeConnection) return;
@@ -95,11 +109,12 @@ public sealed partial class MainWindow
     private void RestoreChatMode(Conversation conversation)
     {
         _selectedAgentKey = conversation.AgentKey;
-        _agentMode = _selectedAgentKey is not null || conversation.Target == ChatTarget.Agents;
+        _agentMode = _selectedAgentKey is not null || conversation.Target == ChatTarget.Agents || conversation.AgentCandidates is { Length: > 0 };
         _selectedModelId = _agentMode ? null : conversation.Model;
-        _requestedAgentRoute = !_agentMode ? null : conversation.AgentProtocol is { } protocol
-            ? new(conversation.Target, protocol)
-            : conversation.Target == ChatTarget.Agents ? new(ChatTarget.Agents, _preferences.AgentProtocol) : null;
+        if (conversation.AgentCandidates is { Length: > 0 } agentKeys) { _agentCandidates.Clear(); _agentCandidates.AddRange(agentKeys); }
+        if (conversation.ModelCandidates is { Length: > 0 } modelIds) { _modelCandidates.Clear(); _modelCandidates.AddRange(modelIds); }
+        _requestedAgentRoute = !_agentMode ? null : conversation.RequestedAgentRoute
+            ?? (conversation.AgentProtocol is null && conversation.Target == ChatTarget.Agents ? new(ChatTarget.Agents, _preferences.AgentProtocol) : null);
         LoadChatAgentDetails();
     }
 
@@ -113,14 +128,14 @@ public sealed partial class MainWindow
         _model.Visibility = _agentMode ? Visibility.Collapsed : Visibility.Visible;
         _agentPicker.Visibility = _agentMode ? Visibility.Visible : Visibility.Collapsed;
         _agentPicker.IsEnabled = CanChangeConnection && (_appAgentCatalog.Defaults.Length > 0 || _agents.Count > 0);
-        var name = LocalChatAgent?.Name ?? RemoteChatAgent?.Name;
-        _agentPicker.Content = name ?? "Select an agent";
+        var choices = AgentChoices();
+        _agentPicker.Content = PickerCaption(choices, "Select an agent");
         ToolTipService.SetToolTip(_agentPicker, route is { } active ? $"{active.Target} · /{active.Protocol.Path()}" : "No agent route available");
         _agentChatHint.Text = !_agentMode || _connecting ? ""
             : _selectedAgentKey is null ? (_appAgentCatalog.Defaults.Length > 0 || _agents.Count > 0 ? "" : "No agents available.")
-            : name is null ? "This agent is not available. Select another agent."
+            : choices.Length == 0 ? "This agent is not available. Select another agent."
             : route is null ? "No chat route is available for this agent."
-            : selected is not null ? ""
+            : selected is not null || choices.Length > 1 ? ""
             : route.Value.Target == ChatTarget.Agents ? "This agent needs a compatible model."
             : _agentDetailsRequest is not null ? "Loading agent…"
             : SelectedAgentDefinition is null ? "This agent has no readable definition. Choose the Agents route to run it."
@@ -135,14 +150,16 @@ public sealed partial class MainWindow
             return AgentChatRoute.GatewayModel(SelectedAgentDefinition, ChatModels, SelectedModelChatItem());
         if (route?.Target != ChatTarget.Agents) return null;
         if (RemoteChatAgent is { } hosted) return hosted;
-        var definition = InlineChatAgent();
-        return definition is null ? null : new(definition.Name, definition.Name, definition.Description,
-            definition.ConfiguredModels.Select(model => model.Id.Split('/', 2)).Where(id => id.Length == 2).Select(id => id[0]).Distinct().ToArray(), null);
+        return InlineChatItem(InlineChatAgent(LocalChatAgent));
     }
 
-    private AppAgentDefinition? InlineChatAgent()
+    private static CatalogItem? InlineChatItem(AppAgentDefinition? definition) => definition is null ? null
+        : new(definition.Name, definition.Name, definition.Description,
+            definition.ConfiguredModels.Select(model => model.Id.Split('/', 2)).Where(id => id.Length == 2).Select(id => id[0]).Distinct().ToArray(), null);
+
+    private AppAgentDefinition? InlineChatAgent(AppAgentDefinition? definition)
     {
-        if (LocalChatAgent is not { } definition) return null;
+        if (definition is null) return null;
         if (definition.ConfiguredModels.Any()) return definition;
         return SelectedModelChatItem() is { } model ? definition with { Model = new(model.Id) } : null;
     }

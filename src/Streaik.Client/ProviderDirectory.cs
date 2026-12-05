@@ -6,6 +6,9 @@ namespace Streaik.Client;
 public sealed record ProviderProfile(string Id, string Name, string? Description, string? Category,
     string? Country, IReadOnlyList<string>? Regions, string? HomepageOrigin)
 {
+    public IReadOnlyList<string>? ChatEndpoints { get; init; }
+    public IReadOnlyDictionary<string, JsonElement>? TokenPricing { get; init; }
+
     public Uri? FaviconUri()
     {
         if (!Uri.TryCreate(HomepageOrigin, UriKind.Absolute, out var homepage) || homepage.Scheme is not ("http" or "https")

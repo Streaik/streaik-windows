@@ -39,9 +39,9 @@ public static class ChatTranscript
             if (part.Type == "reasoning" && !string.IsNullOrWhiteSpace(body))
                 page = new(index, "Reasoning", body, null, null, default, default);
             else if ((part.Type == "dynamic-tool" || part.Type.StartsWith("tool-", StringComparison.Ordinal))
-                && String(value, "toolCallId") is { Length: > 0 } id)
+                && String(value, "toolCallId") is { Length: > 0 })
             {
-                var decision = Decision(value, part.Type, id);
+                var decision = ChatDecisions.ActivityLabel(value);
                 if (decision is not null && !showDecisions) continue;
                 var name = FirstNonempty(String(value, "title"), part.Type == "dynamic-tool" ? String(value, "toolName") : part.Type[5..]) ?? "Tool";
                 var input = Value(value, "input");
@@ -99,14 +99,6 @@ public static class ChatTranscript
     private static string? FirstNonempty(string? first, string? second) => !string.IsNullOrWhiteSpace(first) ? first
         : !string.IsNullOrWhiteSpace(second) ? second : null;
 
-    private static string? Decision(JsonElement value, string type, string id) => type == "dynamic-tool"
-        && id.StartsWith("streaik_decision_", StringComparison.Ordinal) && Value(value, "providerExecuted").ValueKind == JsonValueKind.True
-        ? String(value, "toolName") switch
-        {
-            "streaik_client_model_decision" => "Decision",
-            "streaik_client_route_decision" => "Route decision",
-            _ => null
-        } : null;
 }
 
 public sealed record ReplyUsage(double? Input, double? Output, double? Total, double? Cost, double? TimeToFirstToken, double? TokensPerSecond)

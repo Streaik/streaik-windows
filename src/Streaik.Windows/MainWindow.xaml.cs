@@ -222,8 +222,24 @@ public sealed partial class MainWindow : Window
 #if STREAIK_BYOK
             menu.Items.Add(new MenuFlyoutSubItem { Text = "Direct (not available yet)", IsEnabled = false });
 #endif
-            if (ActiveChatRoute?.Target == ChatTarget.Gateway)
-                menu.Items.Add(new MenuFlyoutSubItem { Text = "Decisions (not available yet)", IsEnabled = false });
+            if (_edition.Gateway is not null && (ActiveChatRoute?.Target == ChatTarget.Gateway || _agentMode))
+            {
+                var decisions = new MenuFlyoutSubItem { Text = "Decisions" };
+                foreach (var endpoint in new[] { DecisionEndpoint.Off, DecisionEndpoint.V1, DecisionEndpoint.Api })
+                {
+                    var item = new RadioMenuFlyoutItem { Text = endpoint == DecisionEndpoint.Off ? "Off" : endpoint.Path(),
+                        GroupName = "Decisions endpoint", IsChecked = _preferences.DecisionEndpoint == endpoint };
+                    item.Click += (_, _) =>
+                    {
+                        if (!CanChangeConnection) return;
+                        _preferences.DecisionEndpoint = endpoint;
+                        SavePreferences();
+                        RefreshChatControls();
+                    };
+                    decisions.Items.Add(item);
+                }
+                menu.Items.Add(decisions);
+            }
         }
         else if (_page == "images")
         {

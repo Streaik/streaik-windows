@@ -76,13 +76,19 @@ internal sealed class Edition : IEditionSession
     private ValueTask AddKeys(HttpRequestMessage request, ApiAccess access, bool agents)
     {
         var ids = access.Operation == ApiOperation.Catalog ? _keys.Providers.ToArray()
-            : access.Operation == ApiOperation.Skill && access.Provider is { } skillProvider ? [skillProvider]
+            : access.Operation is ApiOperation.Skill or ApiOperation.Decision && access.Provider is { } providerId ? [providerId]
             : agents ? access.Item?.Providers ?? []
             : access.Item?.Id.Split('/', 2) is { Length: 2 } model ? [model[0]] : [];
         if (agents && access.Operation == ApiOperation.Catalog)
         {
             request.Headers.TryAddWithoutValidation("X-Provider-Filter", string.Join(',', ids));
             return ValueTask.CompletedTask;
+        }
+        if (access.CandidateProviders is { } candidates)
+        {
+            if (access.Provider is not { } selector || !_keys.TryGet(selector, out _))
+                throw new ClientFailure("Add a provider key in Settings → API keys for the Decisions model.");
+            ids = ids.Concat(candidates).ToArray();
         }
         var sent = false;
         foreach (var provider in ids.Distinct(StringComparer.OrdinalIgnoreCase))

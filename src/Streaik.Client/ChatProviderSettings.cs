@@ -25,6 +25,14 @@ public static class ChatProviderSettings
     public static bool Supports(string provider, ChatProtocol protocol) =>
         Adapters.TryGetValue(provider, out var adapter) && adapter.Routes.Contains(protocol);
 
+    public static IReadOnlyDictionary<string, JsonObject>? AgentOptions(AppAgentDefinition? agent, string modelId)
+    {
+        if (ProviderId(modelId) is not { } provider || !Adapters.ContainsKey(provider)) return null;
+        var model = agent?.ConfiguredModels.FirstOrDefault(model => model.Id == modelId && model.Type is null or "language");
+        return model?.Extra?.GetValueOrDefault("providerMetadata") is { ValueKind: JsonValueKind.Object } options
+            ? new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase) { [provider] = JsonNode.Parse(options.GetRawText())!.AsObject() } : null;
+    }
+
     internal static Dictionary<string, JsonObject> Persistent(Dictionary<string, JsonObject>? source)
     {
         var result = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);

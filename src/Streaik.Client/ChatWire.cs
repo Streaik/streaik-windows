@@ -42,7 +42,7 @@ internal static class ChatWire
     }
 
     public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions,
-        ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null, ToolOutputPreferences? toolOutput = null)
+        ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null, ToolOutputPreferences? toolOutput = null, bool replayTools = true)
     {
         localTools ??= [];
         var blocks = new List<string>();
@@ -61,9 +61,9 @@ internal static class ChatWire
                     Parts = blocks.Select(text => (UIMessagePart)new TextUIPart { Text = text }).ToList() });
             foreach (var message in conversation.Messages)
             {
-                var parts = message.Parts.Where(p => ReplayPart(p, protocol, message, model, localTools))
+                var parts = message.Parts.Where(p => ReplayPart(p, protocol, message, model, localTools, replayTools))
                     .Select(p => toolOutput is not null && LocalToolWire.IsInvocation(p) ? LocalToolWire.FilterPart(p, toolOutput) : p).ToList();
-                if (parts.Count > 0) messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts });
+                if (parts.Any(part => part.Type != "step-start")) messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts });
             }
             return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, ToolChoice = choice,
                 Tools = localTools.Select(tool => new Tool { Name = tool.Name, Description = tool.Description,
@@ -72,10 +72,10 @@ internal static class ChatWire
 
         if (localTools.Count != 0)
             return LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
-                (part, message) => ReplayPart(part, protocol, message, model, localTools), toolOutput);
+                (part, message) => ReplayPart(part, protocol, message, model, localTools, replayTools), toolOutput);
 
         var turns = conversation.Messages.Select(message => (message.Role, Text: string.Join("\n\n", message.Parts
-            .Where(p => ReplayPart(p, protocol, message, model, localTools)).Select(p => PortableConversations.String(PortableConversations.Element(p), "text")))))
+            .Where(p => ReplayPart(p, protocol, message, model, localTools, replayTools)).Select(p => PortableConversations.String(PortableConversations.Element(p), "text")))))
             .Where(turn => turn.Text.Length > 0).ToArray();
         var withContext = blocks.Select(block => (Role: Role.system, Text: block)).Concat(turns);
         return protocol switch
@@ -96,14 +96,15 @@ internal static class ChatWire
         };
     }
 
-    private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol, UIMessage message, string model, IReadOnlyList<LocalTool> tools)
+    private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol, UIMessage message, string model, IReadOnlyList<LocalTool> tools, bool replayTools)
     {
         if (part.Type == "text") return true;
         if (part.Type == "file" && protocol == ChatProtocol.ApiChat
             && PortableConversations.String(PortableConversations.Element(part), "url")?.StartsWith("data:", StringComparison.OrdinalIgnoreCase) == true)
             return true;
         if (LocalToolWire.IsInvocation(part))
-            return LocalToolWire.Invocation(part) is { } invocation && LocalToolWire.Replay(protocol, message, invocation, model, tools);
+            return replayTools && ChatDecisions.ActivityLabel(PortableConversations.Element(part)) is null
+                && LocalToolWire.Invocation(part) is { } invocation && LocalToolWire.Replay(protocol, message, invocation, model, tools);
         if (part.Type == "file")
             throw new ClientFailure("This chat contains file history this route cannot continue on Windows. You can still view or export it, or start a new chat.");
         return protocol == ChatProtocol.ApiChat && part.Type is "reasoning" or "source-url" or "source-document" or "step-start";

@@ -24,7 +24,12 @@ public sealed partial class MainWindow
     private StackPanel _turns = null!;
     private TextBox _prompt = null!;
     private Button _model = null!;
-    private string? _selectedModelId;
+    private readonly List<string> _modelCandidates = [];
+    private string? _selectedModelId
+    {
+        get => _modelCandidates.FirstOrDefault();
+        set { _modelCandidates.Clear(); if (value is not null) _modelCandidates.Add(value); }
+    }
     private Button _send = null!;
     private Button _stop = null!;
     private InfoBar _notice = null!;
@@ -57,11 +62,12 @@ public sealed partial class MainWindow
 
         _model = new DropDownButton { MaxWidth = 310 };
         AutomationProperties.SetName(_model, "Select model");
-        _model.Flyout = CatalogPicker("Search models", () => ChatModels, entry =>
+        _model.Flyout = ChatPicker("Search models", () => ChatModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
+            () => _modelCandidates.ToArray(), (removed, added, multiple) =>
         {
             if (!CanChangeConnection) return;
             _chatAgentSelection = null;
-            _selectedModelId = entry.Id;
+            ChangeCandidates(_modelCandidates, _modelCandidates.ToArray(), removed, added, multiple);
             RefreshChatControls();
         });
         _chat.Children.Add(BuildChatPickerBar());
@@ -90,6 +96,7 @@ public sealed partial class MainWindow
         _dock.Children.Add(_welcome);
         _notice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Informational };
         _dock.Children.Add(_notice);
+        _dock.Children.Add(BuildChatProgress());
         _prompt = new TextBox { PlaceholderText = "Ask anything", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 170 };
         AutomationProperties.SetName(_prompt, "Ask anything");
         AutomationProperties.SetHelpText(_prompt, "Enter sends the message. Shift+Enter starts a new line.");
@@ -138,20 +145,25 @@ public sealed partial class MainWindow
         var selected = SelectedChatItem(route);
         if (!_agentMode)
         {
-            _model.Content = selected?.Name ?? "Select model";
+            _model.Content = PickerCaption(ModelChoices(), "Select model");
             _model.IsEnabled = CanChangeConnection && _edition.Gateway is not null && ChatModels.Any();
             ToolTipService.SetToolTip(_model, $"Gateway · /{_preferences.GatewayProtocol.Path()}");
         }
         RefreshAgentChatControls(route, selected);
-        _send.IsEnabled = CanChangeConnection && ChatApi(route?.Target) is not null && selected is not null
+        _send.IsEnabled = CanChangeConnection && ChatApi(route?.Target) is not null && (selected is not null || _agentMode && AgentChoices().Length > 1)
             && !string.IsNullOrWhiteSpace(_prompt.Text);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
         RefreshContextSize();
     }
 
-    private CatalogItem? SelectedModelChatItem() => _selectedModelId is { } model
-        ? ChatModels.FirstOrDefault(m => m.Id == model) : AssignedChatModel() ?? ChatModels.FirstOrDefault();
+    private CatalogItem[] ModelChoices()
+    {
+        if (_modelCandidates.Count != 0) return PickedItems(ChatModels, _modelCandidates, SelectorFor(AppAgentRole.SelectModel) is not null);
+        return (AssignedChatModel() ?? ChatModels.FirstOrDefault()) is { } fallback ? [fallback] : [];
+    }
+
+    private CatalogItem? SelectedModelChatItem() => ModelChoices().FirstOrDefault();
 
     private void SetStatus(string message)
     {
@@ -266,51 +278,58 @@ public sealed partial class MainWindow
 
     private async Task SendAsync()
     {
-        if (!CanChangeConnection || ActiveChatRoute is not { } route || ChatApi(route.Target) is not { } api
-            || SelectedChatItem(route) is not { } selected || _edition.Profile is not { } profile) return;
+        if (!CanChangeConnection || !_send.IsEnabled || ActiveChatRoute is not { } route || _edition.Profile is not { } profile) return;
         var input = _prompt.Text.Trim();
         if (input.Length == 0) return;
-        IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonObject>? providerSettings;
-        try { providerSettings = ModelChatOptions(profile, route, selected.Id); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            SetStatus("Windows could not read provider settings. The message was not sent.");
-            return;
-        }
 
         var conversation = _conversation;
+        var modelChoices = ModelChoices();
+        var agentChoices = _agentMode ? AgentChoices() : [];
+        var modelIds = modelChoices.Select(item => item.Id).ToArray();
+        var agentKeys = agentChoices.Select(item => item.Id).ToArray();
         _welcomeRequest?.Cancel();
-        var context = _activeRequestContext = CaptureContext(route.Target);
         var token = _turn = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var firstTurn = conversation.Messages.Count == 0;
         var sentAt = DateTimeOffset.UtcNow;
-        var assembler = new ReplyAccumulator(selected, route.Target, sentAt);
-        var instructions = route.Target != ChatTarget.Gateway ? null
-            : _agentMode ? SelectedAgentDefinition?.Instructions : ActiveChatInstructions(selected);
-        var inlineAgent = route.Target == ChatTarget.Agents ? InlineChatAgent() : null;
+        var decisions = new List<UIMessagePart>();
+        var choicesMade = new List<string>();
+        ChatRun? run = null;
+        CatalogItem? answer = null;
+        ReplyAccumulator? assembler = null;
+        ReplyView? output = null;
         var completed = false;
-        if (!_agentMode) _selectedModelId = selected.Id;
-        conversation.SetChatSelection(route, _agentMode ? _selectedAgentKey : null, selected.Id);
         var messageSent = PortableConversations.TextMessage(Role.user, input, timestamp: sentAt);
         conversation.Messages.Add(messageSent);
         _prompt.Text = "";
         AppendUserTurn(messageSent);
-        var providerId = ReplyIdentity.ProviderId(conversation.Target, selected);
-        var output = AppendReply(conversation.Target, selected.Id, providerId);
-        SetMessageTime(output.Timestamp, ChatMessageTime.Read(messageSent));
         PlaceComposer();
         FollowTranscript();
         SetStatus("");
+        Progress("Assistant is responding…", null);
         RefreshChatControls();
-        var toolChoice = conversation.Target == ChatTarget.Gateway ? _preferences.ToolChoice : ChatToolChoice.Automatic;
+        _refreshSettingsConnectionActions?.Invoke();
         var tools = LocalPlugins.Enabled(_preferences.LocalPlugins);
-        var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
         var displayedMessages = conversation.Messages.Count;
         var renderQueued = false;
         try
         {
-            await foreach (var _ in api.StreamChatAsync(route.Protocol, selected, conversation, token.Token, context,
-                assembler, instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender, inlineAgent, providerSettings)) { }
+            run = await ResolveChatRunAsync(route, modelChoices, agentChoices, profile, conversation, decisions,
+                _preferences.ToolChoice != ChatToolChoice.None && tools.Count > 0, Progress, token.Token);
+            if (ChatApi(run.Route.Target) is not { } api) throw new ClientFailure("The selected chat route is unavailable.");
+            var context = _activeRequestContext = CaptureContext(run.Route.Target);
+            answer = run.Hosted is null ? run.Model : null;
+            assembler = new(answer, run.Route.Target, sentAt);
+            for (var i = decisions.Count - 1; i >= 0; i--) assembler.PrependDecision(decisions[i]);
+            if (answer is not null) RememberAnswer(answer);
+            output = AppendReply(run.Route.Target, answer?.Id, answer is null ? null : ReplyIdentity.ProviderId(run.Route.Target, answer));
+            SetMessageTime(output.Timestamp, sentAt);
+            UpdateReply(output, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
+            if (run.Hosted is null) Progress("Assistant is responding…", null);
+            var toolChoice = run.Route.Target == ChatTarget.Gateway ? _preferences.ToolChoice : ChatToolChoice.Automatic;
+            var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
+            await foreach (var _ in api.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
+                assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
+                run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected)) { }
             completed = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus("Reply stopped."); }
@@ -318,10 +337,18 @@ public sealed partial class MainWindow
         catch (Exception) when (_closed) { }
         finally
         {
-            var message = assembler.Snapshot(completed);
+            if (assembler is null && decisions.Count != 0)
+            {
+                assembler = new(null, conversation.Target, sentAt);
+                for (var i = decisions.Count - 1; i >= 0; i--) assembler.PrependDecision(decisions[i]);
+            }
+            if (run?.Hosted is { } selection && answer is null && !token.IsCancellationRequested)
+                assembler?.PrependDecision(ChatDecisions.Activity(DecisionKind.Model, selection.Request, null));
+            var message = assembler?.Snapshot(completed);
             var following = !_closed && IsFollowingTranscript();
-            if (!_closed) ShowFinishedRounds();
-            if (message.Parts.Count > 0) conversation.Messages.Add(message);
+            if (!_closed && output is not null) ShowFinishedRounds();
+            if (answer is null && firstTurn) conversation.RememberChatCandidates(modelIds, agentKeys);
+            if (message is { Parts.Count: > 0 }) conversation.Messages.Add(message);
             conversation.Updated = DateTimeOffset.UtcNow;
             var saved = false;
             try { _state.Save(profile, conversation); saved = true; }
@@ -332,24 +359,53 @@ public sealed partial class MainWindow
             _activeRequestContext = null;
             if (!_closed)
             {
+                SetChatProgress(null);
                 _refreshImagePage?.Invoke();
-                if (message.Parts.Count == 0)
+                if (message is not { Parts.Count: > 0 })
                 {
-                    _turns.Children.Remove(output.Root);
-                    _replyViews.Remove(output);
-                    _messageTimes.Remove(output.Timestamp);
+                    if (output is not null)
+                    {
+                        _turns.Children.Remove(output.Root);
+                        _replyViews.Remove(output);
+                        _messageTimes.Remove(output.Timestamp);
+                    }
                     var last = _replyViews.LastOrDefault();
                     if (last?.Message is { } previous && conversation.Messages.LastOrDefault() == previous)
                         UpdateReply(last, previous, live: false, foldTrailing: true);
                     else if (completed) SetStatus("The service finished without a reply.");
                 }
-                else UpdateReply(output, message, live: false, foldTrailing: true);
+                else UpdateReply(output ?? AppendReply(conversation.Target, null, null), message, live: false, foldTrailing: true);
                 if (following) FollowTranscript();
                 RefreshHistory();
                 RefreshChatControls();
                 _refreshSettingsConnectionActions?.Invoke();
-                if (saved && firstTurn && conversation.Target == ChatTarget.Gateway) QueueConversationName(profile, conversation);
+                if (saved && firstTurn && answer is not null && conversation.Target == ChatTarget.Gateway) QueueConversationName(profile, conversation);
             }
+        }
+
+        void Progress(string phase, string? choice)
+        {
+            if (choice is not null) choicesMade.Add(choice);
+            SetChatProgress(choicesMade.Count == 0 ? phase : $"{phase}  {string.Join(" · ", choicesMade)}");
+        }
+
+        void RememberAnswer(CatalogItem model)
+        {
+            if (!_agentMode && _modelCandidates.Count == 0) _selectedModelId = model.Id;
+            conversation.SetChatSelection(run!.Route, run.AgentKey, model.Id, modelIds, agentKeys, run.OriginalProtocol, _requestedAgentRoute is null);
+        }
+
+        void OnModelSelected(CatalogItem selected)
+        {
+            answer = selected;
+            RememberAnswer(selected);
+            assembler!.PrependDecision(ChatDecisions.Activity(DecisionKind.Model, run!.Hosted!.Request, selected.Id));
+            if (_closed || output is null) return;
+            output.Model = selected.Id;
+            output.Provider = ReplyIdentity.ProviderId(run.Route.Target, selected);
+            output.ProviderLogo = null;
+            UpdateReplyHeader(output);
+            Progress("Assistant is responding…", $"Model: {selected.Name}");
         }
 
         void QueueRender()
@@ -361,10 +417,10 @@ public sealed partial class MainWindow
         void RenderPendingReply()
         {
             renderQueued = false;
-            if (_closed || _turn != token) return;
+            if (_closed || _turn != token || output is null || assembler is null) return;
             var following = IsFollowingTranscript();
             ShowFinishedRounds();
-            UpdateReply(output, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
+            UpdateReply(output!, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
             if (following) FollowTranscript();
         }
 
@@ -372,8 +428,8 @@ public sealed partial class MainWindow
         {
             while (displayedMessages < conversation.Messages.Count)
             {
-                UpdateReply(output, conversation.Messages[displayedMessages++], live: false, foldTrailing: false);
-                output = AppendReply(conversation.Target, selected.Id, providerId);
+                UpdateReply(output!, conversation.Messages[displayedMessages++], live: false, foldTrailing: false);
+                output = AppendReply(conversation.Target, answer?.Id, answer is null ? null : ReplyIdentity.ProviderId(conversation.Target, answer));
             }
         }
     }

@@ -17,10 +17,10 @@ public sealed partial class MainWindow
         _chatProviderProfile = profile;
     }
 
-    private IReadOnlyDictionary<string, JsonObject>? ModelChatOptions(string profile, AgentChatRoute route, string modelId)
+    private IReadOnlyDictionary<string, JsonObject>? ModelChatOptions(string profile, AgentChatRoute route, string modelId, bool forRouteDecision)
     {
         if (_agentMode || route.Target != ChatTarget.Gateway || ChatProviderSettings.ProviderId(modelId) is not { } provider
-            || !ChatProviderSettings.Supports(provider, route.Protocol)) return null;
+            || !ChatProviderSettings.Supports(provider, forRouteDecision ? ChatProtocol.ApiChat : route.Protocol)) return null;
         LoadChatProviderSettings(profile);
         return _chatProviderOptions;
     }

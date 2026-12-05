@@ -16,12 +16,25 @@ function verified(file) {
 }
 
 const ids = new Set();
+const nativeChatEndpoints = new Set(['/v1/chat/completions', '/v1/responses', '/v1/messages']);
+function tokenPricing(id) {
+  const file = `pricing/providers/${id}.json`;
+  if (!files.has(file)) return;
+  const rate = value => typeof value === 'string' && value.trim() ? Number(value) : value;
+  const valid = value => Number.isFinite(value) && value >= 0;
+  return Object.fromEntries(Object.entries(verified(file)).flatMap(([model, { pricing }]) => {
+    const input = rate(pricing?.input), output = rate(pricing?.output);
+    if (!model.startsWith(`${id}/`) || !valid(input) || !valid(output)) return [];
+    const cacheRead = rate(pricing.input_cache_read), cacheWrite = rate(pricing.input_cache_write);
+    return [[model, { input, output, ...(valid(cacheRead) && { cacheRead }), ...(valid(cacheWrite) && { cacheWrite }) }]];
+  }));
+}
 const providers = verified('providers/index.json').map(({ id, file }) => {
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || ids.has(id) || !/^[a-z0-9][a-z0-9_-]*\.json$/.test(file)) {
     throw new Error(`Invalid provider index entry: ${id}`);
   }
   ids.add(id);
-  const { name, description, category, providerCountry, inferenceRegions, urls } = verified(`providers/${file}`);
+  const { name, description, category, providerCountry, inferenceRegions, urls, chatEndpoints, apiBaseUrl } = verified(`providers/${file}`);
   if (typeof name !== 'string' || !name.trim()) throw new Error(`Missing provider name: ${id}`);
   let homepageOrigin;
   if (urls?.homepage) {
@@ -30,7 +43,9 @@ const providers = verified('providers/index.json').map(({ id, file }) => {
       if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) homepageOrigin = url.origin;
     } catch { /* An invalid homepage has no favicon. */ }
   }
-  return { id, name, description, category, country: providerCountry, regions: inferenceRegions, homepageOrigin };
+  const endpoints = [...new Set((chatEndpoints ?? []).filter(endpoint => nativeChatEndpoints.has(endpoint)))];
+  const routing = endpoints.length && apiBaseUrl ? { chatEndpoints: endpoints, tokenPricing: tokenPricing(id) } : {};
+  return { id, name, description, category, country: providerCountry, regions: inferenceRegions, homepageOrigin, ...routing };
 });
 
 const snapshot = JSON.stringify({ sourceManifestSha256: sha256(manifest), providers }, null, 2) + '\n';

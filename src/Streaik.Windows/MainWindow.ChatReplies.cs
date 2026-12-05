@@ -13,9 +13,9 @@ public sealed partial class MainWindow
     private sealed class ReplyView(ChatTarget target, string? model, string? provider)
     {
         public ChatTarget Target { get; } = target;
-        public string? Model { get; } = model;
-        public string? Provider { get; } = provider;
-        public StackPanel Root { get; } = new() { Spacing = 6 };
+        public string? Model { get; set; } = model;
+        public string? Provider { get; set; } = provider;
+        public StackPanel Root { get; } = new() { Spacing = 6, Visibility = Visibility.Collapsed };
         public Grid Header { get; } = new() { HorizontalAlignment = HorizontalAlignment.Left };
         public TextBlock Timestamp { get; } = TimestampLabel();
         public StackPanel Body { get; } = new() { Spacing = 8 };
@@ -23,7 +23,6 @@ public sealed partial class MainWindow
         public StackPanel Badges { get; } = new() { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
         public Dictionary<int, ActivityCard> Activities { get; } = [];
         public Dictionary<int, ReplyTextView> Text { get; } = [];
-        public TextBlock Placeholder { get; } = Caption("Waiting for reply…");
         public TextBlock Summary { get; } = Caption("");
         public UIMessage? Message;
         public bool Live = true;
@@ -54,7 +53,6 @@ public sealed partial class MainWindow
     {
         var view = new ReplyView(target, modelId, providerId);
         UpdateReplyHeader(view);
-        view.Body.Children.Add(view.Placeholder);
         view.Copy = IconButton("Copy reply", Icon.Copy, (_, _) => CopyReply(view));
         view.Copy.Width = 36;
         view.Copy.Height = 32;
@@ -138,7 +136,6 @@ public sealed partial class MainWindow
             view.Summary.Text = summary;
             visuals.Add(view.Summary);
         }
-        if (live && visuals.Count == 0) visuals.Add(view.Placeholder);
         var children = view.Body.Children;
         for (var i = children.Count - 1; i >= 0; i--)
             if (!visuals.Contains(children[i])) children.RemoveAt(i);

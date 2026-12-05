@@ -304,6 +304,7 @@ public sealed partial class MainWindow
                 _appAgentChoices = updated;
                 if (role.Id == AppAgentRole.Welcome) { ResetWelcome(); QueueWelcome(); }
                 if (role.Id == AppAgentRole.Chat) { _chatAgentSelection = null; RefreshChatControls(); }
+                if (role.Id is AppAgentRole.SelectAgent or AppAgentRole.SelectModel) RefreshChatControls();
                 if (role.Id == AppAgentRole.Image && _page == "images") ShowPage("images");
                 if (role.Id == AppAgentRole.ConversationName)
                 {

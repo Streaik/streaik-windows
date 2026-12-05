@@ -10,7 +10,7 @@ namespace Streaik.Client;
 public enum ChatProtocol { ApiChat, Responses, Messages, ChatCompletions }
 public enum ChatTarget { Gateway, Agents }
 public enum ChatToolChoice { Automatic, None }
-public enum ApiOperation { Catalog, Chat, Image, Skill }
+public enum ApiOperation { Catalog, Chat, Image, Skill, Decision }
 
 public static class ChatRoutes
 {
@@ -31,8 +31,9 @@ public sealed record CatalogItem(string Id, string Name, string? Description, st
     public string[] Tags { get; init; } = [];
     public int? ContextWindow { get; init; }
     public int? MaxTokens { get; init; }
+    public JsonElement? Pricing { get; init; }
 }
-public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null, string? Provider = null);
+public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null, string? Provider = null, IReadOnlyList<string>? CandidateProviders = null);
 public sealed class ClientFailure(string message) : Exception(message);
 public sealed record CentralSkill(string Id, string Name, string Description, string? DefaultVersion, string? LatestVersion);
 public sealed record CentralSkillPage(IReadOnlyList<CentralSkill> Skills, string? NextCursor);
@@ -56,9 +57,28 @@ public sealed class StreaikApi(HttpClient http, Uri root,
             return new CatalogItem(id, Text(entry, "name") is { Length: > 0 } name ? name : id,
                 Text(entry, "description"), Strings(entry, "providers"), Text(entry, "type"))
             {
-                Tags = Strings(entry, "tags"), ContextWindow = TokenLimit(entry, "context_window"), MaxTokens = TokenLimit(entry, "max_tokens")
+                Tags = Strings(entry, "tags"), ContextWindow = TokenLimit(entry, "context_window"), MaxTokens = TokenLimit(entry, "max_tokens"),
+                Pricing = Property(entry, "pricing") is { ValueKind: JsonValueKind.Object } pricing ? pricing.Clone() : null
             };
-        }).Where(m => !string.IsNullOrWhiteSpace(m.Id)).DistinctBy(m => m.Id).ToArray();
+        }).Where(m => !string.IsNullOrWhiteSpace(m.Id)).DistinctBy(m => (m.Id, IsDecision: m.Type == "decision")).ToArray();
+    }
+
+    public async Task<DecisionResult> DecideAsync(DecisionRequest decision, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (decision.Endpoint is not (DecisionEndpoint.V1 or DecisionEndpoint.Api) || ChatDecisions.QualifiedProvider(decision.Model) is not { } provider
+            || decision.Choices.Length < 2 || decision.Choices.Select(choice => choice.Value).Distinct(StringComparer.Ordinal).Count() != decision.Choices.Length)
+            throw new ClientFailure("Invalid Decisions request.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        var payload = ChatDecisions.Body(decision);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, decision.Endpoint.Path()[1..]))
+        { Content = JsonContent.Create(payload, payload.GetType(), options: ChatWire.Json) };
+        request.Headers.Accept.ParseAdd("application/json");
+        using var response = await SendAsync(request, new(ApiOperation.Decision, Provider: provider), deadline.Token);
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(deadline.Token), cancellationToken: deadline.Token);
+        cancellationToken.ThrowIfCancellationRequested();
+        return ChatDecisions.Read(decision, json.RootElement) ?? throw new ClientFailure("Decisions did not return one of the offered choices.");
     }
 
     public async Task<JsonElement> AgentDetailsAsync(string id, CancellationToken cancellationToken)
@@ -134,14 +154,21 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         ReplyAccumulator? reply = null, string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic,
         IReadOnlyList<LocalTool>? tools = null, LocalToolContext? toolContext = null,
         ToolOutputPreferences? toolOutput = null, Action? onProgress = null, AppAgentDefinition? inlineAgent = null,
-        IReadOnlyDictionary<string, JsonObject>? providerSettings = null)
+        IReadOnlyDictionary<string, JsonObject>? providerSettings = null, HostedModelSelection? hostedSelection = null,
+        Action<CatalogItem>? onModelSelected = null)
     {
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
             throw new ArgumentException("Inline agents require the Agents route.", nameof(inlineAgent));
+        if (hostedSelection is not null && (conversation.Target != ChatTarget.Gateway || !HostedModelSelection.Supports(protocol, hostedSelection.Candidates)
+            || ChatDecisions.QualifiedProvider(hostedSelection.Request.Model) is null))
+            throw new ClientFailure("Hosted model selection is unavailable on this route.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
+        // Capture options before any request or tool runs. Hosted can change the answer provider once.
         var provider = ChatProviderSettings.Prepare(conversation.Target, protocol, model.Id, providerSettings);
+        var candidateOptions = hostedSelection?.Candidates.ToDictionary(candidate => candidate.Id,
+            candidate => ChatProviderSettings.Prepare(conversation.Target, protocol, candidate.Id, providerSettings), StringComparer.Ordinal);
         var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).ToArray();
         if (enabled.Length > 0)
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
@@ -152,8 +179,19 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         for (var round = 0; ; round++)
         {
             var native = enabled.Length != 0 && protocol != ChatProtocol.ApiChat ? new NativeToolCalls(protocol) : null;
-            await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress, inlineAgent, provider))
+            var hosted = round == 0 ? hostedSelection : null;
+            CatalogItem? winner = null;
+            var requestOptions = provider;
+            if (hosted is not null && protocol == ChatProtocol.ApiChat && requestOptions is null)
+                requestOptions = candidateOptions!.Values.FirstOrDefault(options => options is not null);
+            if (hosted is not null && protocol == ChatProtocol.Responses && hosted.Candidates.Any(candidate =>
+                ChatProviderSettings.ProviderId(candidate.Id) != ChatProviderSettings.ProviderId(model.Id))) requestOptions = null;
+            await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress,
+                inlineAgent, requestOptions, hosted, ReportWinner))
                 yield return delta;
+
+            if (hosted is not null && winner is null)
+                throw new ClientFailure("The gateway did not report one of the offered models.");
 
             if (enabled.Length == 0 || reply is null) yield break;
             if (native is not null)
@@ -182,16 +220,28 @@ public sealed class StreaikApi(HttpClient http, Uri root,
             conversation.Messages.Add(reply.Snapshot(true));
             reply.Reset();
             onProgress?.Invoke();
+
+            void ReportWinner(CatalogItem selected)
+            {
+                if (winner?.Id == selected.Id) return;
+                if (winner is not null) throw new ClientFailure("The gateway reported conflicting model decisions.");
+                winner = model = selected;
+                provider = candidateOptions!.GetValueOrDefault(selected.Id);
+                reply?.SetAnswerModel(selected);
+                onModelSelected?.Invoke(selected);
+            }
         }
     }
 
     private async IAsyncEnumerable<string> StreamRoundAsync(ChatProtocol protocol, CatalogItem model, Conversation conversation,
         [EnumeratorCancellation] CancellationToken token, RequestContext? context, ReplyAccumulator? reply, string? instructions,
         ChatToolChoice toolChoice, IReadOnlyList<LocalTool> tools, NativeToolCalls? native, ToolOutputPreferences? toolOutput, Action? onProgress,
-        AppAgentDefinition? inlineAgent, ChatProviderRequest? provider)
+        AppAgentDefinition? inlineAgent, ChatProviderRequest? provider, HostedModelSelection? hosted,
+        Action<CatalogItem> onModelSelected)
     {
-        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput);
+        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput, replayTools: hosted is null);
         if (provider is not null) payload = ChatWire.WithProviderSettings(payload, protocol, provider);
+        if (hosted is not null) payload = hosted.AddTo(payload, protocol);
         if (inlineAgent is not null)
         {
             var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
@@ -206,7 +256,10 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         request.Headers.Accept.ParseAdd("text/event-stream");
         if (provider?.Headers is { } headers)
             foreach (var (name, value) in headers) request.Headers.Add(name, value);
-        using var response = await SendAsync(request, new(ApiOperation.Chat, model), token);
+        var access = hosted is null ? new ApiAccess(ApiOperation.Chat, model)
+            : new(ApiOperation.Decision, Provider: ChatDecisions.QualifiedProvider(hosted.Request.Model), CandidateProviders: hosted.Candidates
+                .Select(candidate => ChatDecisions.QualifiedProvider(candidate.Id)!).Distinct(StringComparer.Ordinal).ToArray());
+        using var response = await SendAsync(request, access, token);
         if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
             throw new ClientFailure("The service did not return a chat stream.");
 
@@ -236,6 +289,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
                 var type = Text(item, "type");
                 if (type is "error" or "abort" or "response.failed" or "response.incomplete" || Property(item, "error").ValueKind == JsonValueKind.Object)
                     throw new ClientFailure("The service could not finish the reply. Check the model, credentials, or selected route.");
+                if (hosted?.ReportedWinner(protocol, item) is { } winner) onModelSelected(winner);
                 native?.Apply(item);
                 var (delta, finished) = ChatWire.Receive(protocol, item, reply);
                 terminal |= finished;

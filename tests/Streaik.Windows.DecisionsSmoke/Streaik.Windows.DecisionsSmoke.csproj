@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <StreaikEdition>Entra</StreaikEdition>
+    <StreaikDisplayName>Streaik Decisions Smoke</StreaikDisplayName>
+  </PropertyGroup>
+  <Import Project="../../src/Streaik.Windows/WinUI.Shared.props" />
+  <ItemGroup>
+    <Compile Remove="$(StreaikShell)App.xaml.cs;$(StreaikShell)Entra/Edition.cs" />
+    <Compile Include="DecisionsSmoke.cs" />
+  </ItemGroup>
+</Project>
