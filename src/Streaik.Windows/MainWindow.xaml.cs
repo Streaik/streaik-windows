@@ -116,6 +116,7 @@ public sealed partial class MainWindow : Window
                     _imagePrompt = "";
                     _imageBytes = null;
                     _imagePreview = null;
+                    _imageStatus = null;
                 }
                 RenderAccount();
                 RefreshHistory();
@@ -279,6 +280,7 @@ public sealed partial class MainWindow : Window
             _page = page;
             RenderRail();
         }
+        _refreshImagePage = null;
         PageHost.Children.Clear();
         PageHost.Children.Add(page == "chat" ? _chat : BuildPage(page));
         if (page == "chat") { RefreshChatControls(); QueueWelcome(); }
@@ -307,7 +309,6 @@ public sealed partial class MainWindow : Window
     private void RefreshHistory()
     {
         HistoryItems.Children.Clear();
-        HistoryImport.IsEnabled = _edition.Profile is not null && !_transferring;
         if (_edition.Profile is not { } profile)
         {
             HistoryItems.Children.Add(BodyText("Sign in to see your chat history."));
@@ -403,7 +404,7 @@ public sealed partial class MainWindow : Window
 
     private static FluentIcon FluentIconOf(Icon icon) => new() { Icon = icon, FontSize = 18 };
 
-    private static Button IconButton(string label, Icon icon, RoutedEventHandler? onClick = null)
+    internal static Button IconButton(string label, Icon icon, RoutedEventHandler? onClick = null)
     {
         var button = new Button { Content = FluentIconOf(icon), Width = 42, Height = 36, Padding = new(0), Style = (Style)Application.Current.Resources["SubtleButtonStyle"] };
         AutomationProperties.SetName(button, label);

@@ -37,10 +37,7 @@
                     </Grid>
                     <TextBox x:Name="HistorySearch" Grid.Row="1" PlaceholderText="Search chats" Visibility="Collapsed"
                         TextChanged="HistorySearchChanged" AutomationProperties.Name="Search chats" />
-                    <StackPanel Grid.Row="2" Spacing="4">
-                        <Button x:Name="HistoryImport" Content="Import conversations…" Click="ImportConversations" />
-                        <TextBlock x:Name="HistoryTransferStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                    </StackPanel>
+                    <TextBlock x:Name="HistoryTransferStatus" Grid.Row="2" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                     <ScrollViewer Grid.Row="3" HorizontalScrollMode="Disabled" VerticalScrollMode="Auto">
                         <StackPanel x:Name="HistoryItems" Spacing="4" />
                     </ScrollViewer>

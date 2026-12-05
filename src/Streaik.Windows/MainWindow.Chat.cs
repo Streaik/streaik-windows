@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -329,32 +328,15 @@ public sealed partial class MainWindow
         FollowTranscript();
         SetStatus("");
         RefreshChatControls();
-        var delay = TimeSpan.FromMilliseconds(_preferences.ChatDelayMilliseconds);
-        var updateClock = new Stopwatch();
-        var renderedLength = 0;
-        var timer = delay > TimeSpan.Zero ? _chat.DispatcherQueue.CreateTimer() : null;
-        if (timer is not null)
-        {
-            timer.IsRepeating = false;
-            timer.Tick += (_, _) => RenderPendingText();
-        }
+        var toolChoice = _preferences.ToolChoice;
+        var renderQueued = false;
         try
         {
-            await foreach (var delta in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token, context, assembler, instructions))
+            await foreach (var delta in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token, context, assembler, instructions, toolChoice))
             {
                 text.Append(delta);
-                var remaining = delay - updateClock.Elapsed;
-                if (!updateClock.IsRunning || remaining <= TimeSpan.Zero)
-                {
-                    timer?.Stop();
-                    RenderPendingText();
-                }
-                else if (timer is { IsRunning: false })
-                {
-                    // Flush even if no more chunks arrive before the interval ends.
-                    timer.Interval = remaining;
-                    timer.Start();
-                }
+                // Coalesce deltas already available in this dispatch without adding a timed delay.
+                if (!renderQueued) renderQueued = _chat.DispatcherQueue.TryEnqueue(RenderPendingText);
             }
             completed = true;
             if (text.Length == 0) SetStatus("The service finished without a text reply. Non-text parts can be exchanged with the web app.");
@@ -364,7 +346,6 @@ public sealed partial class MainWindow
         catch (Exception) when (_closed) { }
         finally
         {
-            timer?.Stop();
             var message = assembler.Snapshot(completed);
             reply = Turn.From(message, !completed);
             if (message.Parts.Count > 0) conversation.Messages.Add(message);
@@ -391,18 +372,17 @@ public sealed partial class MainWindow
 
         void RenderPendingText()
         {
-            if (_closed || renderedLength == text.Length) return;
+            renderQueued = false;
+            if (_closed || _turn != token) return;
             var following = IsFollowingTranscript();
             output.LiveText.Text = text.ToString();
-            renderedLength = text.Length;
-            updateClock.Restart();
             if (following) FollowTranscript();
         }
     }
 
     private bool IsFollowingTranscript() => _transcript.ScrollableHeight - _transcript.VerticalOffset < 100;
 
-    private Flyout CatalogPicker(string label, Func<IEnumerable<CatalogItem>> entries, Action<CatalogItem> select)
+    private Flyout CatalogPicker(string label, Func<IEnumerable<CatalogItem>> entries, Action<CatalogItem> select, Button? footer = null)
     {
         var filter = new TextBox { PlaceholderText = label };
         AutomationProperties.SetName(filter, label);
@@ -412,6 +392,7 @@ public sealed partial class MainWindow
         panel.Children.Add(filter);
         panel.Children.Add(list);
         panel.Children.Add(summary);
+        if (footer is not null) panel.Children.Add(footer);
         var flyout = new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
         list.DisplayMemberPath = nameof(CatalogItem.Name);
         list.ItemClick += (_, args) =>

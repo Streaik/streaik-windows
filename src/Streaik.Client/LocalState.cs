@@ -7,18 +7,10 @@ namespace Streaik.Client;
 
 public sealed class Preferences
 {
-    public const int MaxChatDelay = 1000;
-    public const int ChatDelayStep = 10;
-    private int _chatDelayMilliseconds = 40;
-
     public string Theme { get; set; } = "System";
     public bool UseBundledRuntimes { get; set; } = true;
     public bool ShowHistory { get; set; }
-    public int ChatDelayMilliseconds
-    {
-        get => _chatDelayMilliseconds;
-        set => _chatDelayMilliseconds = (Math.Clamp(value, 0, MaxChatDelay) + ChatDelayStep / 2) / ChatDelayStep * ChatDelayStep;
-    }
+    public ChatToolChoice ToolChoice { get; set; }
     public HashSet<string> PinnedPages { get; set; } = [];
     public ChatTarget Target { get; set; } = ChatTarget.Gateway;
     public ChatProtocol GatewayProtocol { get; set; } = ChatProtocol.ApiChat;

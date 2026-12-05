@@ -73,6 +73,7 @@ var fixture = new Dictionary<ChatProtocol, (string Delta, string Finish)>
 
 foreach (var (protocol, frames) in fixture)
 foreach (var target in Enum.GetValues<ChatTarget>())
+foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
 {
     var chat = new Conversation { Id = conversation.Id, Model = model.Id, Target = target, Messages = conversation.Messages };
     using var http = new HttpClient(new FakeHandler(async (request, ct) =>
@@ -82,6 +83,14 @@ foreach (var target in Enum.GetValues<ChatTarget>())
         using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
         var body = json.RootElement;
         Check(body.GetProperty("model").GetString() == model.Id, "Wrong model.");
+        var choiceKey = protocol == ChatProtocol.ApiChat ? "toolChoice" : "tool_choice";
+        if (target == ChatTarget.Gateway && toolChoice == ChatToolChoice.None)
+        {
+            var choice = body.GetProperty(choiceKey);
+            Check((protocol == ChatProtocol.Messages ? choice.GetProperty("type") : choice).GetString() == "none",
+                $"{protocol} did not serialize None in its native format.");
+        }
+        else Check(!body.TryGetProperty(choiceKey, out _), $"{protocol} overrode automatic or hosted tool choice.");
         var turns = body.GetProperty(protocol == ChatProtocol.Responses ? "input" : "messages");
         var firstTurn = 0;
         if (target == ChatTarget.Gateway)
@@ -113,9 +122,31 @@ foreach (var target in Enum.GetValues<ChatTarget>())
             "Reply presentation metadata leaked into the request or original Markdown was changed.");
         return Sse($": keepalive\r\n\r\ndata: {frames.Delta}\r\n\r\ndata: {frames.Finish}\r\n\r\n");
     }));
-    Check(await TextAsync(Api(http), protocol, model, chat, token, context) == "Hi", $"{protocol} failed to stream for {target}.");
+    Check(await TextAsync(Api(http), protocol, model, chat, token, context, toolChoice) == "Hi", $"{protocol} failed to stream for {target}.");
 }
 Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn.Role != Role.system), "Request context was added to saved history.");
+
+using (var http = new HttpClient(new FakeHandler((request, _) =>
+{
+    Check(request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/prefix/v1/models/team%2Fagent%2525",
+        "Hosted agent details did not preserve the endpoint prefix and escaped ID.");
+    Check(request.Content is null && request.RequestUri?.Query == "", "Agent details should be a read-only catalog request.");
+    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+    {
+        Content = new StringContent("""{"id":"team/agent%25","owned_by":"Team","agent":{"instructions":"Be concise"}}""", Encoding.UTF8, "application/json")
+    });
+})))
+{
+    var detail = await Api(http).AgentDetailsAsync("team/agent%25", token);
+    Check(detail.GetProperty("agent").GetProperty("instructions").GetString() == "Be concise",
+        "The published hosted agent definition was not returned.");
+}
+
+var definition = JsonSerializer.Deserialize<AppAgentDefinition>("""
+    {"name":"Fixture","description":"Example","instructions":"Be concise","tags":["writing"],"models":[{"id":"echo/test","options":{"temperature":0}}]}
+    """, PortableConversations.Json)!.ToJson();
+Check(definition.GetProperty("tags")[0].GetString() == "writing" && definition.GetProperty("models")[0].GetProperty("options").GetProperty("temperature").GetInt32() == 0,
+    "The bundled definition lost extra metadata or provider-native model options.");
 
 await ThrowsAsync<ClientFailure>(() => FailureAsync(Sse("data: {\"type\":\"error\",\"errorText\":\"sensitive\"}\n\n")), "An SSE error was not surfaced.");
 await ThrowsAsync<ClientFailure>(() => FailureAsync(Sse("data: {\"type\":\"text-delta\",\"delta\":\"partial\"}\n\n")), "Truncated stream not flagged.");
@@ -200,20 +231,19 @@ try
 {
     var state = new LocalState(directory.FullName);
     var settingsPath = Path.Combine(directory.FullName, "settings.json");
-    File.WriteAllText(settingsPath, """{"theme":"Dark","enterToSend":false}""");
+    File.WriteAllText(settingsPath, """{"theme":"Dark","enterToSend":false,"chatDelayMilliseconds":40}""");
     var legacy = state.ReadPreferences();
-    Check(legacy.Theme == "Dark" && legacy.ChatDelayMilliseconds == 40, "Legacy settings lost the theme or default chat delay.");
+    Check(legacy.Theme == "Dark" && legacy.ToolChoice == ChatToolChoice.Automatic, "Legacy settings lost the theme or did not default to Automatic.");
     state.Save(legacy);
-    Check(!File.ReadAllText(settingsPath).Contains("enterToSend", StringComparison.Ordinal), "Removed composer preference was written back.");
-    var changed = new Preferences { UseBundledRuntimes = false, PinnedPages = ["models"], GatewayProtocol = ChatProtocol.Responses, ChatDelayMilliseconds = 135 };
+    var persisted = File.ReadAllText(settingsPath);
+    Check(!persisted.Contains("enterToSend", StringComparison.Ordinal) && !persisted.Contains("chatDelayMilliseconds", StringComparison.Ordinal),
+        "Removed preferences were written back.");
+    var changed = new Preferences { UseBundledRuntimes = false, PinnedPages = ["models"], GatewayProtocol = ChatProtocol.Responses, ToolChoice = ChatToolChoice.None };
     state.Save(changed);
     var preferences = state.ReadPreferences();
     Check(!preferences.UseBundledRuntimes && preferences.PinnedPages.Contains("models") && preferences.GatewayProtocol == ChatProtocol.Responses
-        && preferences.ChatDelayMilliseconds == 140,
+        && preferences.ToolChoice == ChatToolChoice.None,
         "Persisted settings did not round trip.");
-    Check(new Preferences { ChatDelayMilliseconds = -10 }.ChatDelayMilliseconds == 0
-        && new Preferences { ChatDelayMilliseconds = int.MaxValue }.ChatDelayMilliseconds == Preferences.MaxChatDelay,
-        "Chat delay outside the supported range was not clamped.");
     state.Save("BYOK", conversation);
     var reloaded = state.History("BYOK", "hello").Single();
     Check(reloaded.Id == conversation.Id && state.History("entra-other").Count == 0, "History isolation or search failed.");
@@ -310,10 +340,10 @@ async Task FailureAsync(HttpResponseMessage response)
 }
 
 static async Task<string> TextAsync(StreaikApi api, ChatProtocol protocol, CatalogItem model, Conversation conversation, CancellationToken token,
-    RequestContext? context = null)
+    RequestContext? context = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic)
 {
     var output = new StringBuilder();
-    await foreach (var text in api.StreamChatAsync(protocol, model, conversation, token, context)) output.Append(text);
+    await foreach (var text in api.StreamChatAsync(protocol, model, conversation, token, context, toolChoice: toolChoice)) output.Append(text);
     return output.ToString();
 }
 

@@ -4,11 +4,12 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
+using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
 
 internal sealed record CatalogCardData(string Title, string Id, string? Subtitle, string? Description,
-    string Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null);
+    string Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false);
 
 // The repeater creates only cards near the viewport and rebinds their data context on reuse.
 public sealed class CatalogCard : Grid
@@ -74,7 +75,9 @@ public sealed class CatalogCard : Grid
         layout.Children.Add(metadata);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        actions.Children.Add(ActionButton("Details", item.Title, item.ShowDetails));
+        actions.Children.Add(item.IconOnlyDetails
+            ? MainWindow.IconButton($"Details: {item.Title}", Icon.Info, (_, _) => item.ShowDetails())
+            : ActionButton("Details", item.Title, item.ShowDetails));
         if (item.StartChat is { } start) actions.Children.Add(ActionButton("Start chat", item.Title, start));
         Grid.SetRow(actions, 3);
         layout.Children.Add(actions);

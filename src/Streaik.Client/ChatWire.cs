@@ -13,9 +13,11 @@ internal static class ChatWire
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
-    public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions)
+    public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions,
+        ChatToolChoice toolChoice)
     {
         var blocks = new List<string>();
+        var choice = ChatRoutes.SupportsToolChoice(conversation.Target) && toolChoice == ChatToolChoice.None ? "none" : null;
         // Hosted agents own their instructions and must never receive the local request context.
         if (conversation.Target == ChatTarget.Gateway)
         {
@@ -33,7 +35,7 @@ internal static class ChatWire
                 var parts = message.Parts.Where(p => ReplayPart(p, protocol)).ToList();
                 if (parts.Count > 0) messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts });
             }
-            return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, Tools = null };
+            return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, ToolChoice = choice };
         }
 
         var turns = conversation.Messages.Select(message => (message.Role, Text: string.Join("\n\n", message.Parts
@@ -42,15 +44,16 @@ internal static class ChatWire
         var withContext = blocks.Select(block => (Role: Role.system, Text: block)).Concat(turns);
         return protocol switch
         {
-            ChatProtocol.Responses => new ResponseRequest { Model = model, Stream = true, Store = false,
+            ChatProtocol.Responses => new ResponseRequest { Model = model, Stream = true, Store = false, ToolChoice = choice,
                 Input = new ResponseInput(withContext.Select(turn => new ResponseInputMessage
                     { Role = Enum.Parse<ResponseRole>(turn.Role.ToString(), ignoreCase: true), Content = new(turn.Text) })) },
             ChatProtocol.Messages => new MessagesRequest { Model = model, Stream = true, MaxTokens = 4096,
+                ToolChoice = choice is null ? null : new MessageToolChoice { Type = choice },
                 Messages = turns.Where(turn => turn.Role != Role.system).Select(turn => new MessageParam
                     { Role = turn.Role.ToString(), Content = new MessagesContent(turn.Text) }).ToList(),
                 System = withContext.Where(turn => turn.Role == Role.system).Select(turn => new MessageContentBlock
                     { Type = "text", Text = turn.Text }).ToList() is { Count: > 0 } system ? new MessagesContent(system) : null },
-            ChatProtocol.ChatCompletions => new ChatCompletionOptions { Model = model, Stream = true,
+            ChatProtocol.ChatCompletions => new ChatCompletionOptions { Model = model, Stream = true, ToolChoice = choice,
                 Store = blocks.Count > 0 ? false : null,
                 Messages = withContext.Select(turn => new ChatMessage { Role = turn.Role.ToString(), Content = turn.Text }) },
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))

@@ -5,7 +5,10 @@ using Streaik.Vercel.Models;
 
 namespace Streaik.Client;
 
-public sealed record AppAgentModel(string Id, string? Type = null);
+public sealed record AppAgentModel(string Id, string? Type = null)
+{
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
+}
 
 // Keep definitions independent of role assignments; a future editor can store local definitions and overrides.
 public sealed record AppAgentDefinition(string Name, string Description, string Instructions)
@@ -14,6 +17,8 @@ public sealed record AppAgentDefinition(string Name, string Description, string 
     public AppAgentModel[]? Models { get; init; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
     [JsonIgnore] public IEnumerable<AppAgentModel> ConfiguredModels => Models is { Length: > 0 } ? Models : Model is { } model ? [model] : [];
+
+    public JsonElement ToJson() => JsonSerializer.SerializeToElement(this, ChatWire.Json);
 }
 
 public sealed record AppAgentEntry(string Id, AppAgentDefinition Definition)

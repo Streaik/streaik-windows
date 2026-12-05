@@ -7,10 +7,13 @@ namespace Streaik.Client;
 
 public enum ChatProtocol { ApiChat, Responses, Messages, ChatCompletions }
 public enum ChatTarget { Gateway, Agents }
+public enum ChatToolChoice { Automatic, None }
 public enum ApiOperation { Catalog, Chat, Image }
 
 public static class ChatRoutes
 {
+    public static bool SupportsToolChoice(ChatTarget target) => target == ChatTarget.Gateway;
+
     public static string Path(this ChatProtocol route) => route switch
     {
         ChatProtocol.ApiChat => "api/chat",
@@ -54,14 +57,27 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         }).Where(m => !string.IsNullOrWhiteSpace(m.Id)).DistinctBy(m => m.Id).ToArray();
     }
 
+    public async Task<JsonElement> AgentDetailsAsync(string id, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(id) || id is "." or "..") throw new ClientFailure("Invalid agent ID.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, "v1/models/" + Uri.EscapeDataString(id)));
+        using var response = await SendAsync(request, new(ApiOperation.Catalog), deadline.Token);
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(deadline.Token), cancellationToken: deadline.Token);
+        if (json.RootElement.ValueKind != JsonValueKind.Object || Text(json.RootElement, "id") != id)
+            throw new ClientFailure("The service returned invalid agent details.");
+        return json.RootElement.Clone();
+    }
+
     public async IAsyncEnumerable<string> StreamChatAsync(ChatProtocol protocol, CatalogItem model,
         Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken, RequestContext? context = null,
-        ReplyAccumulator? reply = null, string? instructions = null)
+        ReplyAccumulator? reply = null, string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
-        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions);
+        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, protocol.Path()))
         {
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)

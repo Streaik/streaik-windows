@@ -19,13 +19,32 @@ public sealed partial class MainWindow
     {
         if (!CanShowSettings) return;
         var refreshActions = new List<Action>();
+        var sections = new List<(string Label, Icon Icon, FrameworkElement Content)> { ("General", Icon.Settings, BuildGeneralSettings(refreshActions)) };
+#if STREAIK_BYOK
+        sections.Add(("API keys", Icon.Key, BuildKeySettings(refreshActions)));
+#else
+        sections.Add(("Account", Icon.Person, BuildAccountSettings(refreshActions)));
+#endif
+        if (_appAgentCatalog.Roles.Length > 0) sections.Add(("Agents", Icon.Bot, BuildAgentSettings(refreshActions)));
+
+        _refreshSettingsConnectionActions = () => refreshActions.ForEach(refresh => refresh());
+        try
+        {
+            _refreshSettingsConnectionActions();
+            await ShowSettingsDialogAsync("Settings", SettingsSections("Settings sections", sections), 650, 400);
+        }
+        finally { _refreshSettingsConnectionActions = null; }
+    }
+
+    private static NavigationView SettingsSections(string name, List<(string Label, Icon Icon, FrameworkElement Content)> items)
+    {
         var sections = new NavigationView
         {
             IsSettingsVisible = false, IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
             IsPaneToggleButtonVisible = false, IsTitleBarAutoPaddingEnabled = false, AlwaysShowHeader = false,
             PaneDisplayMode = NavigationViewPaneDisplayMode.Left, OpenPaneLength = 156, CompactPaneLength = 48
         };
-        AutomationProperties.SetName(sections, "Settings sections");
+        AutomationProperties.SetName(sections, name);
         var page = SettingsScroll();
         sections.Content = page;
         sections.SelectionChanged += (_, args) =>
@@ -34,14 +53,15 @@ public sealed partial class MainWindow
             page.Content = panel;
             page.ChangeView(null, 0, null, disableAnimation: true);
         };
-        var general = AddSection("General", Icon.Settings, BuildGeneralSettings(refreshActions));
-#if STREAIK_BYOK
-        AddSection("API keys", Icon.Key, BuildKeySettings(refreshActions));
-#else
-        AddSection("Account", Icon.Person, BuildAccountSettings(refreshActions));
-#endif
-        sections.SelectedItem = general;
-        page.Content = (FrameworkElement)general.Tag;
+        foreach (var (label, icon, panel) in items)
+        {
+            var item = new NavigationViewItem { Content = label, Icon = FluentIconOf(icon), Tag = panel };
+            AutomationProperties.SetName(item, label);
+            ToolTipService.SetToolTip(item, label);
+            sections.MenuItems.Add(item);
+        }
+        sections.SelectedItem = sections.MenuItems[0];
+        page.Content = items[0].Content;
         var sizeInitialized = false;
         sections.SizeChanged += (_, args) =>
         {
@@ -53,22 +73,7 @@ public sealed partial class MainWindow
             sections.IsPaneOpen = !compact;
         };
 
-        _refreshSettingsConnectionActions = () => refreshActions.ForEach(refresh => refresh());
-        try
-        {
-            _refreshSettingsConnectionActions();
-            await ShowSettingsDialogAsync("Settings", sections, 650, 400);
-        }
-        finally { _refreshSettingsConnectionActions = null; }
-
-        NavigationViewItem AddSection(string label, Icon icon, FrameworkElement panel)
-        {
-            var item = new NavigationViewItem { Content = label, Icon = FluentIconOf(icon), Tag = panel };
-            AutomationProperties.SetName(item, label);
-            ToolTipService.SetToolTip(item, label);
-            sections.MenuItems.Add(item);
-            return item;
-        }
+        return sections;
     }
 
     private FrameworkElement BuildGeneralSettings(List<Action> refreshActions)
@@ -121,38 +126,36 @@ public sealed partial class MainWindow
     private async Task ShowChatSettingsAsync()
     {
         if (!CanShowSettings) return;
-        const string delayHelp = "Controls how often streamed text refreshes, not how fast the model responds.";
-        var original = _preferences.ChatDelayMilliseconds;
-        var delay = new Slider
+        var panel = SettingsPanel("General");
+        panel.Children.Add(Section("Tools"));
+        var supported = ChatRoutes.SupportsToolChoice(_conversation.Target);
+        var choices = new ComboBox
         {
-            Minimum = 0, Maximum = Preferences.MaxChatDelay, StepFrequency = Preferences.ChatDelayStep,
-            Value = original, Header = $"{original} ms"
+            ItemsSource = new[] { "Automatic", "None" }, IsEnabled = supported && _turn is null,
+            SelectedIndex = _preferences.ToolChoice == ChatToolChoice.None ? 1 : 0
         };
-        AutomationProperties.SetName(delay, "Delay between streamed reply updates in milliseconds");
-        AutomationProperties.SetHelpText(delay, delayHelp);
-        delay.ValueChanged += (_, args) =>
+        AutomationProperties.SetName(choices, "Tool choice");
+        choices.SelectionChanged += (_, _) =>
         {
-            _preferences.ChatDelayMilliseconds = (int)args.NewValue;
-            delay.Header = $"{_preferences.ChatDelayMilliseconds} ms";
+            if (!supported || _turn is not null || choices.SelectedIndex < 0) return;
+            _preferences.ToolChoice = choices.SelectedIndex == 1 ? ChatToolChoice.None : ChatToolChoice.Automatic;
+            SavePreferences();
         };
-        var panel = new StackPanel { Spacing = 10 };
-        panel.Children.Add(new SettingsCard
+        if (supported)
         {
-            Header = "Delay",
-            ContentAlignment = ContentAlignment.Vertical, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = delay
-        });
-        panel.Children.Add(BodyText(delayHelp));
-        var tabs = new TabView
+            var card = new SettingsCard { Header = "Tool choice", Content = choices };
+            card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 280
+                ? ContentAlignment.Vertical : ContentAlignment.Right;
+            panel.Children.Add(card);
+        }
+        else panel.Children.Add(BodyText("Hosted agents manage their own tool choice."));
+        _refreshSettingsConnectionActions = () => choices.IsEnabled = supported && _turn is null && !_connecting;
+        try
         {
-            IsAddTabButtonVisible = false, CanDragTabs = false, CanReorderTabs = false,
-            TabWidthMode = TabViewWidthMode.SizeToContent
-        };
-        AutomationProperties.SetName(tabs, "Chat settings sections");
-        tabs.TabItems.Add(new TabViewItem { Header = "General", IsClosable = false, Content = SettingsScroll(panel) });
-        tabs.SelectedIndex = 0;
-        await ShowSettingsDialogAsync("Chat settings", tabs, 550, 280);
-        if (_preferences.ChatDelayMilliseconds != original) SavePreferences();
+            _refreshSettingsConnectionActions();
+            await ShowSettingsDialogAsync("Chat settings", SettingsSections("Chat settings sections", [("General", Icon.Settings, panel)]), 550, 280);
+        }
+        finally { _refreshSettingsConnectionActions = null; }
     }
 
     private async Task ShowSettingsDialogAsync(string title, FrameworkElement body, double preferredWidth, double preferredHeight)
