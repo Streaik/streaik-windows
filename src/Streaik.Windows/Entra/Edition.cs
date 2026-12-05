@@ -15,6 +15,7 @@ internal sealed class Edition : IEditionSession
     private EntraSettings? _configuration;
     public string? Profile { get; private set; }
     public string AccountLabel => _account?.Username ?? "Account menu";
+    public RequestUserIdentity? UserIdentity { get; private set; }
     public StreaikApi? Gateway { get; private set; }
     public StreaikApi? Agents { get; private set; }
 
@@ -43,6 +44,9 @@ internal sealed class Edition : IEditionSession
                 if (agentToken.Account.HomeAccountId.Identifier != account.HomeAccountId.Identifier)
                     throw new ClientFailure("Use the same Microsoft account for Gateway and Agents.");
             }
+            var claims = gatewayToken.ClaimsPrincipal;
+            UserIdentity = RequestUserIdentity.FromEntra(claims?.FindFirst("name")?.Value, claims?.FindFirst("email")?.Value,
+                account.Username, gatewayToken.UniqueId, account.HomeAccountId.Identifier);
             _account = account;
             Profile = $"entra:{configuration.TenantId}:{account.HomeAccountId.Identifier}:{configuration.Gateway}:{configuration.Agents}";
             Gateway = Create(configuration.Gateway, configuration.GatewayScope, account);
@@ -55,6 +59,7 @@ internal sealed class Edition : IEditionSession
     {
         Gateway = Agents = null;
         Profile = null;
+        UserIdentity = null;
         _account = null;
         if (_identity is null) return;
         foreach (var account in await _identity.GetAccountsAsync()) await _identity.RemoveAsync(account);

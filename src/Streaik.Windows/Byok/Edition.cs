@@ -20,6 +20,7 @@ internal sealed class Edition : IEditionSession
     private readonly ProviderKeys _keys;
     public string Profile => Id;
     public string AccountLabel => "BYOK";
+    public RequestUserIdentity? UserIdentity => null;
     public StreaikApi? Gateway { get; private set; }
     public StreaikApi? Agents { get; private set; }
     public IEnumerable<string> KeyProviders => _keys.Providers;

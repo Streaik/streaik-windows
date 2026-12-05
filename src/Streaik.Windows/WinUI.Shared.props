@@ -31,6 +31,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
     <PackageReference Include="FluentIcons.WinUI" Version="2.2.345" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
+    <None Include="$(StreaikShell)Licenses/Markdig-LICENSE.txt" Link="Markdig-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
     <AssemblyMetadata Include="StreaikDisplayName" Value="$(StreaikDisplayName)" />
     <ApplicationDefinition Include="$(StreaikShell)App.xaml" Link="App.xaml" />
     <Page Include="$(StreaikShell)MainWindow.xaml" Link="MainWindow.xaml" />

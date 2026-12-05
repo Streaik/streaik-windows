@@ -6,6 +6,7 @@ internal interface IEditionSession : IDisposable
 {
     string? Profile { get; }
     string AccountLabel { get; }
+    RequestUserIdentity? UserIdentity { get; }
     StreaikApi? Gateway { get; }
     StreaikApi? Agents { get; }
     Task StartAsync(CancellationToken cancellationToken);

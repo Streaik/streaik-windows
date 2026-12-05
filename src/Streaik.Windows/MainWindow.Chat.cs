@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Streaik.Client;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 using Windows.UI.Core;
 using Icon = FluentIcons.Common.Icon;
@@ -27,6 +28,7 @@ public sealed partial class MainWindow
     private Button _stop = null!;
     private InfoBar _notice = null!;
     private bool _composingPrompt;
+    private sealed record ReplyView(FrameworkElement Root, ContentControl Body, TextBlock LiveText, Button Copy);
 
     private StreaikApi? ChatApi => _conversation.Target == ChatTarget.Agents ? _edition.Agents : _edition.Gateway;
     private IEnumerable<CatalogItem> ChatOptions => _conversation.Target == ChatTarget.Agents ? _agents : _models.Where(ChatOptionsForGateway);
@@ -50,16 +52,19 @@ public sealed partial class MainWindow
         _chatBody = new Grid { Padding = new(20, 0, 20, 8) };
         _chatBody.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         _chatBody.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        Grid.SetRow(_chatBody, 1);
-        _chat.Children.Add(_chatBody);
+        var chatViewport = CenterColumn(_chatBody, 940);
+        Grid.SetRow(chatViewport, 1);
+        _chat.Children.Add(chatViewport);
 
-        _turns = new StackPanel { MaxWidth = 900, Spacing = 16, Padding = new(0, 12, 0, 16) };
-        _transcript = new ScrollViewer { Content = _turns, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        _turns = new StackPanel { Spacing = 20, Padding = new(0, 12, 0, 16) };
+        _transcript = new ScrollViewer { Content = _turns, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         AutomationProperties.SetName(_transcript, "Chat messages");
         _chatBody.Children.Add(_transcript);
 
-        _dock = new StackPanel { MaxWidth = 900, Spacing = 8, Margin = new(0, 4, 0, 8) };
-        _welcome = BodyText("Welcome aboard, what’s on your mind?");
+        _dock = new StackPanel { Spacing = 8, Margin = new(0, 4, 0, 8) };
+        _welcome = BodyText("Welcome");
         _welcome.Style = (Style)Application.Current.Resources["TitleTextBlockStyle"];
         _welcome.TextAlignment = TextAlignment.Center;
         _welcome.Margin = new(0, 0, 0, 16);
@@ -82,16 +87,11 @@ public sealed partial class MainWindow
         var attach = IconButton("Attachments are not available yet", Icon.Add);
         attach.IsEnabled = false;
         left.Children.Add(attach);
+        left.Children.Add(IconButton("Paste into prompt", Icon.ClipboardPaste, async (_, _) => await PastePromptAsync()));
         left.Children.Add(IconButton("Chat settings", Icon.Settings, async (_, _) => await ShowChatSettingsAsync()));
         toolbar.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
-        var info = IconButton("Chat information", Icon.Info);
-#if STREAIK_CLOUD
-        info.Flyout = new Flyout { Content = BodyText("Text chat through the cloud Gateway. Choose a protocol from Account → Route.") };
-#else
-        info.Flyout = new Flyout { Content = BodyText("Text chat. Choose the Gateway or Agents protocol from Account → Route.") };
-#endif
-        right.Children.Add(info);
+        right.Children.Add(IconButton("Context", Icon.Info, async (_, _) => await ShowContextAsync()));
         _send = IconButton("Send message", Icon.Send, async (_, _) => await SendAsync());
         _send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         right.Children.Add(_send);
@@ -145,22 +145,112 @@ public sealed partial class MainWindow
     private void RenderTurns()
     {
         _turns.Children.Clear();
-        foreach (var turn in _conversation.Messages) AppendTurn(turn.Role, turn.Content);
+        foreach (var turn in _conversation.Messages)
+        {
+            if (turn.Role == "user") AppendUserTurn(turn.Content);
+            else if (turn.Role == "assistant")
+                SettleReply(AppendReply(turn, _conversation.Target), turn);
+        }
         PlaceComposer();
         FollowTranscript();
     }
 
-    private TextBlock AppendTurn(string role, string content)
+    private void AppendUserTurn(string content)
     {
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new() { Width = new(15, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = new(85, GridUnitType.Star) });
+        var bubble = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
+        Grid.SetColumn(bubble, 1);
+        var label = BodyText("You");
+        label.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
+        label.HorizontalAlignment = HorizontalAlignment.Right;
+        bubble.Children.Add(label);
         var text = BodyText(content);
         text.IsTextSelectionEnabled = true;
-        var panel = new StackPanel { Spacing = 4, Padding = new(12), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"] };
-        var header = BodyText(role == "user" ? "You" : "Assistant");
-        header.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
+        bubble.Children.Add(new Border { Style = (Style)Application.Current.Resources["UserChatBubbleStyle"], Child = text });
+        row.Children.Add(bubble);
+        _turns.Children.Add(row);
+    }
+
+    private ReplyView AppendReply(Turn turn, ChatTarget target)
+    {
+        var panel = new StackPanel { Spacing = 6 };
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        var label = BodyText(ReplyIdentity.DisplayModelId(target, turn.ModelId, turn.ProviderId, false) ?? "Assistant");
+        label.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
+        label.VerticalAlignment = VerticalAlignment.Center;
+        if (turn.ModelId is { } fullId && !string.IsNullOrWhiteSpace(fullId))
+        {
+            ToolTipService.SetToolTip(label, fullId);
+            AutomationProperties.SetName(label, fullId);
+            if (turn.ProviderId is { } providerId && ProviderDirectory.Find(providerId) is { } provider)
+            {
+                header.Children.Add(new ProviderLogo(provider, visible =>
+                {
+                    label.Text = ReplyIdentity.DisplayModelId(target, fullId, providerId, visible)!;
+                }));
+            }
+        }
+        Grid.SetColumn(label, 1);
+        header.Children.Add(label);
         panel.Children.Add(header);
-        panel.Children.Add(text);
+
+        var text = BodyText(turn.Content);
+        text.IsTextSelectionEnabled = true;
+        var body = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = text };
+        panel.Children.Add(body);
+        var copy = IconButton("Copy reply", Icon.Copy);
+        copy.Width = 36;
+        copy.Height = 32;
+        copy.HorizontalAlignment = HorizontalAlignment.Left;
+        copy.Visibility = Visibility.Collapsed;
+        panel.Children.Add(copy);
         _turns.Children.Add(panel);
-        return text;
+        return new(panel, body, text, copy);
+    }
+
+    private void SettleReply(ReplyView view, Turn turn)
+    {
+        view.LiveText.Text = turn.Content;
+        if (!turn.IsPartial && ReplyMarkdown.Render(turn.Content) is { } formatted) view.Body.Content = formatted;
+        view.Copy.Click += (_, _) =>
+        {
+            try
+            {
+                var data = new DataPackage();
+                data.SetText(turn.Content);
+                Clipboard.SetContent(data);
+                ToolTipService.SetToolTip(view.Copy, "Copied reply");
+                AutomationProperties.SetItemStatus(view.Copy, "Copied");
+            }
+            catch (Exception error) when (error is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+            { SetStatus("Windows could not copy the reply."); }
+        };
+        view.Copy.Visibility = Visibility.Visible;
+    }
+
+    private async Task PastePromptAsync()
+    {
+        var conversation = _conversation;
+        var draft = _prompt.Text;
+        var start = _prompt.SelectionStart;
+        var length = _prompt.SelectionLength;
+        try
+        {
+            var data = Clipboard.GetContent();
+            if (!data.Contains(StandardDataFormats.Text)) return;
+            var text = await data.GetTextAsync();
+            if (_closed || _page != "chat" || _conversation != conversation || _prompt.Text != draft || text.Length == 0) return;
+            _prompt.Focus(FocusState.Programmatic);
+            _prompt.Select(start, length);
+            _prompt.SelectedText = text;
+            _prompt.Select(_prompt.SelectionStart + _prompt.SelectionLength, 0);
+        }
+        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        { if (!_closed) SetStatus("Windows could not paste from the clipboard."); }
     }
 
     private void PlaceComposer()
@@ -195,13 +285,16 @@ public sealed partial class MainWindow
         if (input.Length == 0) return;
 
         var conversation = _conversation;
+        var context = _activeRequestContext = CaptureContext(conversation.Target);
         var token = _turn = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var text = new StringBuilder();
+        var reply = new Turn("assistant", "") { ModelId = selected.Id, ProviderId = ReplyIdentity.ProviderId(conversation.Target, selected) };
+        var completed = false;
         conversation.Model = selected.Id;
         conversation.Messages.Add(new("user", input));
         _prompt.Text = "";
-        AppendTurn("user", input);
-        var output = AppendTurn("assistant", "Waiting for reply…");
+        AppendUserTurn(input);
+        var output = AppendReply(reply with { Content = "Waiting for reply…" }, conversation.Target);
         PlaceComposer();
         FollowTranscript();
         SetStatus("");
@@ -217,7 +310,7 @@ public sealed partial class MainWindow
         }
         try
         {
-            await foreach (var delta in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token))
+            await foreach (var delta in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token, context))
             {
                 text.Append(delta);
                 var remaining = delay - updateClock.Elapsed;
@@ -233,7 +326,8 @@ public sealed partial class MainWindow
                     timer.Start();
                 }
             }
-            if (text.Length == 0) SetStatus("The service finished without a text reply. Rich content and tool calls are not displayed in this version.");
+            completed = true;
+            if (text.Length == 0) SetStatus("The service finished without a text reply. Non-text output and tool calls are not displayed in this version.");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus("Reply stopped."); }
         catch (Exception e) when (!_closed) { SetStatus(Problem(e)); }
@@ -241,17 +335,21 @@ public sealed partial class MainWindow
         finally
         {
             timer?.Stop();
-            if (text.Length > 0) conversation.Messages.Add(new("assistant", text.ToString()));
+            reply = reply with { Content = text.ToString(), IsPartial = !completed };
+            if (reply.Content.Length > 0) conversation.Messages.Add(reply);
             conversation.Updated = DateTimeOffset.UtcNow;
             try { _state.Save(profile, conversation); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             { if (!_closed) SetStatus("Windows could not save this conversation."); }
             token.Dispose();
             _turn = null;
+            _activeRequestContext = null;
             if (!_closed)
             {
-                if (text.Length == 0) _turns.Children.RemoveAt(_turns.Children.Count - 1);
-                else RenderPendingText();
+                var following = IsFollowingTranscript();
+                if (reply.Content.Length == 0) _turns.Children.Remove(output.Root);
+                else SettleReply(output, reply);
+                if (following) FollowTranscript();
                 RefreshHistory();
                 RefreshChatControls();
                 _refreshSettingsConnectionActions?.Invoke();
@@ -261,13 +359,15 @@ public sealed partial class MainWindow
         void RenderPendingText()
         {
             if (_closed || renderedLength == text.Length) return;
-            var following = _transcript.ScrollableHeight - _transcript.VerticalOffset < 100;
-            output.Text = text.ToString();
+            var following = IsFollowingTranscript();
+            output.LiveText.Text = text.ToString();
             renderedLength = text.Length;
             updateClock.Restart();
             if (following) FollowTranscript();
         }
     }
+
+    private bool IsFollowingTranscript() => _transcript.ScrollableHeight - _transcript.VerticalOffset < 100;
 
     private Flyout CatalogPicker(string label, Func<IEnumerable<CatalogItem>> entries, Action<CatalogItem> select)
     {

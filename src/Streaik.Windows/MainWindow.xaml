@@ -1,8 +1,14 @@
 <Window x:Class="Streaik.Windows.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Streaik.Windows"
     xmlns:fluent="using:FluentIcons.WinUI">
     <Grid x:Name="Shell" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.Resources>
+            <DataTemplate x:Key="CatalogCardTemplate">
+                <local:CatalogCard />
+            </DataTemplate>
+        </Grid.Resources>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="52" />
             <ColumnDefinition Width="*" />

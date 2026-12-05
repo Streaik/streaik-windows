@@ -115,8 +115,8 @@ public sealed partial class MainWindow : Window
                 }
                 RenderAccount();
                 RefreshHistory();
-                if (_page != "chat") ShowPage(_page);
-                else RefreshChatControls();
+                if (_page == "chat") RefreshChatControls();
+                else if (_page != "providers") ShowPage(_page);
                 _refreshSettingsConnectionActions?.Invoke();
             }
         }

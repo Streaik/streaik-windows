@@ -1,0 +1,47 @@
+using System.Collections.Frozen;
+using System.Text.Json;
+
+namespace Streaik.Client;
+
+public sealed record ProviderProfile(string Id, string Name, string? Description, string? Category,
+    string? Country, IReadOnlyList<string>? Regions, string? HomepageOrigin)
+{
+    public Uri? FaviconUri()
+    {
+        if (!Uri.TryCreate(HomepageOrigin, UriKind.Absolute, out var homepage) || homepage.Scheme is not ("http" or "https")
+            || homepage.UserInfo.Length > 0 || homepage.HostNameType != UriHostNameType.Dns || homepage.IsLoopback) return null;
+        // Request the public origin only. The image loader never uses an authenticated Streaik client.
+        var origin = homepage.GetLeftPart(UriPartial.Authority) + "/";
+        return new($"https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url={Uri.EscapeDataString(origin)}&size=128");
+    }
+}
+
+/// <summary>Read-only directory data. Never grants access to or configures a provider.</summary>
+public static class ProviderDirectory
+{
+    private sealed record Snapshot(string SourceManifestSha256, ProviderProfile[] Providers);
+
+    private static readonly Lazy<Snapshot> Bundled = new(() =>
+    {
+        using var stream = typeof(ProviderDirectory).Assembly.GetManifestResourceStream("Streaik.ProviderDirectory.json")
+            ?? throw new InvalidDataException("The bundled provider directory is missing.");
+        return JsonSerializer.Deserialize<Snapshot>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            ?? throw new InvalidDataException("The bundled provider directory is empty.");
+    });
+
+    private static readonly Lazy<IReadOnlyList<ProviderProfile>> Sorted = new(() => Array.AsReadOnly(Bundled.Value.Providers
+        .OrderBy(provider => provider.Name, StringComparer.OrdinalIgnoreCase).ThenBy(provider => provider.Id, StringComparer.Ordinal).ToArray()));
+    private static readonly Lazy<FrozenDictionary<string, ProviderProfile>> Index = new(() => All
+        .ToFrozenDictionary(provider => provider.Id, StringComparer.OrdinalIgnoreCase));
+
+    public static IReadOnlyList<ProviderProfile> All => Sorted.Value;
+    public static string SourceManifestSha256 => Bundled.Value.SourceManifestSha256;
+    public static ProviderProfile? Find(string id) => Index.Value.GetValueOrDefault(id);
+
+    public static IReadOnlyList<ProviderProfile> Search(string query)
+    {
+        var term = query.Trim();
+        return term.Length == 0 ? All : All.Where(provider => provider.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || provider.Id.Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+}

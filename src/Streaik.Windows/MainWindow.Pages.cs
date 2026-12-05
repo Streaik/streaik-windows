@@ -19,17 +19,30 @@ public sealed partial class MainWindow
     private BitmapImage? _imagePreview;
     private bool _generating;
 
+    // Measure against the arranged content pane, outside any ScrollViewer. Applying
+    // MaxWidth to a stretched ScrollViewer child does not reliably center it in WinUI.
+    private static Grid CenterColumn(FrameworkElement column, double maxWidth)
+    {
+        var viewport = new Grid();
+        column.HorizontalAlignment = HorizontalAlignment.Center;
+        viewport.Children.Add(column);
+        viewport.SizeChanged += (_, e) => column.Width = Math.Min(maxWidth, e.NewSize.Width);
+        return viewport;
+    }
+
     private FrameworkElement BuildPage(string id)
     {
         var title = MainPages.Concat(MorePages).First(p => p.Id == id).Label;
-        var panel = new StackPanel { Padding = new(22, 16, 22, 22), Spacing = 14, MaxWidth = 960 };
         var heading = BodyText(title);
         heading.Style = (Style)Application.Current.Resources["TitleTextBlockStyle"];
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        if (id is "models" or "providers") return BuildCardCatalog(id, heading);
+        if (id == "agents") return BuildAgentsPage(heading);
+
+        var panel = new StackPanel { Padding = new(22, 16, 22, 22), Spacing = 14 };
         panel.Children.Add(heading);
 
         if (id == "images") BuildImages(panel);
-        else if (id is "models" or "agents" or "providers") BuildCatalogPage(id, panel);
         else
         {
             var (header, detail) = id switch
@@ -42,55 +55,85 @@ public sealed partial class MainWindow
                 "files" => ("Local file library", "Importing and reusing files is not wired yet."),
                 _ => ("Plugins", "Plugin discovery and management are not wired yet.")
             };
-            panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Title = "Not available in this version", Message = detail });
-            panel.Children.Add(new Expander { Header = header, Content = BodyText(detail) });
+            panel.Children.Add(SettingsGroup(header, "Not available in this version", BodyText(detail)));
         }
-        return new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled };
+        return CenterColumn(new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch }, 960);
     }
 
-    private void BuildCatalogPage(string id, StackPanel panel)
+    private FrameworkElement BuildAgentsPage(TextBlock heading)
     {
-        var entries = id == "agents" ? _agents : id == "models" ? _models : _models.Select(m => m.Id.Split('/')[0])
-            .Concat(_agents.SelectMany(a => a.Providers)).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order()
-            .Select(p => new CatalogItem(p, p, null, [], null)).ToArray();
-        var search = new TextBox { Header = "Search", PlaceholderText = "Filter results" };
-        var list = new ListView { MaxHeight = 535, SelectionMode = ListViewSelectionMode.Single, DisplayMemberPath = nameof(CatalogItem.Name) };
+        var entries = _agents;
+        // A star-sized list keeps native virtualization and scrolling. Center in PageHost,
+        // not in the window (which also includes the navigation rail and optional history pane).
+        var page = new Grid { Padding = new(20, 14, 20, 14), RowSpacing = 8 };
+        var host = CenterColumn(page, 960);
+        foreach (var length in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
+            page.RowDefinitions.Add(new() { Height = length });
+
+        var search = new TextBox { PlaceholderText = "Search agents" };
+        AutomationProperties.SetName(search, "Search agents");
+        var summary = BodyText("");
+        summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
+        var list = new ListView { SelectionMode = ListViewSelectionMode.Single, DisplayMemberPath = nameof(CatalogItem.Name) };
+        AutomationProperties.SetName(list, $"{heading.Text} results");
         var detail = BodyText("");
+        detail.IsTextSelectionEnabled = true;
+        var details = new ScrollViewer { Content = detail, MaxHeight = 105, HorizontalScrollMode = ScrollMode.Disabled, Visibility = Visibility.Collapsed };
+        var actions = new StackPanel { Spacing = 8 };
+        actions.Children.Add(details);
         var start = new Button { Content = "Start chat", IsEnabled = false };
-        if (id != "providers")
+        actions.Children.Add(start);
+        start.Click += (_, _) =>
         {
-            start.Click += (_, _) =>
-            {
-                if (!CanChangeConnection || list.SelectedItem is not CatalogItem model) return;
-                _preferences.Target = id == "agents" ? ChatTarget.Agents : ChatTarget.Gateway;
-                ResetConversation();
-                _conversation.Model = model.Id;
-                SavePreferences();
-                ShowPage("chat");
-                _prompt.Focus(FocusState.Programmatic);
-            };
-        }
+            if (list.SelectedItem is CatalogItem agent) StartCatalogChat(ChatTarget.Agents, agent);
+        };
         list.SelectionChanged += (_, _) =>
         {
-            var selected = list.SelectedItem as CatalogItem;
-            start.IsEnabled = selected is not null && (id == "agents" || ChatOptionsForGateway(selected));
-            if (selected is not null) detail.Text = string.IsNullOrWhiteSpace(selected.Description) ? selected.Id : $"{selected.Id}\n{selected.Description}";
+            var item = list.SelectedItem as CatalogItem;
+            start.IsEnabled = item is not null;
+            detail.Text = item is null ? "" : string.Join('\n', new[] { item.Id, item.Description }.Where(value => !string.IsNullOrWhiteSpace(value)));
+            details.Visibility = detail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            details.ChangeView(null, 0, null, disableAnimation: true);
         };
         search.TextChanged += (_, _) => Update();
-        panel.Children.Add(search);
-        panel.Children.Add(list);
-        panel.Children.Add(detail);
-        if (id != "providers") panel.Children.Add(start);
+        Add(heading, 0);
+        Add(search, 1);
+        Add(summary, 2);
+        Add(list, 3);
+        Add(actions, 4);
         Update();
+        return host;
+
+        void Add(FrameworkElement element, int row)
+        {
+            Grid.SetRow(element, row);
+            page.Children.Add(element);
+        }
 
         void Update()
         {
             var query = search.Text.Trim();
+            list.SelectedItem = null;
             var found = entries.Where(m => m.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || m.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(201).ToArray();
-            list.ItemsSource = found.Take(200).ToArray();
-            detail.Text = found.Length switch { 0 => "No results. Connect to a runtime or check your account or provider keys.", 201 => "Showing the first 200 results. Search to narrow the list.", _ => "" };
+                || m.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            list.ItemsSource = found;
+            summary.Text = found.Length > 0 ? $"{found.Length:N0} · Discovered from your connection"
+                : entries.Count == 0 ? "No entries discovered. Check your connection, account, or provider keys."
+                : "No entries match your search.";
         }
+    }
+
+    private void StartCatalogChat(ChatTarget target, CatalogItem item)
+    {
+        if (!CanChangeConnection) return;
+        _preferences.Target = target;
+        ResetConversation();
+        _conversation.Model = item.Id;
+        SavePreferences();
+        ShowPage("chat");
+        _prompt.Focus(FocusState.Programmatic);
     }
 
     private static bool ChatOptionsForGateway(CatalogItem model) => string.IsNullOrEmpty(model.Type)

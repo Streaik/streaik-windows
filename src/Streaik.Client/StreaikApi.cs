@@ -21,7 +21,12 @@ public static class ChatRoutes
     };
 }
 
-public sealed record CatalogItem(string Id, string Name, string? Description, string[] Providers, string? Type);
+public sealed record CatalogItem(string Id, string Name, string? Description, string[] Providers, string? Type)
+{
+    public string[] Tags { get; init; } = [];
+    public int? ContextWindow { get; init; }
+    public int? MaxTokens { get; init; }
+}
 public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null);
 public sealed class ClientFailure(string message) : Exception(message);
 
@@ -41,30 +46,39 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         return data.EnumerateArray().Select(entry =>
         {
             var id = Text(entry, "id");
-            var providers = Property(entry, "providers") is { ValueKind: JsonValueKind.Array } list
-                ? list.EnumerateArray().Where(p => p.ValueKind == JsonValueKind.String).Select(p => p.GetString()!).ToArray() : [];
             return new CatalogItem(id, Text(entry, "name") is { Length: > 0 } name ? name : id,
-                Text(entry, "description"), providers, Text(entry, "type"));
+                Text(entry, "description"), Strings(entry, "providers"), Text(entry, "type"))
+            {
+                Tags = Strings(entry, "tags"), ContextWindow = TokenLimit(entry, "context_window"), MaxTokens = TokenLimit(entry, "max_tokens")
+            };
         }).Where(m => !string.IsNullOrWhiteSpace(m.Id)).DistinctBy(m => m.Id).ToArray();
     }
 
     public async IAsyncEnumerable<string> StreamChatAsync(ChatProtocol protocol, CatalogItem model,
-        Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken)
+        Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken, RequestContext? context = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
         var turns = conversation.Messages.Select(m => new { role = m.Role, content = m.Content }).ToArray();
+        // Hosted Agents use their own context. Do not forward local identity or system information.
+        string[] blocks = conversation.Target == ChatTarget.Gateway && context is not null
+            ? [context.SystemText(), context.UserText()] : [];
+        var systemTurns = blocks.Select(content => new { role = "system", content });
+        var uiTurns = conversation.Messages.Select((m, i) => new
+            { id = $"{conversation.Id:N}-{i}", role = m.Role, parts = new[] { new { type = "text", text = m.Content } } });
+        if (blocks.Length > 0)
+            uiTurns = uiTurns.Prepend(new { id = "streaik-request-context", role = "system",
+                parts = blocks.Select(text => new { type = "text", text }).ToArray() });
+
         object payload = protocol switch
         {
-            ChatProtocol.ApiChat => new
-            {
-                id = conversation.Id, model = model.Id,
-                messages = conversation.Messages.Select((m, i) => new
-                    { id = $"{conversation.Id:N}-{i}", role = m.Role, parts = new[] { new { type = "text", text = m.Content } } })
-            },
-            ChatProtocol.Responses => new { model = model.Id, input = turns, stream = true, store = false },
+            ChatProtocol.ApiChat => new { id = conversation.Id, model = model.Id, messages = uiTurns },
+            ChatProtocol.Responses => new { model = model.Id, input = systemTurns.Concat(turns), stream = true, store = false },
+            ChatProtocol.Messages when blocks.Length > 0 => new { model = model.Id, messages = turns, stream = true, max_tokens = 4096,
+                system = blocks.Select(text => new { type = "text", text }) },
             ChatProtocol.Messages => new { model = model.Id, messages = turns, stream = true, max_tokens = 4096 },
+            ChatProtocol.ChatCompletions when blocks.Length > 0 => new { model = model.Id, messages = systemTurns.Concat(turns), stream = true, store = false },
             ChatProtocol.ChatCompletions => new { model = model.Id, messages = turns, stream = true },
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))
         };
@@ -150,4 +164,8 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var property) ? property : default;
     private static string Text(JsonElement value, string name) => Property(value, name) is { ValueKind: JsonValueKind.String } property
         ? property.GetString()! : "";
+    private static string[] Strings(JsonElement value, string name) => Property(value, name) is { ValueKind: JsonValueKind.Array } array
+        ? array.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!).ToArray() : [];
+    private static int? TokenLimit(JsonElement value, string name) => Property(value, name) is { ValueKind: JsonValueKind.Number } number
+        && number.TryGetInt32(out var count) && count > 0 ? count : null;
 }

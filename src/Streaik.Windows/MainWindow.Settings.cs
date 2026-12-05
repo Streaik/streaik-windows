@@ -201,7 +201,9 @@ public sealed partial class MainWindow
 
     private static SettingsExpander SettingsGroup(string title, string description, FrameworkElement content) => new()
     {
-        Header = title, Description = description, ItemsHeader = new Border { Child = content, Padding = new(16) }
+        Header = title, Description = description, HorizontalAlignment = HorizontalAlignment.Stretch,
+        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        ItemsHeader = new Border { Child = content, Padding = new(16) }
     };
 
 #if STREAIK_BYOK

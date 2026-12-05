@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Streaik.Client;
 
@@ -24,7 +25,17 @@ public sealed class Preferences
     public ChatProtocol AgentProtocol { get; set; } = ChatProtocol.ApiChat;
 }
 
-public sealed record Turn(string Role, string Content);
+public sealed record Turn(string Role, string Content)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ModelId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProviderId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsPartial { get; init; }
+}
 
 public sealed class Conversation
 {

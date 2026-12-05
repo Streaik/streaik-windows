@@ -4,4 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data/provider-directory.json" LogicalName="Streaik.ProviderDirectory.json" />
+  </ItemGroup>
 </Project>
