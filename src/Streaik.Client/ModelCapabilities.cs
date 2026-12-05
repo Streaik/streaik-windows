@@ -1,0 +1,26 @@
+namespace Streaik.Client;
+
+public static class ModelCapabilities
+{
+    private static readonly (string Key, string Label)[] Types =
+    [
+        ("language", "Language"), ("image", "Image"), ("decision", "Decision"), ("reranking", "Reranking"),
+        ("realtime", "Realtime"), ("speech", "Speech"), ("transcription", "Transcription"), ("video", "Video"),
+        ("embedding", "Embedding"), ("audio", "Audio"), ("moderation", "Moderation"), ("other", "Other")
+    ];
+
+    public static (string Key, string Label) Type(CatalogItem model) =>
+        Types.FirstOrDefault(entry => entry.Key == model.Type, Types[^1]);
+
+    public static bool Matches(CatalogItem model, string capability) => capability == "all" || Type(model).Key == capability
+        || capability == "realtime" && model.Tags.Contains("realtime", StringComparer.OrdinalIgnoreCase);
+
+    public static IEnumerable<(string Key, string Label)> Tabs(IReadOnlyList<CatalogItem> models)
+    {
+        yield return ("all", "All");
+        var available = models.Select(model => Type(model).Key).ToHashSet(StringComparer.Ordinal);
+        available.Add("realtime"); // Discoverable even on a connection with no realtime models.
+        foreach (var type in Types)
+            if (available.Contains(type.Key)) yield return type;
+    }
+}

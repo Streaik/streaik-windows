@@ -126,49 +126,79 @@ public sealed partial class MainWindow
 
     private FrameworkElement BuildAgentsPage(TextBlock heading)
     {
-        var panel = new StackPanel { Padding = new(20, 16, 20, 12), Spacing = 12 };
-        panel.Children.Add(heading);
+        var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
+        page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         var search = new TextBox { PlaceholderText = "Search agents" };
         AutomationProperties.SetName(search, "Search agents");
-        panel.Children.Add(search);
-        if (_agentConfigIssue is { } issue) panel.Children.Add(BodyText(issue));
+        var panel = new StackPanel { Padding = new(0, 8, 0, 0), Spacing = 12 };
+        var localSection = new StackPanel { Spacing = 12 };
+        var centralSection = new StackPanel { Spacing = 12 };
+        panel.Children.Add(localSection);
+        panel.Children.Add(centralSection);
         var defaultAgents = new Grid { RowSpacing = 12, ColumnSpacing = 12 };
-        panel.Children.Add(Section("App agents"));
-        panel.Children.Add(defaultAgents);
+        localSection.Children.Add(Section("App agents"));
+        if (_agentConfigIssue is { } issue) localSection.Children.Add(BodyText(issue));
+        localSection.Children.Add(defaultAgents);
         var hosted = new Grid { RowSpacing = 12, ColumnSpacing = 12 };
-#if !STREAIK_CLOUD
-        panel.Children.Add(Section("Hosted agents"));
-        if (_agents.Count == 0) panel.Children.Add(BodyText("No hosted agents discovered from this connection."));
-        panel.Children.Add(hosted);
-#endif
+        var centralStatus = BodyText("");
+        AutomationProperties.SetLiveSetting(centralStatus, AutomationLiveSetting.Polite);
+        centralSection.Children.Add(Section("Hosted agents"));
+        centralSection.Children.Add(centralStatus);
+        centralSection.Children.Add(hosted);
         var scroll = new ScrollViewer { Content = panel, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var tabs = FilterTabs("Agent sources", SourceTabs, scroll);
+        Place(page, heading, 0);
+        Place(page, search, 1);
+        Place(page, tabs, 2);
         var columns = 1;
         panel.SizeChanged += (_, e) =>
         {
             var next = Math.Clamp((int)(e.NewSize.Width - 28) / 284, 1, 3);
             if (next != columns) { columns = next; Arrange(defaultAgents); Arrange(hosted); }
         };
-        search.TextChanged += (_, _) => Update();
-        Update();
-        return CenterColumn(scroll, 1120);
+        tabs.SelectionChanged += (_, _) => Update(resetScroll: true);
+        search.TextChanged += (_, _) => Update(resetScroll: true);
+        Update(resetScroll: false);
+        return CenterColumn(page, 1120);
 
-        void Update()
+        void Update(bool resetScroll)
         {
+            var source = SelectedTab(tabs);
+            localSection.Visibility = source == "central" ? Visibility.Collapsed : Visibility.Visible;
+#if STREAIK_CLOUD
+            centralSection.Visibility = source == "central" ? Visibility.Visible : Visibility.Collapsed;
+            centralStatus.Text = "Central agents are not available in this edition.";
+#else
+            centralSection.Visibility = source == "local" ? Visibility.Collapsed : Visibility.Visible;
+            centralStatus.Text = _connecting ? "Loading central agents…" : _edition.Agents is null
+                ? "Connect to an agent backend to browse central agents." : _agents.Count == 0 ? "No central agents found." : "";
+#endif
+            centralStatus.Visibility = centralStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             var query = search.Text.Trim();
             bool Match(string? text) => text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
             defaultAgents.Children.Clear(); hosted.Children.Clear();
-            foreach (var entry in _appAgentCatalog.Defaults.Where(a => Match(a.Id) || Match(a.Definition.Name) || Match(a.Definition.Description)
-                || a.Definition.ConfiguredModels.Any(m => Match(m.Id))))
-                defaultAgents.Children.Add(new CatalogCard { MinHeight = 192, DataContext = new CatalogCardData(entry.Definition.Name, entry.Id,
-                    null, entry.Definition.Description, "App agent", ModelLabel(entry), null, async () => await ShowAppAgentDetailsAsync(entry), IconOnlyDetails: true) });
-            foreach (var item in _agents.Where(a => Match(a.Id) || Match(a.Name) || Match(a.Description) || a.Tags.Any(Match)))
-                hosted.Children.Add(new CatalogCard { MinHeight = 192, DataContext = new CatalogCardData(item.Name, item.Id,
-                    null, item.Description, "Hosted", string.Join(" · ", item.Tags), null, async () => await ShowHostedAgentDetailsAsync(item),
-                    () => StartCatalogChat(ChatTarget.Agents, item), IconOnlyDetails: true) });
-            if (defaultAgents.Children.Count == 0) defaultAgents.Children.Add(BodyText("No app agents match your search."));
-            if (_agents.Count > 0 && hosted.Children.Count == 0) hosted.Children.Add(BodyText("No hosted agents match your search."));
+            if (localSection.Visibility == Visibility.Visible)
+            {
+                foreach (var entry in _appAgentCatalog.Defaults.Where(a => Match(a.Id) || Match(a.Definition.Name) || Match(a.Definition.Description)
+                    || a.Definition.ConfiguredModels.Any(m => Match(m.Id))))
+                    defaultAgents.Children.Add(new CatalogCard { MinHeight = 192, DataContext = new CatalogCardData(entry.Definition.Name, entry.Id,
+                        null, entry.Definition.Description, "App agent", ModelLabel(entry), null, async () => await ShowAppAgentDetailsAsync(entry), IconOnlyDetails: true) });
+                if (defaultAgents.Children.Count == 0) defaultAgents.Children.Add(BodyText(query.Length > 0 ? "No app agents match your search." : "No app agents found."));
+            }
+            if (centralSection.Visibility == Visibility.Visible && centralStatus.Text.Length == 0)
+            {
+                foreach (var item in _agents.Where(a => Match(a.Id) || Match(a.Name) || Match(a.Description) || a.Tags.Any(Match)))
+                    hosted.Children.Add(new CatalogCard { MinHeight = 192, DataContext = new CatalogCardData(item.Name, item.Id,
+                        null, item.Description, "Hosted", string.Join(" · ", item.Tags), null, async () => await ShowHostedAgentDetailsAsync(item),
+                        () => StartCatalogChat(ChatTarget.Agents, item), IconOnlyDetails: true) });
+                if (hosted.Children.Count == 0) hosted.Children.Add(BodyText("No hosted agents match your search."));
+            }
             Arrange(defaultAgents); Arrange(hosted);
+            if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);
         }
 
         void Arrange(Grid grid)

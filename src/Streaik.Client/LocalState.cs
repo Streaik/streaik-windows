@@ -26,6 +26,43 @@ public sealed class LocalState(string editionDirectory)
     public void SaveAgentChoices(string profile, Dictionary<string, AppAgentChoice> choices) => Write(AgentChoicesPath(profile), choices);
     private string AgentChoicesPath(string profile) => Path.Combine(editionDirectory, "app-agents", Key(profile) + ".json");
 
+    public IReadOnlyList<LocalSkill> ReadSkills(string profile)
+    {
+        // Unlike settings, unreadable library data must not be treated as empty and then overwritten.
+        try
+        {
+            using var stream = File.OpenRead(SkillsPath(profile));
+            var skills = JsonSerializer.Deserialize<LocalSkill[]>(stream, Json) ?? throw new JsonException();
+            if (skills.Any(skill => skill is null || skill.Id == Guid.Empty || skill.Versions is not { Length: > 0 }
+                || skill.Versions.Any(version => version is null || version.Number < 1 || version.Draft is not
+                    { Name: { Length: > 0 }, Description: not null, Instructions: not null, License: not null,
+                        Compatibility: not null, AllowedTools: not null, Files: not null }
+                    || version.Draft.Files.Any(file => file is not { Path: not null, Data: not null }))
+                || skill.Versions.Select(version => version.Number).Distinct().Count() != skill.Versions.Length
+                || !skill.Versions.Any(version => version.Number == skill.DefaultVersion))
+                || skills.Select(skill => skill.Id).Distinct().Count() != skills.Length
+                || skills.Select(skill => skill.Current.Draft.Name).Distinct(StringComparer.Ordinal).Count() != skills.Length)
+                throw new JsonException();
+            return skills;
+        }
+        catch (FileNotFoundException) { return []; }
+        catch (DirectoryNotFoundException) { return []; }
+        catch (JsonException) { throw new ClientFailure("Windows could not read the local skills library. It was not changed."); }
+    }
+
+    public IReadOnlyList<LocalSkill> ChangeSkills(string profile, Func<IReadOnlyList<LocalSkill>, LocalSkill[]> change)
+    {
+        var updated = change(ReadSkills(profile));
+        WriteFile(SkillsPath(profile), path =>
+        {
+            using var stream = File.Create(path);
+            JsonSerializer.Serialize(stream, updated, Json);
+        }, overwrite: true);
+        return updated;
+    }
+
+    private string SkillsPath(string profile) => Path.Combine(editionDirectory, "skills", Key(profile) + ".json");
+
     public IReadOnlyList<Conversation> History(string profile, string query = "")
     {
         var folder = HistoryPath(profile);
@@ -101,13 +138,16 @@ public sealed class LocalState(string editionDirectory)
 
     private static void Write<T>(string path, T value) => WriteText(path, JsonSerializer.Serialize(value, Json));
 
-    private static void WriteText(string path, string text, bool overwrite = true)
+    private static void WriteText(string path, string text, bool overwrite = true) =>
+        WriteFile(path, temporary => File.WriteAllText(temporary, text), overwrite);
+
+    private static void WriteFile(string path, Action<string> write, bool overwrite)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temporary, text);
+            write(temporary);
             File.Move(temporary, path, overwrite);
         }
         finally { File.Delete(temporary); }

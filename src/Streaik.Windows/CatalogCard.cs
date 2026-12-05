@@ -9,7 +9,8 @@ using Icon = FluentIcons.Common.Icon;
 namespace Streaik.Windows;
 
 internal sealed record CatalogCardData(string Title, string Id, string? Subtitle, string? Description,
-    string Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false);
+    string Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
+    Action? Edit = null, Action? Delete = null);
 
 // The repeater creates only cards near the viewport and rebinds their data context on reuse.
 public sealed class CatalogCard : Grid
@@ -79,6 +80,8 @@ public sealed class CatalogCard : Grid
             ? MainWindow.IconButton($"Details: {item.Title}", Icon.Info, (_, _) => item.ShowDetails())
             : ActionButton("Details", item.Title, item.ShowDetails));
         if (item.StartChat is { } start) actions.Children.Add(ActionButton("Start chat", item.Title, start));
+        if (item.Edit is { } edit) actions.Children.Add(MainWindow.IconButton($"Edit: {item.Title}", Icon.Edit, (_, _) => edit()));
+        if (item.Delete is { } delete) actions.Children.Add(MainWindow.IconButton($"Delete: {item.Title}", Icon.Delete, (_, _) => delete()));
         Grid.SetRow(actions, 3);
         layout.Children.Add(actions);
         return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = layout };

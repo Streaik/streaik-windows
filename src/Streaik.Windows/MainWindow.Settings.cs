@@ -31,9 +31,17 @@ public sealed partial class MainWindow
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowSettingsDialogAsync("Settings", SettingsSections("Settings sections", sections), 650, 400);
+            await ShowSettingsDialogAsync("Settings", HorizontalSettingsTabs("Settings sections", sections), 650, 440);
         }
         finally { _refreshSettingsConnectionActions = null; }
+    }
+
+    private static TabView HorizontalSettingsTabs(string name, List<(string Label, Icon Icon, FrameworkElement Content)> items)
+    {
+        var tabs = NativeTabs(name);
+        foreach (var (label, _, panel) in items) AddTab(tabs, label, SettingsScroll(panel));
+        tabs.SelectedIndex = 0;
+        return tabs;
     }
 
     private static NavigationView SettingsSections(string name, List<(string Label, Icon Icon, FrameworkElement Content)> items)
@@ -153,12 +161,13 @@ public sealed partial class MainWindow
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowSettingsDialogAsync("Chat settings", SettingsSections("Chat settings sections", [("General", Icon.Settings, panel)]), 550, 280);
+            await ShowSettingsDialogAsync("Chat settings", HorizontalSettingsTabs("Chat settings sections", [("General", Icon.Settings, panel)]), 550, 310);
         }
         finally { _refreshSettingsConnectionActions = null; }
     }
 
-    private async Task ShowSettingsDialogAsync(string title, FrameworkElement body, double preferredWidth, double preferredHeight)
+    private async Task ShowSettingsDialogAsync(string title, FrameworkElement body, double preferredWidth, double preferredHeight,
+        Action<ContentDialog>? configure = null)
     {
         if (!CanShowSettings || Shell.XamlRoot is not { } root) return;
         var dialog = new ContentDialog
@@ -167,6 +176,7 @@ public sealed partial class MainWindow
         };
         dialog.Resources["ContentDialogMaxWidth"] = preferredWidth + 48;
         dialog.Resources["ContentDialogMinWidth"] = 0d;
+        configure?.Invoke(dialog);
         _settingsDialog = dialog;
         Resize(root, null);
         root.Changed += Resize;

@@ -41,6 +41,7 @@ public sealed partial class MainWindow
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         if (id is "models" or "providers") return BuildCardCatalog(id, heading);
         if (id == "agents") return BuildAgentsPage(heading);
+        if (id == "skills") return BuildSkillsPage(heading);
 
         var panel = new StackPanel { Padding = new(22, 16, 22, 22), Spacing = 14 };
         panel.Children.Add(heading);
@@ -54,7 +55,6 @@ public sealed partial class MainWindow
                 "videos" => ("Video generation", "Video generation, job tracking and playback are not wired yet."),
                 "transcriptions" => ("Transcription", "File transcription and live dictation are not wired yet."),
                 "speech" => ("Speech synthesis", "Speech generation and audio playback are not wired yet."),
-                "skills" => ("Skill catalog", "Skill discovery and editing are not wired yet."),
                 "mcp" => ("MCP servers", "Server discovery, tool approvals and resource browsing are not wired yet."),
                 "files" => ("Local file library", "Importing and reusing files is not wired yet."),
                 _ => ("Plugins", "Plugin discovery and management are not wired yet.")

@@ -63,6 +63,49 @@ Check(ReplyIdentity.DisplayModelId(ChatTarget.Gateway, "OpenAI/org/model", "open
     && ReplyIdentity.DisplayModelId(ChatTarget.Gateway, "router/org/model", "openai", true) == "router/org/model"
     && ReplyIdentity.DisplayModelId(ChatTarget.Agents, "openai/agent-name", "openai", true) == "openai/agent-name"
     && ReplyIdentity.DisplayModelId(ChatTarget.Gateway, null, null, false) is null, "Reply header fallback or prefix handling failed.");
+var tagged = model with { Tags = ["realtime"] };
+var image = model with { Type = "image" };
+var explicitRealtime = model with { Type = "realtime" };
+var unknown = model with { Type = null };
+Check(ModelCapabilities.Tabs([unknown, image, tagged, explicitRealtime]).Select(tab => tab.Key)
+    .SequenceEqual(new[] { "all", "language", "image", "realtime", "other" })
+    && ModelCapabilities.Tabs([]).Select(tab => tab.Key).SequenceEqual(new[] { "all", "realtime" }),
+    "Model tabs must follow web capability order and keep Realtime discoverable.");
+Check(ModelCapabilities.Matches(tagged, "all") && ModelCapabilities.Matches(tagged, "language")
+    && ModelCapabilities.Matches(tagged, "realtime") && ModelCapabilities.Matches(explicitRealtime, "realtime")
+    && !ModelCapabilities.Matches(image, "realtime") && ModelCapabilities.Matches(unknown, "other"),
+    "Model capability filtering did not handle realtime tags or unknown types.");
+
+const string cursor = "echo/demo + &value";
+using (var http = new HttpClient(new FakeHandler((request, _) =>
+{
+    Check(request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/prefix/v1/skills"
+        && request.Headers.Contains("X-Echo-Key"), "Skill listing did not reuse authenticated gateway catalog access.");
+    var payload = request.RequestUri!.Query switch
+    {
+        "?limit=50" => """{"data":[{"id":"echo/demo + &value","name":"Demo","description":"Full description","default_version":"3","latest_version":"4"},{"id":"echo/demo + &value"}],"has_more":true,"last_id":"echo/demo + &value"}""",
+        "?limit=50&after=echo%2Fdemo%20%2B%20%26value" => """{"data":[{"id":"echo/another","default_version":null}],"has_more":false,"last_id":"echo/another"}""",
+        "?limit=50&after=repeat" => """{"data":[{"id":"repeat"}],"has_more":true,"last_id":"repeat"}""",
+        _ => throw new InvalidOperationException("Wrong skills pagination query.")
+    };
+    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(payload, Encoding.UTF8, "application/json") });
+})))
+{
+    var api = new StreaikApi(http, new Uri("https://test.invalid/prefix/"), (request, access, _) =>
+    {
+        Check(access.Operation == ApiOperation.Catalog, "Skills must use the catalog credential scope.");
+        request.Headers.Add("X-Echo-Key", "fixture");
+        return ValueTask.CompletedTask;
+    });
+    var page = await api.ListSkillsAsync(null, token);
+    Check(page.NextCursor == cursor && page.Skills.Single() == new CentralSkill(cursor, "Demo", "Full description", "3", "4"),
+        "The first page lost metadata, duplicated an ID, or failed to return the next cursor.");
+    var next = await api.ListSkillsAsync(page.NextCursor, token);
+    Check(next.NextCursor is null && next.Skills.Single() == new CentralSkill("echo/another", "echo/another", "", null, null),
+        "The final skill page did not stop pagination or fall back to the ID for missing names.");
+    await ThrowsAsync<ClientFailure>(() => api.ListSkillsAsync("repeat", token), "A nonadvancing skill cursor should be rejected.");
+}
+
 var fixture = new Dictionary<ChatProtocol, (string Delta, string Finish)>
 {
     [ChatProtocol.ApiChat] = ("""{"type":"text-delta","delta":"Hi"}""", """{"type":"finish"}"""),
@@ -280,6 +323,37 @@ try
     Check(custom.Resolve(AppAgentRole.Welcome, choices) is null && choices[AppAgentRole.Welcome].AgentKey == "sample:custom"
         && samples.Resolve(AppAgentRole.Chat, choices) is null && state.ReadAgentChoices("other").Count == 0,
         "Disabled/missing assignments or profile isolation did not survive restart.");
+
+    var draft = new SkillDraft(" weekly-digest ", "Summarize notes for the week.", "# Instructions\nSummarize the notes.",
+        "MIT", "", "Read", [new("references/example.bin", [0, 255, 15])]);
+    var first = state.ChangeSkills("BYOK", skills => LocalSkills.SaveVersion(skills, draft)).Single();
+    var second = state.ChangeSkills("BYOK", skills => LocalSkills.SaveVersion(skills,
+        draft with { Name = "weekly-summary", Instructions = "# Revised", Files = [] }, first.Id)).Single();
+    var restored = new LocalState(directory.FullName).ReadSkills("BYOK").Single();
+    Check(first.Id == second.Id && restored.Id == first.Id && restored.DefaultVersion == 2 && restored.Current.Draft.Instructions == "# Revised"
+        && restored.Versions[0].Draft.Name == "weekly-digest" && restored.Versions[0].Draft.Files.Single().Data.SequenceEqual(new byte[] { 0, 255, 15 })
+        && !restored.Current.Draft.Files.Any() && state.ReadSkills("other").Count == 0,
+        "Skill edits must create a new default version without changing the earlier bundle or leaking across profiles.");
+    Check(state.ChangeSkills("BYOK", skills => LocalSkills.SetDefault(skills, first.Id, 1)).Single().Current.Draft.Name == "weekly-digest",
+        "An older skill version could not be made default.");
+    Throws<ClientFailure>(() => state.ChangeSkills("BYOK", skills => LocalSkills.SaveVersion(skills, draft)), "Skill names must be unique.");
+    Throws<ClientFailure>(() => LocalSkills.SaveVersion([], draft with { Name = "Capital--name" }), "An invalid skill name was allowed.");
+    Throws<ClientFailure>(() => LocalSkills.SaveVersion([], draft with { Description = " " }), "A skill must have a description.");
+    Throws<ClientFailure>(() => LocalSkills.SaveVersion([], draft with { Instructions = new string('x', LocalSkills.ManifestLimit) }),
+        "Oversized skill manifests must be rejected.");
+    Throws<ClientFailure>(() => LocalSkills.ValidateResources([new("../outside.md", [])]), "A resource cannot escape the skill folder.");
+    Throws<ClientFailure>(() => LocalSkills.ValidateResources([new("refs/skill.md", [])]), "A nested resource cannot be named SKILL.md.");
+    Throws<ClientFailure>(() => LocalSkills.ValidateResources([new("ref", []), new("REF/example.md", [])]),
+        "Resource paths cannot be both a file and a folder, even with different case.");
+    Throws<ClientFailure>(() => LocalSkills.ValidateResources([new("ref.md", []), new("REF.md", [])]), "Duplicate resource paths must be rejected.");
+    var another = state.ChangeSkills("other", skills => LocalSkills.SaveVersion(skills, draft)).Single();
+    state.ChangeSkills("BYOK", skills => LocalSkills.Delete(skills, first.Id));
+    Check(state.ReadSkills("BYOK").Count == 0 && state.ReadSkills("other").Single().Id == another.Id,
+        "Skill deletion must remove all versions without touching other accounts.");
+    var damagedPath = Path.Combine(directory.FullName, "skills", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("damage"))) + ".json");
+    File.WriteAllText(damagedPath, "{invalid");
+    Throws<ClientFailure>(() => state.ChangeSkills("damage", skills => LocalSkills.SaveVersion(skills, draft)), "An unreadable library must not be overwritten.");
+    Check(File.ReadAllText(damagedPath) == "{invalid", "An attempted write damaged the existing library.");
     if (OperatingSystem.IsWindows())
     {
         var keys = new ProviderKeys(directory.FullName);
@@ -319,7 +393,7 @@ if (args.Length == 1 && OperatingSystem.IsWindows())
     Console.WriteLine("Bundled Gateway and Agents passed readiness, catalogs, four Echo protocols and shutdown.");
 }
 
-Console.WriteLine($"Client protocol, cancellation, settings, history, credential and offline directory tests passed ({providers.Count} providers).");
+Console.WriteLine($"Client protocol, cancellation, settings, history, credential, skill library, model capabilities and offline directory tests passed ({providers.Count} providers).");
 
 static UIMessage Reply(string text, string modelId, string providerId, string state) => new()
 {
@@ -352,6 +426,13 @@ static HttpResponseMessage Sse(string content) => new(HttpStatusCode.OK) { Conte
 static async Task ThrowsAsync<T>(Func<Task> test, string message) where T : Exception
 {
     try { await test(); }
+    catch (T) { return; }
+    throw new InvalidOperationException(message);
+}
+
+static void Throws<T>(Action test, string message) where T : Exception
+{
+    try { test(); }
     catch (T) { return; }
     throw new InvalidOperationException(message);
 }

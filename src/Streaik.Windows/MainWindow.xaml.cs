@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window
     {
         if (_closed || !CanChangeConnection) return;
         _connecting = true;
+        _refreshSkillsConnection?.Invoke();
         CancelAppAgentRequests();
         RefreshChatControls();
         var previousProfile = _edition.Profile;
@@ -121,6 +122,7 @@ public sealed partial class MainWindow : Window
                 RenderAccount();
                 RefreshHistory();
                 if (_page == "chat") RefreshChatControls();
+                else if (_page == "skills") _refreshSkillsConnection?.Invoke();
                 else if (_page != "providers") ShowPage(_page);
                 QueueWelcome();
                 _refreshSettingsConnectionActions?.Invoke();
@@ -281,6 +283,8 @@ public sealed partial class MainWindow : Window
             RenderRail();
         }
         _refreshImagePage = null;
+        _leaveSkillsPage?.Invoke();
+        _leaveSkillsPage = _refreshSkillsConnection = null;
         PageHost.Children.Clear();
         PageHost.Children.Add(page == "chat" ? _chat : BuildPage(page));
         if (page == "chat") { RefreshChatControls(); QueueWelcome(); }

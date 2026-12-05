@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Streaik.Client;
@@ -13,46 +14,37 @@ public sealed partial class MainWindow
     {
         var providers = id == "providers";
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
-        for (var i = 0; i < 3; i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        for (var i = 0; i < 2; i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         var search = new TextBox { PlaceholderText = $"Search {id}" };
         AutomationProperties.SetName(search, $"Search {id}");
         var summary = BodyText("");
         summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
-        var cards = new ItemsRepeater
+        AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
+        var scroll = CatalogScroll(heading.Text, 228, out var cards);
+        var results = new Grid { RowSpacing = 8 };
+        results.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        results.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        Place(results, summary, 0);
+        Place(results, scroll, 1);
+        var capabilities = providers ? [] : ModelCapabilities.Tabs(_models).ToArray();
+        var tabs = providers ? null : FilterTabs("Model capabilities", capabilities, results);
+        if (tabs is not null)
         {
-            ItemTemplate = (DataTemplate)Shell.Resources["CatalogCardTemplate"],
-            Layout = new UniformGridLayout
-            {
-                MinItemWidth = 280, MinItemHeight = 228, MinColumnSpacing = 12, MinRowSpacing = 12,
-                MaximumRowsOrColumns = 3, ItemsStretch = UniformGridLayoutItemsStretch.Fill
-            }
-        };
-        var scroll = new ScrollViewer
-        {
-            Content = cards, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled
-        };
-        AutomationProperties.SetName(scroll, $"{heading.Text} results");
-        Add(heading, 0);
-        Add(search, 1);
-        Add(summary, 2);
-        Add(scroll, 3);
+            results.Margin = new(0, 8, 0, 0);
+            tabs.SelectionChanged += (_, _) => Update(resetScroll: true);
+        }
+        Place(page, heading, 0);
+        Place(page, search, 1);
+        Place(page, (FrameworkElement?)tabs ?? results, 2);
         search.TextChanged += (_, _) => Update(resetScroll: true);
         Update(resetScroll: false);
         return CenterColumn(page, 1120);
 
-        void Add(FrameworkElement element, int row)
-        {
-            Grid.SetRow(element, row);
-            page.Children.Add(element);
-        }
-
         void Update(bool resetScroll)
         {
             var query = search.Text.Trim();
-            if (providers)
+            if (tabs is null)
             {
                 var matches = ProviderDirectory.Search(query);
                 cards.ItemsSource = matches.Select(ProviderCard).ToArray();
@@ -62,13 +54,42 @@ public sealed partial class MainWindow
             {
                 var matches = _models.Where(model => model.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || model.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-                cards.ItemsSource = matches.Select(ModelCard).ToArray();
-                summary.Text = matches.Length > 0 ? $"{matches.Length:N0} · Discovered from your connection"
+                var visible = matches.Where(model => ModelCapabilities.Matches(model, SelectedTab(tabs))).ToArray();
+                for (var i = 0; i < capabilities.Length; i++)
+                {
+                    var (key, label) = capabilities[i];
+                    var count = matches.Count(model => ModelCapabilities.Matches(model, key));
+                    ((TabViewItem)tabs.TabItems[i]).Header = $"{label} ({count:N0})";
+                }
+                cards.ItemsSource = visible.Select(ModelCard).ToArray();
+                summary.Text = visible.Length > 0 ? "" : _connecting ? "Loading models…"
                     : _models.Count == 0 ? "No models discovered. Check your connection, account, or provider keys."
-                    : "No models match your search.";
+                    : "No models match these filters.";
             }
+            summary.Visibility = summary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);
         }
+    }
+
+    private ScrollViewer CatalogScroll(string name, int minItemHeight, out ItemsRepeater cards)
+    {
+        cards = new ItemsRepeater
+        {
+            ItemTemplate = (DataTemplate)Shell.Resources["CatalogCardTemplate"],
+            Layout = new UniformGridLayout
+            {
+                MinItemWidth = 280, MinItemHeight = minItemHeight, MinColumnSpacing = 12, MinRowSpacing = 12,
+                MaximumRowsOrColumns = 3, ItemsStretch = UniformGridLayoutItemsStretch.Fill
+            }
+        };
+        var scroll = new ScrollViewer
+        {
+            Content = cards, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled
+        };
+        AutomationProperties.SetName(scroll, $"{name} results");
+        return scroll;
     }
 
     private CatalogCardData ProviderCard(ProviderProfile provider)
@@ -90,11 +111,7 @@ public sealed partial class MainWindow
         var providerId = ReplyIdentity.ProviderId(ChatTarget.Gateway, model);
         var brand = providerId is null ? null : ProviderDirectory.Find(providerId);
         var provider = brand?.Name ?? providerId;
-        var kind = model.Type switch
-        {
-            "language" or "chat" or null or "" => "Language", "image" => "Image", "video" => "Video", "speech" => "Speech",
-            "transcription" => "Transcription", "embedding" => "Embedding", "realtime" => "Realtime", _ => model.Type
-        };
+        var kind = ModelCapabilities.Type(model).Label;
         var capabilities = string.Join(" · ", new[]
         {
             model.ContextWindow is int window ? $"{window:N0} context" : null,

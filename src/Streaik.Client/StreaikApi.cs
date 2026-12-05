@@ -32,6 +32,8 @@ public sealed record CatalogItem(string Id, string Name, string? Description, st
 }
 public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null);
 public sealed class ClientFailure(string message) : Exception(message);
+public sealed record CentralSkill(string Id, string Name, string Description, string? DefaultVersion, string? LatestVersion);
+public sealed record CentralSkillPage(IReadOnlyList<CentralSkill> Skills, string? NextCursor);
 
 public sealed class StreaikApi(HttpClient http, Uri root,
     Func<HttpRequestMessage, ApiAccess, CancellationToken, ValueTask> authenticate)
@@ -68,6 +70,34 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         if (json.RootElement.ValueKind != JsonValueKind.Object || Text(json.RootElement, "id") != id)
             throw new ClientFailure("The service returned invalid agent details.");
         return json.RootElement.Clone();
+    }
+
+    public async Task<CentralSkillPage> ListSkillsAsync(string? after, CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        var path = "v1/skills?limit=50" + (after is null ? "" : "&after=" + Uri.EscapeDataString(after));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, path));
+        // A skill listing uses the same credentials as model discovery (configured keys or the account token).
+        using var response = await SendAsync(request, new(ApiOperation.Catalog), deadline.Token);
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(deadline.Token), cancellationToken: deadline.Token);
+        var page = json.RootElement;
+        var more = Property(page, "has_more").ValueKind;
+        if (Property(page, "data") is not { ValueKind: JsonValueKind.Array } data || more is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ClientFailure("The gateway returned an invalid skills catalog.");
+        string? next = more == JsonValueKind.True ? Text(page, "last_id") : null;
+        if (next is not null && (string.IsNullOrWhiteSpace(next) || next == after || data.GetArrayLength() == 0))
+            throw new ClientFailure("The gateway returned an invalid skills cursor.");
+
+        string? Version(JsonElement skill, string field) => Text(skill, field) is { Length: > 0 } value ? value : null;
+        var skills = data.EnumerateArray().Select(item =>
+        {
+            var id = Text(item, "id");
+            var name = Text(item, "name");
+            return new CentralSkill(id, string.IsNullOrWhiteSpace(name) ? id : name,
+                Text(item, "description"), Version(item, "default_version"), Version(item, "latest_version"));
+        }).Where(item => !string.IsNullOrWhiteSpace(item.Id)).DistinctBy(item => item.Id).ToArray();
+        return new(skills, next);
     }
 
     public async IAsyncEnumerable<string> StreamChatAsync(ChatProtocol protocol, CatalogItem model,
