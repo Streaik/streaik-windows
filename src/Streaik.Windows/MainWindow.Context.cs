@@ -2,7 +2,6 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Streaik.Client;
-using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
 
@@ -21,10 +20,10 @@ public sealed partial class MainWindow
         if (!CanShowSettings) return;
         var context = _activeRequestContext ?? CaptureContext(_conversation.Target);
         const string omitted = "Hosted Agents use their own instructions. Streaik doesn’t send this context on the Agents route.";
-        var tabs = SettingsSections("Context sections",
+        var tabs = TopSections("Context sections",
         [
-            ("System", Icon.Settings, BuildSection("System", context?.SystemText(indented: true), "App information, time zone, and request time.")),
-            ("User", Icon.Person, BuildSection("User", context?.UserText(indented: true), "Language, appearance, and Microsoft account information when available."))
+            ("System", BuildSection("System", context?.SystemText(indented: true), "App information, time zone, and request time.")),
+            ("User", BuildSection("User", context?.UserText(indented: true), "Language, appearance, and Microsoft account information when available."))
         ]);
         await ShowSettingsDialogAsync("Context", tabs, 600, 350);
 

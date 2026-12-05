@@ -39,12 +39,7 @@ public sealed partial class MainWindow
         var pickedName = SkillsStatus();
         foreach (var element in new FrameworkElement[] { choose, pickedName, path, add }) filePanel.Children.Add(element);
         var status = SkillsStatus();
-        var tabs = NativeTabs("Skill editor");
-        AddTab(tabs, "General", SettingsScroll(general));
-        AddTab(tabs, "SKILL.md", SettingsScroll(markdown));
-        AddTab(tabs, "Files", SettingsScroll(filePanel));
-        tabs.SelectedIndex = 0;
-
+        var tabs = TopSections("Skill editor", [("General", general), ("SKILL.md", markdown), ("Files", filePanel)]);
         var body = SkillDialogBody(status, tabs);
         ContentDialog? dialog = null;
         StorageFile? selectedFile = null;
@@ -168,17 +163,13 @@ public sealed partial class MainWindow
         var versionInfo = BodyText("");
         var setDefault = new Button { Content = "Make default" };
         var status = SkillsStatus();
-        var tabs = NativeTabs("Local skill details");
         var busy = false;
 
         versions.Children.Add(select);
         versions.Children.Add(versionInfo);
         versions.Children.Add(setDefault);
-        AddTab(tabs, "General", SettingsScroll(general));
-        AddTab(tabs, "SKILL.md", SettingsScroll(markdown));
-        AddTab(tabs, "Files", SettingsScroll(resources));
-        AddTab(tabs, "Versions", SettingsScroll(versions));
-        tabs.SelectedIndex = 0;
+        var tabs = TopSections("Local skill details",
+            [("General", general), ("SKILL.md", markdown), ("Files", resources), ("Versions", versions)]);
         select.SelectionChanged += (_, _) => { SetStatusText(status, null); RenderSelected(); };
         Populate(skill.DefaultVersion);
 
@@ -276,7 +267,7 @@ public sealed partial class MainWindow
         return box;
     }
 
-    private static Grid SkillDialogBody(TextBlock status, TabView tabs)
+    private static Grid SkillDialogBody(TextBlock status, FrameworkElement tabs)
     {
         var body = new Grid { RowSpacing = 8 };
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });

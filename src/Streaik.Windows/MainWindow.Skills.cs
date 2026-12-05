@@ -17,6 +17,7 @@ public sealed partial class MainWindow
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
 
         var toolbar = new Grid { ColumnSpacing = 8 };
@@ -29,7 +30,7 @@ public sealed partial class MainWindow
         Grid.SetColumn(add, 1);
         toolbar.Children.Add(add);
 
-        var results = new Grid { Margin = new(0, 8, 0, 0), RowSpacing = 8 };
+        var results = new Grid { RowSpacing = 8 };
         results.RowDefinitions.Add(new() { Height = GridLength.Auto });
         results.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         results.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -41,7 +42,7 @@ public sealed partial class MainWindow
         status.Children.Add(centralStatus);
         status.Children.Add(empty);
         Place(results, status, 0);
-        var scroll = CatalogScroll("Skills", 206, out var cards);
+        var scroll = CatalogScroll("Skills", CatalogCard.MeasureSkillItemHeight(), out var cards);
         Place(results, scroll, 1);
         var more = new Button { HorizontalAlignment = HorizontalAlignment.Center, Visibility = Visibility.Collapsed };
         Place(results, more, 2);
@@ -59,15 +60,17 @@ public sealed partial class MainWindow
         string? cursor = null;
         string? centralError = null;
 
-        var tabs = FilterTabs("Skill sources", SourceTabs, results);
+        var tabs = FilterTabs("Skill sources", SourceTabs);
         Place(page, heading, 0);
         Place(page, toolbar, 1);
         Place(page, tabs, 2);
+        Place(page, results, 3);
         add.Click += async (_, _) =>
         {
             var profile = localProfile;
             bool saved = await ShowSkillEditorAsync(null, change => ApplyToProfileAsync(profile, change));
-            if (saved && IsActive() && SelectedTab(tabs) == "central") tabs.SelectedIndex = 1;
+            if (saved && IsActive() && SelectedFilter(tabs) == "central")
+                tabs.SelectedItem = tabs.MenuItems.OfType<NavigationViewItem>().First(item => item.Tag is "local");
         };
         tabs.SelectionChanged += (_, _) => OnFilterChanged();
         search.TextChanged += (_, _) => OnFilterChanged();
@@ -137,13 +140,13 @@ public sealed partial class MainWindow
 
         void EnsureCentral()
         {
-            if (gateway is not null && !loadedCentral && pending is null && centralError is null && SelectedTab(tabs) != "local")
+            if (gateway is not null && !loadedCentral && pending is null && centralError is null && SelectedFilter(tabs) != "local")
                 _ = LoadCentralAsync();
         }
 
         async Task LoadCentralAsync()
         {
-            if (!IsActive() || gateway is not { } api || pending is not null || SelectedTab(tabs) == "local") return;
+            if (!IsActive() || gateway is not { } api || pending is not null || SelectedFilter(tabs) == "local") return;
             using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             pending = request;
             centralError = null;
@@ -177,7 +180,7 @@ public sealed partial class MainWindow
 
         void Render(bool resetScroll = false)
         {
-            var source = SelectedTab(tabs);
+            var source = SelectedFilter(tabs);
             var showLocal = source != "central";
             var showCentral = source != "local";
             var query = search.Text.Trim();

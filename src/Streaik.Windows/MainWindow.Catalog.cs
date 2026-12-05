@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     {
         var providers = id == "providers";
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
-        for (var i = 0; i < 2; i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        for (var i = 0; i < (providers ? 2 : 3); i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         var search = new TextBox { PlaceholderText = $"Search {id}" };
         AutomationProperties.SetName(search, $"Search {id}");
@@ -28,15 +28,15 @@ public sealed partial class MainWindow
         Place(results, summary, 0);
         Place(results, scroll, 1);
         var capabilities = providers ? [] : ModelCapabilities.Tabs(_models).ToArray();
-        var tabs = providers ? null : FilterTabs("Model capabilities", capabilities, results);
+        var tabs = providers ? null : FilterTabs("Model capabilities", capabilities);
         if (tabs is not null)
         {
-            results.Margin = new(0, 8, 0, 0);
+            Place(page, tabs, 2);
             tabs.SelectionChanged += (_, _) => Update(resetScroll: true);
         }
         Place(page, heading, 0);
         Place(page, search, 1);
-        Place(page, (FrameworkElement?)tabs ?? results, 2);
+        Place(page, results, providers ? 2 : 3);
         search.TextChanged += (_, _) => Update(resetScroll: true);
         Update(resetScroll: false);
         return CenterColumn(page, 1120);
@@ -54,12 +54,15 @@ public sealed partial class MainWindow
             {
                 var matches = _models.Where(model => model.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || model.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-                var visible = matches.Where(model => ModelCapabilities.Matches(model, SelectedTab(tabs))).ToArray();
+                var selected = SelectedFilter(tabs);
+                var visible = matches.Where(model => ModelCapabilities.Matches(model, selected)).ToArray();
                 for (var i = 0; i < capabilities.Length; i++)
                 {
                     var (key, label) = capabilities[i];
                     var count = matches.Count(model => ModelCapabilities.Matches(model, key));
-                    ((TabViewItem)tabs.TabItems[i]).Header = $"{label} ({count:N0})";
+                    var item = (NavigationViewItem)tabs.MenuItems[i];
+                    var title = $"{label} ({count:N0})";
+                    if (!Equals(item.Content, title)) item.Content = title;
                 }
                 cards.ItemsSource = visible.Select(ModelCard).ToArray();
                 summary.Text = visible.Length > 0 ? "" : _connecting ? "Loading models…"
@@ -71,14 +74,14 @@ public sealed partial class MainWindow
         }
     }
 
-    private ScrollViewer CatalogScroll(string name, int minItemHeight, out ItemsRepeater cards)
+    private ScrollViewer CatalogScroll(string name, double minItemHeight, out ItemsRepeater cards)
     {
         cards = new ItemsRepeater
         {
             ItemTemplate = (DataTemplate)Shell.Resources["CatalogCardTemplate"],
             Layout = new UniformGridLayout
             {
-                MinItemWidth = 280, MinItemHeight = minItemHeight, MinColumnSpacing = 12, MinRowSpacing = 12,
+                MinItemWidth = CatalogCard.CatalogItemWidth, MinItemHeight = minItemHeight, MinColumnSpacing = 12, MinRowSpacing = 12,
                 MaximumRowsOrColumns = 3, ItemsStretch = UniformGridLayoutItemsStretch.Fill
             }
         };

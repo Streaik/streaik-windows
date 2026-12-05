@@ -6,46 +6,73 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private static TabView NativeTabs(string name)
+    // Match AIHappey Desktop: section selectors use the stock WinUI indicator and overflow.
+    private static NavigationView SectionNavigation(string name, NavigationViewPaneDisplayMode mode = NavigationViewPaneDisplayMode.Top)
     {
-        var tabs = new TabView { IsAddTabButtonVisible = false, CanDragTabs = false, CanReorderTabs = false,
-            TabWidthMode = TabViewWidthMode.SizeToContent, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Stretch };
+        var tabs = new NavigationView
+        {
+            PaneDisplayMode = mode, IsSettingsVisible = false, IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+            IsPaneToggleButtonVisible = false, IsTitleBarAutoPaddingEnabled = false, AlwaysShowHeader = false
+        };
+        if (mode == NavigationViewPaneDisplayMode.Top) tabs.Height = 56;
         AutomationProperties.SetName(tabs, name);
         return tabs;
     }
 
-    private static TabViewItem AddTab(TabView tabs, string label, FrameworkElement? content = null, string? key = null)
+    private static void AddSection(NavigationView tabs, string label, object tag, IconElement? icon = null)
     {
-        var item = new TabViewItem { Header = label, Content = content, Tag = key ?? label, IsClosable = false };
-        tabs.TabItems.Add(item);
-        return item;
+        var item = new NavigationViewItem { Content = label, Tag = tag, Icon = icon };
+        if (icon is not null)
+        {
+            AutomationProperties.SetName(item, label);
+            ToolTipService.SetToolTip(item, label);
+        }
+        tabs.MenuItems.Add(item);
     }
 
     private static readonly (string Key, string Label)[] SourceTabs = [("all", "All"), ("local", "Local"), ("central", "Central")];
 
-    // Keep a single results surface (and its virtualized cards) when switching filters.
-    private static TabView FilterTabs(string name, IEnumerable<(string Key, string Label)> options,
-        FrameworkElement results)
+    // The results stay in their own grid row; changing filters never moves the results view.
+    private static NavigationView FilterTabs(string name, IEnumerable<(string Key, string Label)> options)
     {
-        var tabs = NativeTabs(name);
-        foreach (var (key, label) in options)
-            AddTab(tabs, label, new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                VerticalContentAlignment = VerticalAlignment.Stretch, IsTabStop = false }, key);
-        var displayed = (TabViewItem)tabs.TabItems[0];
-        ((ContentControl)displayed.Content).Content = results;
-        tabs.SelectedItem = displayed;
-        tabs.SelectionChanged += (_, _) =>
-        {
-            if (tabs.SelectedItem is not TabViewItem next || next == displayed) return;
-            ((ContentControl)displayed.Content).Content = null;
-            ((ContentControl)next.Content).Content = results;
-            displayed = next;
-        };
+        var tabs = SectionNavigation(name);
+        foreach (var (key, label) in options) AddSection(tabs, label, key);
+        if (tabs.MenuItems.Count > 0) tabs.SelectedItem = tabs.MenuItems[0];
         return tabs;
     }
 
-    private static string SelectedTab(TabView tabs) => (tabs.SelectedItem as TabViewItem)?.Tag as string ?? "all";
+    private static string SelectedFilter(NavigationView tabs) => (tabs.SelectedItem as NavigationViewItem)?.Tag as string ?? "all";
+
+    private static Grid TopSections(string name, (string Label, FrameworkElement Panel)[] items)
+    {
+        var tabs = SectionNavigation(name);
+        foreach (var (label, panel) in items) AddSection(tabs, label, SettingsScroll(panel));
+        var body = new Grid();
+        body.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        Place(body, tabs, 0);
+        Place(body, SectionContent(tabs), 1);
+        return body;
+    }
+
+    private static ContentControl SectionContent(NavigationView tabs)
+    {
+        var content = new ContentControl
+        {
+            IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch
+        };
+        tabs.SelectionChanged += (_, _) => ShowSelection();
+        tabs.SelectedItem = tabs.MenuItems[0];
+        ShowSelection();
+        return content;
+
+        void ShowSelection()
+        {
+            if (tabs.SelectedItem is NavigationViewItem { Tag: FrameworkElement panel } && content.Content != panel)
+                content.Content = panel;
+        }
+    }
 
     private static void Place(Grid grid, FrameworkElement element, int row)
     {

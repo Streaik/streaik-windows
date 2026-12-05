@@ -15,11 +15,24 @@ internal sealed record CatalogCardData(string Title, string Id, string? Subtitle
 // The repeater creates only cards near the viewport and rebinds their data context on reuse.
 public sealed class CatalogCard : Grid
 {
+    internal const int CatalogItemWidth = 280;
+
     public CatalogCard() => DataContextChanged += (_, e) =>
     {
         Children.Clear();
         if (e.NewValue is CatalogCardData item) Children.Add(Build(item));
     };
+
+    internal static double MeasureSkillItemHeight()
+    {
+        // UniformGridLayout gives every skill the same height. Measure the full card once per page,
+        // including a wrapped title, three description lines, version metadata, and the local actions.
+        static void NoAction() { }
+        var sample = Build(new("Ag\nAg", "Version 1", null, "Ag\nAg\nAg", "Central", "Version 1", null,
+            NoAction, IconOnlyDetails: true, Edit: NoAction, Delete: NoAction));
+        sample.Measure(new(CatalogItemWidth, double.PositiveInfinity));
+        return Math.Ceiling(sample.DesiredSize.Height) + 4; // Allow for layout rounding in each row.
+    }
 
     private static Border Build(CatalogCardData item)
     {

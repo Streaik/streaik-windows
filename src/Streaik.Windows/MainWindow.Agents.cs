@@ -129,10 +129,11 @@ public sealed partial class MainWindow
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         var search = new TextBox { PlaceholderText = "Search agents" };
         AutomationProperties.SetName(search, "Search agents");
-        var panel = new StackPanel { Padding = new(0, 8, 0, 0), Spacing = 12 };
+        var panel = new StackPanel { Spacing = 12 };
         var localSection = new StackPanel { Spacing = 12 };
         var centralSection = new StackPanel { Spacing = 12 };
         panel.Children.Add(localSection);
@@ -150,10 +151,11 @@ public sealed partial class MainWindow
         var scroll = new ScrollViewer { Content = panel, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var tabs = FilterTabs("Agent sources", SourceTabs, scroll);
+        var tabs = FilterTabs("Agent sources", SourceTabs);
         Place(page, heading, 0);
         Place(page, search, 1);
         Place(page, tabs, 2);
+        Place(page, scroll, 3);
         var columns = 1;
         panel.SizeChanged += (_, e) =>
         {
@@ -167,7 +169,7 @@ public sealed partial class MainWindow
 
         void Update(bool resetScroll)
         {
-            var source = SelectedTab(tabs);
+            var source = SelectedFilter(tabs);
             localSection.Visibility = source == "central" ? Visibility.Collapsed : Visibility.Visible;
 #if STREAIK_CLOUD
             centralSection.Visibility = source == "central" ? Visibility.Visible : Visibility.Collapsed;
@@ -345,8 +347,7 @@ public sealed partial class MainWindow
         if (definition is { } local) ShowDefinition(local);
         else SetUnavailable(hosted is null ? "This agent’s definition is unavailable." : "Loading agent definition…");
 
-        var tabs = SettingsSections("Agent details sections",
-            [("General", Icon.Info, general), ("Instructions", Icon.Document, instructions), ("Definition", Icon.Code, json)]);
+        var tabs = TopSections("Agent details sections", [("General", general), ("Instructions", instructions), ("Definition", json)]);
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var dialog = ShowSettingsDialogAsync(name, tabs, 720, 460);
         var load = hosted is not null ? LoadHostedAsync(hosted, request.Token) : Task.CompletedTask;

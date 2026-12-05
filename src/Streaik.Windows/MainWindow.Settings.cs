@@ -31,52 +31,25 @@ public sealed partial class MainWindow
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowSettingsDialogAsync("Settings", HorizontalSettingsTabs("Settings sections", sections), 650, 440);
+            await ShowSettingsDialogAsync("Settings", UserSettingsSections(sections), 650, 440);
         }
         finally { _refreshSettingsConnectionActions = null; }
     }
 
-    private static TabView HorizontalSettingsTabs(string name, List<(string Label, Icon Icon, FrameworkElement Content)> items)
+    private static NavigationView UserSettingsSections(List<(string Label, Icon Icon, FrameworkElement Content)> items)
     {
-        var tabs = NativeTabs(name);
-        foreach (var (label, _, panel) in items) AddTab(tabs, label, SettingsScroll(panel));
-        tabs.SelectedIndex = 0;
-        return tabs;
-    }
-
-    private static NavigationView SettingsSections(string name, List<(string Label, Icon Icon, FrameworkElement Content)> items)
-    {
-        var sections = new NavigationView
-        {
-            IsSettingsVisible = false, IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
-            IsPaneToggleButtonVisible = false, IsTitleBarAutoPaddingEnabled = false, AlwaysShowHeader = false,
-            PaneDisplayMode = NavigationViewPaneDisplayMode.Left, OpenPaneLength = 156, CompactPaneLength = 48
-        };
-        AutomationProperties.SetName(sections, name);
-        var page = SettingsScroll();
-        sections.Content = page;
-        sections.SelectionChanged += (_, args) =>
-        {
-            if (args.SelectedItem is not NavigationViewItem { Tag: FrameworkElement panel }) return;
-            page.Content = panel;
-            page.ChangeView(null, 0, null, disableAnimation: true);
-        };
+        var sections = SectionNavigation("Settings sections", NavigationViewPaneDisplayMode.Left);
+        sections.OpenPaneLength = 156;
+        sections.CompactPaneLength = 48;
+        sections.IsPaneOpen = true;
         foreach (var (label, icon, panel) in items)
-        {
-            var item = new NavigationViewItem { Content = label, Icon = FluentIconOf(icon), Tag = panel };
-            AutomationProperties.SetName(item, label);
-            ToolTipService.SetToolTip(item, label);
-            sections.MenuItems.Add(item);
-        }
-        sections.SelectedItem = sections.MenuItems[0];
-        page.Content = items[0].Content;
-        var sizeInitialized = false;
+            AddSection(sections, label, SettingsScroll(panel), FluentIconOf(icon));
+        sections.Content = SectionContent(sections);
         sections.SizeChanged += (_, args) =>
         {
             var compact = args.NewSize.Width < 500;
             var mode = compact ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Left;
-            if (sizeInitialized && sections.PaneDisplayMode == mode) return;
-            sizeInitialized = true;
+            if (sections.PaneDisplayMode == mode) return;
             sections.PaneDisplayMode = mode;
             sections.IsPaneOpen = !compact;
         };
@@ -161,7 +134,7 @@ public sealed partial class MainWindow
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowSettingsDialogAsync("Chat settings", HorizontalSettingsTabs("Chat settings sections", [("General", Icon.Settings, panel)]), 550, 310);
+            await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", [("General", panel)]), 550, 310);
         }
         finally { _refreshSettingsConnectionActions = null; }
     }
@@ -205,7 +178,7 @@ public sealed partial class MainWindow
         return panel;
     }
 
-    private static ScrollViewer SettingsScroll(FrameworkElement? panel = null) => new()
+    private static ScrollViewer SettingsScroll(FrameworkElement panel) => new()
     {
         Content = panel, Padding = new(12, 10, 8, 6), HorizontalScrollMode = ScrollMode.Disabled,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
