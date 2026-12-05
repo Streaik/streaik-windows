@@ -15,6 +15,7 @@ public sealed partial class MainWindow
 {
     private string _imagePrompt = "";
     private CatalogItem? _imageModel;
+    private string? _imageModelOverride;
     private byte[]? _imageBytes;
     private BitmapImage? _imagePreview;
     private bool _generating;
@@ -62,69 +63,6 @@ public sealed partial class MainWindow
             HorizontalContentAlignment = HorizontalAlignment.Stretch }, 960);
     }
 
-    private FrameworkElement BuildAgentsPage(TextBlock heading)
-    {
-        var entries = _agents;
-        // A star-sized list keeps native virtualization and scrolling. Center in PageHost,
-        // not in the window (which also includes the navigation rail and optional history pane).
-        var page = new Grid { Padding = new(20, 14, 20, 14), RowSpacing = 8 };
-        var host = CenterColumn(page, 960);
-        foreach (var length in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
-            page.RowDefinitions.Add(new() { Height = length });
-
-        var search = new TextBox { PlaceholderText = "Search agents" };
-        AutomationProperties.SetName(search, "Search agents");
-        var summary = BodyText("");
-        summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
-        var list = new ListView { SelectionMode = ListViewSelectionMode.Single, DisplayMemberPath = nameof(CatalogItem.Name) };
-        AutomationProperties.SetName(list, $"{heading.Text} results");
-        var detail = BodyText("");
-        detail.IsTextSelectionEnabled = true;
-        var details = new ScrollViewer { Content = detail, MaxHeight = 105, HorizontalScrollMode = ScrollMode.Disabled, Visibility = Visibility.Collapsed };
-        var actions = new StackPanel { Spacing = 8 };
-        actions.Children.Add(details);
-        var start = new Button { Content = "Start chat", IsEnabled = false };
-        actions.Children.Add(start);
-        start.Click += (_, _) =>
-        {
-            if (list.SelectedItem is CatalogItem agent) StartCatalogChat(ChatTarget.Agents, agent);
-        };
-        list.SelectionChanged += (_, _) =>
-        {
-            var item = list.SelectedItem as CatalogItem;
-            start.IsEnabled = item is not null;
-            detail.Text = item is null ? "" : string.Join('\n', new[] { item.Id, item.Description }.Where(value => !string.IsNullOrWhiteSpace(value)));
-            details.Visibility = detail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            details.ChangeView(null, 0, null, disableAnimation: true);
-        };
-        search.TextChanged += (_, _) => Update();
-        Add(heading, 0);
-        Add(search, 1);
-        Add(summary, 2);
-        Add(list, 3);
-        Add(actions, 4);
-        Update();
-        return host;
-
-        void Add(FrameworkElement element, int row)
-        {
-            Grid.SetRow(element, row);
-            page.Children.Add(element);
-        }
-
-        void Update()
-        {
-            var query = search.Text.Trim();
-            list.SelectedItem = null;
-            var found = entries.Where(m => m.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || m.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-            list.ItemsSource = found;
-            summary.Text = found.Length > 0 ? $"{found.Length:N0} · Discovered from your connection"
-                : entries.Count == 0 ? "No entries discovered. Check your connection, account, or provider keys."
-                : "No entries match your search.";
-        }
-    }
-
     private void StartCatalogChat(ChatTarget target, CatalogItem item)
     {
         if (!CanChangeConnection) return;
@@ -142,7 +80,11 @@ public sealed partial class MainWindow
     private void BuildImages(StackPanel panel)
     {
         var options = _models.Where(m => m.Type == "image").ToArray();
-        _imageModel = options.FirstOrDefault(m => m.Id == _imageModel?.Id) ?? options.FirstOrDefault();
+        var assigned = ResolveAppAgent(AppAgentRole.Image);
+        var defaultModel = AppAgentCatalog.PickModel(assigned, options);
+        var manualModel = options.FirstOrDefault(m => m.Id == _imageModelOverride);
+        _imageModelOverride = manualModel?.Id;
+        _imageModel = manualModel ?? defaultModel ?? options.FirstOrDefault();
         var model = new DropDownButton { Content = _imageModel?.Name ?? "Select image model", IsEnabled = _edition.Gateway is not null && options.Length > 0 };
         var prompt = new TextBox { Header = "Image prompt", PlaceholderText = "Describe an image", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 84, Text = _imagePrompt };
         var generate = new Button { Content = "Generate", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
@@ -151,7 +93,10 @@ public sealed partial class MainWindow
         var image = new Image { Source = _imagePreview, MaxHeight = 450, HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetName(image, "Generated image");
         var save = new Button { Content = "Save image", IsEnabled = _imageBytes is not null };
-        model.Flyout = CatalogPicker("Search image models", () => options, entry => { _imageModel = entry; model.Content = entry.Name; Update(); });
+        var resetModel = new Button { Content = "Use app default", IsEnabled = _imageModelOverride is not null };
+        resetModel.Click += (_, _) => { _imageModelOverride = null; _imageModel = defaultModel ?? options.FirstOrDefault(); Update(); };
+        model.Flyout = CatalogPicker("Search image models", () => options, entry =>
+        { _imageModel = entry; _imageModelOverride = entry.Id; Update(); });
         prompt.TextChanged += (_, _) => { _imagePrompt = prompt.Text; Update(); };
         generate.Click += async (_, _) =>
         {
@@ -161,7 +106,9 @@ public sealed partial class MainWindow
             note.Text = "Generating…";
             try
             {
-                var bytes = await gateway.GenerateImageAsync(selected, prompt.Text.Trim(), _lifetime.Token);
+                var instructions = _imageModelOverride is null && selected.Id == defaultModel?.Id ? assigned?.Definition.Instructions : null;
+                var input = string.IsNullOrWhiteSpace(instructions) ? prompt.Text.Trim() : $"{instructions}\n\n{prompt.Text.Trim()}";
+                var bytes = await gateway.GenerateImageAsync(selected, input, _lifetime.Token);
                 using var stream = new InMemoryRandomAccessStream();
                 await stream.WriteAsync(bytes.AsBuffer());
                 stream.Seek(0);
@@ -202,6 +149,7 @@ public sealed partial class MainWindow
             catch (Exception) when (_closed) { }
         };
         panel.Children.Add(model);
+        panel.Children.Add(resetModel);
         panel.Children.Add(prompt);
         panel.Children.Add(generate);
         panel.Children.Add(note);
@@ -209,8 +157,13 @@ public sealed partial class MainWindow
         panel.Children.Add(save);
         Update();
 
-        void Update() => generate.IsEnabled = !_generating && !_connecting && _edition.Gateway is not null
-            && _imageModel is not null && !string.IsNullOrWhiteSpace(prompt.Text);
+        void Update()
+        {
+            model.Content = _imageModel?.Name ?? "Select image model";
+            resetModel.IsEnabled = _imageModelOverride is not null && !_generating && !_connecting;
+            generate.IsEnabled = !_generating && !_connecting && _edition.Gateway is not null
+                && _imageModel is not null && !string.IsNullOrWhiteSpace(prompt.Text);
+        }
     }
 
     private static (string? Extension, string Label) ImageFormat(byte[] bytes)

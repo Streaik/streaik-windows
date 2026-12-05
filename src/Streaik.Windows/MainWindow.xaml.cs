@@ -13,9 +13,7 @@ public sealed partial class MainWindow : Window
     private static readonly Destination[] MainPages =
     [new("images", "Images", Icon.Image), new("videos", "Videos", Icon.Video),
         new("transcriptions", "Transcriptions", Icon.Mic), new("speech", "Speech", Icon.Speaker2),
-#if !STREAIK_CLOUD
         new("agents", "Agents", Icon.Bot),
-#endif
         new("skills", "Skills", Icon.Star), new("mcp", "Model Context", Icon.Globe)];
     private static readonly Destination[] MorePages =
     [new("models", "Models", Icon.Box), new("providers", "Providers", Icon.Building), new("files", "Files", Icon.Folder), new("plugins", "Plugins", Icon.PlugConnected)];
@@ -51,6 +49,8 @@ public sealed partial class MainWindow : Window
         if (!Enum.IsDefined(_preferences.GatewayProtocol)) _preferences.GatewayProtocol = ChatProtocol.ApiChat;
         if (!Enum.IsDefined(_preferences.AgentProtocol)) _preferences.AgentProtocol = ChatProtocol.ApiChat;
         _edition = new(directory, _preferences);
+        LoadAgentCatalog();
+        LoadAgentChoices();
         _conversation.Target = _preferences.Target;
         ApplyTheme();
         RenderRail();
@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window
     {
         if (_closed || !CanChangeConnection) return;
         _connecting = true;
+        CancelAppAgentRequests();
         RefreshChatControls();
         var previousProfile = _edition.Profile;
         SetStatus("Connecting…");
@@ -107,8 +108,11 @@ public sealed partial class MainWindow : Window
             {
                 if (previousProfile != _edition.Profile)
                 {
+                    LoadAgentChoices();
+                    HistoryTransferStatus.Text = "";
                     ResetConversation();
                     _imageModel = null;
+                    _imageModelOverride = null;
                     _imagePrompt = "";
                     _imageBytes = null;
                     _imagePreview = null;
@@ -117,6 +121,7 @@ public sealed partial class MainWindow : Window
                 RefreshHistory();
                 if (_page == "chat") RefreshChatControls();
                 else if (_page != "providers") ShowPage(_page);
+                QueueWelcome();
                 _refreshSettingsConnectionActions?.Invoke();
             }
         }
@@ -256,10 +261,15 @@ public sealed partial class MainWindow : Window
         if (!CanChangeConnection) return;
         _preferences.Target = target;
         if (target == ChatTarget.Agents) _preferences.AgentProtocol = route; else _preferences.GatewayProtocol = route;
-        if (_conversation.Target != target && _conversation.Messages.Count > 0) ResetConversation();
+        if (_conversation.Target != target)
+        {
+            ResetWelcome();
+            if (_conversation.Messages.Count > 0) ResetConversation();
+        }
         _conversation.Target = target;
         SavePreferences();
         RefreshChatControls();
+        QueueWelcome();
     }
 
     private void ShowPage(string page)
@@ -271,7 +281,7 @@ public sealed partial class MainWindow : Window
         }
         PageHost.Children.Clear();
         PageHost.Children.Add(page == "chat" ? _chat : BuildPage(page));
-        if (page == "chat") RefreshChatControls();
+        if (page == "chat") { RefreshChatControls(); QueueWelcome(); }
     }
 
     private void ToggleSearch(object sender, RoutedEventArgs e)
@@ -297,6 +307,7 @@ public sealed partial class MainWindow : Window
     private void RefreshHistory()
     {
         HistoryItems.Children.Clear();
+        HistoryImport.IsEnabled = _edition.Profile is not null && !_transferring;
         if (_edition.Profile is not { } profile)
         {
             HistoryItems.Children.Add(BodyText("Sign in to see your chat history."));
@@ -329,6 +340,9 @@ public sealed partial class MainWindow : Window
                 };
                 var actions = new MenuFlyout();
                 actions.Items.Add(MenuItem(entry.Pinned ? "Unpin" : "Pin", () => ChangeHistory(profile, entry, false)));
+                var export = new MenuFlyoutItem { Text = "Export conversation…" };
+                export.Click += async (_, _) => await ExportConversationAsync(profile, entry.Id);
+                actions.Items.Add(export);
                 actions.Items.Add(MenuItem("Delete", () => ChangeHistory(profile, entry, true)));
                 row.ContextFlyout = actions;
                 HistoryItems.Children.Add(row);
@@ -345,12 +359,15 @@ public sealed partial class MainWindow : Window
             {
                 var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot, Title = "Delete conversation?", Content = entry.Title,
                     PrimaryButtonText = "Delete", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary || !CanChangeConnection || _edition.Profile != profile) return;
+                if (_nameRequests.Remove(entry.Id, out var naming)) naming.Cancel();
                 _state.Delete(profile, entry.Id);
                 if (_conversation.Id == entry.Id) ResetConversation();
             }
             else
             {
+                if (_state.Find(profile, entry.Id) is not { } latest) return;
+                entry = latest;
                 entry.Pinned = !entry.Pinned;
                 if (_conversation.Id == entry.Id) _conversation.Pinned = entry.Pinned;
                 _state.Save(profile, entry);

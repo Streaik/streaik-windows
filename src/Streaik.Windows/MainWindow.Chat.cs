@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Streaik.Client;
+using Streaik.Vercel.Models;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 using Windows.UI.Core;
@@ -29,6 +30,21 @@ public sealed partial class MainWindow
     private InfoBar _notice = null!;
     private bool _composingPrompt;
     private sealed record ReplyView(FrameworkElement Root, ContentControl Body, TextBlock LiveText, Button Copy);
+    private sealed record Turn(string Content, string? ModelId, string? ProviderId, bool IsPartial, string? OtherParts = null)
+    {
+        public static Turn From(UIMessage message, bool partial = false) => new(PortableConversations.Text(message),
+            PortableConversations.MetadataString(message, "model"), PortableConversations.MetadataString(message, "provider"),
+            partial || PortableConversations.WasInterrupted(message), PartSummary(message));
+    }
+
+    private static string? PartSummary(UIMessage message)
+    {
+        var parts = message.Parts.Where(p => p.Type is not ("text" or "step-start")).ToArray();
+        if (parts.Length == 0) return null;
+        var types = parts.Select(p => p.Type == "file" ? "file" : p.Type.StartsWith("tool-", StringComparison.Ordinal) || p.Type == "dynamic-tool"
+            ? "tool activity" : p.Type.StartsWith("source-", StringComparison.Ordinal) ? "source" : p.Type == "reasoning" ? "reasoning" : "other data").Distinct();
+        return $"Included in export: {string.Join(", ", types)}.";
+    }
 
     private StreaikApi? ChatApi => _conversation.Target == ChatTarget.Agents ? _edition.Agents : _edition.Gateway;
     private IEnumerable<CatalogItem> ChatOptions => _conversation.Target == ChatTarget.Agents ? _agents : _models.Where(ChatOptionsForGateway);
@@ -44,6 +60,7 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(_model, "Select model or agent");
         _model.Flyout = CatalogPicker("Search models or agents", () => ChatOptions, entry =>
         {
+            _chatAgentSelection = null;
             _conversation.Model = entry.Id;
             RefreshChatControls();
         });
@@ -122,7 +139,7 @@ public sealed partial class MainWindow
     }
 
     private CatalogItem? SelectedChatItem() => _conversation.Model is { } model
-        ? ChatOptions.FirstOrDefault(m => m.Id == model) : ChatOptions.FirstOrDefault();
+        ? ChatOptions.FirstOrDefault(m => m.Id == model) : AssignedChatModel() ?? ChatOptions.FirstOrDefault();
 
     private void SetStatus(string message)
     {
@@ -136,10 +153,13 @@ public sealed partial class MainWindow
 
     private void ResetConversation()
     {
+        ResetWelcome();
+        _chatAgentSelection = null;
         _conversation = new() { Target = _preferences.Target };
         _prompt.Text = "";
         RenderTurns();
         RefreshChatControls();
+        QueueWelcome();
     }
 
     private void RenderTurns()
@@ -147,15 +167,18 @@ public sealed partial class MainWindow
         _turns.Children.Clear();
         foreach (var turn in _conversation.Messages)
         {
-            if (turn.Role == "user") AppendUserTurn(turn.Content);
-            else if (turn.Role == "assistant")
-                SettleReply(AppendReply(turn, _conversation.Target), turn);
+            if (turn.Role == Role.user) AppendUserTurn(PortableConversations.Text(turn), PartSummary(turn));
+            else if (turn.Role == Role.assistant)
+            {
+                var reply = Turn.From(turn);
+                SettleReply(AppendReply(reply, _conversation.Target), reply);
+            }
         }
         PlaceComposer();
         FollowTranscript();
     }
 
-    private void AppendUserTurn(string content)
+    private void AppendUserTurn(string content, string? other = null)
     {
         var row = new Grid();
         row.ColumnDefinitions.Add(new() { Width = new(15, GridUnitType.Star) });
@@ -169,6 +192,7 @@ public sealed partial class MainWindow
         var text = BodyText(content);
         text.IsTextSelectionEnabled = true;
         bubble.Children.Add(new Border { Style = (Style)Application.Current.Resources["UserChatBubbleStyle"], Child = text });
+        if (other is not null) bubble.Children.Add(BodyText(other));
         row.Children.Add(bubble);
         _turns.Children.Add(row);
     }
@@ -216,6 +240,8 @@ public sealed partial class MainWindow
     {
         view.LiveText.Text = turn.Content;
         if (!turn.IsPartial && ReplyMarkdown.Render(turn.Content) is { } formatted) view.Body.Content = formatted;
+        if (turn.OtherParts is { } other && view.Root is StackPanel panel) panel.Children.Insert(2, BodyText(other));
+        if (turn.Content.Length == 0) return;
         view.Copy.Click += (_, _) =>
         {
             try
@@ -285,13 +311,17 @@ public sealed partial class MainWindow
         if (input.Length == 0) return;
 
         var conversation = _conversation;
+        _welcomeRequest?.Cancel();
         var context = _activeRequestContext = CaptureContext(conversation.Target);
         var token = _turn = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var text = new StringBuilder();
-        var reply = new Turn("assistant", "") { ModelId = selected.Id, ProviderId = ReplyIdentity.ProviderId(conversation.Target, selected) };
+        var firstTurn = conversation.Messages.Count == 0;
+        var assembler = new ReplyAccumulator(selected, conversation.Target, DateTimeOffset.UtcNow);
+        var instructions = ActiveChatInstructions(selected);
+        var reply = new Turn("", selected.Id, ReplyIdentity.ProviderId(conversation.Target, selected), false);
         var completed = false;
         conversation.Model = selected.Id;
-        conversation.Messages.Add(new("user", input));
+        conversation.Messages.Add(PortableConversations.TextMessage(Role.user, input, timestamp: DateTimeOffset.UtcNow));
         _prompt.Text = "";
         AppendUserTurn(input);
         var output = AppendReply(reply with { Content = "Waiting for reply…" }, conversation.Target);
@@ -310,7 +340,7 @@ public sealed partial class MainWindow
         }
         try
         {
-            await foreach (var delta in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token, context))
+            await foreach (var delta in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token, context, assembler, instructions))
             {
                 text.Append(delta);
                 var remaining = delay - updateClock.Elapsed;
@@ -327,7 +357,7 @@ public sealed partial class MainWindow
                 }
             }
             completed = true;
-            if (text.Length == 0) SetStatus("The service finished without a text reply. Non-text output and tool calls are not displayed in this version.");
+            if (text.Length == 0) SetStatus("The service finished without a text reply. Non-text parts can be exchanged with the web app.");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus("Reply stopped."); }
         catch (Exception e) when (!_closed) { SetStatus(Problem(e)); }
@@ -335,10 +365,12 @@ public sealed partial class MainWindow
         finally
         {
             timer?.Stop();
-            reply = reply with { Content = text.ToString(), IsPartial = !completed };
-            if (reply.Content.Length > 0) conversation.Messages.Add(reply);
+            var message = assembler.Snapshot(completed);
+            reply = Turn.From(message, !completed);
+            if (message.Parts.Count > 0) conversation.Messages.Add(message);
             conversation.Updated = DateTimeOffset.UtcNow;
-            try { _state.Save(profile, conversation); }
+            var saved = false;
+            try { _state.Save(profile, conversation); saved = true; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             { if (!_closed) SetStatus("Windows could not save this conversation."); }
             token.Dispose();
@@ -347,12 +379,13 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 var following = IsFollowingTranscript();
-                if (reply.Content.Length == 0) _turns.Children.Remove(output.Root);
+                if (message.Parts.Count == 0) _turns.Children.Remove(output.Root);
                 else SettleReply(output, reply);
                 if (following) FollowTranscript();
                 RefreshHistory();
                 RefreshChatControls();
                 _refreshSettingsConnectionActions?.Invoke();
+                if (saved && firstTurn && conversation.Target == ChatTarget.Gateway) QueueConversationName(profile, conversation);
             }
         }
 

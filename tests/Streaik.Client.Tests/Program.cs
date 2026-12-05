@@ -4,14 +4,26 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Streaik.Client;
+using Streaik.Vercel.Models;
 using Streaik.Windows;
+
+if (args is ["--verify-exchange", var inputPath, var outputPath, var newOutputPath])
+{
+    var imported = PortableConversations.Parse(File.ReadAllText(inputPath));
+    File.WriteAllText(outputPath, PortableConversations.Write(imported));
+    var created = new Conversation { Name = "Windows example", Pinned = true, Model = "echo/test", Updated = DateTimeOffset.UtcNow,
+        Messages = [PortableConversations.TextMessage(Role.user, "Windows → web", timestamp: DateTimeOffset.UtcNow)] };
+    File.WriteAllText(newOutputPath, PortableConversations.Write(created));
+    return;
+}
 
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 var token = deadline.Token;
 var model = new CatalogItem("echo/test", "Fixture", null, ["echo"], "language");
-var firstReply = new Turn("assistant", "**Hello** from the previous model") { ModelId = "openai/previous", ProviderId = "openai" };
-var secondReply = new Turn("assistant", "Stopped partway") { ModelId = "anthropic/new", ProviderId = "anthropic", IsPartial = true };
-var conversation = new Conversation { Model = model.Id, Messages = [new("user", "Hello"), firstReply, new("user", "Again"), secondReply] };
+var firstReply = Reply("**Hello** from the previous model", "openai/previous", "openai", "done");
+var secondReply = Reply("Stopped partway", "anthropic/new", "anthropic", "streaming");
+var conversation = new Conversation { Model = model.Id,
+    Messages = [PortableConversations.TextMessage(Role.user, "Hello"), firstReply, PortableConversations.TextMessage(Role.user, "Again"), secondReply] };
 var identity = RequestUserIdentity.FromEntra(" Taylor Smith ", " taylor@example.test ", "different@example.test", "local-id", "home-id");
 var timezone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Amsterdam");
 var instant = new DateTimeOffset(2026, 12, 1, 23, 4, 5, 6, TimeSpan.Zero);
@@ -86,7 +98,7 @@ foreach (var target in Enum.GetValues<ChatTarget>())
                 $"{protocol} did not put context before user/assistant history.");
             if (protocol == ChatProtocol.ApiChat)
                 Check(turns[0].GetProperty("id").GetString() == "streaik-request-context"
-                    && turns[firstTurn].GetProperty("id").GetString() == $"{chat.Id:N}-0", "API Chat context or turn IDs changed.");
+                    && turns[firstTurn].GetProperty("id").GetString() == chat.Messages[0].Id, "API Chat context or turn IDs changed.");
         }
         else Check(!body.TryGetProperty("system", out _) && !body.GetRawText().Contains("taylor@example.test", StringComparison.Ordinal),
             $"{protocol} leaked Gateway context to hosted Agents.");
@@ -96,17 +108,18 @@ foreach (var target in Enum.GetValues<ChatTarget>())
             && turns[firstTurn].GetProperty("role").GetString() == "user", "Invalid request history.");
         var reply = turns[firstTurn + 1];
         var replyText = protocol == ChatProtocol.ApiChat ? reply.GetProperty("parts")[0].GetProperty("text") : reply.GetProperty("content");
-        Check(replyText.GetString() == firstReply.Content && reply.GetProperty("role").GetString() == "assistant"
-            && !reply.TryGetProperty("modelId", out _) && !reply.TryGetProperty("providerId", out _) && !turns[firstTurn + 3].TryGetProperty("isPartial", out _),
+        Check(replyText.GetString() == PortableConversations.Text(firstReply) && reply.GetProperty("role").GetString() == "assistant"
+            && !reply.TryGetProperty("metadata", out _) && !reply.TryGetProperty("modelId", out _) && !turns[firstTurn + 3].TryGetProperty("isPartial", out _),
             "Reply presentation metadata leaked into the request or original Markdown was changed.");
         return Sse($": keepalive\r\n\r\ndata: {frames.Delta}\r\n\r\ndata: {frames.Finish}\r\n\r\n");
     }));
     Check(await TextAsync(Api(http), protocol, model, chat, token, context) == "Hi", $"{protocol} failed to stream for {target}.");
 }
-Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn.Role != "system"), "Request context was added to saved history.");
+Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn.Role != Role.system), "Request context was added to saved history.");
 
 await ThrowsAsync<ClientFailure>(() => FailureAsync(Sse("data: {\"type\":\"error\",\"errorText\":\"sensitive\"}\n\n")), "An SSE error was not surfaced.");
 await ThrowsAsync<ClientFailure>(() => FailureAsync(Sse("data: {\"type\":\"text-delta\",\"delta\":\"partial\"}\n\n")), "Truncated stream not flagged.");
+await ThrowsAsync<ClientFailure>(() => FailureAsync(Sse("data: [DONE]\n\n")), "A bare Vercel sentinel must not finish a truncated stream.");
 await ThrowsAsync<ClientFailure>(() => FailureAsync(new HttpResponseMessage(HttpStatusCode.Unauthorized)), "Unauthorized response not rejected.");
 using (var cancel = new CancellationTokenSource())
 using (var http = new HttpClient(new FakeHandler(async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return Sse(""); })))
@@ -128,6 +141,59 @@ using (var http = new HttpClient(new FakeHandler((request, _) => Task.FromResult
         "Catalog projection or optional card metadata failed.");
     Check((await Api(http).GenerateImageAsync(model, "one image", token)).SequenceEqual(new byte[] { 1, 2, 3 }), "Image result not decoded.");
 }
+
+using (var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Sse(string.Concat(new[]
+{
+    """{"type":"start","messageId":"service-id","messageMetadata":{"extra":42}}""",
+    """{"type":"start-step"}""",
+    """{"type":"reasoning-delta","id":"reason","delta":"Reason"}""",
+    """{"type":"text-delta","id":"first","delta":"Before"}""",
+    """{"type":"tool-input-available","toolCallId":"call","toolName":"lookup","input":{"x":1}}""",
+    """{"type":"tool-output-available","toolCallId":"call","output":{"x":2}}""",
+    """{"type":"text-delta","id":"second","delta":"After"}""",
+    """{"type":"source-url","url":"https://example.test/reference","sourceId":"s"}""",
+    """{"type":"data-future","data":{"new":true}}""",
+    """{"type":"file","mediaType":"text/plain","url":"data:text/plain,hi"}""",
+    """{"type":"finish","finishReason":"stop"}"""
+}.Select(data => $"data: {data}\n\n")))))))
+{
+    var assembler = new ReplyAccumulator(model, ChatTarget.Gateway, instant);
+    await foreach (var _ in Api(http).StreamChatAsync(ChatProtocol.ApiChat, model, conversation, token, reply: assembler)) { }
+    var message = assembler.Snapshot(true);
+    Check(message.Id == "service-id" && message.Parts.Select(part => part.Type).SequenceEqual(
+        new[] { "step-start", "reasoning", "text", "tool-lookup", "text", "source-url", "data-future", "file" })
+        && PortableConversations.Text(message) == "Before\n\nAfter" && PortableConversations.PartState(message.Parts[3]) == "output-available"
+        && ((JsonElement)message.Metadata!["extra"]).GetInt32() == 42, "The stream was flattened instead of preserving ordered Vercel parts.");
+}
+
+using var sampleStream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "app-agents.json"));
+var samples = AppAgentCatalog.Read(sampleStream);
+Check(samples.Defaults.Length == 13 && samples.Roles.Count(role => role.RunsOnWindows) == 4
+    && samples.Resolve(AppAgentRole.Welcome, new Dictionary<string, AppAgentChoice>())?.Definition.Name == "WelcomeMessageAgent"
+    && samples.Defaults.Single(a => a.Id == "chat").Definition.Extra!.ContainsKey("speech"), "The Windows sample catalog lost web defaults or extension fields.");
+using var customStream = new MemoryStream(Encoding.UTF8.GetBytes("""
+    {"defaults":[{"id":"custom","definition":{"name":"Custom welcome","description":"Fixture","instructions":"Be brief","models":[{"id":"missing"},{"id":"echo/test","type":"decision"},{"id":"echo/test"}]}}],
+    "roles":[{"id":"welcome-message","label":"Welcome","defaultAgentId":"custom"},{"id":"future","label":"Future workflow","defaultAgentId":"custom"}]}
+    """));
+var custom = AppAgentCatalog.Read(customStream);
+var customWelcome = custom.Resolve(AppAgentRole.Welcome, new Dictionary<string, AppAgentChoice>())!;
+Check(customWelcome.Key == "sample:custom" && AppAgentCatalog.PickModel(customWelcome, [model]) == model && !custom.Roles[1].RunsOnWindows,
+    "An alternate host catalog could not supply a default, add a role, or fall back to a compatible model.");
+using (var http = new HttpClient(new FakeHandler(async (request, ct) =>
+{
+    using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+    var messages = payload.RootElement.GetProperty("messages");
+    Check(messages.GetArrayLength() == 2 && messages[0].GetProperty("parts")[0].GetProperty("text").GetString()!.StartsWith("Be brief", StringComparison.Ordinal)
+        && messages[1].GetProperty("parts")[0].GetProperty("text").GetString() == "Welcome fixture", "App agent did not use its selected definition in a separate request.");
+    return Sse("data: {\"type\":\"text-delta\",\"delta\":\"Hello there\"}\n\ndata: {\"type\":\"finish\",\"finishReason\":\"stop\"}\n\n");
+})))
+    Check(await AppAgentText.RunAsync(AppAgentRole.Welcome, customWelcome, Api(http), model, fresh, "Welcome fixture", token) == "Hello there",
+        "Welcome agent did not return valid UI text.");
+
+using (var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Sse(
+    "data: {\"type\":\"text-delta\",\"delta\":\"A title that has far too many words\"}\n\ndata: {\"type\":\"finish\"}\n\n")))))
+    Check(await AppAgentText.RunAsync(AppAgentRole.ConversationName, customWelcome, Api(http), model, fresh, "Opening message", token) is null,
+        "The naming agent accepted an invalid title instead of falling back.");
 
 var directory = Directory.CreateTempSubdirectory("streaik-tests-");
 try
@@ -151,15 +217,39 @@ try
     state.Save("BYOK", conversation);
     var reloaded = state.History("BYOK", "hello").Single();
     Check(reloaded.Id == conversation.Id && state.History("entra-other").Count == 0, "History isolation or search failed.");
-    Check(reloaded.Model == model.Id && reloaded.Messages[1] == firstReply && reloaded.Messages[3] == secondReply,
+    Check(reloaded.Model == model.Id && JsonElement.DeepEquals(JsonSerializer.SerializeToElement(reloaded.Messages[1], PortableConversations.Json),
+        JsonSerializer.SerializeToElement(firstReply, PortableConversations.Json))
+        && PortableConversations.PartState(reloaded.Messages[3].Parts.Single()) == "streaming",
         "Model identity, partial status or raw text failed to round-trip in a mixed-model history.");
     state.Delete("BYOK", conversation.Id);
     Check(state.History("BYOK").Count == 0, "History deletion failed.");
     var historyPartition = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("BYOK")));
-    File.WriteAllText(Path.Combine(directory.FullName, "history", historyPartition, "legacy.json"),
-        """{"model":"openai/current","messages":[{"role":"user","content":"Old question"},{"role":"assistant","content":"Old answer"}]}""");
-    var oldReply = state.History("BYOK").Single().Messages[1];
-    Check(oldReply == new Turn("assistant", "Old answer"), "Old history was not preserved without reply metadata.");
+    var legacyId = Guid.NewGuid();
+    var legacyPath = Path.Combine(directory.FullName, "history", historyPartition, $"{legacyId:N}.json");
+    File.WriteAllText(legacyPath, $$"""
+        {"id":"{{legacyId:D}}","updated":"{{instant:O}}","pinned":true,"target":1,"model":"openai/current","title":"Old question",
+         "messages":[{"role":"user","content":"Old question"},{"role":"assistant","content":"Old answer","isPartial":true}]}
+        """);
+    var migrated = state.History("BYOK").Single();
+    var oldReply = migrated.Messages[1];
+    Check(migrated.Id == legacyId.ToString() && migrated.Pinned && migrated.Updated == instant && migrated.Target == ChatTarget.Agents
+        && oldReply.Id == $"{legacyId:D}-1" && PortableConversations.Text(oldReply) == "Old answer"
+        && PortableConversations.PartState(oldReply.Parts.Single()) == "streaming" && PortableConversations.Parse(File.ReadAllText(legacyPath)).Id == migrated.Id,
+        "Legacy history or interrupted reply did not migrate in place.");
+    var portable = PortableConversations.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web-conversation.json")));
+    using (var http = new HttpClient(new FakeHandler((_, _) => throw new InvalidOperationException("Imported tool history was sent to the service."))))
+        await ThrowsAsync<ClientFailure>(() => TextAsync(Api(http), ChatProtocol.ApiChat, model, portable, token),
+            "A transcript that Windows cannot safely replay should be blocked with a client message.");
+    Check(state.Add("BYOK", portable) && !state.Add("BYOK", portable) && state.Add("other", portable)
+        && state.Find("BYOK", portable.Id)?.Name == "Web conversation" && state.History("BYOK").Count == 2,
+        "Portable IDs, non-overwriting import, or profile scope failed.");
+    state.Delete("BYOK", portable.Id);
+    Check(state.Find("BYOK", portable.Id) is null && state.Find("other", portable.Id) is not null, "Deleting an imported ID escaped its profile.");
+    state.SaveAgentChoices("BYOK", new() { [AppAgentRole.Welcome] = new(false, "sample:custom"), [AppAgentRole.Chat] = new(true, "sample:missing") });
+    var choices = new LocalState(directory.FullName).ReadAgentChoices("BYOK");
+    Check(custom.Resolve(AppAgentRole.Welcome, choices) is null && choices[AppAgentRole.Welcome].AgentKey == "sample:custom"
+        && samples.Resolve(AppAgentRole.Chat, choices) is null && state.ReadAgentChoices("other").Count == 0,
+        "Disabled/missing assignments or profile isolation did not survive restart.");
     if (OperatingSystem.IsWindows())
     {
         var keys = new ProviderKeys(directory.FullName);
@@ -200,6 +290,12 @@ if (args.Length == 1 && OperatingSystem.IsWindows())
 }
 
 Console.WriteLine($"Client protocol, cancellation, settings, history, credential and offline directory tests passed ({providers.Count} providers).");
+
+static UIMessage Reply(string text, string modelId, string providerId, string state) => new()
+{
+    Id = Guid.NewGuid().ToString(), Role = Role.assistant, Parts = [new TextUIPart { Text = text, State = state }],
+    Metadata = new() { ["model"] = modelId, ["provider"] = providerId }
+};
 
 static StreaikApi Api(HttpClient http) => new(http, new Uri("https://test.invalid/prefix/"), (message, access, _) =>
 {

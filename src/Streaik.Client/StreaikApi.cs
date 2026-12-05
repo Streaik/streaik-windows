@@ -55,34 +55,17 @@ public sealed class StreaikApi(HttpClient http, Uri root,
     }
 
     public async IAsyncEnumerable<string> StreamChatAsync(ChatProtocol protocol, CatalogItem model,
-        Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken, RequestContext? context = null)
+        Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken, RequestContext? context = null,
+        ReplyAccumulator? reply = null, string? instructions = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
-        var turns = conversation.Messages.Select(m => new { role = m.Role, content = m.Content }).ToArray();
-        // Hosted Agents use their own context. Do not forward local identity or system information.
-        string[] blocks = conversation.Target == ChatTarget.Gateway && context is not null
-            ? [context.SystemText(), context.UserText()] : [];
-        var systemTurns = blocks.Select(content => new { role = "system", content });
-        var uiTurns = conversation.Messages.Select((m, i) => new
-            { id = $"{conversation.Id:N}-{i}", role = m.Role, parts = new[] { new { type = "text", text = m.Content } } });
-        if (blocks.Length > 0)
-            uiTurns = uiTurns.Prepend(new { id = "streaik-request-context", role = "system",
-                parts = blocks.Select(text => new { type = "text", text }).ToArray() });
-
-        object payload = protocol switch
+        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, protocol.Path()))
         {
-            ChatProtocol.ApiChat => new { id = conversation.Id, model = model.Id, messages = uiTurns },
-            ChatProtocol.Responses => new { model = model.Id, input = systemTurns.Concat(turns), stream = true, store = false },
-            ChatProtocol.Messages when blocks.Length > 0 => new { model = model.Id, messages = turns, stream = true, max_tokens = 4096,
-                system = blocks.Select(text => new { type = "text", text }) },
-            ChatProtocol.Messages => new { model = model.Id, messages = turns, stream = true, max_tokens = 4096 },
-            ChatProtocol.ChatCompletions when blocks.Length > 0 => new { model = model.Id, messages = systemTurns.Concat(turns), stream = true, store = false },
-            ChatProtocol.ChatCompletions => new { model = model.Id, messages = turns, stream = true },
-            _ => throw new ArgumentOutOfRangeException(nameof(protocol))
+            Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)
         };
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, protocol.Path())) { Content = JsonContent.Create(payload) };
         request.Headers.Accept.ParseAdd("text/event-stream");
         using var response = await SendAsync(request, new(ApiOperation.Chat, model), token);
         if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
@@ -104,24 +87,19 @@ public sealed class StreaikApi(HttpClient http, Uri root,
             {
                 var data = frame.ToString();
                 frame.Clear();
-                if (data == "[DONE]") yield break;
+                if (data == "[DONE]")
+                {
+                    if (terminal || protocol == ChatProtocol.ChatCompletions) yield break;
+                    break;
+                }
                 using var json = JsonDocument.Parse(data);
                 var item = json.RootElement;
                 var type = Text(item, "type");
                 if (type is "error" or "abort" or "response.failed" or "response.incomplete" || Property(item, "error").ValueKind == JsonValueKind.Object)
                     throw new ClientFailure("The service could not finish the reply. Check the model, credentials, or selected route.");
-                if (type is "finish" or "message_stop" or "response.completed") terminal = true;
-                var delta = protocol switch
-                {
-                    ChatProtocol.ApiChat when type == "text-delta" => Text(item, "delta"),
-                    ChatProtocol.Responses when type == "response.output_text.delta" => Text(item, "delta"),
-                    ChatProtocol.Messages when type == "content_block_delta" && Text(Property(item, "delta"), "type") == "text_delta"
-                        => Text(Property(item, "delta"), "text"),
-                    ChatProtocol.ChatCompletions when Property(item, "choices") is { ValueKind: JsonValueKind.Array } choices && choices.GetArrayLength() > 0
-                        => Text(Property(choices[0], "delta"), "content"),
-                    _ => ""
-                };
-                if (delta.Length > 0) yield return delta;
+                var (delta, finished) = ChatWire.Receive(protocol, item, reply);
+                terminal |= finished;
+                if (!string.IsNullOrEmpty(delta)) yield return delta;
             }
         }
         if (!terminal) throw new ClientFailure("The chat stream ended before the service finished its reply.");

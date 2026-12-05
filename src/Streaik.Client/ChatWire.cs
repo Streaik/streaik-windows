@@ -1,0 +1,124 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Streaik.ChatCompletions.Models;
+using Streaik.Messages;
+using Streaik.Responses;
+using Streaik.Responses.Streaming;
+using Streaik.Vercel.Models;
+
+namespace Streaik.Client;
+
+internal static class ChatWire
+{
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+    public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions)
+    {
+        var blocks = new List<string>();
+        // Hosted agents own their instructions and must never receive the local request context.
+        if (conversation.Target == ChatTarget.Gateway)
+        {
+            if (!string.IsNullOrWhiteSpace(instructions)) blocks.Add(instructions);
+            if (context is not null) { blocks.Add(context.SystemText()); blocks.Add(context.UserText()); }
+        }
+        if (protocol == ChatProtocol.ApiChat)
+        {
+            var messages = new List<UIMessage>();
+            if (blocks.Count > 0)
+                messages.Add(new() { Id = "streaik-request-context", Role = Role.system,
+                    Parts = blocks.Select(text => (UIMessagePart)new TextUIPart { Text = text }).ToList() });
+            foreach (var message in conversation.Messages)
+            {
+                var parts = message.Parts.Where(p => ReplayPart(p, protocol)).ToList();
+                if (parts.Count > 0) messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts });
+            }
+            return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, Tools = null };
+        }
+
+        var turns = conversation.Messages.Select(message => (message.Role, Text: string.Join("\n\n", message.Parts
+            .Where(p => ReplayPart(p, protocol)).Select(p => PortableConversations.String(PortableConversations.Element(p), "text")))))
+            .Where(turn => turn.Text.Length > 0).ToArray();
+        var withContext = blocks.Select(block => (Role: Role.system, Text: block)).Concat(turns);
+        return protocol switch
+        {
+            ChatProtocol.Responses => new ResponseRequest { Model = model, Stream = true, Store = false,
+                Input = new ResponseInput(withContext.Select(turn => new ResponseInputMessage
+                    { Role = Enum.Parse<ResponseRole>(turn.Role.ToString(), ignoreCase: true), Content = new(turn.Text) })) },
+            ChatProtocol.Messages => new MessagesRequest { Model = model, Stream = true, MaxTokens = 4096,
+                Messages = turns.Where(turn => turn.Role != Role.system).Select(turn => new MessageParam
+                    { Role = turn.Role.ToString(), Content = new MessagesContent(turn.Text) }).ToList(),
+                System = withContext.Where(turn => turn.Role == Role.system).Select(turn => new MessageContentBlock
+                    { Type = "text", Text = turn.Text }).ToList() is { Count: > 0 } system ? new MessagesContent(system) : null },
+            ChatProtocol.ChatCompletions => new ChatCompletionOptions { Model = model, Stream = true,
+                Store = blocks.Count > 0 ? false : null,
+                Messages = withContext.Select(turn => new ChatMessage { Role = turn.Role.ToString(), Content = turn.Text }) },
+            _ => throw new ArgumentOutOfRangeException(nameof(protocol))
+        };
+    }
+
+    private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol)
+    {
+        if (part.Type == "text") return true;
+        if (part.Type == "file" && protocol == ChatProtocol.ApiChat
+            && PortableConversations.String(PortableConversations.Element(part), "url")?.StartsWith("data:", StringComparison.OrdinalIgnoreCase) == true)
+            return true;
+        if (part.Type is "file" or "dynamic-tool" || part.Type.StartsWith("tool-", StringComparison.Ordinal))
+            throw new ClientFailure("This chat contains file or tool history this route cannot continue on Windows. You can still view or export it, or start a new chat.");
+        return protocol == ChatProtocol.ApiChat && part.Type is "reasoning" or "source-url" or "source-document" or "step-start";
+    }
+
+    public static (string? Text, bool Terminal) Receive(ChatProtocol protocol, JsonElement item, ReplyAccumulator? reply)
+    {
+        var type = PortableConversations.String(item, "type");
+        switch (protocol)
+        {
+            case ChatProtocol.ApiChat:
+                if (type == "text-delta")
+                {
+                    var delta = item.Deserialize<TextDeltaUIMessageStreamPart>(Json)!;
+                    reply?.Apply(item);
+                    return (delta.Delta, false);
+                }
+                reply?.Apply(item);
+                return (null, type == "finish");
+            case ChatProtocol.Responses:
+                var response = item.Deserialize<ResponseStreamPart>(Json);
+                if (response is ResponseOutputTextDelta text)
+                {
+                    reply?.Append("text", $"{text.ItemId}:{text.ContentIndex}", text.Delta);
+                    return (text.Delta, false);
+                }
+                if (type is "response.reasoning_summary_text.delta" or "response.reasoning_text.delta")
+                    reply?.Append("reasoning", PortableConversations.String(item, "item_id") ?? "0", PortableConversations.String(item, "delta"));
+                return (null, response is ResponseCompleted);
+            case ChatProtocol.Messages:
+                var message = item.Deserialize<MessageStreamPart>(Json)!;
+                if (message.Type == "content_block_start" && message.ContentBlock is { } block)
+                {
+                    if (block.Type == "thinking") reply?.Append("reasoning", $"{message.Index}", block.Thinking);
+                    if (block.Type == "text" && !string.IsNullOrEmpty(block.Text))
+                    {
+                        reply?.Append("text", $"{message.Index}", block.Text);
+                        return (block.Text, false);
+                    }
+                }
+                if (message.Type == "content_block_delta" && message.Delta is { } change)
+                {
+                    if (change.Type == "text_delta")
+                    {
+                        reply?.Append("text", $"{message.Index}", change.Text);
+                        return (change.Text, false);
+                    }
+                    if (change.Type == "thinking_delta") reply?.Append("reasoning", $"{message.Index}", change.Thinking);
+                }
+                return (null, message.Type == "message_stop");
+            case ChatProtocol.ChatCompletions:
+                var choice = item.Deserialize<ChatCompletionUpdate>(Json)?.Choices?.FirstOrDefault();
+                var content = choice?.Delta?.Content;
+                if (content is not null) reply?.Append("text", "0", content);
+                return (content, !string.IsNullOrEmpty(choice?.FinishReason));
+            default: throw new ArgumentOutOfRangeException(nameof(protocol));
+        }
+    }
+}

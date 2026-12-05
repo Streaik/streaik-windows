@@ -5,6 +5,7 @@ param(
     [string]$GatewayZip, [string]$GatewaySha256,
     [string]$AgentsZip, [string]$AgentsSha256,
     [string]$EntraConfig,
+    [string]$AppAgentsConfig,
     [ValidatePattern('^(?!(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])$)[A-Za-z][A-Za-z0-9_-]{0,59}$')][string]$ExecutableName,
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$')][string]$DisplayName
 )
@@ -12,6 +13,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Output = [IO.Path]::GetFullPath($Output)
 $Zip = "$Output.zip"
+if ($AppAgentsConfig) { $AppAgentsConfig = (Resolve-Path -LiteralPath $AppAgentsConfig).Path }
 if ((Test-Path -LiteralPath $Output) -or (Test-Path -LiteralPath $Zip)) { throw 'Output must be a new path.' }
 if ($Edition -eq 'Byok' -and $EntraConfig) { throw 'Do not supply Entra configuration to the BYOK build.' }
 if ($Edition -eq 'Entra' -and ($GatewayZip -or $GatewaySha256 -or $AgentsZip -or $AgentsSha256)) {
@@ -35,6 +37,7 @@ try {
     Push-Location $PSScriptRoot
     try {
         $build = @('-p:StreaikEdition=' + $Edition)
+        if ($AppAgentsConfig) { $build += '-p:StreaikAppAgentsConfig=' + $AppAgentsConfig }
         if ($ExecutableName) { $build += '-p:StreaikExeName=' + $ExecutableName }
         if ($DisplayName) { $build += '-p:StreaikDisplayName=' + $DisplayName }
         elseif ($ExecutableName) { $build += '-p:StreaikDisplayName=' + $ExecutableName }

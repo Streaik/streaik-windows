@@ -26,7 +26,7 @@
         <SplitView x:Name="Layout" Grid.Column="1" DisplayMode="Inline" OpenPaneLength="245" PaneClosed="HistoryClosed">
             <SplitView.Pane>
                 <Grid Padding="12" RowSpacing="8">
-                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <TextBlock x:Name="HistoryTitle" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
@@ -37,7 +37,11 @@
                     </Grid>
                     <TextBox x:Name="HistorySearch" Grid.Row="1" PlaceholderText="Search chats" Visibility="Collapsed"
                         TextChanged="HistorySearchChanged" AutomationProperties.Name="Search chats" />
-                    <ScrollViewer Grid.Row="2" HorizontalScrollMode="Disabled" VerticalScrollMode="Auto">
+                    <StackPanel Grid.Row="2" Spacing="4">
+                        <Button x:Name="HistoryImport" Content="Import conversations…" Click="ImportConversations" />
+                        <TextBlock x:Name="HistoryTransferStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="3" HorizontalScrollMode="Disabled" VerticalScrollMode="Auto">
                         <StackPanel x:Name="HistoryItems" Spacing="4" />
                     </ScrollViewer>
                 </Grid>

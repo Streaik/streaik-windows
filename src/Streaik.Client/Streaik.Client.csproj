@@ -1,10 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../streaik-chat-completions/src/Streaik.ChatCompletions/Streaik.ChatCompletions.csproj" />
+    <ProjectReference Include="../../../streaik-messages/src/Streaik.Messages/Streaik.Messages.csproj" />
+    <ProjectReference Include="../../../streaik-responses/src/Streaik.Responses/Streaik.Responses.csproj" />
+    <ProjectReference Include="../../../streaik-vercel/src/Streaik.Vercel/Streaik.Vercel.csproj" />
     <EmbeddedResource Include="Data/provider-directory.json" LogicalName="Streaik.ProviderDirectory.json" />
   </ItemGroup>
 </Project>

@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using Streaik.Vercel.Models;
 
 namespace Streaik.Client;
 
@@ -25,51 +25,79 @@ public sealed class Preferences
     public ChatProtocol AgentProtocol { get; set; } = ChatProtocol.ApiChat;
 }
 
-public sealed record Turn(string Role, string Content)
-{
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? ModelId { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? ProviderId { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool IsPartial { get; init; }
-}
-
-public sealed class Conversation
-{
-    public Guid Id { get; init; } = Guid.NewGuid();
-    public DateTimeOffset Updated { get; set; } = DateTimeOffset.UtcNow;
-    public bool Pinned { get; set; }
-    public ChatTarget Target { get; set; }
-    public string? Model { get; set; }
-    public List<Turn> Messages { get; init; } = [];
-    public string Title => Messages.FirstOrDefault(m => m.Role == "user")?.Content.Trim() is { Length: > 0 } text
-        ? string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : "New chat";
-}
-
 public sealed class LocalState(string editionDirectory)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     public Preferences ReadPreferences() => Read<Preferences>(Path.Combine(editionDirectory, "settings.json")) ?? new();
     public void Save(Preferences preferences) => Write(Path.Combine(editionDirectory, "settings.json"), preferences);
+    public Dictionary<string, AppAgentChoice> ReadAgentChoices(string profile) => Read<Dictionary<string, AppAgentChoice>>(AgentChoicesPath(profile)) ?? [];
+    public void SaveAgentChoices(string profile, Dictionary<string, AppAgentChoice> choices) => Write(AgentChoicesPath(profile), choices);
+    private string AgentChoicesPath(string profile) => Path.Combine(editionDirectory, "app-agents", Key(profile) + ".json");
 
     public IReadOnlyList<Conversation> History(string profile, string query = "")
     {
         var folder = HistoryPath(profile);
         if (!Directory.Exists(folder)) return [];
-        return Directory.EnumerateFiles(folder, "*.json").Select(Read<Conversation>).OfType<Conversation>()
-            .Where(c => string.IsNullOrWhiteSpace(query) || c.Messages.Any(m => m.Content.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)))
+        return Directory.EnumerateFiles(folder, "*.json").Select(ReadConversation).OfType<Conversation>()
+            .Where(c => string.IsNullOrWhiteSpace(query) || c.Title.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
+                || c.Messages.Any(m => m.Role != Role.system && PortableConversations.Text(m).Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(c => c.Pinned).ThenByDescending(c => c.Updated).ToArray();
     }
 
-    public void Save(string profile, Conversation conversation) => Write(ConversationPath(profile, conversation.Id), conversation);
-    public void Delete(string profile, Guid id) => File.Delete(ConversationPath(profile, id));
+    public Conversation? Find(string profile, string id) => ReadConversation(ConversationPath(profile, id));
+    public void Save(string profile, Conversation conversation) => WriteText(ConversationPath(profile, conversation.Id), PortableConversations.Write(conversation));
+    public bool Add(string profile, Conversation conversation)
+    {
+        var path = ConversationPath(profile, conversation.Id);
+        try { WriteText(path, PortableConversations.Write(conversation), overwrite: false); return true; }
+        catch (IOException) when (File.Exists(path)) { return false; }
+    }
+    public void Delete(string profile, string id) => File.Delete(ConversationPath(profile, id));
 
-    private string ConversationPath(string profile, Guid id) => Path.Combine(HistoryPath(profile), $"{id:N}.json");
-    private string HistoryPath(string profile) => Path.Combine(editionDirectory, "history",
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(profile))));
+    private string ConversationPath(string profile, string id) => Path.Combine(HistoryPath(profile), ConversationFile(id));
+    private static string ConversationFile(string id) => (Guid.TryParseExact(id, "D", out var guid) && id == guid.ToString()
+        ? guid.ToString("N") : "id-" + Key(id)) + ".json";
+    private string HistoryPath(string profile) => Path.Combine(editionDirectory, "history", Key(profile));
+    private static string Key(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    private static Conversation? ReadConversation(string path)
+    {
+        if (!File.Exists(path)) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            var root = document.RootElement;
+            if (PortableConversations.String(root, "id") is not { } id || ConversationFile(id) != Path.GetFileName(path)) return null;
+            if (PortableConversations.Value(root, "updated").ValueKind == JsonValueKind.String
+                && PortableConversations.Value(root, "target") is { ValueKind: JsonValueKind.Number } target && target.TryGetInt32(out var targetId) && Guid.TryParseExact(id, "D", out _)
+                && PortableConversations.Value(root, "metadata").ValueKind == JsonValueKind.Undefined
+                && PortableConversations.Value(root, "messages") is { ValueKind: JsonValueKind.Array } messages
+                && messages.GetArrayLength() > 0 && messages.EnumerateArray().All(m => PortableConversations.String(m, "content") is not null
+                    && (PortableConversations.String(m, "role") is "user" or "assistant" or "system")
+                    && PortableConversations.Value(m, "parts").ValueKind == JsonValueKind.Undefined))
+            {
+                var conversation = new Conversation { Id = id, Model = PortableConversations.String(root, "model"),
+                    Target = targetId == (int)ChatTarget.Agents ? ChatTarget.Agents : ChatTarget.Gateway,
+                    Pinned = PortableConversations.Value(root, "pinned").ValueKind == JsonValueKind.True };
+                conversation.Metadata!["updatedAt"] = root.GetProperty("updated").Clone();
+                foreach (var (index, message) in messages.EnumerateArray().Index())
+                {
+                    var metadata = new Dictionary<string, object>();
+                    if (PortableConversations.String(message, "modelId") is { } model) metadata["model"] = model;
+                    if (PortableConversations.String(message, "providerId") is { } provider) metadata["provider"] = provider;
+                    var partial = PortableConversations.Value(message, "isPartial").ValueKind == JsonValueKind.True;
+                    conversation.Messages.Add(new() { Id = $"{id}-{index}", Role = Enum.Parse<Role>(message.GetProperty("role").GetString()!),
+                        Parts = [new TextUIPart { Text = message.GetProperty("content").GetString()!, State = partial ? "streaming" : null }],
+                        Metadata = metadata.Count == 0 ? null : metadata });
+                }
+                WriteText(path, PortableConversations.Write(conversation));
+                return conversation;
+            }
+            return PortableConversations.Read(root);
+        }
+        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException) { return null; }
+        catch (FileNotFoundException) { return null; }
+    }
 
     private static T? Read<T>(string path)
     {
@@ -79,14 +107,16 @@ public sealed class LocalState(string editionDirectory)
         catch (FileNotFoundException) { return default; }
     }
 
-    private static void Write<T>(string path, T value)
+    private static void Write<T>(string path, T value) => WriteText(path, JsonSerializer.Serialize(value, Json));
+
+    private static void WriteText(string path, string text, bool overwrite = true)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(value, Json));
-            File.Move(temporary, path, overwrite: true);
+            File.WriteAllText(temporary, text);
+            File.Move(temporary, path, overwrite);
         }
         finally { File.Delete(temporary); }
     }
