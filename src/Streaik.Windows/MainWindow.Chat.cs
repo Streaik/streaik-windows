@@ -328,11 +328,15 @@ public sealed partial class MainWindow
         FollowTranscript();
         SetStatus("");
         RefreshChatControls();
-        var toolChoice = _preferences.ToolChoice;
+        var toolChoice = conversation.Target == ChatTarget.Gateway ? _preferences.ToolChoice : ChatToolChoice.Automatic;
+        var tools = LocalPlugins.Enabled(_preferences.LocalPlugins);
+        var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
+        var userMessageCount = conversation.Messages.Count;
         var renderQueued = false;
         try
         {
-            await foreach (var delta in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token, context, assembler, instructions, toolChoice))
+            await foreach (var delta in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token, context,
+                assembler, instructions, toolChoice, tools, localContext))
             {
                 text.Append(delta);
                 // Coalesce deltas already available in this dispatch without adding a timed delay.
@@ -360,7 +364,8 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 var following = IsFollowingTranscript();
-                if (message.Parts.Count == 0) _turns.Children.Remove(output.Root);
+                if (conversation.Messages.Count > userMessageCount + (message.Parts.Count > 0 ? 1 : 0)) RenderTurns();
+                else if (message.Parts.Count == 0) _turns.Children.Remove(output.Root);
                 else SettleReply(output, reply);
                 if (following) FollowTranscript();
                 RefreshHistory();
@@ -378,6 +383,22 @@ public sealed partial class MainWindow
             output.LiveText.Text = text.ToString();
             if (following) FollowTranscript();
         }
+    }
+
+    private async Task<bool> ConfirmLocalDeleteAsync(Conversation conversation, CancellationToken token)
+    {
+        if (!CanShowSettings) return false;
+        var confirmed = false;
+        var body = SettingsPanel("Chat History tool");
+        body.Children.Add(BodyText($"The assistant requested deletion of “{conversation.Title}” from your local history. This cannot be undone."));
+        var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot, Title = "Delete conversation?", Content = body,
+            PrimaryButtonText = "Delete", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, RequestedTheme = Shell.RequestedTheme };
+        dialog.PrimaryButtonClick += (_, _) => confirmed = true;
+        _settingsDialog = dialog;
+        using var stop = token.Register(() => DispatcherQueue.TryEnqueue(() => { if (ReferenceEquals(_settingsDialog, dialog)) dialog.Hide(); }));
+        try { await dialog.ShowAsync(); }
+        finally { _settingsDialog = null; }
+        return confirmed && !token.IsCancellationRequested && !_closed;
     }
 
     private bool IsFollowingTranscript() => _transcript.ScrollableHeight - _transcript.VerticalOffset < 100;

@@ -1,0 +1,217 @@
+using System.Text;
+using System.Text.Json;
+using Streaik.Vercel.Models;
+
+namespace Streaik.Client;
+
+internal static class LocalToolWire
+{
+    internal const string ProtocolField = "streaikWindowsToolProtocol";
+    internal static string Name(ToolInvocationPart part) => part.ToolName ?? (part.Type.StartsWith("tool-", StringComparison.Ordinal) ? part.Type[5..] : "");
+    internal static bool IsInvocation(UIMessagePart part) => part.Type == "dynamic-tool" || part.Type.StartsWith("tool-", StringComparison.Ordinal);
+    internal static ToolInvocationPart? Invocation(UIMessagePart part)
+    {
+        if (!IsInvocation(part)) return null;
+        try { return part as ToolInvocationPart ?? PortableConversations.Element(part).Deserialize<ToolInvocationPart>(ChatWire.Json); }
+        catch (JsonException) { return null; }
+    }
+
+    internal static IEnumerable<ToolInvocationPart> Invocations(IEnumerable<UIMessagePart> parts) => parts.Select(Invocation).OfType<ToolInvocationPart>();
+
+    internal static bool Replay(ChatProtocol protocol, UIMessage message, ToolInvocationPart part, string model, IReadOnlyList<LocalTool> tools) =>
+        message.Role == Role.assistant && PortableConversations.MetadataString(message, ProtocolField) == protocol.Path()
+        && message.Metadata?.ContainsKey("streaikWindows") != true
+        && PortableConversations.MetadataString(message, "model") == model && part.ProviderExecuted != true
+        && tools.Any(tool => tool.Name == Name(part)) && part.Input is JsonElement { ValueKind: JsonValueKind.Object }
+        && part.State is "output-available" or "output-error" && (protocol != ChatProtocol.ApiChat || part.Approval?.Approved == true);
+
+    internal static object NativeRequest(ChatProtocol protocol, string model, Conversation conversation, List<string> context,
+        IReadOnlyList<LocalTool> tools, Func<UIMessagePart, UIMessage, bool> replay)
+    {
+        var messages = new List<object>();
+        var system = context.ToList();
+        object TextMessage(string role, string text) => new { role, content = text };
+        if (protocol != ChatProtocol.Messages)
+            messages.AddRange(system.Select(text => TextMessage("system", text)));
+
+        foreach (var message in conversation.Messages)
+        {
+            var parts = message.Parts.Where(part => replay(part, message)).ToArray();
+            var text = string.Join("\n\n", parts.Where(part => part.Type == "text").Select(PartText));
+            var calls = Invocations(parts).ToArray();
+            var role = message.Role.ToString();
+            if (message.Role == Role.system && protocol == ChatProtocol.Messages)
+            {
+                if (text.Length != 0) system.Add(text);
+                continue;
+            }
+            if (calls.Length == 0)
+            {
+                if (text.Length != 0) messages.Add(TextMessage(role, text));
+                continue;
+            }
+            switch (protocol)
+            {
+                case ChatProtocol.Responses:
+                    if (text.Length != 0) messages.Add(TextMessage(role, text));
+                    messages.AddRange(calls.Select(call => new { type = "function_call", call_id = call.ToolCallId, name = Name(call), arguments = Args(call) }));
+                    messages.AddRange(calls.Select(call => new { type = "function_call_output", call_id = call.ToolCallId, output = Result(call) }));
+                    break;
+                case ChatProtocol.Messages:
+                    var blocks = parts.Select<UIMessagePart, object>(part => Invocation(part) is { } call
+                        ? new { type = "tool_use", id = call.ToolCallId, name = Name(call), input = call.Input }
+                        : new { type = "text", text = PartText(part) }).ToArray();
+                    messages.Add(new { role, content = blocks });
+                    messages.Add(new { role = "user", content = calls.Select(call => new
+                    { type = "tool_result", tool_use_id = call.ToolCallId, content = Result(call), is_error = call.State == "output-error" }) });
+                    break;
+                case ChatProtocol.ChatCompletions:
+                    messages.Add(new { role, content = text.Length == 0 ? null : text, tool_calls = calls.Select(call => new
+                    { id = call.ToolCallId, type = "function", function = new { name = Name(call), arguments = Args(call) } }) });
+                    messages.AddRange(calls.Select(call => new { role = "tool", tool_call_id = call.ToolCallId, content = Result(call) }));
+                    break;
+            }
+        }
+
+        return protocol switch
+        {
+            ChatProtocol.Responses => new { model, stream = true, store = false, input = messages,
+                tools = tools.Select(tool => new { type = "function", tool.Name, tool.Description, parameters = tool.Schema, strict = false }) },
+            ChatProtocol.Messages => new { model, stream = true, max_tokens = 4096, messages,
+                system = system.Count > 0 ? system.Select(text => new { type = "text", text }) : null,
+                tools = tools.Select(tool => new { tool.Name, tool.Description, input_schema = tool.Schema }) },
+            ChatProtocol.ChatCompletions => new { model, stream = true, store = false, messages,
+                tools = tools.Select(tool => new { type = "function", function = new { tool.Name, tool.Description, parameters = tool.Schema, strict = false } }) },
+            _ => throw new ArgumentOutOfRangeException(nameof(protocol))
+        };
+    }
+
+    private static string Args(ToolInvocationPart call) => ((JsonElement)call.Input!).GetRawText();
+    private static string? PartText(UIMessagePart part) => PortableConversations.String(PortableConversations.Element(part), "text");
+    private static string Result(ToolInvocationPart call) => call.ErrorText is { } error
+        ? JsonSerializer.Serialize(new { isError = true, content = new[] { new { type = "text", text = error } } }, ChatWire.Json)
+        : JsonSerializer.Serialize(call.Output, ChatWire.Json);
+}
+
+/// <summary>Assembles provider-native call frames; none are actionable until the chat stream ends successfully.</summary>
+internal sealed class NativeToolCalls(ChatProtocol protocol)
+{
+    internal const int MaxCalls = 16;
+    private const int ArgumentLimit = 32 * 1024;
+    private sealed class Call
+    {
+        public string? Id, Name;
+        public bool Closed;
+        public readonly StringBuilder Arguments = new();
+        public string? FinalArguments;
+    }
+    private readonly Dictionary<string, Call> _calls = new(StringComparer.Ordinal);
+    private bool _canContinue;
+
+    public void Apply(JsonElement item)
+    {
+        var type = Text(item, "type");
+        if (protocol == ChatProtocol.ChatCompletions)
+        {
+            if (Get(item, "choices") is not { ValueKind: JsonValueKind.Array } choices || choices.GetArrayLength() == 0) return;
+            var choice = choices[0];
+            if (Text(choice, "finish_reason") is { } finish) _canContinue = finish == "tool_calls";
+            if (Get(Get(choice, "delta"), "tool_calls") is not { ValueKind: JsonValueKind.Array } calls) return;
+            foreach (var chunk in calls.EnumerateArray())
+            {
+                var call = GetCall(Index(chunk)); var function = Get(chunk, "function");
+                Stamp(call, Text(chunk, "id"), Text(function, "name"));
+                Append(call, Text(function, "arguments"));
+            }
+        }
+        else if (protocol == ChatProtocol.Messages)
+        {
+            var block = Get(item, "content_block"); var delta = Get(item, "delta");
+            if (type == "message_delta" && Text(delta, "stop_reason") is { } reason) _canContinue = reason == "tool_use";
+            if (type == "content_block_start" && Text(block, "type") == "tool_use")
+            {
+                var call = GetCall(Index(item));
+                Stamp(call, Text(block, "id"), Text(block, "name"));
+                if (Get(block, "input") is { ValueKind: JsonValueKind.Object } arg) call.FinalArguments = arg.GetRawText();
+            }
+            if (type == "content_block_delta" && Text(delta, "type") == "input_json_delta" && _calls.TryGetValue(Index(item), out var partial))
+                Append(partial, Text(delta, "partial_json"));
+            if (type == "content_block_stop" && _calls.TryGetValue(Index(item), out var stopped)) stopped.Closed = true;
+        }
+        else if (protocol == ChatProtocol.Responses)
+        {
+            if (type is "response.output_item.added" or "response.output_item.done")
+                AddResponseItem(Get(item, "item"), type == "response.output_item.done");
+            if (type == "response.function_call_arguments.delta" && Text(item, "item_id") is { } key)
+                Append(GetCall(key), Text(item, "delta"));
+            if (type == "response.function_call_arguments.done" && Text(item, "item_id") is { } id)
+                GetCall(id).FinalArguments = Text(item, "arguments");
+            if (type == "response.completed")
+            {
+                _canContinue = true;
+                if (Get(Get(item, "response"), "output") is { ValueKind: JsonValueKind.Array } output)
+                    foreach (var block in output.EnumerateArray()) AddResponseItem(block, true);
+            }
+        }
+    }
+
+    public IEnumerable<JsonElement> Completed()
+    {
+        if (_calls.Count > 0 && !_canContinue) throw new ClientFailure("The service did not finish its function calls.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var call in _calls.Values)
+        {
+            if (call.Id is not { Length: > 0 and <= 256 } || call.Name is not { Length: > 0 and <= 64 }
+                || !ids.Add(call.Id) || protocol != ChatProtocol.ChatCompletions && !call.Closed)
+                throw new ClientFailure("The service returned an incomplete function call.");
+            var arguments = protocol == ChatProtocol.Messages && call.Arguments.Length > 0
+                ? call.Arguments.ToString() : call.FinalArguments ?? call.Arguments.ToString();
+            JsonElement input;
+            try
+            {
+                if (arguments.Length > ArgumentLimit) throw new ClientFailure("Function arguments exceeded the supported size.");
+                using var document = JsonDocument.Parse(arguments.Length == 0 ? "{}" : arguments);
+                if (document.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException();
+                input = document.RootElement.Clone();
+            }
+            catch (JsonException) { throw new ClientFailure("The service returned invalid function arguments."); }
+            yield return JsonSerializer.SerializeToElement(new { type = "tool-input-available", toolCallId = call.Id, toolName = call.Name, input });
+        }
+    }
+
+    private void AddResponseItem(JsonElement item, bool closed)
+    {
+        if (Text(item, "type") != "function_call") return;
+        var id = Text(item, "call_id");
+        var call = GetCall(Text(item, "id") ?? id ?? throw new ClientFailure("Missing function call ID."));
+        Stamp(call, id, Text(item, "name"));
+        call.Closed |= closed;
+        if (closed && Text(item, "arguments") is { } args) call.FinalArguments = args;
+    }
+
+    private Call GetCall(string key)
+    {
+        if (_calls.TryGetValue(key, out var call)) return call;
+        if (_calls.Count >= MaxCalls) throw new ClientFailure("The service requested too many function calls in one round.");
+        return _calls[key] = new();
+    }
+
+    private static void Stamp(Call call, string? id, string? name)
+    {
+        if (id is not null && call.Id is not null && id != call.Id || name is not null && call.Name is not null && name != call.Name)
+            throw new ClientFailure("The service changed the identity of a function call.");
+        call.Id ??= id; call.Name ??= name;
+    }
+
+    private static void Append(Call call, string? text)
+    {
+        if (text is null) return;
+        if (call.Arguments.Length + text.Length > ArgumentLimit) throw new ClientFailure("Function arguments exceeded the supported size.");
+        call.Arguments.Append(text);
+    }
+
+    private static JsonElement Get(JsonElement item, string name) => PortableConversations.Value(item, name);
+    private static string? Text(JsonElement item, string name) => PortableConversations.String(item, name);
+    private static string Index(JsonElement item) => Get(item, "index") is { ValueKind: JsonValueKind.Number } index && index.TryGetInt32(out var n) && n >= 0
+        ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : throw new ClientFailure("Missing function call index.");
+}

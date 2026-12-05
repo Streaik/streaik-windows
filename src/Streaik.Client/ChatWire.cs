@@ -14,8 +14,9 @@ internal static class ChatWire
     { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions,
-        ChatToolChoice toolChoice)
+        ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null)
     {
+        localTools ??= [];
         var blocks = new List<string>();
         var choice = ChatRoutes.SupportsToolChoice(conversation.Target) && toolChoice == ChatToolChoice.None ? "none" : null;
         // Hosted agents own their instructions and must never receive the local request context.
@@ -32,14 +33,20 @@ internal static class ChatWire
                     Parts = blocks.Select(text => (UIMessagePart)new TextUIPart { Text = text }).ToList() });
             foreach (var message in conversation.Messages)
             {
-                var parts = message.Parts.Where(p => ReplayPart(p, protocol)).ToList();
+                var parts = message.Parts.Where(p => ReplayPart(p, protocol, message, model, localTools)).ToList();
                 if (parts.Count > 0) messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts });
             }
-            return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, ToolChoice = choice };
+            return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, ToolChoice = choice,
+                Tools = localTools.Select(tool => new Tool { Name = tool.Name, Description = tool.Description,
+                    InputSchema = tool.Schema.Deserialize<ToolSchema>(Json) }).ToList() };
         }
 
+        if (localTools.Count != 0)
+            return LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
+                (part, message) => ReplayPart(part, protocol, message, model, localTools));
+
         var turns = conversation.Messages.Select(message => (message.Role, Text: string.Join("\n\n", message.Parts
-            .Where(p => ReplayPart(p, protocol)).Select(p => PortableConversations.String(PortableConversations.Element(p), "text")))))
+            .Where(p => ReplayPart(p, protocol, message, model, localTools)).Select(p => PortableConversations.String(PortableConversations.Element(p), "text")))))
             .Where(turn => turn.Text.Length > 0).ToArray();
         var withContext = blocks.Select(block => (Role: Role.system, Text: block)).Concat(turns);
         return protocol switch
@@ -60,14 +67,16 @@ internal static class ChatWire
         };
     }
 
-    private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol)
+    private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol, UIMessage message, string model, IReadOnlyList<LocalTool> tools)
     {
         if (part.Type == "text") return true;
         if (part.Type == "file" && protocol == ChatProtocol.ApiChat
             && PortableConversations.String(PortableConversations.Element(part), "url")?.StartsWith("data:", StringComparison.OrdinalIgnoreCase) == true)
             return true;
-        if (part.Type is "file" or "dynamic-tool" || part.Type.StartsWith("tool-", StringComparison.Ordinal))
-            throw new ClientFailure("This chat contains file or tool history this route cannot continue on Windows. You can still view or export it, or start a new chat.");
+        if (LocalToolWire.IsInvocation(part))
+            return LocalToolWire.Invocation(part) is { } invocation && LocalToolWire.Replay(protocol, message, invocation, model, tools);
+        if (part.Type == "file")
+            throw new ClientFailure("This chat contains file history this route cannot continue on Windows. You can still view or export it, or start a new chat.");
         return protocol == ChatProtocol.ApiChat && part.Type is "reasoning" or "source-url" or "source-document" or "step-start";
     }
 

@@ -14,6 +14,23 @@ public sealed class ReplyAccumulator(CatalogItem model, ChatTarget target, DateT
     private string _id = Guid.NewGuid().ToString();
     public string? FinishReason { get; private set; }
 
+    internal void Reset()
+    {
+        _parts.Clear(); _live.Clear(); _metadata.Clear();
+        _id = Guid.NewGuid().ToString();
+        FinishReason = null;
+    }
+
+    internal void SetLocalToolResult(string id, JsonElement? output, string? error, ChatProtocol protocol)
+    {
+        var part = _live[("tool", id)].Value;
+        if (protocol == ChatProtocol.ApiChat) part["approval"]!.AsObject()["approved"] = true;
+        part["state"] = error is null ? "output-available" : "output-error";
+        if (output is { } result) part["output"] = JsonNode.Parse(result.GetRawText());
+        if (error is not null) part["errorText"] = error;
+        _metadata[LocalToolWire.ProtocolField] = protocol.Path();
+    }
+
     private sealed class PartState(JsonObject value, bool isText = false)
     {
         public JsonObject Value { get; } = value;

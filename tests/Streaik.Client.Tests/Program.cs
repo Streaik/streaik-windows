@@ -168,6 +168,7 @@ foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
     Check(await TextAsync(Api(http), protocol, model, chat, token, context, toolChoice) == "Hi", $"{protocol} failed to stream for {target}.");
 }
 Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn.Role != Role.system), "Request context was added to saved history.");
+await LocalToolChecks.RunAsync();
 
 using (var http = new HttpClient(new FakeHandler((request, _) =>
 {
@@ -310,9 +311,12 @@ try
         && PortableConversations.PartState(oldReply.Parts.Single()) == "streaming" && PortableConversations.Parse(File.ReadAllText(legacyPath)).Id == migrated.Id,
         "Legacy history or interrupted reply did not migrate in place.");
     var portable = PortableConversations.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "web-conversation.json")));
-    using (var http = new HttpClient(new FakeHandler((_, _) => throw new InvalidOperationException("Imported tool history was sent to the service."))))
-        await ThrowsAsync<ClientFailure>(() => TextAsync(Api(http), ChatProtocol.ApiChat, model, portable, token),
-            "A transcript that Windows cannot safely replay should be blocked with a client message.");
+    using (var http = new HttpClient(new FakeHandler(async (request, ct) =>
+    {
+        var body = await request.Content!.ReadAsStringAsync(ct);
+        Check(!body.Contains("toolCallId", StringComparison.Ordinal), "Imported tool history must remain display-only.");
+        return Sse("data: {\"type\":\"finish\",\"finishReason\":\"stop\"}\n\n");
+    }))) await TextAsync(Api(http), ChatProtocol.ApiChat, model, portable, token);
     Check(state.Add("BYOK", portable) && !state.Add("BYOK", portable) && state.Add("other", portable)
         && state.Find("BYOK", portable.Id)?.Name == "Web conversation" && state.History("BYOK").Count == 2,
         "Portable IDs, non-overwriting import, or profile scope failed.");

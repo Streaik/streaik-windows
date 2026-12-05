@@ -19,13 +19,18 @@ internal static class ReplyMarkdown
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
     private static readonly FontFamily CodeFont = new("Consolas");
 
-    public static RichTextBlock? Render(string source)
+    public static FrameworkElement? Render(string source)
     {
         if (string.IsNullOrWhiteSpace(source) || source.Length > 48_000) return null;
         var document = Markdown.Parse(source, Pipeline);
-        var view = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = 14 };
+        static RichTextBlock TextView() => new() { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = 14 };
+        var view = TextView();
+        StackPanel? layout = null;
+        var charts = 0;
         foreach (var block in document) RenderBlock(block, 0);
-        return view.Blocks.Count == 0 ? null : view;
+        if (layout is null) return view.Blocks.Count == 0 ? null : view;
+        if (view.Blocks.Count > 0) layout.Children.Add(view);
+        return layout;
 
         void RenderBlock(MarkdownBlock block, int depth, string? marker = null, bool quoted = false)
         {
@@ -62,6 +67,21 @@ internal static class ReplyMarkdown
                     break;
                 case ParagraphBlock paragraph:
                     AddInlines(paragraph.Inline, AddParagraph(depth, marker, quoted).Inlines);
+                    break;
+                case FencedCodeBlock fence when charts < 8 && fence.Info == "winui-chart"
+                    && string.IsNullOrWhiteSpace(fence.Arguments) && fence.ClosingFencedCharCount >= fence.OpeningFencedCharCount
+                    && ChatChartJson.TryCreate(fence.Lines.ToString()) is { } chart:
+                    charts++;
+                    if (marker is not null) AddParagraph(depth, marker, quoted);
+                    var panel = new StackPanel { Spacing = 4, Margin = new(Math.Min(depth, 4) * 14, 4, 0, 8) };
+                    panel.Children.Add(chart);
+                    panel.Children.Add(new Expander { Header = "Chart source", HorizontalAlignment = HorizontalAlignment.Stretch,
+                        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                        Content = new TextBlock { Text = fence.Lines.ToString(), FontFamily = CodeFont, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap } });
+                    layout ??= new StackPanel();
+                    if (view.Blocks.Count > 0) layout.Children.Add(view);
+                    layout.Children.Add(panel);
+                    view = TextView();
                     break;
                 case CodeBlock code:
                     var pre = AddParagraph(depth + 1, marker, quoted);

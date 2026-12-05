@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using Streaik.Vercel.Models;
 
 namespace Streaik.Client;
 
@@ -102,12 +103,57 @@ public sealed class StreaikApi(HttpClient http, Uri root,
 
     public async IAsyncEnumerable<string> StreamChatAsync(ChatProtocol protocol, CatalogItem model,
         Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken, RequestContext? context = null,
-        ReplyAccumulator? reply = null, string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic)
+        ReplyAccumulator? reply = null, string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic,
+        IReadOnlyList<LocalTool>? tools = null, LocalToolContext? toolContext = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
-        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice);
+        var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).ToArray();
+        if (enabled.Length > 0)
+            reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
+        var definitions = enabled.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
+        var previous = enabled.Length == 0 ? [] : LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
+            .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal);
+        var executed = new HashSet<string>(StringComparer.Ordinal);
+        for (var round = 0; ; round++)
+        {
+            var native = enabled.Length != 0 && protocol != ChatProtocol.ApiChat ? new NativeToolCalls(protocol) : null;
+            await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native))
+                yield return delta;
+
+            if (enabled.Length == 0 || reply is null) yield break;
+            if (native is not null)
+                foreach (var part in native.Completed()) reply.Apply(part);
+            var calls = LocalToolWire.Invocations(reply.Snapshot(true).Parts)
+                .Where(part => part.ProviderExecuted != true && part.State is "input-available" or "approval-requested").ToArray();
+            if (calls.Length == 0) yield break;
+            if (round >= 8 || calls.Length > NativeToolCalls.MaxCalls || executed.Count + calls.Length > 32)
+                throw new ClientFailure("The reply reached its local tool limit.");
+            // Validate the entire batch first, before any side effects. Only fresh, declared calls from this stream can execute.
+            foreach (var call in calls)
+            {
+                if (call.ToolCallId is not { Length: > 0 and <= 256 } id || !executed.Add(id)
+                    || previous.Contains(id)
+                    || !definitions.ContainsKey(LocalToolWire.Name(call)) || call.Input is not JsonElement { ValueKind: JsonValueKind.Object }
+                    || protocol == ChatProtocol.ApiChat && (call.State != "approval-requested" || call.Approval?.Id is not { Length: > 0 }))
+                    throw new ClientFailure("The service did not return a valid request for an enabled local tool.");
+            }
+            foreach (var call in calls)
+            {
+                var (output, error) = await LocalPlugins.ExecuteAsync(definitions[LocalToolWire.Name(call)], (JsonElement)call.Input!, toolContext!, token);
+                reply.SetLocalToolResult(call.ToolCallId, output, error, protocol);
+            }
+            conversation.Messages.Add(reply.Snapshot(true));
+            reply.Reset();
+        }
+    }
+
+    private async IAsyncEnumerable<string> StreamRoundAsync(ChatProtocol protocol, CatalogItem model, Conversation conversation,
+        [EnumeratorCancellation] CancellationToken token, RequestContext? context, ReplyAccumulator? reply, string? instructions,
+        ChatToolChoice toolChoice, IReadOnlyList<LocalTool> tools, NativeToolCalls? native)
+    {
+        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, protocol.Path()))
         {
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)
@@ -135,7 +181,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
                 frame.Clear();
                 if (data == "[DONE]")
                 {
-                    if (terminal || protocol == ChatProtocol.ChatCompletions) yield break;
+                    terminal |= protocol == ChatProtocol.ChatCompletions;
                     break;
                 }
                 using var json = JsonDocument.Parse(data);
@@ -143,6 +189,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
                 var type = Text(item, "type");
                 if (type is "error" or "abort" or "response.failed" or "response.incomplete" || Property(item, "error").ValueKind == JsonValueKind.Object)
                     throw new ClientFailure("The service could not finish the reply. Check the model, credentials, or selected route.");
+                native?.Apply(item);
                 var (delta, finished) = ChatWire.Receive(protocol, item, reply);
                 terminal |= finished;
                 if (!string.IsNullOrEmpty(delta)) yield return delta;

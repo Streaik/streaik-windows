@@ -11,6 +11,7 @@ public sealed class Preferences
     public bool UseBundledRuntimes { get; set; } = true;
     public bool ShowHistory { get; set; }
     public ChatToolChoice ToolChoice { get; set; }
+    public HashSet<string> LocalPlugins { get; set; } = [];
     public HashSet<string> PinnedPages { get; set; } = [];
     public ChatTarget Target { get; set; } = ChatTarget.Gateway;
     public ChatProtocol GatewayProtocol { get; set; } = ChatProtocol.ApiChat;
@@ -78,6 +79,8 @@ public sealed class LocalState(string editionDirectory)
     public bool Add(string profile, Conversation conversation)
     {
         var path = ConversationPath(profile, conversation.Id);
+        // An imported transcript can display tool results, but cannot vouch that they ran in this profile.
+        foreach (var message in conversation.Messages) message.Metadata?.Remove(LocalToolWire.ProtocolField);
         try { WriteText(path, PortableConversations.Write(conversation), overwrite: false); return true; }
         catch (IOException) when (File.Exists(path)) { return false; }
     }

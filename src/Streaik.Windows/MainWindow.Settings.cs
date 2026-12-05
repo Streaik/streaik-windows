@@ -108,7 +108,27 @@ public sealed partial class MainWindow
     {
         if (!CanShowSettings) return;
         var panel = SettingsPanel("General");
-        panel.Children.Add(Section("Tools"));
+        var tools = SettingsPanel("Tools");
+        var switches = new List<ToggleSwitch>();
+        foreach (var plugin in LocalPlugins.All)
+        {
+            var toggle = new ToggleSwitch { IsOn = _preferences.LocalPlugins?.Contains(plugin.Id) == true };
+            AutomationProperties.SetName(toggle, plugin.Label);
+            AutomationProperties.SetHelpText(toggle, plugin.Description);
+            toggle.Toggled += (_, _) =>
+            {
+                if (!CanChangeConnection) return;
+                _preferences.LocalPlugins ??= [];
+                if (toggle.IsOn) _preferences.LocalPlugins.Add(plugin.Id);
+                else _preferences.LocalPlugins.Remove(plugin.Id);
+                SavePreferences();
+            };
+            var card = new SettingsCard { Header = plugin.Label, Description = plugin.Description, Content = toggle };
+            card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 380
+                ? ContentAlignment.Vertical : ContentAlignment.Right;
+            switches.Add(toggle);
+            tools.Children.Add(card);
+        }
         var supported = ChatRoutes.SupportsToolChoice(_conversation.Target);
         var choices = new ComboBox
         {
@@ -130,11 +150,16 @@ public sealed partial class MainWindow
             panel.Children.Add(card);
         }
         else panel.Children.Add(BodyText("Hosted agents manage their own tool choice."));
-        _refreshSettingsConnectionActions = () => choices.IsEnabled = supported && _turn is null && !_connecting;
+        _refreshSettingsConnectionActions = () =>
+        {
+            choices.IsEnabled = supported && CanChangeConnection;
+            foreach (var toggle in switches) toggle.IsEnabled = CanChangeConnection && (!supported || choices.SelectedIndex != 1);
+        };
+        choices.SelectionChanged += (_, _) => _refreshSettingsConnectionActions?.Invoke();
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", [("General", panel)]), 550, 310);
+            await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", [("General", panel), ("Tools", tools)]), 550, 420);
         }
         finally { _refreshSettingsConnectionActions = null; }
     }
