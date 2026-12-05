@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <StreaikEdition>Entra</StreaikEdition>
+    <StreaikDisplayName>Streaik Azure Auth</StreaikDisplayName>
+  </PropertyGroup>
+  <Import Project="../../src/Streaik.Windows/WinUI.Shared.props" />
+  <ItemGroup Condition="Exists('entra.local.json')">
+    <None Include="entra.local.json" Link="entra.json" TargetPath="entra.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+</Project>

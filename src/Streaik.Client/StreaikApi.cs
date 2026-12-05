@@ -1,0 +1,153 @@
+using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+
+namespace Streaik.Client;
+
+public enum ChatProtocol { ApiChat, Responses, Messages, ChatCompletions }
+public enum ChatTarget { Gateway, Agents }
+public enum ApiOperation { Catalog, Chat, Image }
+
+public static class ChatRoutes
+{
+    public static string Path(this ChatProtocol route) => route switch
+    {
+        ChatProtocol.ApiChat => "api/chat",
+        ChatProtocol.Responses => "v1/responses",
+        ChatProtocol.Messages => "v1/messages",
+        ChatProtocol.ChatCompletions => "v1/chat/completions",
+        _ => throw new ArgumentOutOfRangeException(nameof(route))
+    };
+}
+
+public sealed record CatalogItem(string Id, string Name, string? Description, string[] Providers, string? Type);
+public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null);
+public sealed class ClientFailure(string message) : Exception(message);
+
+public sealed class StreaikApi(HttpClient http, Uri root,
+    Func<HttpRequestMessage, ApiAccess, CancellationToken, ValueTask> authenticate)
+{
+    public async Task<IReadOnlyList<CatalogItem>> CatalogAsync(CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, "v1/models"));
+        using var response = await SendAsync(request, new(ApiOperation.Catalog), deadline.Token);
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(deadline.Token), cancellationToken: deadline.Token);
+        if (Property(json.RootElement, "data") is not { ValueKind: JsonValueKind.Array } data)
+            throw new ClientFailure("The service returned an invalid catalog.");
+
+        return data.EnumerateArray().Select(entry =>
+        {
+            var id = Text(entry, "id");
+            var providers = Property(entry, "providers") is { ValueKind: JsonValueKind.Array } list
+                ? list.EnumerateArray().Where(p => p.ValueKind == JsonValueKind.String).Select(p => p.GetString()!).ToArray() : [];
+            return new CatalogItem(id, Text(entry, "name") is { Length: > 0 } name ? name : id,
+                Text(entry, "description"), providers, Text(entry, "type"));
+        }).Where(m => !string.IsNullOrWhiteSpace(m.Id)).DistinctBy(m => m.Id).ToArray();
+    }
+
+    public async IAsyncEnumerable<string> StreamChatAsync(ChatProtocol protocol, CatalogItem model,
+        Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromMinutes(10));
+        var token = deadline.Token;
+        var turns = conversation.Messages.Select(m => new { role = m.Role, content = m.Content }).ToArray();
+        object payload = protocol switch
+        {
+            ChatProtocol.ApiChat => new
+            {
+                id = conversation.Id, model = model.Id,
+                messages = conversation.Messages.Select((m, i) => new
+                    { id = $"{conversation.Id:N}-{i}", role = m.Role, parts = new[] { new { type = "text", text = m.Content } } })
+            },
+            ChatProtocol.Responses => new { model = model.Id, input = turns, stream = true, store = false },
+            ChatProtocol.Messages => new { model = model.Id, messages = turns, stream = true, max_tokens = 4096 },
+            ChatProtocol.ChatCompletions => new { model = model.Id, messages = turns, stream = true },
+            _ => throw new ArgumentOutOfRangeException(nameof(protocol))
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, protocol.Path())) { Content = JsonContent.Create(payload) };
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        using var response = await SendAsync(request, new(ApiOperation.Chat, model), token);
+        if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
+            throw new ClientFailure("The service did not return a chat stream.");
+
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(token));
+        var frame = new StringBuilder();
+        var terminal = false;
+        while (await reader.ReadLineAsync(token) is { } line)
+        {
+            if (line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                if (frame.Length != 0) frame.Append('\n');
+                var data = line.AsSpan(5);
+                frame.Append(data.StartsWith(" ") ? data[1..] : data);
+                if (frame.Length > 16 * 1024 * 1024) throw new ClientFailure("A chat event exceeded the supported size.");
+            }
+            else if (line.Length == 0 && frame.Length != 0)
+            {
+                var data = frame.ToString();
+                frame.Clear();
+                if (data == "[DONE]") yield break;
+                using var json = JsonDocument.Parse(data);
+                var item = json.RootElement;
+                var type = Text(item, "type");
+                if (type is "error" or "abort" or "response.failed" or "response.incomplete" || Property(item, "error").ValueKind == JsonValueKind.Object)
+                    throw new ClientFailure("The service could not finish the reply. Check the model, credentials, or selected route.");
+                if (type is "finish" or "message_stop" or "response.completed") terminal = true;
+                var delta = protocol switch
+                {
+                    ChatProtocol.ApiChat when type == "text-delta" => Text(item, "delta"),
+                    ChatProtocol.Responses when type == "response.output_text.delta" => Text(item, "delta"),
+                    ChatProtocol.Messages when type == "content_block_delta" && Text(Property(item, "delta"), "type") == "text_delta"
+                        => Text(Property(item, "delta"), "text"),
+                    ChatProtocol.ChatCompletions when Property(item, "choices") is { ValueKind: JsonValueKind.Array } choices && choices.GetArrayLength() > 0
+                        => Text(Property(choices[0], "delta"), "content"),
+                    _ => ""
+                };
+                if (delta.Length > 0) yield return delta;
+            }
+        }
+        if (!terminal) throw new ClientFailure("The chat stream ended before the service finished its reply.");
+    }
+
+    public async Task<byte[]> GenerateImageAsync(CatalogItem model, string prompt, CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromMinutes(3));
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, "v1/images/generations"))
+        {
+            Content = JsonContent.Create(new { model = model.Id, prompt, response_format = "b64_json", n = 1 })
+        };
+        using var response = await SendAsync(request, new(ApiOperation.Image, model), deadline.Token);
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(deadline.Token), cancellationToken: deadline.Token);
+        if (Property(json.RootElement, "data") is { ValueKind: JsonValueKind.Array } images && images.GetArrayLength() > 0
+            && Text(images[0], "b64_json") is { Length: > 0 and < 41943040 } encoded)
+            return Convert.FromBase64String(encoded);
+        // Do not use an authenticated client to follow a provider-supplied URL.
+        throw new ClientFailure("This model did not return an embedded image. Try another image model.");
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, ApiAccess access, CancellationToken token)
+    {
+        await authenticate(request, access, token);
+        var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+        if (response.IsSuccessStatusCode) return response;
+        var status = (int)response.StatusCode;
+        response.Dispose();
+        throw new ClientFailure(status switch
+        {
+            401 or 403 => "The service refused access. Check the selected provider key or Microsoft account.",
+            404 or 405 or 501 => "The selected model or route is unavailable on this service.",
+            429 => "The service is rate-limited. Wait and try again.",
+            _ => $"The service returned HTTP {status}."
+        });
+    }
+
+    private static JsonElement Property(JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var property) ? property : default;
+    private static string Text(JsonElement value, string name) => Property(value, name) is { ValueKind: JsonValueKind.String } property
+        ? property.GetString()! : "";
+}

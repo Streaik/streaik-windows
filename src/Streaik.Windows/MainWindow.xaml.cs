@@ -1,0 +1,406 @@
+using FluentIcons.WinUI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Streaik.Client;
+using Icon = FluentIcons.Common.Icon;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow : Window
+{
+    private sealed record Destination(string Id, string Label, Icon Icon);
+    private static readonly Destination[] MainPages =
+    [new("images", "Images", Icon.Image), new("videos", "Videos", Icon.Video),
+        new("transcriptions", "Transcriptions", Icon.Mic), new("speech", "Speech", Icon.Speaker2),
+#if !STREAIK_CLOUD
+        new("agents", "Agents", Icon.Bot),
+#endif
+        new("skills", "Skills", Icon.Star), new("mcp", "Model Context", Icon.Globe)];
+    private static readonly Destination[] MorePages =
+    [new("models", "Models", Icon.Box), new("providers", "Providers", Icon.Building), new("files", "Files", Icon.Folder), new("plugins", "Plugins", Icon.PlugConnected)];
+
+    private readonly LocalState _state;
+    private readonly Preferences _preferences;
+    private readonly Edition _edition;
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _turn;
+    private bool _connecting;
+    private bool _closed;
+    private string _page = "chat";
+    private string _status = "";
+    private IReadOnlyList<CatalogItem> _models = [];
+    private IReadOnlyList<CatalogItem> _agents = [];
+    private Conversation _conversation = new();
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Title = HistoryTitle.Text = App.DisplayName;
+        var profileDirectory = App.ExecutableName == "Streaik.Windows" ? Edition.Id : Path.Combine(Edition.Id, App.ExecutableName);
+        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Streaik", "Windows", profileDirectory);
+        _state = new(directory);
+        try { _preferences = _state.ReadPreferences(); }
+        catch (IOException) { _preferences = new(); _status = "Windows could not read the local settings."; }
+        _preferences.PinnedPages ??= [];
+#if STREAIK_CLOUD
+        _preferences.Target = ChatTarget.Gateway;
+#else
+        if (!Enum.IsDefined(_preferences.Target)) _preferences.Target = ChatTarget.Gateway;
+#endif
+        if (!Enum.IsDefined(_preferences.GatewayProtocol)) _preferences.GatewayProtocol = ChatProtocol.ApiChat;
+        if (!Enum.IsDefined(_preferences.AgentProtocol)) _preferences.AgentProtocol = ChatProtocol.ApiChat;
+        _edition = new(directory, _preferences);
+        _conversation.Target = _preferences.Target;
+        ApplyTheme();
+        RenderRail();
+        BuildChat();
+        ShowPage("chat");
+        Layout.IsPaneOpen = _preferences.ShowHistory;
+        Shell.SizeChanged += (_, args) => Layout.DisplayMode = args.NewSize.Width < 790 ? SplitViewDisplayMode.Overlay : SplitViewDisplayMode.Inline;
+        Shell.Loaded += OnLoaded;
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _lifetime.Cancel();
+            _edition.Dispose();
+        };
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        Shell.Loaded -= OnLoaded;
+        await ConnectAsync();
+    }
+
+    private async Task ConnectAsync(Func<CancellationToken, Task>? action = null)
+    {
+        if (_closed || !CanChangeConnection) return;
+        _connecting = true;
+        RefreshChatControls();
+        var previousProfile = _edition.Profile;
+        SetStatus("Connecting…");
+        _refreshSettingsConnectionActions?.Invoke();
+        try
+        {
+            await (action is null ? _edition.StartAsync(_lifetime.Token) : action(_lifetime.Token));
+            if (_closed) return;
+            _models = _agents = [];
+            await Task.WhenAll(LoadCatalogAsync(_edition.Gateway, items => _models = items), LoadCatalogAsync(_edition.Agents, items => _agents = items));
+#if STREAIK_CLOUD
+            SetStatus(_edition.Gateway is null ? "Add a provider key in Settings → API keys to start chatting through the cloud Gateway."
+                : _models.Count == 0 ? "The cloud Gateway returned no models. Check your provider keys." : "");
+#elif STREAIK_BYOK
+            SetStatus(!_preferences.UseBundledRuntimes ? "Bundled runtimes are off. Re-enable them in Settings to chat in this version."
+                : _models.Count == 0 ? "Add a provider key in Settings → API keys to start chatting." : "");
+#else
+            SetStatus(_edition.Profile is null ? "Sign in with Microsoft to start chatting."
+                : _models.Count == 0 ? "The remote Gateway returned no models." : "");
+#endif
+        }
+        catch (Exception error) when (!_closed) { SetStatus(Problem(error)); }
+        catch (Exception) when (_closed) { }
+        finally
+        {
+            _connecting = false;
+            if (!_closed)
+            {
+                if (previousProfile != _edition.Profile)
+                {
+                    ResetConversation();
+                    _imageModel = null;
+                    _imagePrompt = "";
+                    _imageBytes = null;
+                    _imagePreview = null;
+                }
+                RenderAccount();
+                RefreshHistory();
+                if (_page != "chat") ShowPage(_page);
+                else RefreshChatControls();
+                _refreshSettingsConnectionActions?.Invoke();
+            }
+        }
+
+        async Task LoadCatalogAsync(StreaikApi? api, Action<IReadOnlyList<CatalogItem>> update)
+        {
+            if (api is not null) update(await api.CatalogAsync(_lifetime.Token));
+        }
+    }
+
+    private void RenderRail()
+    {
+        Rail.Children.Clear();
+        Rail.Children.Add(IconButton("Toggle chat history", Icon.PanelLeft, (_, _) =>
+        {
+            var open = !Layout.IsPaneOpen;
+            Layout.IsPaneOpen = open;
+            _preferences.ShowHistory = open;
+            SavePreferences();
+        }));
+        Rail.Children.Add(IconButton("New chat", Icon.Compose, (_, _) =>
+        {
+            if (_turn is not null) { ShowPage("chat"); return; }
+            ResetConversation();
+            ShowPage("chat");
+            _prompt.Focus(FocusState.Programmatic);
+        }));
+        foreach (var page in MainPages) Rail.Children.Add(PageButton(page));
+
+        var more = IconButton("More pages", Icon.MoreHorizontal);
+        var menu = new MenuFlyout();
+        foreach (var page in MorePages)
+        {
+            var group = new MenuFlyoutSubItem { Text = page.Label, Icon = FluentIconOf(page.Icon) };
+            group.Items.Add(MenuItem($"Open {page.Label}", () => ShowPage(page.Id)));
+            var isPinned = _preferences.PinnedPages.Contains(page.Id);
+            group.Items.Add(MenuItem(isPinned ? "Unpin from rail" : "Pin to rail", () =>
+            {
+                if (!_preferences.PinnedPages.Add(page.Id)) _preferences.PinnedPages.Remove(page.Id);
+                SavePreferences();
+                RenderRail();
+            }));
+            menu.Items.Add(group);
+        }
+        more.Flyout = menu;
+        Rail.Children.Add(more);
+        foreach (var page in MorePages.Where(p => _preferences.PinnedPages.Contains(p.Id))) Rail.Children.Add(PageButton(page));
+        RenderAccount();
+    }
+
+    private Button PageButton(Destination page)
+    {
+        var button = IconButton(page.Label, page.Icon, (_, _) => ShowPage(page.Id));
+        if (page.Id == _page)
+        {
+            button.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+            AutomationProperties.SetItemStatus(button, "Current page");
+        }
+        return button;
+    }
+
+    private void RenderAccount()
+    {
+        Account.Content = FluentIconOf(Icon.Person);
+        ToolTipService.SetToolTip(Account, _edition.AccountLabel);
+        var menu = new MenuFlyout();
+        menu.Opening += (_, _) =>
+        {
+            menu.Items.Clear();
+            var settings = new MenuFlyoutItem { Text = "Settings", Icon = FluentIconOf(Icon.Settings) };
+            settings.Click += async (_, _) => await ShowUserSettingsAsync();
+            menu.Items.Add(settings);
+            if (_page is "chat" or "models" or "images" or "videos" or "transcriptions" or "speech")
+                menu.Items.Add(MenuItem("Providers", () => ShowPage("providers")));
+            if (RouteMenu() is { } routes) menu.Items.Add(routes);
+#if !STREAIK_BYOK
+            var sign = new MenuFlyoutItem { Text = _edition.Profile is null ? "Sign in with Microsoft" : "Log out", IsEnabled = CanChangeConnection };
+            sign.Click += async (_, _) => await ConnectAsync(_edition.Profile is null ? _edition.SignInAsync : _ => _edition.SignOutAsync());
+            menu.Items.Add(sign);
+#endif
+        };
+        Account.Flyout = menu;
+    }
+
+    private MenuFlyoutSubItem? RouteMenu()
+    {
+        var menu = new MenuFlyoutSubItem { Text = "Route", IsEnabled = _turn is null && !_connecting };
+        if (_page == "chat")
+        {
+#if !STREAIK_CLOUD
+            AddRouteGroup(ChatTarget.Agents);
+#endif
+            AddRouteGroup(ChatTarget.Gateway);
+#if STREAIK_BYOK
+            menu.Items.Add(new MenuFlyoutSubItem { Text = "Direct (not available yet)", IsEnabled = false });
+#endif
+            if (_preferences.Target == ChatTarget.Gateway)
+                menu.Items.Add(new MenuFlyoutSubItem { Text = "Decisions (not available yet)", IsEnabled = false });
+        }
+        else if (_page == "images")
+        {
+            menu.Items.Add(new RadioMenuFlyoutItem { Text = "/v1/images/generations", IsChecked = true });
+            menu.Items.Add(new MenuFlyoutItem { Text = "/api/images (not available yet)", IsEnabled = false });
+            menu.Items.Add(new MenuFlyoutItem { Text = "/v1/images/edits (not available yet)", IsEnabled = false });
+        }
+        else if (_page is "speech" or "transcriptions")
+        {
+            var routes = _page == "speech" ? new[] { "/api/speech", "/api/speech/stream", "/v1/audio/speech" }
+                : ["/api/transcriptions", "/v1/audio/transcriptions", "/api/transcriptions/stream"];
+            foreach (var path in routes) menu.Items.Add(new MenuFlyoutItem { Text = path + " (not available yet)", IsEnabled = false });
+        }
+        else return null;
+        return menu;
+
+        void AddRouteGroup(ChatTarget target)
+        {
+            var group = new MenuFlyoutSubItem { Text = target.ToString(), IsEnabled = target == ChatTarget.Gateway ? _edition.Gateway is not null : _edition.Agents is not null };
+            foreach (var route in Enum.GetValues<ChatProtocol>())
+            {
+                var item = new RadioMenuFlyoutItem
+                {
+                    Text = "/" + route.Path(), GroupName = "Chat route",
+                    IsChecked = target == _preferences.Target && route == Protocol(target)
+                };
+                item.Click += (_, _) => SelectRoute(target, route);
+                group.Items.Add(item);
+            }
+            menu.Items.Add(group);
+        }
+    }
+
+    private bool CanChangeConnection => !_connecting && _turn is null && !_generating;
+    private ChatProtocol Protocol(ChatTarget target) => target == ChatTarget.Agents ? _preferences.AgentProtocol : _preferences.GatewayProtocol;
+
+    private void SelectRoute(ChatTarget target, ChatProtocol route)
+    {
+        if (!CanChangeConnection) return;
+        _preferences.Target = target;
+        if (target == ChatTarget.Agents) _preferences.AgentProtocol = route; else _preferences.GatewayProtocol = route;
+        if (_conversation.Target != target && _conversation.Messages.Count > 0) ResetConversation();
+        _conversation.Target = target;
+        SavePreferences();
+        RefreshChatControls();
+    }
+
+    private void ShowPage(string page)
+    {
+        if (page != _page)
+        {
+            _page = page;
+            RenderRail();
+        }
+        PageHost.Children.Clear();
+        PageHost.Children.Add(page == "chat" ? _chat : BuildPage(page));
+        if (page == "chat") RefreshChatControls();
+    }
+
+    private void ToggleSearch(object sender, RoutedEventArgs e)
+    {
+        var visible = HistorySearch.Visibility == Visibility.Visible;
+        HistorySearch.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+        if (visible) { HistorySearch.Text = ""; HistorySearchButton.Focus(FocusState.Programmatic); }
+        else HistorySearch.Focus(FocusState.Programmatic);
+    }
+
+    private void HistorySearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_edition is not null) RefreshHistory();
+    }
+
+    private void HistoryClosed(SplitView sender, object args)
+    {
+        if (_preferences?.ShowHistory != true) return;
+        _preferences.ShowHistory = false;
+        SavePreferences();
+    }
+
+    private void RefreshHistory()
+    {
+        HistoryItems.Children.Clear();
+        if (_edition.Profile is not { } profile)
+        {
+            HistoryItems.Children.Add(BodyText("Sign in to see your chat history."));
+            return;
+        }
+        IReadOnlyList<Conversation> entries;
+        try { entries = _state.History(profile, HistorySearch.Text); }
+        catch (Exception e) { HistoryItems.Children.Add(BodyText(Problem(e))); return; }
+        if (entries.Count == 0) HistoryItems.Children.Add(BodyText("No conversations found."));
+        foreach (var group in entries.GroupBy(c => c.Pinned))
+        {
+            HistoryItems.Children.Add(new TextBlock { Text = group.Key ? "Pinned" : "Recent", Margin = new(4, 8, 0, 0) });
+            foreach (var entry in group)
+            {
+                var text = new TextBlock { Text = entry.Title, TextTrimming = TextTrimming.CharacterEllipsis };
+                var row = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Style = (Style)Application.Current.Resources["SubtleButtonStyle"] };
+                ToolTipService.SetToolTip(row, entry.Title);
+                row.Click += (_, _) =>
+                {
+                    if (!CanChangeConnection) return;
+                    _conversation = entry;
+#if STREAIK_CLOUD
+                    _conversation.Target = ChatTarget.Gateway;
+#endif
+                    _preferences.Target = _conversation.Target;
+                    _prompt.Text = "";
+                    RenderTurns();
+                    ShowPage("chat");
+                };
+                var actions = new MenuFlyout();
+                actions.Items.Add(MenuItem(entry.Pinned ? "Unpin" : "Pin", () => ChangeHistory(profile, entry, false)));
+                actions.Items.Add(MenuItem("Delete", () => ChangeHistory(profile, entry, true)));
+                row.ContextFlyout = actions;
+                HistoryItems.Children.Add(row);
+            }
+        }
+    }
+
+    private async void ChangeHistory(string profile, Conversation entry, bool delete)
+    {
+        if (!CanChangeConnection) return;
+        try
+        {
+            if (delete)
+            {
+                var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot, Title = "Delete conversation?", Content = entry.Title,
+                    PrimaryButtonText = "Delete", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                _state.Delete(profile, entry.Id);
+                if (_conversation.Id == entry.Id) ResetConversation();
+            }
+            else
+            {
+                entry.Pinned = !entry.Pinned;
+                if (_conversation.Id == entry.Id) _conversation.Pinned = entry.Pinned;
+                _state.Save(profile, entry);
+            }
+            RefreshHistory();
+        }
+        catch (Exception e) { SetStatus(Problem(e)); }
+    }
+
+    private void SavePreferences()
+    {
+        try { _state.Save(_preferences); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus("Windows could not save the local settings."); }
+    }
+
+    private void ApplyTheme()
+    {
+        Shell.RequestedTheme = _preferences.Theme switch
+        {
+            "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default
+        };
+        if (_settingsDialog is { } dialog) dialog.RequestedTheme = Shell.RequestedTheme;
+    }
+
+    private static string Problem(Exception e) => e switch
+    {
+        ClientFailure failure => failure.Message,
+        OperationCanceledException => "The service did not respond in time, or the operation was cancelled.",
+        HttpRequestException => "Could not reach the service. Check the connection or retry from Settings.",
+        System.Text.Json.JsonException => "The service returned an unexpected response.",
+        _ => "The operation did not complete. Check the configuration and try again."
+    };
+
+    private static FluentIcon FluentIconOf(Icon icon) => new() { Icon = icon, FontSize = 18 };
+
+    private static Button IconButton(string label, Icon icon, RoutedEventHandler? onClick = null)
+    {
+        var button = new Button { Content = FluentIconOf(icon), Width = 42, Height = 36, Padding = new(0), Style = (Style)Application.Current.Resources["SubtleButtonStyle"] };
+        AutomationProperties.SetName(button, label);
+        ToolTipService.SetToolTip(button, label);
+        if (onClick is not null) button.Click += onClick;
+        return button;
+    }
+
+    private static MenuFlyoutItem MenuItem(string label, Action click)
+    {
+        var item = new MenuFlyoutItem { Text = label };
+        item.Click += (_, _) => click();
+        return item;
+    }
+
+    private static TextBlock BodyText(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
+}

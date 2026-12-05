@@ -1,0 +1,306 @@
+using CommunityToolkit.WinUI.Controls;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Streaik.Client;
+using Icon = FluentIcons.Common.Icon;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow
+{
+    private ContentDialog? _settingsDialog;
+    private Action? _refreshSettingsConnectionActions;
+
+    private bool CanShowSettings => !_closed && _settingsDialog is null && Shell.XamlRoot is not null;
+
+    private async Task ShowUserSettingsAsync()
+    {
+        if (!CanShowSettings) return;
+        var refreshActions = new List<Action>();
+        var sections = new NavigationView
+        {
+            IsSettingsVisible = false, IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+            IsPaneToggleButtonVisible = false, IsTitleBarAutoPaddingEnabled = false, AlwaysShowHeader = false,
+            PaneDisplayMode = NavigationViewPaneDisplayMode.Left, OpenPaneLength = 156, CompactPaneLength = 48
+        };
+        AutomationProperties.SetName(sections, "Settings sections");
+        var page = SettingsScroll();
+        sections.Content = page;
+        sections.SelectionChanged += (_, args) =>
+        {
+            if (args.SelectedItem is not NavigationViewItem { Tag: FrameworkElement panel }) return;
+            page.Content = panel;
+            page.ChangeView(null, 0, null, disableAnimation: true);
+        };
+        var general = AddSection("General", Icon.Settings, BuildGeneralSettings(refreshActions));
+#if STREAIK_BYOK
+        AddSection("API keys", Icon.Key, BuildKeySettings(refreshActions));
+#else
+        AddSection("Account", Icon.Person, BuildAccountSettings(refreshActions));
+#endif
+        sections.SelectedItem = general;
+        page.Content = (FrameworkElement)general.Tag;
+        var sizeInitialized = false;
+        sections.SizeChanged += (_, args) =>
+        {
+            var compact = args.NewSize.Width < 500;
+            var mode = compact ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Left;
+            if (sizeInitialized && sections.PaneDisplayMode == mode) return;
+            sizeInitialized = true;
+            sections.PaneDisplayMode = mode;
+            sections.IsPaneOpen = !compact;
+        };
+
+        _refreshSettingsConnectionActions = () => refreshActions.ForEach(refresh => refresh());
+        try
+        {
+            _refreshSettingsConnectionActions();
+            await ShowSettingsDialogAsync("Settings", sections, 650, 400);
+        }
+        finally { _refreshSettingsConnectionActions = null; }
+
+        NavigationViewItem AddSection(string label, Icon icon, FrameworkElement panel)
+        {
+            var item = new NavigationViewItem { Content = label, Icon = FluentIconOf(icon), Tag = panel };
+            AutomationProperties.SetName(item, label);
+            ToolTipService.SetToolTip(item, label);
+            sections.MenuItems.Add(item);
+            return item;
+        }
+    }
+
+    private FrameworkElement BuildGeneralSettings(List<Action> refreshActions)
+    {
+        var general = SettingsPanel("General");
+        var theme = new ComboBox { ItemsSource = new[] { "System", "Light", "Dark" }, SelectedItem = _preferences.Theme };
+        if (theme.SelectedIndex < 0) theme.SelectedIndex = 0;
+        AutomationProperties.SetName(theme, "Color mode");
+        theme.SelectionChanged += (_, _) =>
+        {
+            if (theme.SelectedItem is not string value || value == _preferences.Theme) return;
+            _preferences.Theme = value;
+            ApplyTheme();
+            SavePreferences();
+        };
+        var colorMode = new SettingsCard { Header = "Color mode", Content = theme };
+        colorMode.SizeChanged += (_, args) => colorMode.ContentAlignment = args.NewSize.Width < 280
+            ? ContentAlignment.Vertical : ContentAlignment.Right;
+        general.Children.Add(colorMode);
+        general.Children.Add(new SettingsCard { Header = "Storage", Description = "Conversation history is stored on this PC." });
+#if STREAIK_CLOUD
+        var retry = new Button { Content = "Refresh models", HorizontalAlignment = HorizontalAlignment.Left };
+        retry.Click += async (_, _) => await ConnectAsync();
+        general.Children.Add(SettingsGroup("Connection", $"Uses {Edition.CloudGateway}. No services run on this PC.", retry));
+        refreshActions.Add(() => retry.IsEnabled = CanChangeConnection);
+#elif STREAIK_BYOK
+        var bundled = new ToggleSwitch { Header = "Use bundled Gateway and Agents", IsOn = _preferences.UseBundledRuntimes };
+        var retry = new Button { Content = "Restart connection", HorizontalAlignment = HorizontalAlignment.Left };
+        bundled.Toggled += async (_, _) =>
+        {
+            if (!CanChangeConnection) return;
+            _preferences.UseBundledRuntimes = bundled.IsOn;
+            SavePreferences();
+            await ConnectAsync();
+        };
+        retry.Click += async (_, _) => await ConnectAsync();
+        var connection = new StackPanel { Spacing = 10 };
+        connection.Children.Add(bundled);
+        connection.Children.Add(retry);
+        general.Children.Add(SettingsGroup("Connection", "Runs both services on this PC. Turning them off does not switch to a hosted service.", connection));
+        refreshActions.Add(() =>
+        {
+            bundled.IsEnabled = CanChangeConnection;
+            retry.IsEnabled = CanChangeConnection && bundled.IsOn;
+        });
+#endif
+        return general;
+    }
+
+    private async Task ShowChatSettingsAsync()
+    {
+        if (!CanShowSettings) return;
+        const string delayHelp = "Controls how often streamed text refreshes, not how fast the model responds.";
+        var original = _preferences.ChatDelayMilliseconds;
+        var delay = new Slider
+        {
+            Minimum = 0, Maximum = Preferences.MaxChatDelay, StepFrequency = Preferences.ChatDelayStep,
+            Value = original, Header = $"{original} ms"
+        };
+        AutomationProperties.SetName(delay, "Delay between streamed reply updates in milliseconds");
+        AutomationProperties.SetHelpText(delay, delayHelp);
+        delay.ValueChanged += (_, args) =>
+        {
+            _preferences.ChatDelayMilliseconds = (int)args.NewValue;
+            delay.Header = $"{_preferences.ChatDelayMilliseconds} ms";
+        };
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(new SettingsCard
+        {
+            Header = "Delay",
+            ContentAlignment = ContentAlignment.Vertical, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = delay
+        });
+        panel.Children.Add(BodyText(delayHelp));
+        var tabs = new TabView
+        {
+            IsAddTabButtonVisible = false, CanDragTabs = false, CanReorderTabs = false,
+            TabWidthMode = TabViewWidthMode.SizeToContent
+        };
+        AutomationProperties.SetName(tabs, "Chat settings sections");
+        tabs.TabItems.Add(new TabViewItem { Header = "General", IsClosable = false, Content = SettingsScroll(panel) });
+        tabs.SelectedIndex = 0;
+        await ShowSettingsDialogAsync("Chat settings", tabs, 550, 280);
+        if (_preferences.ChatDelayMilliseconds != original) SavePreferences();
+    }
+
+    private async Task ShowSettingsDialogAsync(string title, FrameworkElement body, double preferredWidth, double preferredHeight)
+    {
+        if (!CanShowSettings || Shell.XamlRoot is not { } root) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root, Title = title, Content = body, CloseButtonText = "Close", RequestedTheme = Shell.RequestedTheme
+        };
+        dialog.Resources["ContentDialogMaxWidth"] = preferredWidth + 48;
+        dialog.Resources["ContentDialogMinWidth"] = 0d;
+        _settingsDialog = dialog;
+        Resize(root, null);
+        root.Changed += Resize;
+        try { await dialog.ShowAsync(); }
+        finally
+        {
+            root.Changed -= Resize;
+            _settingsDialog = null;
+        }
+
+        // Fit within the viewport, leaving space for the native title, padding and buttons.
+        void Resize(XamlRoot sender, XamlRootChangedEventArgs? _)
+        {
+            body.Width = Math.Clamp(sender.Size.Width - 84, 0, preferredWidth);
+            body.Height = Math.Clamp(sender.Size.Height - 156, 0, preferredHeight);
+        }
+    }
+
+    private static StackPanel SettingsPanel(string title)
+    {
+        var panel = new StackPanel { Spacing = 10 };
+        var heading = BodyText(title);
+        heading.Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"];
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+        panel.Children.Add(heading);
+        return panel;
+    }
+
+    private static ScrollViewer SettingsScroll(FrameworkElement? panel = null) => new()
+    {
+        Content = panel, Padding = new(12, 10, 8, 6), HorizontalScrollMode = ScrollMode.Disabled,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalContentAlignment = HorizontalAlignment.Stretch
+    };
+
+    private static SettingsExpander SettingsGroup(string title, string description, FrameworkElement content) => new()
+    {
+        Header = title, Description = description, ItemsHeader = new Border { Child = content, Padding = new(16) }
+    };
+
+#if STREAIK_BYOK
+    private FrameworkElement BuildKeySettings(List<Action> refreshActions)
+    {
+        var panel = SettingsPanel("API keys");
+        var fields = new StackPanel { Spacing = 10 };
+        var provider = new TextBox { Header = "Provider ID", PlaceholderText = "openai", MinWidth = 0 };
+        var secret = new PasswordBox { Header = "Provider API key", PasswordRevealMode = PasswordRevealMode.Hidden, MinWidth = 0 };
+        var status = BodyText("");
+        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        var saved = new SettingsCard { Header = "Configured providers" };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var save = new Button { Content = "Save key" };
+        var remove = new Button { Content = "Remove key" };
+        fields.SizeChanged += (_, args) => actions.Orientation = args.NewSize.Width < 235
+            ? Orientation.Vertical : Orientation.Horizontal;
+        refreshActions.Add(() => save.IsEnabled = remove.IsEnabled = CanChangeConnection);
+        save.Click += async (_, _) => await UpdateAsync(false);
+        remove.Click += async (_, _) => await UpdateAsync(true);
+        actions.Children.Add(save);
+        actions.Children.Add(remove);
+#if STREAIK_CLOUD
+        var description = $"Windows protects saved keys. The app sends them only to {Edition.CloudGateway}, which calls your provider.";
+#else
+        const string description = "Windows protects saved keys. Only the bundled services on this PC receive them to call your provider.";
+#endif
+        panel.Children.Add(saved);
+        fields.Children.Add(provider);
+        fields.Children.Add(secret);
+        fields.Children.Add(actions);
+        var editor = SettingsGroup("Manage provider keys", description, fields);
+        editor.IsExpanded = true;
+        panel.Children.Add(editor);
+        panel.Children.Add(status);
+        RefreshSaved();
+        return panel;
+
+        void RefreshSaved()
+        {
+            try
+            {
+                var providers = string.Join(", ", _edition.KeyProviders);
+                saved.Description = providers.Length == 0 ? "No keys configured." : providers;
+            }
+            catch (Exception e) { saved.Description = Problem(e); }
+        }
+
+        async Task UpdateAsync(bool delete)
+        {
+            if (!CanChangeConnection) return;
+            save.IsEnabled = remove.IsEnabled = false;
+            try
+            {
+                _edition.SetKey(provider.Text, delete ? null : secret.Password.Trim());
+                secret.Password = "";
+                RefreshSaved();
+                status.Text = delete ? "Key removed." : "Key saved.";
+                await ConnectAsync();
+                if (_status.Length > 0) status.Text += " " + _status;
+            }
+            catch (Exception e) { status.Text = Problem(e); }
+            finally { save.IsEnabled = remove.IsEnabled = CanChangeConnection; }
+        }
+    }
+#else
+    private FrameworkElement BuildAccountSettings(List<Action> refreshActions)
+    {
+        var panel = SettingsPanel("Account");
+        var identity = new SettingsCard { Header = "Microsoft Entra", Description = "Your organization manages the remote Gateway and Agents." };
+        var profile = BodyText("");
+        var signIn = new Button { HorizontalAlignment = HorizontalAlignment.Left };
+        var signOut = new Button { Content = "Log out", HorizontalAlignment = HorizontalAlignment.Left };
+        signIn.Click += async (_, _) => await ConnectAsync(_edition.SignInAsync);
+        signOut.Click += async (_, _) => await ConnectAsync(_ => _edition.SignOutAsync());
+        var actions = new StackPanel { Spacing = 8 };
+        actions.Children.Add(profile);
+        actions.Children.Add(signIn);
+        actions.Children.Add(signOut);
+        identity.ContentAlignment = ContentAlignment.Vertical;
+        identity.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        identity.Content = actions;
+        AutomationProperties.SetLiveSetting(profile, AutomationLiveSetting.Polite);
+        panel.Children.Add(identity);
+        refreshActions.Add(() =>
+        {
+            var signedIn = _edition.Profile is not null;
+            profile.Text = (signedIn ? $"Signed in as {_edition.AccountLabel}." : "Not signed in.")
+                + (_status.Length == 0 ? "" : $"\n{_status}");
+            var label = signedIn ? "Sign in again" : "Sign in with Microsoft";
+            if (signIn.Content is not TextBlock text || text.Text != label)
+            {
+                signIn.Content = BodyText(label);
+                AutomationProperties.SetName(signIn, label);
+            }
+            signIn.IsEnabled = CanChangeConnection;
+            signOut.IsEnabled = CanChangeConnection && signedIn;
+        });
+        return panel;
+    }
+#endif
+}

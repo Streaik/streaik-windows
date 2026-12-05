@@ -1,0 +1,64 @@
+<Project>
+  <PropertyGroup>
+    <StreaikShell>$(MSBuildThisFileDirectory)</StreaikShell>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+    <OutputType>WinExe</OutputType>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <StreaikEdition Condition="'$(StreaikEdition)' == ''">Byok</StreaikEdition>
+    <AssemblyName Condition="'$(StreaikExeName)' != ''">$(StreaikExeName)</AssemblyName>
+    <StreaikDisplayName Condition="'$(StreaikDisplayName)' == ''">Streaik</StreaikDisplayName>
+    <RootNamespace>Streaik.Windows</RootNamespace>
+    <ApplicationManifest>$(StreaikShell)app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(StreaikEdition)' == 'Byok' Or '$(StreaikEdition)' == 'CloudByok'">
+    <DefineConstants>$(DefineConstants);STREAIK_BYOK</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(StreaikEdition)' == 'CloudByok'">
+    <DefineConstants>$(DefineConstants);STREAIK_CLOUD</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(StreaikShell)../Streaik.Client/Streaik.Client.csproj" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
+    <PackageReference Include="FluentIcons.WinUI" Version="2.2.345" />
+    <AssemblyMetadata Include="StreaikDisplayName" Value="$(StreaikDisplayName)" />
+    <ApplicationDefinition Include="$(StreaikShell)App.xaml" Link="App.xaml" />
+    <Page Include="$(StreaikShell)MainWindow.xaml" Link="MainWindow.xaml" />
+    <Compile Include="$(StreaikShell)*.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(StreaikEdition)' == 'Byok' Or '$(StreaikEdition)' == 'CloudByok'">
+    <Compile Include="$(StreaikShell)Byok/Edition.cs" Link="Byok/Edition.cs" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.12" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(StreaikEdition)' == 'Byok'">
+    <Compile Include="$(StreaikShell)Byok/RuntimePair.cs" Link="Byok/RuntimePair.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(StreaikEdition)' == 'Entra'">
+    <Compile Include="$(StreaikShell)Entra/Edition.cs" Link="Entra/Edition.cs" />
+    <PackageReference Include="Microsoft.Identity.Client" Version="4.93.0" />
+  </ItemGroup>
+  <Target Name="ValidateEdition" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(StreaikEdition)' != 'Byok' and '$(StreaikEdition)' != 'CloudByok' and '$(StreaikEdition)' != 'Entra'" Text="Unsupported Streaik edition." />
+  </Target>
+  <Target Name="IncludeWinUIResourcesInPortablePublish" AfterTargets="ComputeFilesToPublish">
+    <!-- Unpackaged WinUI 3 copies these to the build output, but .NET publish does not pick them up. -->
+    <ItemGroup>
+      <_WinUIPublishAsset Include="$(TargetDir)App.xbf;$(TargetDir)MainWindow.xbf;$(TargetDir)$(AssemblyName).pri" />
+      <ResolvedFileToPublish Include="@(_WinUIPublishAsset)" Exclude="@(ResolvedFileToPublish)">
+        <RelativePath>%(_WinUIPublishAsset.Filename)%(_WinUIPublishAsset.Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+    <Error Condition="!Exists('%(_WinUIPublishAsset.Identity)')" Text="WinUI resource missing from the build: %(_WinUIPublishAsset.Identity)" />
+  </Target>
+</Project>
