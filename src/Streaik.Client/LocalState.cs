@@ -35,6 +35,14 @@ public sealed class LocalState(string editionDirectory)
         return preferences;
     }
     public void Save(Preferences preferences) => Write(Path.Combine(editionDirectory, "settings.json"), preferences);
+    public ImagePreferences ReadImagePreferences(string profile)
+    {
+        var saved = Read<ImagePreferences>(ImagePreferencesPath(profile));
+        if (saved?.Settings is not { Vercel: not null, Native: not null, OpenAI: not null }) return new();
+        return Enum.IsDefined(saved.Route) ? saved : saved with { Route = ImageRoute.ApiImages };
+    }
+    public void SaveImagePreferences(string profile, ImagePreferences preferences) => Write(ImagePreferencesPath(profile), preferences);
+    private string ImagePreferencesPath(string profile) => Path.Combine(editionDirectory, "images", Key(profile) + ".json");
     public Dictionary<string, AppAgentChoice> ReadAgentChoices(string profile) => Read<Dictionary<string, AppAgentChoice>>(AgentChoicesPath(profile)) ?? [];
     public void SaveAgentChoices(string profile, Dictionary<string, AppAgentChoice> choices) => Write(AgentChoicesPath(profile), choices);
     private string AgentChoicesPath(string profile) => Path.Combine(editionDirectory, "app-agents", Key(profile) + ".json");

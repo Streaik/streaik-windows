@@ -170,6 +170,7 @@ foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
 Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn.Role != Role.system), "Request context was added to saved history.");
 await LocalToolChecks.RunAsync();
 await ChatActivityChecks.RunAsync(model, token);
+await ImageChecks.RunAsync(token);
 
 using (var http = new HttpClient(new FakeHandler((request, _) =>
 {
@@ -205,17 +206,14 @@ using (var http = new HttpClient(new FakeHandler(async (_, ct) => { await Task.D
     await ThrowsAsync<OperationCanceledException>(() => pending, "Cancellation did not propagate.");
 }
 
-using (var http = new HttpClient(new FakeHandler((request, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+using (var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
 {
-    Content = new StringContent(request.Method == HttpMethod.Get
-        ? """{"data":[{"id":"echo/test","name":"Fixture","type":"language","tags":["realtime"],"context_window":64000,"max_tokens":4096},{"id":"echo/test"},{"bad":true}]}"""
-        : """{"data":[{"b64_json":"AQID"}]}""", Encoding.UTF8, "application/json")
+    Content = new StringContent("""{"data":[{"id":"echo/test","name":"Fixture","type":"language","tags":["realtime"],"context_window":64000,"max_tokens":4096},{"id":"echo/test"},{"bad":true}]}""", Encoding.UTF8, "application/json")
 }))))
 {
     var entry = (await Api(http).CatalogAsync(token)).Single();
     Check(entry.Id == model.Id && entry.Tags.SequenceEqual(new[] { "realtime" }) && entry.ContextWindow == 64000 && entry.MaxTokens == 4096,
         "Catalog projection or optional card metadata failed.");
-    Check((await Api(http).GenerateImageAsync(model, "one image", token)).SequenceEqual(new byte[] { 1, 2, 3 }), "Image result not decoded.");
 }
 
 using (var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Sse(string.Concat(new[]

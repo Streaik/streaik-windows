@@ -299,6 +299,7 @@ public sealed partial class MainWindow
             _activeRequestContext = null;
             if (!_closed)
             {
+                _refreshImagePage?.Invoke();
                 if (message.Parts.Count == 0)
                 {
                     _turns.Children.Remove(output.Root);

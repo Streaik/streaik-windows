@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
         if (!Enum.IsDefined(_preferences.GatewayProtocol)) _preferences.GatewayProtocol = ChatProtocol.ApiChat;
         if (!Enum.IsDefined(_preferences.AgentProtocol)) _preferences.AgentProtocol = ChatProtocol.ApiChat;
         _edition = new(directory, _preferences);
+        LoadImagePreferences();
         LoadAgentCatalog();
         LoadAgentChoices();
         _conversation.Target = _preferences.Target;
@@ -78,6 +79,7 @@ public sealed partial class MainWindow : Window
         if (_closed || !CanChangeConnection) return;
         _connecting = true;
         _refreshSkillsConnection?.Invoke();
+        _refreshImagePage?.Invoke();
         CancelAppAgentRequests();
         RefreshChatControls();
         var previousProfile = _edition.Profile;
@@ -112,12 +114,7 @@ public sealed partial class MainWindow : Window
                     LoadAgentChoices();
                     HistoryTransferStatus.Text = "";
                     ResetConversation();
-                    _imageModel = null;
-                    _imageModelOverride = null;
-                    _imagePrompt = "";
-                    _imageBytes = null;
-                    _imagePreview = null;
-                    _imageStatus = null;
+                    ResetImagesForProfile();
                 }
                 RenderAccount();
                 RefreshHistory();
@@ -226,9 +223,13 @@ public sealed partial class MainWindow : Window
         }
         else if (_page == "images")
         {
-            menu.Items.Add(new RadioMenuFlyoutItem { Text = "/v1/images/generations", IsChecked = true });
-            menu.Items.Add(new MenuFlyoutItem { Text = "/api/images (not available yet)", IsEnabled = false });
-            menu.Items.Add(new MenuFlyoutItem { Text = "/v1/images/edits (not available yet)", IsEnabled = false });
+            menu.IsEnabled = CanChangeConnection && _edition.Gateway is not null;
+            foreach (var route in Enum.GetValues<ImageRoute>())
+            {
+                var item = new RadioMenuFlyoutItem { Text = "/" + route.Path(), GroupName = "Image route", IsChecked = route == _imagePreferences.Route };
+                item.Click += (_, _) => SelectImageRoute(route);
+                menu.Items.Add(item);
+            }
         }
         else if (_page is "speech" or "transcriptions")
         {
@@ -279,10 +280,11 @@ public sealed partial class MainWindow : Window
     {
         if (page != _page)
         {
+            if (_page == "images") _imageRun?.Cancel();
             _page = page;
             RenderRail();
         }
-        _refreshImagePage = null;
+        _refreshImagePage = _refreshImageReferences = _refreshImageResults = null;
         _leaveSkillsPage?.Invoke();
         _leaveSkillsPage = _refreshSkillsConnection = null;
         PageHost.Children.Clear();

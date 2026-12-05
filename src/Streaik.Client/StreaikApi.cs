@@ -203,21 +203,27 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         if (!terminal) throw new ClientFailure("The chat stream ended before the service finished its reply.");
     }
 
-    public async Task<byte[]> GenerateImageAsync(CatalogItem model, string prompt, CancellationToken cancellationToken)
+    public async Task<ImageBatch> GenerateImagesAsync(ImageRoute route, CatalogItem model, ImageDraft draft,
+        ImageSettings settings, int count, CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(3));
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, "v1/images/generations"))
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, route.Path()))
         {
-            Content = JsonContent.Create(new { model = model.Id, prompt, response_format = "b64_json", n = 1 })
+            Content = ImageWire.Request(route, model.Id, draft, settings, count)
         };
-        using var response = await SendAsync(request, new(ApiOperation.Image, model), deadline.Token);
-        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(deadline.Token), cancellationToken: deadline.Token);
-        if (Property(json.RootElement, "data") is { ValueKind: JsonValueKind.Array } images && images.GetArrayLength() > 0
-            && Text(images[0], "b64_json") is { Length: > 0 and < 41943040 } encoded)
-            return Convert.FromBase64String(encoded);
-        // Do not use an authenticated client to follow a provider-supplied URL.
-        throw new ClientFailure("This model did not return an embedded image. Try another image model.");
+        request.Headers.Accept.ParseAdd("application/json");
+        try
+        {
+            using var response = await SendAsync(request, new(ApiOperation.Image, model), deadline.Token);
+            await response.Content.LoadIntoBufferAsync(ImageWire.MaxResponseBytes, deadline.Token);
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(deadline.Token), cancellationToken: deadline.Token);
+            // The response must be inline: never follow provider-returned URLs with credentials.
+            return ImageWire.Read(route, json.RootElement, model.Id);
+        }
+        catch (JsonException) { throw new ClientFailure("The service returned an invalid image response."); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && deadline.IsCancellationRequested)
+        { throw new ClientFailure("Image generation timed out. Try again or request fewer images."); }
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, ApiAccess access, CancellationToken token)
@@ -231,6 +237,8 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         {
             401 or 403 => "The service refused access. Check the selected provider key or Microsoft account.",
             404 or 405 or 501 => "The selected model or route is unavailable on this service.",
+            400 or 422 when access.Operation == ApiOperation.Image => $"The service rejected the image request (HTTP {status}). Check the selected route, model, and image settings.",
+            413 when access.Operation == ApiOperation.Image => "The service rejected the attachment size. Try smaller reference images.",
             429 => "The service is rate-limited. Wait and try again.",
             _ => $"The service returned HTTP {status}."
         });

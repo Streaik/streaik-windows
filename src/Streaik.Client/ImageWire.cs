@@ -1,0 +1,187 @@
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Streaik.Client;
+
+internal static class ImageWire
+{
+    internal const int MaxResponseBytes = 128 * 1024 * 1024;
+    private const int MaxEncodedImage = 40 * 1024 * 1024;
+
+    internal static HttpContent Request(ImageRoute route, string model, ImageDraft draft, ImageSettings settings, int count)
+    {
+        if (string.IsNullOrWhiteSpace(draft.Prompt)) throw new ClientFailure("Enter an image prompt.");
+        if (ImageRoutes.Issue(route, model, draft, settings) is { } issue) throw new ClientFailure(issue);
+        if (!ImageRoutes.Batches(route, model, settings).Contains(count)) throw new ClientFailure("Invalid image batch size.");
+
+        var edit = route == ImageRoute.Edits || draft.References.Count > 0;
+        var markup = edit && ImageRoutes.CanUseMarkup(route, model) ? draft.Markup : null;
+        long fileBytes = 0;
+        foreach (var input in draft.References.Concat([draft.Mask, markup]).OfType<ImageReference>())
+        {
+            if (input is ImageLink link && ImageLink.IsValid(link.Url)) continue;
+            if (input is not ImageFile file || file.Bytes.Length is 0 or > ImageRoutes.FileLimit
+                || !Regex.IsMatch(file.MediaType, @"\Aimage/[a-zA-Z0-9.+-]+\z"))
+                throw new ClientFailure("Choose an image file up to 20 MB, or an HTTP or HTTPS URL without credentials.");
+            fileBytes += file.Bytes.Length;
+        }
+        if (fileBytes > ImageRoutes.InputLimit) throw new ClientFailure("Image attachments must total 40 MB or less.");
+
+        var provider = ImageRoutes.Provider(model);
+        var body = new Dictionary<string, object> { ["model"] = model, ["prompt"] = draft.Prompt.Trim(), ["n"] = count };
+        var options = route != ImageRoute.ApiImages || provider == "openai"
+            ? OpenAIFields(model, settings.OpenAI, edit) : new Dictionary<string, object>();
+
+        if (route == ImageRoute.ApiImages)
+        {
+            Add(body, "size", settings.Vercel.Size);
+            if (provider != "openai") Add(body, "aspectRatio", settings.Vercel.AspectRatio);
+            if (provider is not ("openai" or "google")) Add(body, "seed", settings.Vercel.Seed);
+            if (draft.References.Count > 0) body["files"] = draft.References.Select(input => input is ImageLink link
+                ? (object)new { type = "url", url = link.Url.AbsoluteUri } : VercelFile((ImageFile)input)).ToArray();
+            if (draft.Mask is { } mask) body["mask"] = VercelFile(mask);
+            if (markup is not null) options["markup"] = NativeReference(markup);
+            if (options.Count > 0) body["providerOptions"] = new Dictionary<string, object> { [provider] = options };
+        }
+        else
+        {
+            foreach (var (key, value) in options) body[key] = value;
+            Add(body, "size", settings.Native.Size);
+            if (route == ImageRoute.Generations)
+            {
+                // GPT Image already returns base64 and rejects response_format.
+                if (ImageRoutes.IsDallE(model)) body["response_format"] = "b64_json";
+            }
+            else if (markup is null && draft.References.All(input => input is ImageFile))
+            {
+                var form = new MultipartFormDataContent();
+                foreach (var (key, value) in body)
+                    form.Add(new StringContent(value is string text ? text : JsonSerializer.Serialize(value)), key);
+                foreach (var file in draft.References.Cast<ImageFile>()) AddFile(form, "image[]", file);
+                if (draft.Mask is { } mask) AddFile(form, "mask", mask);
+                return form;
+            }
+            else
+            {
+                body["images"] = draft.References.Select(NativeReference).ToArray();
+                if (draft.Mask is { } mask) body["mask"] = NativeReference(mask);
+                if (markup is not null) body["markup"] = NativeReference(markup);
+            }
+        }
+        return JsonContent.Create(body);
+    }
+
+    private static Dictionary<string, object> OpenAIFields(string model, OpenAIImageSettings settings, bool edit)
+    {
+        var fields = new Dictionary<string, object>();
+        if (ImageRoutes.IsDallE(model))
+        {
+            if (model == "openai/dall-e-3" && !edit)
+            {
+                Add(fields, "quality", settings.DallEQuality);
+                Add(fields, "style", settings.DallEStyle);
+            }
+            return fields;
+        }
+        Add(fields, "output_format", settings.Format);
+        Add(fields, "quality", settings.Quality);
+        Add(fields, "background", settings.Background);
+        Add(fields, "moderation", settings.Moderation);
+        Add(fields, "complexity", settings.Complexity);
+        if (settings.Format is "jpeg" or "webp") Add(fields, "output_compression", settings.Compression);
+        if (edit && ImageRoutes.Fidelities(model).Contains(settings.Fidelity)) Add(fields, "input_fidelity", settings.Fidelity);
+        if (settings.Format == "gif")
+        {
+            Add(fields, "frame_count", settings.FrameCount);
+            Add(fields, "frame_duration_ms", settings.FrameDuration);
+        }
+        if (settings.Format == "svg")
+        {
+            var svg = new Dictionary<string, object>();
+            Add(svg, "model", settings.SvgModel);
+            if (settings.SvgEffort is { } effort) svg["reasoning"] = new { effort };
+            if (svg.Count > 0) fields["svg"] = svg;
+        }
+        return fields;
+    }
+
+    private static void Add(Dictionary<string, object> fields, string key, object? value)
+    {
+        if (value is not null) fields[key] = value;
+    }
+
+    private static object VercelFile(ImageFile file) => new { type = "file", mediaType = file.MediaType, data = Convert.ToBase64String(file.Bytes) };
+    private static object NativeReference(ImageReference input) => new
+    {
+        image_url = input is ImageLink link ? link.Url.AbsoluteUri : DataUrl((ImageFile)input)
+    };
+    private static string DataUrl(ImageFile file) => $"data:{file.MediaType};base64,{Convert.ToBase64String(file.Bytes)}";
+    private static void AddFile(MultipartFormDataContent form, string field, ImageFile file)
+    {
+        var content = new ByteArrayContent(file.Bytes);
+        content.Headers.ContentType = new(file.MediaType);
+        form.Add(content, field, file.FileName);
+    }
+
+    internal static ImageBatch Read(ImageRoute route, JsonElement result, string model)
+    {
+        var vercel = route == ImageRoute.ApiImages;
+        var data = Property(result, vercel ? "images" : "data");
+        if (data.ValueKind != JsonValueKind.Array || data.GetArrayLength() is 0 or > ImageRoutes.VercelLimit) throw Invalid();
+        var images = data.EnumerateArray().Select(item => Decode(vercel ? String(item) : String(Property(item, "b64_json")))).ToArray();
+        if (!vercel) return new(images, [], model);
+
+        var metadata = Property(result, "response");
+        var warnings = Property(result, "warnings");
+        var modelId = String(Property(metadata, "modelId"));
+        if (warnings.ValueKind != JsonValueKind.Array || string.IsNullOrWhiteSpace(modelId)
+            || !DateTimeOffset.TryParse(String(Property(metadata, "timestamp")), out _)) throw Invalid();
+        var messages = warnings.EnumerateArray().Select(Warning).Where(text => !string.IsNullOrWhiteSpace(text))
+            .Select(text => text!.Length > 500 ? text[..500] : text).Distinct().Take(10).ToArray();
+        return new(images, messages, modelId);
+    }
+
+    private static string? Warning(JsonElement value)
+    {
+        if (String(value)?.Trim() is { Length: > 0 } text) return text;
+        if (String(Property(value, "message"))?.Trim() is { Length: > 0 } message) return message;
+        var details = String(Property(value, "details"));
+        return String(Property(value, "type")) is { } type && String(Property(value, "feature")) is { } feature
+            ? $"{type}: {feature}. {details}".TrimEnd() : details;
+    }
+
+    private static GeneratedImage Decode(string? value)
+    {
+        if (value is null) throw new ClientFailure("The service did not return embedded images for this route and model.");
+        var encoded = value.AsSpan();
+        if (encoded.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            var comma = encoded.IndexOf(',');
+            if (comma < 0 || !encoded[..comma].StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)
+                || !encoded[..comma].EndsWith(";base64", StringComparison.OrdinalIgnoreCase)) throw Invalid();
+            encoded = encoded[(comma + 1)..];
+        }
+        if (encoded.Length is 0 or > MaxEncodedImage) throw Invalid();
+        var bytes = new byte[(encoded.Length + 3) / 4 * 3];
+        if (!Convert.TryFromBase64Chars(encoded, bytes, out var written) || written == 0) throw Invalid();
+        Array.Resize(ref bytes, written);
+        return new(bytes, Extension(bytes) ?? throw new ClientFailure("The service returned an unsupported image format."));
+    }
+
+    private static string? Extension(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a })) return ".png";
+        if (bytes.StartsWith(new byte[] { 0xff, 0xd8, 0xff })) return ".jpg";
+        if (bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8)) return ".gif";
+        if (bytes.StartsWith("BM"u8)) return ".bmp";
+        if (bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes[8..].StartsWith("WEBP"u8)) return ".webp";
+        if (bytes.Length >= 12 && bytes[4..].StartsWith("ftyp"u8) && (bytes[8..12].SequenceEqual("avif"u8) || bytes[8..12].SequenceEqual("avis"u8))) return ".avif";
+        return Regex.IsMatch(Encoding.UTF8.GetString(bytes[..Math.Min(bytes.Length, 1024)]), @"\A[\s\uFEFF]*(?:<\?xml\b[^>]*\?>\s*)?<svg\b") ? ".svg" : null;
+    }
+
+    private static JsonElement Property(JsonElement value, string key) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var property) ? property : default;
+    private static string? String(JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    private static ClientFailure Invalid() => new("The service returned an invalid image response.");
+}
