@@ -7,6 +7,16 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <XamlChartsResources xmlns="using:Microsoft.UI.Xaml.Controls.Charts" />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="ChatActivityRailStyle" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="2,0,0,0" />
+                <Setter Property="Padding" Value="10,2,0,2" />
+            </Style>
+            <Style x:Key="ChatBadgeStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource ControlFillColorSecondaryBrush}" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="Padding" Value="6,3" />
+            </Style>
             <Style x:Key="UserChatBubbleStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource ControlFillColorSecondaryBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />

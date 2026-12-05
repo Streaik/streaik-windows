@@ -1,4 +1,3 @@
-using System.Text;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -27,18 +26,14 @@ public sealed partial class MainWindow
     private Button _send = null!;
     private Button _stop = null!;
     private InfoBar _notice = null!;
+    private TextBlock _contextSize = null!;
+    private readonly List<ReplyView> _replyViews = [];
     private bool _composingPrompt;
-    private sealed record ReplyView(FrameworkElement Root, ContentControl Body, TextBlock LiveText, Button Copy);
-    private sealed record Turn(string Content, string? ModelId, string? ProviderId, bool IsPartial, string? OtherParts = null)
-    {
-        public static Turn From(UIMessage message, bool partial = false) => new(PortableConversations.Text(message),
-            PortableConversations.MetadataString(message, "model"), PortableConversations.MetadataString(message, "provider"),
-            partial || PortableConversations.WasInterrupted(message), PartSummary(message));
-    }
 
     private static string? PartSummary(UIMessage message)
     {
-        var parts = message.Parts.Where(p => p.Type is not ("text" or "step-start")).ToArray();
+        var parts = message.Parts.Where(p => p.Type is not ("text" or "step-start") && (message.Role != Role.assistant
+            || (p.Type is not ("reasoning" or "dynamic-tool") && !p.Type.StartsWith("tool-", StringComparison.Ordinal)))).ToArray();
         if (parts.Length == 0) return null;
         var types = parts.Select(p => p.Type == "file" ? "file" : p.Type.StartsWith("tool-", StringComparison.Ordinal) || p.Type == "dynamic-tool"
             ? "tool activity" : p.Type.StartsWith("source-", StringComparison.Ordinal) ? "source" : p.Type == "reasoning" ? "reasoning" : "other data").Distinct();
@@ -115,6 +110,9 @@ public sealed partial class MainWindow
         right.Children.Add(_stop);
         toolbar.Children.Add(right);
         _dock.Children.Add(toolbar);
+        _contextSize = Caption("");
+        _contextSize.Visibility = Visibility.Collapsed;
+        _dock.Children.Add(_contextSize);
         _chatBody.Children.Add(_dock);
 
         var disclaimer = new TextBlock { Text = $"{App.DisplayName} can make mistakes. Check important information.", TextWrapping = TextWrapping.Wrap,
@@ -135,6 +133,7 @@ public sealed partial class MainWindow
         _send.IsEnabled = CanChangeConnection && ChatApi is not null && selected is not null && !string.IsNullOrWhiteSpace(_prompt.Text);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
+        RefreshContextSize();
     }
 
     private CatalogItem? SelectedChatItem() => _conversation.Model is { } model
@@ -164,13 +163,17 @@ public sealed partial class MainWindow
     private void RenderTurns()
     {
         _turns.Children.Clear();
-        foreach (var turn in _conversation.Messages)
+        _replyViews.Clear();
+        var messages = _conversation.Messages;
+        for (var i = 0; i < messages.Count; i++)
         {
+            var turn = messages[i];
             if (turn.Role == Role.user) AppendUserTurn(PortableConversations.Text(turn), PartSummary(turn));
             else if (turn.Role == Role.assistant)
             {
-                var reply = Turn.From(turn);
-                SettleReply(AppendReply(reply, _conversation.Target), reply);
+                var reply = AppendReply(_conversation.Target, PortableConversations.MetadataString(turn, "model"),
+                    PortableConversations.MetadataString(turn, "provider"));
+                UpdateReply(reply, turn, live: false, foldTrailing: i + 1 == messages.Count || messages[i + 1].Role != Role.assistant);
             }
         }
         PlaceComposer();
@@ -194,67 +197,6 @@ public sealed partial class MainWindow
         if (other is not null) bubble.Children.Add(BodyText(other));
         row.Children.Add(bubble);
         _turns.Children.Add(row);
-    }
-
-    private ReplyView AppendReply(Turn turn, ChatTarget target)
-    {
-        var panel = new StackPanel { Spacing = 6 };
-        var header = new Grid();
-        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        var label = BodyText(ReplyIdentity.DisplayModelId(target, turn.ModelId, turn.ProviderId, false) ?? "Assistant");
-        label.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
-        label.VerticalAlignment = VerticalAlignment.Center;
-        if (turn.ModelId is { } fullId && !string.IsNullOrWhiteSpace(fullId))
-        {
-            ToolTipService.SetToolTip(label, fullId);
-            AutomationProperties.SetName(label, fullId);
-            if (turn.ProviderId is { } providerId && ProviderDirectory.Find(providerId) is { } provider)
-            {
-                header.Children.Add(new ProviderLogo(provider, visible =>
-                {
-                    label.Text = ReplyIdentity.DisplayModelId(target, fullId, providerId, visible)!;
-                }));
-            }
-        }
-        Grid.SetColumn(label, 1);
-        header.Children.Add(label);
-        panel.Children.Add(header);
-
-        var text = BodyText(turn.Content);
-        text.IsTextSelectionEnabled = true;
-        var body = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = text };
-        panel.Children.Add(body);
-        var copy = IconButton("Copy reply", Icon.Copy);
-        copy.Width = 36;
-        copy.Height = 32;
-        copy.HorizontalAlignment = HorizontalAlignment.Left;
-        copy.Visibility = Visibility.Collapsed;
-        panel.Children.Add(copy);
-        _turns.Children.Add(panel);
-        return new(panel, body, text, copy);
-    }
-
-    private void SettleReply(ReplyView view, Turn turn)
-    {
-        view.LiveText.Text = turn.Content;
-        if (!turn.IsPartial && ReplyMarkdown.Render(turn.Content) is { } formatted) view.Body.Content = formatted;
-        if (turn.OtherParts is { } other && view.Root is StackPanel panel) panel.Children.Insert(2, BodyText(other));
-        if (turn.Content.Length == 0) return;
-        view.Copy.Click += (_, _) =>
-        {
-            try
-            {
-                var data = new DataPackage();
-                data.SetText(turn.Content);
-                Clipboard.SetContent(data);
-                ToolTipService.SetToolTip(view.Copy, "Copied reply");
-                AutomationProperties.SetItemStatus(view.Copy, "Copied");
-            }
-            catch (Exception error) when (error is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
-            { SetStatus("Windows could not copy the reply."); }
-        };
-        view.Copy.Visibility = Visibility.Visible;
     }
 
     private async Task PastePromptAsync()
@@ -313,17 +255,16 @@ public sealed partial class MainWindow
         _welcomeRequest?.Cancel();
         var context = _activeRequestContext = CaptureContext(conversation.Target);
         var token = _turn = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        var text = new StringBuilder();
         var firstTurn = conversation.Messages.Count == 0;
         var assembler = new ReplyAccumulator(selected, conversation.Target, DateTimeOffset.UtcNow);
         var instructions = ActiveChatInstructions(selected);
-        var reply = new Turn("", selected.Id, ReplyIdentity.ProviderId(conversation.Target, selected), false);
         var completed = false;
         conversation.Model = selected.Id;
         conversation.Messages.Add(PortableConversations.TextMessage(Role.user, input, timestamp: DateTimeOffset.UtcNow));
         _prompt.Text = "";
         AppendUserTurn(input);
-        var output = AppendReply(reply with { Content = "Waiting for reply…" }, conversation.Target);
+        var providerId = ReplyIdentity.ProviderId(conversation.Target, selected);
+        var output = AppendReply(conversation.Target, selected.Id, providerId);
         PlaceComposer();
         FollowTranscript();
         SetStatus("");
@@ -331,19 +272,13 @@ public sealed partial class MainWindow
         var toolChoice = conversation.Target == ChatTarget.Gateway ? _preferences.ToolChoice : ChatToolChoice.Automatic;
         var tools = LocalPlugins.Enabled(_preferences.LocalPlugins);
         var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
-        var userMessageCount = conversation.Messages.Count;
+        var displayedMessages = conversation.Messages.Count;
         var renderQueued = false;
         try
         {
-            await foreach (var delta in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token, context,
-                assembler, instructions, toolChoice, tools, localContext))
-            {
-                text.Append(delta);
-                // Coalesce deltas already available in this dispatch without adding a timed delay.
-                if (!renderQueued) renderQueued = _chat.DispatcherQueue.TryEnqueue(RenderPendingText);
-            }
+            await foreach (var _ in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token, context,
+                assembler, instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender)) { }
             completed = true;
-            if (text.Length == 0) SetStatus("The service finished without a text reply. Non-text parts can be exchanged with the web app.");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus("Reply stopped."); }
         catch (Exception e) when (!_closed) { SetStatus(Problem(e)); }
@@ -351,7 +286,8 @@ public sealed partial class MainWindow
         finally
         {
             var message = assembler.Snapshot(completed);
-            reply = Turn.From(message, !completed);
+            var following = !_closed && IsFollowingTranscript();
+            if (!_closed) ShowFinishedRounds();
             if (message.Parts.Count > 0) conversation.Messages.Add(message);
             conversation.Updated = DateTimeOffset.UtcNow;
             var saved = false;
@@ -363,10 +299,16 @@ public sealed partial class MainWindow
             _activeRequestContext = null;
             if (!_closed)
             {
-                var following = IsFollowingTranscript();
-                if (conversation.Messages.Count > userMessageCount + (message.Parts.Count > 0 ? 1 : 0)) RenderTurns();
-                else if (message.Parts.Count == 0) _turns.Children.Remove(output.Root);
-                else SettleReply(output, reply);
+                if (message.Parts.Count == 0)
+                {
+                    _turns.Children.Remove(output.Root);
+                    _replyViews.Remove(output);
+                    var last = _replyViews.LastOrDefault();
+                    if (last?.Message is { } previous && conversation.Messages.LastOrDefault() == previous)
+                        UpdateReply(last, previous, live: false, foldTrailing: true);
+                    else if (completed) SetStatus("The service finished without a reply.");
+                }
+                else UpdateReply(output, message, live: false, foldTrailing: true);
                 if (following) FollowTranscript();
                 RefreshHistory();
                 RefreshChatControls();
@@ -375,13 +317,29 @@ public sealed partial class MainWindow
             }
         }
 
-        void RenderPendingText()
+        void QueueRender()
+        {
+            // Coalesce frames already available in this dispatch, including reasoning and tool-only frames.
+            if (!renderQueued) renderQueued = _chat.DispatcherQueue.TryEnqueue(RenderPendingReply);
+        }
+
+        void RenderPendingReply()
         {
             renderQueued = false;
             if (_closed || _turn != token) return;
             var following = IsFollowingTranscript();
-            output.LiveText.Text = text.ToString();
+            ShowFinishedRounds();
+            UpdateReply(output, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
             if (following) FollowTranscript();
+        }
+
+        void ShowFinishedRounds()
+        {
+            while (displayedMessages < conversation.Messages.Count)
+            {
+                UpdateReply(output, conversation.Messages[displayedMessages++], live: false, foldTrailing: false);
+                output = AppendReply(conversation.Target, selected.Id, providerId);
+            }
         }
     }
 

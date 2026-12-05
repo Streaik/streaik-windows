@@ -1,0 +1,146 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Streaik.Client;
+using Streaik.Vercel.Models;
+
+internal static class ChatActivityChecks
+{
+    private const string MixedOutput = """
+        {"structuredContent":{"matches":[1,2]},"_meta":{"kept":true},"content":[
+          {"type":"text","text":"Weather today"},
+          {"type":"resource_link","uri":"https://example.test/help","mimeType":"image/png"},
+          {"type":"image","mimeType":"image/png","data":"aW1hZ2U="},
+          {"type":"resource","resource":{"uri":"urn:rain","mimeType":"text/csv","text":"city,mm\nUtrecht,2"}},
+          {"type":"resource","resource":{"uri":"urn:rain","mimeType":"text/csv","blob":"Y2l0eSxtbQ=="}},
+          {"type":"resource","resource":{"uri":"urn:manual","mimeType":"application/pdf","blob":"cGRm"}}]}
+        """;
+
+    public static async Task RunAsync(CatalogItem model, CancellationToken token)
+    {
+        var saved = PortableConversations.Parse("""
+            {"id":"fixture","messages":[{"id":"assistant","role":"assistant","parts":[
+              {"type":"reasoning","text":"I should check the forecast."},
+              {"type":"step-start"},
+              {"type":"dynamic-tool","toolName":"streaik_client_route_decision","toolCallId":"streaik_decision_fixture","state":"output-available","providerExecuted":true},
+              {"type":"tool-forecast","title":"Forecast","toolCallId":"lookup","state":"output-available","input":{"city":"Utrecht"},"output":{"content":[],"isError":true}},
+              {"type":"text","text":"Here is "},
+              {"type":"data-future","data":12},
+              {"type":"text","text":"the result."},
+              {"type":"reasoning","text":"  "},
+              {"type":"dynamic-tool","toolName":"check","toolCallId":"check","state":"output-denied"}
+            ],"metadata":{"usage":{"promptTokens":23,"completionTokens":"7"},"providerMetadata":{"gateway":{"ttft":"0.15","tps":12}},"gateway":{"cost":0.0001}}}]}
+            """);
+        var message = saved.Messages.Single();
+        var original = PortableConversations.Write(saved);
+        var groups = ChatTranscript.Group(message, showDecisions: false, foldTrailingActivity: false);
+        Check(groups is [ReplyActivity first, ReplyText { Text: "Here is the result." }, ReplyActivity trailing]
+            && first.Pages.Select(p => p.Title).SequenceEqual(["Reasoning", "Forecast"])
+            && first.Pages[1] is { Status: "Tool failed" } && trailing.Pages.Single().Status == "Declined", "Live activity grouping differs from web rules.");
+        var reopened = PortableConversations.Parse(original);
+        var folded = ChatTranscript.Group(reopened.Messages.Single(), showDecisions: true, foldTrailingActivity: true);
+        Check(folded is [ReplyActivity activity, ReplyText] && activity is { Start: 0 }
+            && activity.Pages.Select(page => page.Title).SequenceEqual(["Reasoning", "Route decision", "Forecast", "check"])
+            && original == PortableConversations.Write(saved), "Settled activity changed display order or wrote to history.");
+        Check(ReplyUsage.From(message) == new ReplyUsage(23, 7, 30, 0.0001, 0.15, 12), "Badge fallbacks lost token, cost or performance values.");
+        var invalidMetadata = new UIMessage { Id = "invalid", Role = Role.assistant, Parts = [],
+            Metadata = new() { ["cost"] = "-2", ["totalTokens"] = "NaN", ["gateway"] = Parse("""{"ttft":0,"tps":"Infinity"}""") } };
+        Check(ReplyUsage.From(invalidMetadata) == new ReplyUsage(null, null, null, null, 0, null), "Invalid badges should be omitted and valid zero preserved.");
+
+        var wrapped = JsonSerializer.SerializeToElement(new { type = "mcp_call", server_label = "example", output = MixedOutput });
+        var result = ToolOutputView.From(wrapped);
+        var remainder = result.Output.GetProperty("content");
+        Check(result.Structured.GetProperty("matches").GetArrayLength() == 2
+            && result.Text.SequenceEqual(["Weather today"]) && result.Images.Single().MimeType == "image/png"
+            && result.Csv.Single() is { Uri: "urn:rain", Text: "city,mm\nUtrecht,2", Base64: "Y2l0eSxtbQ==" }
+            && result.Output.GetProperty("_meta").GetProperty("kept").GetBoolean() && remainder.GetArrayLength() == 4
+            && remainder[0].GetProperty("type").GetString() == "resource_link"
+            && remainder[3].GetProperty("resource").GetProperty("blob").GetString() == "cGRm", "Mixed MCP output lost specialized tabs or unsupported content.");
+        Check(ToolOutputView.From(Parse("""{"content":[{"type":"text","text":"Only text"}]}""")).Output.ValueKind == JsonValueKind.Undefined,
+            "Output should not repeat content in the Text tab.");
+        Check(ToolOutputView.From(Parse("""{"content":[{"type":"image","mimeType":"image/svg+xml","data":"YQ=="}]}""")).Images.Count == 0,
+            "Unsupported image media must remain raw.");
+
+        using var allActivity = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Sse(
+            """{"type":"reasoning-delta","id":"thought","delta":"Let me check."}""",
+            """{"type":"tool-input-available","dynamic":true,"toolCallId":"call","toolName":"forecast","input":{}}""",
+            """{"type":"tool-output-available","toolCallId":"call","providerExecuted":true,"output":{"content":[{"type":"text","text":"Sunny"}]}}""",
+            """{"type":"finish","messageMetadata":{"usage":{"totalTokens":38}}}"""))));
+        var accumulator = new ReplyAccumulator(model, ChatTarget.Gateway, DateTimeOffset.UtcNow);
+        var seen = new List<IReadOnlyList<ReplyGroup>>();
+        var chat = new Conversation { Messages = [PortableConversations.TextMessage(Role.user, "Forecast?")] };
+        await foreach (var _ in Api(allActivity).StreamChatAsync(ChatProtocol.ApiChat, model, chat, token, reply: accumulator,
+            onProgress: () => seen.Add(ChatTranscript.Group(accumulator.Snapshot(false), false, false))))
+            throw new Exception("A tool-only turn must not fabricate assistant text.");
+        Check(seen.Count == 4 && seen[0] is [ReplyActivity { Pages.Count: 1 }] && seen[1] is [ReplyActivity { Pages.Count: 2 }]
+            && ((ReplyActivity)seen[2][0]).Pages[1].Status == "Completed" && ReplyUsage.From(accumulator.Snapshot(true)).Total == 38,
+            "Non-text stream updates were dropped or a captured page was mutated.");
+
+        using var responses = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Sse(
+            """{"type":"response.output_item.added","item":{"type":"mcp_call","id":"mcp-1","name":"forecast","arguments":"{}"}}""",
+            """{"type":"response.output_item.done","item":{"type":"mcp_call","id":"mcp-1","name":"forecast","output":"{\"content\":[{\"type\":\"text\",\"text\":\"Sunny\"}]}"}}""",
+            """{"type":"response.completed","response":{"usage":{"input_tokens":18,"output_tokens":9,"total_tokens":27}}}"""))));
+        accumulator = new ReplyAccumulator(model, ChatTarget.Gateway, DateTimeOffset.UtcNow);
+        await foreach (var _ in Api(responses).StreamChatAsync(ChatProtocol.Responses, model, chat, token, reply: accumulator)) { }
+        var native = accumulator.Snapshot(true);
+        Check(ChatTranscript.Group(native, false, true) is [ReplyActivity { Pages.Count: 1 } card]
+            && ToolOutputView.From(card.Pages[0].Output).Text.SequenceEqual(["Sunny"]) && ReplyUsage.From(native).Total == 27,
+            "Native MCP result display or reported tokens were lost.");
+
+        await VerifyPreferencesAndReplayAsync(model, token);
+    }
+
+    private static async Task VerifyPreferencesAndReplayAsync(CatalogItem model, CancellationToken token)
+    {
+        var dir = Directory.CreateTempSubdirectory("streaik-chat-activity-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "settings.json"), """{"theme":"Dark","toolOutput":{"links":false}}""");
+            var localState = new LocalState(dir.FullName);
+            var settings = localState.ReadPreferences();
+            Check(settings.Theme == "Dark" && settings.ShowMessageTokens && settings.ShowContextSize && settings.ShowProviderLogo
+                && settings.Dictate && !settings.ShowDecisions && !settings.ShowMetrics && settings.ToolOutput.Text
+                && !settings.ToolOutput.Links && !settings.ToolOutput.Images && !settings.ToolOutput.Audio && !settings.ToolOutput.Video && !settings.ToolOutput.Documents,
+                "Existing settings must inherit all missing web defaults.");
+            settings.ShowMetrics = true;
+            settings.ToolOutput.Text = false;
+            localState.Save(settings);
+            var restored = localState.ReadPreferences();
+            Check(restored.ShowMetrics && !restored.ToolOutput.Text, "Chat preferences did not round-trip.");
+
+            var local = LocalPlugins.Enabled(["local-charts"]);
+            foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.ChatCompletions })
+            {
+                var part = new ToolInvocationPart { Type = "dynamic-tool", ToolName = local.Single().Name, ToolCallId = "existing", State = "output-available",
+                    Input = Parse("{}"), Output = Parse(MixedOutput), Approval = new() { Id = "approval", Approved = true } };
+                var chat = new Conversation { Messages = [PortableConversations.TextMessage(Role.user, "Weather?"), new UIMessage
+                {
+                    Id = "trusted", Role = Role.assistant, Metadata = new() { ["model"] = model.Id, ["streaikWindowsToolProtocol"] = protocol.Path() }, Parts = [part]
+                }] };
+                using var http = new HttpClient(new FakeHandler(async (request, ct) =>
+                {
+                    var body = await request.Content!.ReadAsStringAsync(ct);
+                    foreach (var category in new[] { "Link", "Text", "Image", "Document" })
+                        Check(body.Contains($"{category} content omitted by user settings."), "Tool output was not filtered on replay.");
+                    Check(body.Contains("structuredContent") && !body.Contains("Y2l0eSxtbQ==") && !body.Contains("Weather today"), "Replay keeps structured data but should remove disabled and duplicate blocks.");
+                    return Sse(protocol == ChatProtocol.ApiChat ? """{"type":"finish"}""" : "[DONE]");
+                }));
+                var ctx = new LocalToolContext([model], localState, "fixture", chat.Id, (_, _) => Task.FromResult(false));
+                await foreach (var _ in Api(http).StreamChatAsync(protocol, model, chat, token, tools: local, toolContext: ctx, toolOutput: restored.ToolOutput)) { }
+                Check(((JsonElement)part.Output).GetRawText() == MixedOutput && chat.Messages.Count == 2,
+                    "Filtering modified the original local result or ran tools from history.");
+            }
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    private static JsonElement Parse(string value) => JsonSerializer.Deserialize<JsonElement>(value);
+    private static StreaikApi Api(HttpClient http) => new(http, new Uri("https://fixture.invalid/"), (_, _, _) => ValueTask.CompletedTask);
+    private static HttpResponseMessage Sse(params string[] frames) => new(HttpStatusCode.OK)
+    { Content = new StringContent(string.Concat(frames.Select(frame => $"data: {frame}\n\n")), Encoding.UTF8, "text/event-stream") };
+
+    private static void Check(bool condition, string reason)
+    {
+        if (!condition) throw new InvalidOperationException(reason);
+    }
+}

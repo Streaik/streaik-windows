@@ -25,6 +25,7 @@ public sealed partial class MainWindow
 #else
         sections.Add(("Account", Icon.Person, BuildAccountSettings(refreshActions)));
 #endif
+        sections.Add(("Chat", Icon.Chat, BuildChatPreferences()));
         if (_appAgentCatalog.Roles.Length > 0) sections.Add(("Agents", Icon.Bot, BuildAgentSettings(refreshActions)));
 
         _refreshSettingsConnectionActions = () => refreshActions.ForEach(refresh => refresh());
@@ -104,6 +105,83 @@ public sealed partial class MainWindow
         return general;
     }
 
+    private FrameworkElement BuildChatPreferences()
+    {
+        var panel = new StackPanel { Spacing = 12 };
+        var output = _preferences.ToolOutput;
+        panel.Children.Add(Group("Input",
+            Setting("Dictate", _preferences.Dictate, value => _preferences.Dictate = value),
+            Setting("Show context size", _preferences.ShowContextSize, value => _preferences.ShowContextSize = value, refresh: true)));
+        panel.Children.Add(Group("Output",
+            Setting("Show tokens per message", _preferences.ShowMessageTokens, value => _preferences.ShowMessageTokens = value, refresh: true),
+            Setting("Show provider logo", _preferences.ShowProviderLogo, value => _preferences.ShowProviderLogo = value, refresh: true),
+            Setting("Show metrics", _preferences.ShowMetrics, value => _preferences.ShowMetrics = value, refresh: true),
+            Setting("Show decisions", _preferences.ShowDecisions, value => _preferences.ShowDecisions = value, refresh: true)));
+        panel.Children.Add(Group("Tool output",
+            Setting("Text", output.Text, value => output.Text = value),
+            Setting("Links", output.Links, value => output.Links = value),
+            Setting("Images", output.Images, value => output.Images = value),
+            Setting("Audio", output.Audio, value => output.Audio = value),
+            Setting("Video", output.Video, value => output.Video = value),
+            Setting("Documents", output.Documents, value => output.Documents = value)));
+        return panel;
+
+        StackPanel Group(string title, params ToggleSwitch[] toggles)
+        {
+            var group = new StackPanel();
+            var heading = BodyText(title);
+            heading.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
+            AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+            group.Children.Add(heading);
+            foreach (var toggle in toggles) group.Children.Add(toggle);
+            return group;
+        }
+
+        ToggleSwitch Setting(string label, bool enabled, Action<bool> update, bool refresh = false)
+        {
+            var toggle = LabelSwitch(label, enabled);
+            toggle.Toggled += (_, _) =>
+            {
+                update(toggle.IsOn);
+                SavePreferences();
+                if (refresh) RefreshChatPresentation();
+            };
+            return toggle;
+        }
+    }
+
+    private static ToggleSwitch LabelSwitch(string label, bool enabled)
+    {
+        var toggle = new ToggleSwitch { IsOn = enabled, OnContent = label, OffContent = label, MinWidth = 0 };
+        AutomationProperties.SetName(toggle, label);
+        return toggle;
+    }
+
+    private static Grid CompactToolSwitches(IReadOnlyList<ToggleSwitch> switches)
+    {
+        var grid = new Grid { ColumnSpacing = 8 };
+        var columns = 0;
+        Arrange(1);
+        grid.SizeChanged += (_, args) => Arrange(args.NewSize.Width >= 380 ? 2 : 1);
+        return grid;
+
+        void Arrange(int count)
+        {
+            if (count == columns) return;
+            columns = count;
+            grid.ColumnDefinitions.Clear();
+            grid.RowDefinitions.Clear();
+            for (var i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            for (var i = 0; i < (switches.Count + columns - 1) / columns; i++) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            foreach (var (i, toggle) in switches.Index())
+            {
+                Grid.SetColumn(toggle, i % columns);
+                Grid.SetRow(toggle, i / columns);
+                if (!grid.Children.Contains(toggle)) grid.Children.Add(toggle);
+            }
+        }
+    }
+
     private async Task ShowChatSettingsAsync()
     {
         if (!CanShowSettings) return;
@@ -112,9 +190,7 @@ public sealed partial class MainWindow
         var switches = new List<ToggleSwitch>();
         foreach (var plugin in LocalPlugins.All)
         {
-            var toggle = new ToggleSwitch { IsOn = _preferences.LocalPlugins?.Contains(plugin.Id) == true };
-            AutomationProperties.SetName(toggle, plugin.Label);
-            AutomationProperties.SetHelpText(toggle, plugin.Description);
+            var toggle = LabelSwitch(plugin.Label, _preferences.LocalPlugins?.Contains(plugin.Id) == true);
             toggle.Toggled += (_, _) =>
             {
                 if (!CanChangeConnection) return;
@@ -123,12 +199,9 @@ public sealed partial class MainWindow
                 else _preferences.LocalPlugins.Remove(plugin.Id);
                 SavePreferences();
             };
-            var card = new SettingsCard { Header = plugin.Label, Description = plugin.Description, Content = toggle };
-            card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 380
-                ? ContentAlignment.Vertical : ContentAlignment.Right;
             switches.Add(toggle);
-            tools.Children.Add(card);
         }
+        tools.Children.Add(CompactToolSwitches(switches));
         var supported = ChatRoutes.SupportsToolChoice(_conversation.Target);
         var choices = new ComboBox
         {

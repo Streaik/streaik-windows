@@ -1,0 +1,146 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Streaik.Vercel.Models;
+using static Streaik.Client.PortableConversations;
+
+namespace Streaik.Client;
+
+public abstract record ReplyGroup(int Start);
+public sealed record ReplyText(int Start, string Text) : ReplyGroup(Start);
+public sealed record ReplyActivity(int Start, IReadOnlyList<ActivityPage> Pages) : ReplyGroup(Start);
+
+public sealed record ActivityPage(int Index, string Title, string? Reasoning, string? Status,
+    string? Error, JsonElement Input, JsonElement Output);
+
+/// <summary>Display only: projecting a portable message does not modify history or make tools actionable.</summary>
+public static class ChatTranscript
+{
+    public static IReadOnlyList<ReplyGroup> Group(UIMessage message, bool showDecisions, bool foldTrailingActivity)
+    {
+        var groups = new List<ReplyGroup>();
+        List<ActivityPage>? pages = null;
+        var text = new StringBuilder();
+        var textStart = 0;
+
+        foreach (var (index, part) in message.Parts.Index())
+        {
+            var value = Element(part);
+            var body = String(value, "text");
+            if (part.Type == "text" && !string.IsNullOrEmpty(body))
+            {
+                if (text.Length == 0) textStart = index;
+                pages = null;
+                text.Append(body);
+                continue;
+            }
+
+            ActivityPage? page = null;
+            if (part.Type == "reasoning" && !string.IsNullOrWhiteSpace(body))
+                page = new(index, "Reasoning", body, null, null, default, default);
+            else if ((part.Type == "dynamic-tool" || part.Type.StartsWith("tool-", StringComparison.Ordinal))
+                && String(value, "toolCallId") is { Length: > 0 } id)
+            {
+                var decision = Decision(value, part.Type, id);
+                if (decision is not null && !showDecisions) continue;
+                var name = FirstNonempty(String(value, "title"), part.Type == "dynamic-tool" ? String(value, "toolName") : part.Type[5..]) ?? "Tool";
+                var input = Value(value, "input");
+                var output = Value(value, "output");
+                var status = (Value(Value(value, "approval"), "approved").ValueKind, String(value, "state")) switch
+                {
+                    (JsonValueKind.False, _) or (_, "output-denied") => "Declined",
+                    _ when decision is not null && Value(output, "fallback").ValueKind == JsonValueKind.True => "Fallback used",
+                    _ when ToolOutputView.IsErrorResult(output) => "Tool failed",
+                    (_, "input-streaming") => "Preparing tool",
+                    (_, "input-available") => "Tool requested",
+                    (_, "input-error" or "output-error") => "Tool failed",
+                    (_, "approval-requested") => "Awaiting approval",
+                    (_, "approval-responded") => "Approved",
+                    (_, "output-available") => "Completed",
+                    _ => null
+                };
+                page = new(index, decision ?? name, null, status, String(value, "errorText"), input, output);
+            }
+
+            if (page is null) continue; // Step boundaries and other ineligible parts don't split groups.
+            FlushText();
+            if (pages is null)
+            {
+                pages = [];
+                groups.Add(new ReplyActivity(index, pages));
+            }
+            pages.Add(page);
+        }
+        FlushText();
+
+        if (foldTrailingActivity && groups.Count >= 2 && groups[^1] is ReplyActivity trailing && groups[^2] is ReplyText finalText)
+        {
+            if (groups.Count >= 3 && groups[^3] is ReplyActivity preceding)
+            {
+                groups[^3] = preceding with { Pages = [.. preceding.Pages, .. trailing.Pages] };
+                groups.RemoveAt(groups.Count - 1);
+            }
+            else
+            {
+                groups[^2] = trailing;
+                groups[^1] = finalText;
+            }
+        }
+        return groups;
+
+        void FlushText()
+        {
+            if (text.Length == 0) return;
+            groups.Add(new ReplyText(textStart, text.ToString()));
+            text.Clear();
+        }
+    }
+
+    private static string? FirstNonempty(string? first, string? second) => !string.IsNullOrWhiteSpace(first) ? first
+        : !string.IsNullOrWhiteSpace(second) ? second : null;
+
+    private static string? Decision(JsonElement value, string type, string id) => type == "dynamic-tool"
+        && id.StartsWith("streaik_decision_", StringComparison.Ordinal) && Value(value, "providerExecuted").ValueKind == JsonValueKind.True
+        ? String(value, "toolName") switch
+        {
+            "streaik_client_model_decision" => "Decision",
+            "streaik_client_route_decision" => "Route decision",
+            _ => null
+        } : null;
+}
+
+public sealed record ReplyUsage(double? Input, double? Output, double? Total, double? Cost, double? TimeToFirstToken, double? TokensPerSecond)
+{
+    public static ReplyUsage From(UIMessage message)
+    {
+        JsonElement Field(string key) => message.Metadata?.GetValueOrDefault(key) switch
+        {
+            JsonElement json => json,
+            { } value => JsonSerializer.SerializeToElement(value, ChatWire.Json),
+            _ => default
+        };
+
+        var usage = Field("usage");
+        var input = Number(Value(usage, "promptTokens"));
+        var output = Number(Value(usage, "completionTokens"));
+        var total = Number(Value(usage, "totalTokens")) ?? Number(Field("totalTokens"));
+        if (total is null && input is { } i && output is { } o && double.IsFinite(i + o)) total = i + o;
+
+        var gateway = Value(Field("providerMetadata"), "gateway");
+        var legacy = Field("gateway");
+        var metrics = gateway.ValueKind == JsonValueKind.Object ? gateway : legacy;
+        var cost = Number(Value(gateway, "cost")) ?? Number(Value(legacy, "cost")) ?? Number(Field("cost"));
+        return new(input, output, total, cost, Number(Value(metrics, "ttft")), Number(Value(metrics, "tps")));
+    }
+
+    private static double? Number(JsonElement value)
+    {
+        double amount = 0;
+        return (value.ValueKind switch
+        {
+            JsonValueKind.Number => value.TryGetDouble(out amount),
+            JsonValueKind.String => double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out amount),
+            _ => false
+        }) && double.IsFinite(amount) && amount >= 0 ? amount : null;
+    }
+}

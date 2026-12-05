@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using Streaik.Client;
 
 namespace Streaik.Windows;
@@ -30,10 +29,7 @@ public sealed partial class MainWindow
         FrameworkElement BuildSection(string name, string? json, string description)
         {
             if (json is null) return BodyText(omitted);
-            var text = BodyText(json);
-            text.IsTextSelectionEnabled = true;
-            text.FontFamily = new FontFamily("Cascadia Mono, Consolas");
-            var group = SettingsGroup($"{name} context", description, text);
+            var group = SettingsGroup($"{name} context", description, JsonViewer.ForText(json, $"{name} context"));
             group.IsExpanded = true;
             return group;
         }

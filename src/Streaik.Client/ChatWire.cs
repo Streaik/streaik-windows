@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Streaik.ChatCompletions.Models;
 using Streaik.Messages;
@@ -14,7 +15,7 @@ internal static class ChatWire
     { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions,
-        ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null)
+        ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null, ToolOutputPreferences? toolOutput = null)
     {
         localTools ??= [];
         var blocks = new List<string>();
@@ -33,7 +34,8 @@ internal static class ChatWire
                     Parts = blocks.Select(text => (UIMessagePart)new TextUIPart { Text = text }).ToList() });
             foreach (var message in conversation.Messages)
             {
-                var parts = message.Parts.Where(p => ReplayPart(p, protocol, message, model, localTools)).ToList();
+                var parts = message.Parts.Where(p => ReplayPart(p, protocol, message, model, localTools))
+                    .Select(p => toolOutput is not null && LocalToolWire.IsInvocation(p) ? LocalToolWire.FilterPart(p, toolOutput) : p).ToList();
                 if (parts.Count > 0) messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts });
             }
             return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, ToolChoice = choice,
@@ -43,7 +45,7 @@ internal static class ChatWire
 
         if (localTools.Count != 0)
             return LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
-                (part, message) => ReplayPart(part, protocol, message, model, localTools));
+                (part, message) => ReplayPart(part, protocol, message, model, localTools), toolOutput);
 
         var turns = conversation.Messages.Select(message => (message.Role, Text: string.Join("\n\n", message.Parts
             .Where(p => ReplayPart(p, protocol, message, model, localTools)).Select(p => PortableConversations.String(PortableConversations.Element(p), "text")))))
@@ -96,6 +98,18 @@ internal static class ChatWire
                 return (null, type == "finish");
             case ChatProtocol.Responses:
                 var response = item.Deserialize<ResponseStreamPart>(Json);
+                if (reply is not null)
+                {
+                    if (type is "response.output_item.added" or "response.output_item.done")
+                        ObserveMcpCall(reply, PortableConversations.Value(item, "item"), type == "response.output_item.done");
+                    if (response is ResponseCompleted)
+                    {
+                        var result = PortableConversations.Value(item, "response");
+                        reply.RecordNativeUsage(PortableConversations.Value(result, "usage"), "input_tokens", "output_tokens");
+                        if (PortableConversations.Value(result, "output") is { ValueKind: JsonValueKind.Array } parts)
+                            foreach (var part in parts.EnumerateArray()) ObserveMcpCall(reply, part, finished: true);
+                    }
+                }
                 if (response is ResponseOutputTextDelta text)
                 {
                     reply?.Append("text", $"{text.ItemId}:{text.ContentIndex}", text.Delta);
@@ -106,6 +120,8 @@ internal static class ChatWire
                 return (null, response is ResponseCompleted);
             case ChatProtocol.Messages:
                 var message = item.Deserialize<MessageStreamPart>(Json)!;
+                if (message.Type == "message_start") reply?.RecordNativeUsage(PortableConversations.Value(PortableConversations.Value(item, "message"), "usage"), "input_tokens", "output_tokens");
+                if (message.Type == "message_delta") reply?.RecordNativeUsage(PortableConversations.Value(item, "usage"), "input_tokens", "output_tokens");
                 if (message.Type == "content_block_start" && message.ContentBlock is { } block)
                 {
                     if (block.Type == "thinking") reply?.Append("reasoning", $"{message.Index}", block.Thinking);
@@ -127,10 +143,39 @@ internal static class ChatWire
                 return (null, message.Type == "message_stop");
             case ChatProtocol.ChatCompletions:
                 var choice = item.Deserialize<ChatCompletionUpdate>(Json)?.Choices?.FirstOrDefault();
+                if (reply is not null)
+                {
+                    reply.RecordNativeUsage(PortableConversations.Value(item, "usage"), "prompt_tokens", "completion_tokens");
+                    if (PortableConversations.Value(item, "choices") is { ValueKind: JsonValueKind.Array } choices && choices.GetArrayLength() != 0)
+                    {
+                        var delta = PortableConversations.Value(choices[0], "delta");
+                        var reasoning = PortableConversations.String(delta, "reasoning_content");
+                        if (string.IsNullOrEmpty(reasoning)) reasoning = PortableConversations.String(delta, "reasoning");
+                        reply.Append("reasoning", "0", reasoning);
+                    }
+                }
                 var content = choice?.Delta?.Content;
                 if (content is not null) reply?.Append("text", "0", content);
                 return (content, !string.IsNullOrEmpty(choice?.FinishReason));
             default: throw new ArgumentOutOfRangeException(nameof(protocol));
         }
+    }
+
+    private static void ObserveMcpCall(ReplyAccumulator reply, JsonElement item, bool finished)
+    {
+        if (PortableConversations.String(item, "type") != "mcp_call" || PortableConversations.String(item, "id") is not { Length: > 0 } id) return;
+        var error = PortableConversations.Value(item, "error");
+        var failed = finished && (error.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)
+            || PortableConversations.String(item, "status") is "failed" or "incomplete");
+        var chunk = new JsonObject
+        {
+            ["type"] = !finished ? "tool-input-start" : failed ? "tool-output-error" : "tool-output-available",
+            ["dynamic"] = true, ["providerExecuted"] = true, ["toolCallId"] = $"native-mcp:{id}",
+            ["toolName"] = PortableConversations.String(item, "name") ?? "MCP tool"
+        };
+        if (PortableConversations.String(item, "arguments") is { Length: > 0 } input) chunk["input"] = input;
+        if (finished) chunk["output"] = JsonNode.Parse(item.GetRawText());
+        if (failed) chunk["errorText"] = (error.ValueKind == JsonValueKind.String ? error.GetString() : PortableConversations.String(error, "message")) ?? "The tool did not complete.";
+        reply.Apply(JsonSerializer.SerializeToElement(chunk));
     }
 }

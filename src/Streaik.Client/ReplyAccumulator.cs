@@ -11,19 +11,22 @@ public sealed class ReplyAccumulator(CatalogItem model, ChatTarget target, DateT
     private readonly List<PartState> _parts = [];
     private readonly Dictionary<(string Type, string Id), PartState> _live = [];
     private readonly Dictionary<string, object> _metadata = [];
+    private readonly Dictionary<string, JsonElement> _nativeUsage = [];
     private string _id = Guid.NewGuid().ToString();
     public string? FinishReason { get; private set; }
 
     internal void Reset()
     {
-        _parts.Clear(); _live.Clear(); _metadata.Clear();
+        _parts.Clear(); _live.Clear(); _metadata.Clear(); _nativeUsage.Clear();
         _id = Guid.NewGuid().ToString();
         FinishReason = null;
     }
 
     internal void SetLocalToolResult(string id, JsonElement? output, string? error, ChatProtocol protocol)
     {
-        var part = _live[("tool", id)].Value;
+        var state = _live[("tool", id)];
+        state.Cached = null;
+        var part = state.Value;
         if (protocol == ChatProtocol.ApiChat) part["approval"]!.AsObject()["approved"] = true;
         part["state"] = error is null ? "output-available" : "output-error";
         if (output is { } result) part["output"] = JsonNode.Parse(result.GetRawText());
@@ -36,11 +39,45 @@ public sealed class ReplyAccumulator(CatalogItem model, ChatTarget target, DateT
         public JsonObject Value { get; } = value;
         public StringBuilder? Text { get; } = isText ? new() : null;
         public bool Ended { get; set; }
+        // A live text delta must not reserialize the input, output, or media of earlier tool parts.
+        public UIMessagePart? Cached { get; set; }
+        private bool _cachedDone;
+
+        public UIMessagePart Snapshot(bool completed)
+        {
+            var done = completed || Ended;
+            if (Cached is { } cached && (Text is null || done == _cachedDone)) return cached;
+            if (Text is { } text)
+            {
+                Value["text"] = text.ToString();
+                Value["state"] = done ? "done" : "streaming";
+                _cachedDone = done;
+            }
+            return Cached = PortableConversations.Part(JsonSerializer.SerializeToElement(Value));
+        }
     }
 
     internal void Append(string type, string id, string? delta)
     {
-        if (!string.IsNullOrEmpty(delta)) TextPart(type, id).Text!.Append(delta);
+        if (string.IsNullOrEmpty(delta)) return;
+        var part = TextPart(type, id);
+        part.Text!.Append(delta);
+        part.Cached = null;
+    }
+
+    internal void RecordNativeUsage(JsonElement usage, string input, string output)
+    {
+        Record(input, "promptTokens");
+        Record(output, "completionTokens");
+        Record("total_tokens", "totalTokens");
+        if (PortableConversations.Value(usage, "cost") is { ValueKind: JsonValueKind.Number or JsonValueKind.String } cost)
+            _metadata["cost"] = cost.Clone();
+
+        void Record(string source, string target)
+        {
+            if (PortableConversations.Value(usage, source) is { ValueKind: JsonValueKind.Number or JsonValueKind.String } value)
+                _nativeUsage[target] = value.Clone();
+        }
     }
 
     private PartState TextPart(string type, string id)
@@ -69,6 +106,7 @@ public sealed class ReplyAccumulator(CatalogItem model, ChatTarget target, DateT
             var part = TextPart(type[..type.IndexOf('-')], PortableConversations.String(chunk, "id") ?? "0");
             part.Text!.Append(PortableConversations.String(chunk, "delta"));
             part.Ended |= type.EndsWith("-end", StringComparison.Ordinal);
+            part.Cached = null;
             Copy(chunk, part.Value, "providerMetadata", "citations");
             return;
         }
@@ -110,6 +148,7 @@ public sealed class ReplyAccumulator(CatalogItem model, ChatTarget target, DateT
             if (dynamic) value["toolName"] = name;
             _parts.Add(_live[("tool", id)] = part = new(value));
         }
+        part.Cached = null;
         part.Value["state"] = state;
         Copy(chunk, part.Value, "input", "output", "errorText", "providerExecuted", "preliminary", "title", "toolMetadata");
         if (PortableConversations.Value(chunk, "providerMetadata") is { ValueKind: JsonValueKind.Object } metadata)
@@ -128,19 +167,11 @@ public sealed class ReplyAccumulator(CatalogItem model, ChatTarget target, DateT
         {
             ["model"] = model.Id, ["timestamp"] = PortableConversations.Timestamp(timestamp)
         };
+        if (_nativeUsage.Count != 0) metadata["usage"] = JsonSerializer.SerializeToElement(_nativeUsage);
         if (ReplyIdentity.ProviderId(target, model) is { } provider) metadata["provider"] = provider;
         if (!completed) metadata["streaikWindows"] = new { partial = true };
         var parts = new List<UIMessagePart>();
-        foreach (var part in _parts)
-        {
-            var value = (JsonObject)part.Value.DeepClone();
-            if (part.Text is { } text)
-            {
-                value["text"] = text.ToString();
-                value["state"] = completed || part.Ended ? "done" : "streaming";
-            }
-            parts.Add(PortableConversations.Part(JsonSerializer.SerializeToElement(value)));
-        }
+        foreach (var part in _parts) parts.Add(part.Snapshot(completed));
         return new() { Id = _id, Role = Role.assistant, Parts = parts, Metadata = metadata };
     }
 

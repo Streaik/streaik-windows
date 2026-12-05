@@ -18,6 +18,18 @@ internal static class LocalToolWire
 
     internal static IEnumerable<ToolInvocationPart> Invocations(IEnumerable<UIMessagePart> parts) => parts.Select(Invocation).OfType<ToolInvocationPart>();
 
+    internal static UIMessagePart FilterPart(UIMessagePart part, ToolOutputPreferences preferences)
+    {
+        var json = PortableConversations.Element(part);
+        var output = PortableConversations.Value(json, "output");
+        if (PortableConversations.String(json, "state") != "output-available" || output.ValueKind != JsonValueKind.Object) return part;
+        var filtered = preferences.Filter(output);
+        if (filtered.Equals(output)) return part;
+        var fields = ToolOutputView.Fields(json, "output");
+        fields["output"] = filtered;
+        return PortableConversations.Part(JsonSerializer.SerializeToElement(fields));
+    }
+
     internal static bool Replay(ChatProtocol protocol, UIMessage message, ToolInvocationPart part, string model, IReadOnlyList<LocalTool> tools) =>
         message.Role == Role.assistant && PortableConversations.MetadataString(message, ProtocolField) == protocol.Path()
         && message.Metadata?.ContainsKey("streaikWindows") != true
@@ -26,7 +38,7 @@ internal static class LocalToolWire
         && part.State is "output-available" or "output-error" && (protocol != ChatProtocol.ApiChat || part.Approval?.Approved == true);
 
     internal static object NativeRequest(ChatProtocol protocol, string model, Conversation conversation, List<string> context,
-        IReadOnlyList<LocalTool> tools, Func<UIMessagePart, UIMessage, bool> replay)
+        IReadOnlyList<LocalTool> tools, Func<UIMessagePart, UIMessage, bool> replay, ToolOutputPreferences? toolOutput = null)
     {
         var messages = new List<object>();
         var system = context.ToList();
@@ -36,7 +48,8 @@ internal static class LocalToolWire
 
         foreach (var message in conversation.Messages)
         {
-            var parts = message.Parts.Where(part => replay(part, message)).ToArray();
+            var parts = message.Parts.Where(part => replay(part, message))
+                .Select(part => toolOutput is not null && IsInvocation(part) ? FilterPart(part, toolOutput) : part).ToArray();
             var text = string.Join("\n\n", parts.Where(part => part.Type == "text").Select(PartText));
             var calls = Invocations(parts).ToArray();
             var role = message.Role.ToString();

@@ -16,12 +16,24 @@ public sealed class Preferences
     public ChatTarget Target { get; set; } = ChatTarget.Gateway;
     public ChatProtocol GatewayProtocol { get; set; } = ChatProtocol.ApiChat;
     public ChatProtocol AgentProtocol { get; set; } = ChatProtocol.ApiChat;
+    public bool Dictate { get; set; } = true;
+    public bool ShowContextSize { get; set; } = true;
+    public bool ShowMessageTokens { get; set; } = true;
+    public bool ShowProviderLogo { get; set; } = true;
+    public bool ShowMetrics { get; set; }
+    public bool ShowDecisions { get; set; }
+    public ToolOutputPreferences ToolOutput { get; set; } = new();
 }
 
 public sealed class LocalState(string editionDirectory)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    public Preferences ReadPreferences() => Read<Preferences>(Path.Combine(editionDirectory, "settings.json")) ?? new();
+    public Preferences ReadPreferences()
+    {
+        var preferences = Read<Preferences>(Path.Combine(editionDirectory, "settings.json")) ?? new();
+        preferences.ToolOutput ??= new();
+        return preferences;
+    }
     public void Save(Preferences preferences) => Write(Path.Combine(editionDirectory, "settings.json"), preferences);
     public Dictionary<string, AppAgentChoice> ReadAgentChoices(string profile) => Read<Dictionary<string, AppAgentChoice>>(AgentChoicesPath(profile)) ?? [];
     public void SaveAgentChoices(string profile, Dictionary<string, AppAgentChoice> choices) => Write(AgentChoicesPath(profile), choices);

@@ -1,0 +1,238 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Streaik.Client;
+using Streaik.Vercel.Models;
+using Windows.ApplicationModel.DataTransfer;
+using Icon = FluentIcons.Common.Icon;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow
+{
+    private sealed class ReplyView(ChatTarget target, string? model, string? provider)
+    {
+        public ChatTarget Target { get; } = target;
+        public string? Model { get; } = model;
+        public string? Provider { get; } = provider;
+        public StackPanel Root { get; } = new() { Spacing = 6 };
+        public Grid Header { get; } = new();
+        public StackPanel Body { get; } = new() { Spacing = 8 };
+        public StackPanel Actions { get; } = new() { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
+        public StackPanel Badges { get; } = new() { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
+        public Dictionary<int, ActivityCard> Activities { get; } = [];
+        public Dictionary<int, ReplyTextView> Text { get; } = [];
+        public TextBlock Placeholder { get; } = Caption("Waiting for reply…");
+        public TextBlock Summary { get; } = Caption("");
+        public UIMessage? Message;
+        public bool Live = true;
+        public bool FoldTrailing;
+        public bool? ProviderLogo;
+        public string? CopyText;
+        public ReplyUsage? Usage;
+        public Button Copy = null!;
+    }
+
+    private sealed class ReplyTextView
+    {
+        public ContentControl Root { get; } = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
+        private string? _lastText;
+        private bool _lastFormatted;
+
+        public void Update(string text, bool formatted)
+        {
+            if (text == _lastText && formatted == _lastFormatted) return;
+            _lastText = text;
+            _lastFormatted = formatted;
+            if (!formatted && Root.Content is TextBlock existing) existing.Text = text;
+            else Root.Content = (formatted ? ReplyMarkdown.Render(text) : null) ?? SelectableText(text);
+        }
+    }
+
+    private ReplyView AppendReply(ChatTarget target, string? modelId, string? providerId)
+    {
+        var view = new ReplyView(target, modelId, providerId);
+        UpdateReplyHeader(view);
+        view.Body.Children.Add(view.Placeholder);
+        view.Copy = IconButton("Copy reply", Icon.Copy, (_, _) => CopyReply(view));
+        view.Copy.Width = 36;
+        view.Copy.Height = 32;
+        view.Copy.Visibility = Visibility.Collapsed;
+        view.Actions.Children.Add(view.Copy);
+        view.Actions.Children.Add(view.Badges);
+        view.Actions.Visibility = Visibility.Collapsed;
+        view.Root.Children.Add(view.Header);
+        view.Root.Children.Add(view.Body);
+        view.Root.Children.Add(view.Actions);
+        view.Root.SizeChanged += (_, args) =>
+        {
+            view.Actions.Orientation = args.NewSize.Width < 390 ? Orientation.Vertical : Orientation.Horizontal;
+            view.Badges.Orientation = args.NewSize.Width < 320 ? Orientation.Vertical : Orientation.Horizontal;
+        };
+        _replyViews.Add(view);
+        _turns.Children.Add(view.Root);
+        return view;
+    }
+
+    private void UpdateReplyHeader(ReplyView view)
+    {
+        if (view.ProviderLogo == _preferences.ShowProviderLogo) return;
+        view.ProviderLogo = _preferences.ShowProviderLogo;
+        view.Header.Children.Clear();
+        if (view.Header.ColumnDefinitions.Count == 0)
+        {
+            view.Header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            view.Header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        }
+        var label = BodyText(ReplyIdentity.DisplayModelId(view.Target, view.Model, view.Provider, false) ?? "Assistant");
+        label.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
+        label.VerticalAlignment = VerticalAlignment.Center;
+        if (view.Model is { Length: > 0 } modelId)
+        {
+            ToolTipService.SetToolTip(label, modelId);
+            AutomationProperties.SetName(label, modelId);
+            if (_preferences.ShowProviderLogo && view.Provider is { } providerId && ProviderDirectory.Find(providerId) is { } provider)
+                view.Header.Children.Add(new ProviderLogo(provider, visible =>
+                    label.Text = ReplyIdentity.DisplayModelId(view.Target, modelId, providerId, visible)!));
+        }
+        Grid.SetColumn(label, 1);
+        view.Header.Children.Add(label);
+    }
+
+    private void UpdateReply(ReplyView view, UIMessage message, bool live, bool foldTrailing)
+    {
+        view.Message = message;
+        view.Live = live;
+        view.FoldTrailing = foldTrailing;
+        var groups = ChatTranscript.Group(message, _preferences.ShowDecisions, foldTrailing);
+        var completeText = !live && !PortableConversations.WasInterrupted(message);
+        var visuals = new List<UIElement>();
+        foreach (var group in groups)
+        {
+            if (group is ReplyText text)
+            {
+                if (!view.Text.TryGetValue(text.Start, out var textView)) view.Text[text.Start] = textView = new();
+                textView.Update(text.Text, completeText);
+                visuals.Add(textView.Root);
+            }
+            else if (group is ReplyActivity activity)
+            {
+                if (!view.Activities.TryGetValue(activity.Start, out var card)) view.Activities[activity.Start] = card = new();
+                // Folding may merge two cards. Keep the selected page if the earlier card was following live activity.
+                if (card.SelectedPart is null)
+                    card.SelectedPart = view.Activities.Values.Select(other => other.SelectedPart)
+                        .FirstOrDefault(selected => selected is int part && activity.Pages.Any(page => page.Index == part));
+                card.Update(activity.Pages, !live);
+                visuals.Add(card.Root);
+            }
+        }
+
+        if (!live && PartSummary(message) is { } summary)
+        {
+            view.Summary.Text = summary;
+            visuals.Add(view.Summary);
+        }
+        if (live && visuals.Count == 0) visuals.Add(view.Placeholder);
+        var children = view.Body.Children;
+        for (var i = children.Count - 1; i >= 0; i--)
+            if (!visuals.Contains(children[i])) children.RemoveAt(i);
+        for (var i = 0; i < visuals.Count; i++)
+        {
+            if (i < children.Count && children[i] == visuals[i]) continue;
+            children.Remove(visuals[i]);
+            children.Insert(i, visuals[i]);
+        }
+
+        if (!live) view.CopyText = PortableConversations.Text(message);
+        view.Copy.Visibility = view.CopyText is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        var usage = ReplyUsage.From(message);
+        if (usage != view.Usage)
+        {
+            view.Usage = usage;
+            UpdateReplyBadges(view);
+        }
+        view.Actions.Visibility = view.Copy.Visibility == Visibility.Visible || view.Badges.Children.Count != 0 ? Visibility.Visible : Visibility.Collapsed;
+        view.Root.Visibility = visuals.Count != 0 || view.Actions.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void CopyReply(ReplyView view)
+    {
+        if (view.CopyText is not { Length: > 0 } text) return;
+        try
+        {
+            var data = new DataPackage();
+            data.SetText(text);
+            Clipboard.SetContent(data);
+            ToolTipService.SetToolTip(view.Copy, "Copied reply");
+            AutomationProperties.SetItemStatus(view.Copy, "Copied");
+        }
+        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        { SetStatus("Windows could not copy the reply."); }
+    }
+
+    private void UpdateReplyBadges(ReplyView view)
+    {
+        view.Badges.Children.Clear();
+        if (view.Usage is not { } usage) return;
+        if (_preferences.ShowMessageTokens && (usage.Total ?? usage.Input ?? usage.Output) is { } tokens)
+        {
+            var label = usage.Total is not null ? "Total tokens" : usage.Input is not null ? "Input tokens" : "Output tokens";
+            var details = new List<string>();
+            if (usage.Total is not null && usage.Input is { } input) details.Add($"{input:N0} input");
+            if (usage.Total is not null && usage.Output is { } output) details.Add($"{output:N0} output");
+            if (details.Count != 0) label += $" ({string.Join(" · ", details)})";
+            AddBadge(Icon.NumberSymbol, label, $"{tokens:N0}");
+        }
+        if (usage.Cost is { } cost) AddBadge(Icon.Money, "Estimated cost. Actual costs may vary.", $"{cost:0.00######}");
+        if (!_preferences.ShowMetrics) return;
+        if (usage.TimeToFirstToken is { } ttft) AddBadge(Icon.Timer, "Time to first token", $"{ttft:0.##} s");
+        if (usage.TokensPerSecond is { } tps) AddBadge(Icon.TopSpeed, "Tokens per second", $"{tps:N0} tok/s");
+
+        void AddBadge(Icon icon, string label, string text)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            var graphic = FluentIconOf(icon);
+            graphic.FontSize = 14;
+            graphic.VerticalAlignment = VerticalAlignment.Center;
+            content.Children.Add(graphic);
+            var caption = Caption(text);
+            AutomationProperties.SetName(caption, $"{label}: {text}");
+            content.Children.Add(caption);
+            var badge = new Border { Style = (Style)Application.Current.Resources["ChatBadgeStyle"], Child = content, VerticalAlignment = VerticalAlignment.Center };
+            ToolTipService.SetToolTip(badge, label);
+            view.Badges.Children.Add(badge);
+        }
+    }
+
+    private void RefreshChatPresentation()
+    {
+        var follow = IsFollowingTranscript();
+        foreach (var view in _replyViews)
+        {
+            UpdateReplyHeader(view);
+            view.Usage = null; // Rebuild the badges with the new visibility settings.
+            if (view.Message is { } message) UpdateReply(view, message, view.Live, view.FoldTrailing);
+        }
+        RefreshContextSize();
+        if (follow) FollowTranscript();
+    }
+
+    private void RefreshContextSize()
+    {
+        if (_contextSize is null) return;
+        _contextSize.Visibility = Visibility.Collapsed;
+        if (!_preferences.ShowContextSize) return;
+        for (var i = _conversation.Messages.Count - 1; i >= 0; i--)
+        {
+            var turn = _conversation.Messages[i];
+            if (turn.Role != Role.assistant || ReplyUsage.From(turn).Total is not { } used) continue;
+            var id = PortableConversations.MetadataString(turn, "model");
+            if (_models.FirstOrDefault(model => model.Id == id)?.ContextWindow is > 0 and var window)
+            {
+                _contextSize.Text = $"Context: {used:N0} / {window:N0} tokens";
+                _contextSize.Visibility = Visibility.Visible;
+            }
+            break;
+        }
+    }
+}

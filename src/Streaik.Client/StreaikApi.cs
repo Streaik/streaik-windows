@@ -104,7 +104,8 @@ public sealed class StreaikApi(HttpClient http, Uri root,
     public async IAsyncEnumerable<string> StreamChatAsync(ChatProtocol protocol, CatalogItem model,
         Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken, RequestContext? context = null,
         ReplyAccumulator? reply = null, string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic,
-        IReadOnlyList<LocalTool>? tools = null, LocalToolContext? toolContext = null)
+        IReadOnlyList<LocalTool>? tools = null, LocalToolContext? toolContext = null,
+        ToolOutputPreferences? toolOutput = null, Action? onProgress = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
@@ -119,7 +120,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         for (var round = 0; ; round++)
         {
             var native = enabled.Length != 0 && protocol != ChatProtocol.ApiChat ? new NativeToolCalls(protocol) : null;
-            await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native))
+            await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress))
                 yield return delta;
 
             if (enabled.Length == 0 || reply is null) yield break;
@@ -128,6 +129,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
             var calls = LocalToolWire.Invocations(reply.Snapshot(true).Parts)
                 .Where(part => part.ProviderExecuted != true && part.State is "input-available" or "approval-requested").ToArray();
             if (calls.Length == 0) yield break;
+            onProgress?.Invoke();
             if (round >= 8 || calls.Length > NativeToolCalls.MaxCalls || executed.Count + calls.Length > 32)
                 throw new ClientFailure("The reply reached its local tool limit.");
             // Validate the entire batch first, before any side effects. Only fresh, declared calls from this stream can execute.
@@ -143,17 +145,19 @@ public sealed class StreaikApi(HttpClient http, Uri root,
             {
                 var (output, error) = await LocalPlugins.ExecuteAsync(definitions[LocalToolWire.Name(call)], (JsonElement)call.Input!, toolContext!, token);
                 reply.SetLocalToolResult(call.ToolCallId, output, error, protocol);
+                onProgress?.Invoke();
             }
             conversation.Messages.Add(reply.Snapshot(true));
             reply.Reset();
+            onProgress?.Invoke();
         }
     }
 
     private async IAsyncEnumerable<string> StreamRoundAsync(ChatProtocol protocol, CatalogItem model, Conversation conversation,
         [EnumeratorCancellation] CancellationToken token, RequestContext? context, ReplyAccumulator? reply, string? instructions,
-        ChatToolChoice toolChoice, IReadOnlyList<LocalTool> tools, NativeToolCalls? native)
+        ChatToolChoice toolChoice, IReadOnlyList<LocalTool> tools, NativeToolCalls? native, ToolOutputPreferences? toolOutput, Action? onProgress)
     {
-        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools);
+        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, protocol.Path()))
         {
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)
@@ -192,6 +196,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
                 native?.Apply(item);
                 var (delta, finished) = ChatWire.Receive(protocol, item, reply);
                 terminal |= finished;
+                onProgress?.Invoke();
                 if (!string.IsNullOrEmpty(delta)) yield return delta;
             }
         }
