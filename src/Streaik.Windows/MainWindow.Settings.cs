@@ -201,7 +201,7 @@ public sealed partial class MainWindow
             switches.Add(toggle);
         }
         tools.Children.Add(CompactToolSwitches(switches));
-        var supported = ChatRoutes.SupportsToolChoice(_conversation.Target);
+        var supported = ActiveChatRoute is { } route && ChatRoutes.SupportsToolChoice(route.Target);
         var choices = new ComboBox
         {
             ItemsSource = new[] { "Automatic", "None" }, IsEnabled = supported && _turn is null,

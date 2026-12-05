@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
     private string _status = "";
     private IReadOnlyList<CatalogItem> _models = [];
     private IReadOnlyList<CatalogItem> _agents = [];
+    private bool _agentCatalogReady;
     private Conversation _conversation = new();
 
     public MainWindow()
@@ -41,18 +42,12 @@ public sealed partial class MainWindow : Window
         try { _preferences = _state.ReadPreferences(); }
         catch (IOException) { _preferences = new(); _status = "Windows could not read the local settings."; }
         _preferences.PinnedPages ??= [];
-#if STREAIK_CLOUD
-        _preferences.Target = ChatTarget.Gateway;
-#else
-        if (!Enum.IsDefined(_preferences.Target)) _preferences.Target = ChatTarget.Gateway;
-#endif
         if (!Enum.IsDefined(_preferences.GatewayProtocol)) _preferences.GatewayProtocol = ChatProtocol.ApiChat;
         if (!Enum.IsDefined(_preferences.AgentProtocol)) _preferences.AgentProtocol = ChatProtocol.ApiChat;
         _edition = new(directory, _preferences);
         LoadImagePreferences();
         LoadAgentCatalog();
         LoadAgentChoices();
-        _conversation.Target = _preferences.Target;
         ApplyTheme();
         RenderRail();
         BuildChat();
@@ -81,6 +76,8 @@ public sealed partial class MainWindow : Window
         _refreshSkillsConnection?.Invoke();
         _refreshImagePage?.Invoke();
         CancelAppAgentRequests();
+        _agentCatalogReady = false;
+        ClearChatAgentDetails();
         RefreshChatControls();
         var previousProfile = _edition.Profile;
         SetStatus("Connecting…");
@@ -90,7 +87,11 @@ public sealed partial class MainWindow : Window
             await (action is null ? _edition.StartAsync(_lifetime.Token) : action(_lifetime.Token));
             if (_closed) return;
             _models = _agents = [];
-            await Task.WhenAll(LoadCatalogAsync(_edition.Gateway, items => _models = items), LoadCatalogAsync(_edition.Agents, items => _agents = items));
+            await Task.WhenAll(LoadCatalogAsync(_edition.Gateway, items => _models = items), LoadCatalogAsync(_edition.Agents, items =>
+            {
+                _agents = items;
+                _agentCatalogReady = true;
+            }));
 #if STREAIK_CLOUD
             SetStatus(_edition.Gateway is null ? "Add a provider key in Settings → API keys to start chatting through the cloud Gateway."
                 : _models.Count == 0 ? "The cloud Gateway returned no models. Check your provider keys." : "");
@@ -113,9 +114,11 @@ public sealed partial class MainWindow : Window
                 {
                     LoadAgentChoices();
                     HistoryTransferStatus.Text = "";
+                    RestoreChatMode(new());
                     ResetConversation();
                     ResetImagesForProfile();
                 }
+                LoadChatAgentDetails();
                 RenderAccount();
                 RefreshHistory();
                 if (_page == "chat") RefreshChatControls();
@@ -211,14 +214,13 @@ public sealed partial class MainWindow : Window
         var menu = new MenuFlyoutSubItem { Text = "Route", IsEnabled = _turn is null && !_connecting };
         if (_page == "chat")
         {
-#if !STREAIK_CLOUD
-            AddRouteGroup(ChatTarget.Agents);
-#endif
+            menu.IsEnabled = CanChangeConnection;
             AddRouteGroup(ChatTarget.Gateway);
+            if (CanUseHostedRoute) AddRouteGroup(ChatTarget.Agents);
 #if STREAIK_BYOK
             menu.Items.Add(new MenuFlyoutSubItem { Text = "Direct (not available yet)", IsEnabled = false });
 #endif
-            if (_preferences.Target == ChatTarget.Gateway)
+            if (ActiveChatRoute?.Target == ChatTarget.Gateway)
                 menu.Items.Add(new MenuFlyoutSubItem { Text = "Decisions (not available yet)", IsEnabled = false });
         }
         else if (_page == "images")
@@ -248,7 +250,7 @@ public sealed partial class MainWindow : Window
                 var item = new RadioMenuFlyoutItem
                 {
                     Text = "/" + route.Path(), GroupName = "Chat route",
-                    IsChecked = target == _preferences.Target && route == Protocol(target)
+                    IsChecked = ActiveChatRoute == new AgentChatRoute(target, route)
                 };
                 item.Click += (_, _) => SelectRoute(target, route);
                 group.Items.Add(item);
@@ -258,22 +260,17 @@ public sealed partial class MainWindow : Window
     }
 
     private bool CanChangeConnection => !_connecting && _turn is null && !_generating;
-    private ChatProtocol Protocol(ChatTarget target) => target == ChatTarget.Agents ? _preferences.AgentProtocol : _preferences.GatewayProtocol;
 
     private void SelectRoute(ChatTarget target, ChatProtocol route)
     {
-        if (!CanChangeConnection) return;
-        _preferences.Target = target;
-        if (target == ChatTarget.Agents) _preferences.AgentProtocol = route; else _preferences.GatewayProtocol = route;
-        if (_conversation.Target != target)
+        if (!CanChangeConnection || ChatApi(target) is null || target == ChatTarget.Agents && !CanUseHostedRoute) return;
+        if (_agentMode) _requestedAgentRoute = new(target, route);
+        else
         {
-            ResetWelcome();
-            if (_conversation.Messages.Count > 0) ResetConversation();
+            _preferences.GatewayProtocol = route;
+            SavePreferences();
         }
-        _conversation.Target = target;
-        SavePreferences();
         RefreshChatControls();
-        QueueWelcome();
     }
 
     private void ShowPage(string page)
@@ -336,11 +333,9 @@ public sealed partial class MainWindow : Window
                 row.Click += (_, _) =>
                 {
                     if (!CanChangeConnection) return;
+                    ResetWelcome();
                     _conversation = entry;
-#if STREAIK_CLOUD
-                    _conversation.Target = ChatTarget.Gateway;
-#endif
-                    _preferences.Target = _conversation.Target;
+                    RestoreChatMode(entry);
                     _prompt.Text = "";
                     RenderTurns();
                     ShowPage("chat");

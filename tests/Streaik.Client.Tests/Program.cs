@@ -171,6 +171,7 @@ Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn
 await LocalToolChecks.RunAsync();
 await ChatActivityChecks.RunAsync(model, token);
 await ImageChecks.RunAsync(token);
+await AgentChatChecks.RunAsync(token);
 
 using (var http = new HttpClient(new FakeHandler((request, _) =>
 {

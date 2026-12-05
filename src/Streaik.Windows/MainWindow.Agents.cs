@@ -39,14 +39,12 @@ public sealed partial class MainWindow
     private CatalogItem? FindAgentModel(AppAgentEntry? agent, string role) => AppAgentCatalog.PickModel(agent,
         role == AppAgentRole.Image ? _models.Where(m => m.Type == "image") : _models.Where(ChatOptionsForGateway));
 
-    private CatalogItem? AssignedChatModel() => _conversation.Target == ChatTarget.Gateway
-        ? FindAgentModel(ResolveAppAgent(AppAgentRole.Chat), AppAgentRole.Chat) : null;
+    private CatalogItem? AssignedChatModel() => FindAgentModel(ResolveAppAgent(AppAgentRole.Chat), AppAgentRole.Chat);
 
     private string? ActiveChatInstructions(CatalogItem selected)
     {
-        if (_conversation.Target != ChatTarget.Gateway) return null;
         if (_chatAgentSelection is { } active && active.Chat == _conversation && active.Model == selected.Id) return active.Instructions;
-        if (_conversation.Model is not null || ResolveAppAgent(AppAgentRole.Chat) is not { } entry
+        if (_selectedModelId is not null || ResolveAppAgent(AppAgentRole.Chat) is not { } entry
             || FindAgentModel(entry, AppAgentRole.Chat)?.Id != selected.Id) return null;
         _chatAgentSelection = (_conversation, selected.Id, entry.Definition.Instructions);
         return entry.Definition.Instructions;
@@ -72,7 +70,7 @@ public sealed partial class MainWindow
         var conversation = _conversation;
         if (_closed || _connecting || _page != "chat" || _welcome is null || _welcomeAttempt == conversation) return;
         ResetWelcome();
-        if (conversation.Messages.Count != 0 || conversation.Target != ChatTarget.Gateway || _edition.Profile is not { } profile
+        if (conversation.Messages.Count != 0 || _agentMode || _edition.Profile is not { } profile
             || _edition.Gateway is not { } api || ResolveAppAgent(AppAgentRole.Welcome) is not { } entry
             || FindAgentModel(entry, AppAgentRole.Welcome) is not { } model || CaptureContext(ChatTarget.Gateway) is not { } context) return;
         _welcomeAttempt = conversation;
@@ -85,7 +83,7 @@ public sealed partial class MainWindow
             {
                 var result = await AppAgentText.RunAsync(AppAgentRole.Welcome, entry, api, model, context, "Welcome the user to the app.", request.Token);
                 if (result is not null && !request.IsCancellationRequested && !_closed && _welcomeRequest == request
-                    && _edition.Profile == profile && _conversation == conversation && conversation.Target == ChatTarget.Gateway && conversation.Messages.Count == 0)
+                    && _edition.Profile == profile && _conversation == conversation && !_agentMode && conversation.Messages.Count == 0)
                     _welcome.Text = result;
             }
             finally { if (_welcomeRequest == request) _welcomeRequest = null; request.Dispose(); }

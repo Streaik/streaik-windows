@@ -50,10 +50,16 @@ public sealed partial class MainWindow
     private void StartCatalogChat(ChatTarget target, CatalogItem item)
     {
         if (!CanChangeConnection) return;
-        _preferences.Target = target;
+        var hosted = target == ChatTarget.Agents;
+        _agentMode = hosted;
+        if (hosted)
+        {
+            _selectedAgentKey = RemoteAgentPrefix + item.Id;
+            _requestedAgentRoute = new(ChatTarget.Agents, ChatProtocol.ApiChat);
+        }
         ResetConversation();
-        _conversation.Model = item.Id;
-        SavePreferences();
+        if (!hosted) _selectedModelId = item.Id;
+        LoadChatAgentDetails();
         ShowPage("chat");
         _prompt.Focus(FocusState.Programmatic);
     }

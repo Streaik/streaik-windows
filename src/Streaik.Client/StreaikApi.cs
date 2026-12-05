@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Streaik.Vercel.Models;
 
 namespace Streaik.Client;
@@ -105,8 +106,10 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken, RequestContext? context = null,
         ReplyAccumulator? reply = null, string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic,
         IReadOnlyList<LocalTool>? tools = null, LocalToolContext? toolContext = null,
-        ToolOutputPreferences? toolOutput = null, Action? onProgress = null)
+        ToolOutputPreferences? toolOutput = null, Action? onProgress = null, AppAgentDefinition? inlineAgent = null)
     {
+        if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
+            throw new ArgumentException("Inline agents require the Agents route.", nameof(inlineAgent));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
@@ -120,7 +123,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         for (var round = 0; ; round++)
         {
             var native = enabled.Length != 0 && protocol != ChatProtocol.ApiChat ? new NativeToolCalls(protocol) : null;
-            await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress))
+            await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress, inlineAgent))
                 yield return delta;
 
             if (enabled.Length == 0 || reply is null) yield break;
@@ -155,9 +158,17 @@ public sealed class StreaikApi(HttpClient http, Uri root,
 
     private async IAsyncEnumerable<string> StreamRoundAsync(ChatProtocol protocol, CatalogItem model, Conversation conversation,
         [EnumeratorCancellation] CancellationToken token, RequestContext? context, ReplyAccumulator? reply, string? instructions,
-        ChatToolChoice toolChoice, IReadOnlyList<LocalTool> tools, NativeToolCalls? native, ToolOutputPreferences? toolOutput, Action? onProgress)
+        ChatToolChoice toolChoice, IReadOnlyList<LocalTool> tools, NativeToolCalls? native, ToolOutputPreferences? toolOutput, Action? onProgress,
+        AppAgentDefinition? inlineAgent)
     {
         var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput);
+        if (inlineAgent is not null)
+        {
+            var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
+            body.Remove("model");
+            body["agent"] = JsonNode.Parse(inlineAgent.ToJson().GetRawText());
+            payload = body;
+        }
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, protocol.Path()))
         {
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)

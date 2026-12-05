@@ -22,17 +22,50 @@ public sealed class Conversation
             .Select(m => ParseDate(PortableConversations.MetadataString(m, "timestamp"))).FirstOrDefault(t => t.HasValue) ?? DateTimeOffset.UnixEpoch;
         set => Set("updatedAt", PortableConversations.Timestamp(value));
     }
+    private const string WindowsHints = "streaikWindows";
+    private const string ReplyTarget = "streaikWindowsChatTarget";
+
     [JsonIgnore] public ChatTarget Target
     {
-        get => Metadata?.TryGetValue("streaikWindows", out var hints) == true && PortableConversations.String(hints, "target") == "agents"
-            ? ChatTarget.Agents : ChatTarget.Gateway;
-        set
+        get => Hint("target") == "agents" ? ChatTarget.Agents : ChatTarget.Gateway;
+        set => SetHint("target", value == ChatTarget.Agents ? "agents" : null);
+    }
+    [JsonIgnore] public string? AgentKey => Hint("agentKey") ?? (Target == ChatTarget.Agents && Model is { } id ? $"remote:{id}" : null);
+    [JsonIgnore] public ChatProtocol? AgentProtocol => AgentChatRoute.ParseTransport(Hint("agentProtocol"));
+
+    public ChatTarget TargetFor(UIMessage message) => PortableConversations.MetadataString(message, ReplyTarget) switch
+    {
+        "agents" => ChatTarget.Agents, "gateway" => ChatTarget.Gateway, _ => Target
+    };
+
+    public void SetChatSelection(AgentChatRoute route, string? agentKey, string model)
+    {
+        if (Target != route.Target)
         {
-            var hints = Get<Dictionary<string, JsonElement>>("streaikWindows") ?? [];
-            if (value == ChatTarget.Agents) hints["target"] = JsonSerializer.SerializeToElement("agents");
-            else hints.Remove("target");
-            Set("streaikWindows", hints.Count == 0 ? null : hints);
+            // Older turns inherit the conversation's route until it changes.
+            var prior = Target == ChatTarget.Agents ? "agents" : "gateway";
+            for (var i = 0; i < Messages.Count; i++)
+            {
+                var turn = Messages[i];
+                if (turn.Role != Role.assistant || PortableConversations.MetadataString(turn, ReplyTarget) is not null) continue;
+                if (turn.Metadata is { } metadata) metadata[ReplyTarget] = prior;
+                else Messages[i] = new() { Id = turn.Id, Role = turn.Role, Parts = turn.Parts, Metadata = new() { [ReplyTarget] = prior } };
+            }
         }
+        Target = route.Target;
+        SetHint("agentKey", agentKey);
+        SetHint("agentProtocol", agentKey is null ? null : route.Protocol.Path());
+        Model = model;
+    }
+
+    private string? Hint(string key) => Metadata?.TryGetValue(WindowsHints, out var hints) == true ? PortableConversations.String(hints, key) : null;
+
+    private void SetHint(string key, string? value)
+    {
+        var hints = Get<Dictionary<string, JsonElement>>(WindowsHints) ?? [];
+        if (value is null) hints.Remove(key);
+        else hints[key] = JsonSerializer.SerializeToElement(value);
+        Set(WindowsHints, hints.Count == 0 ? null : hints);
     }
     [JsonIgnore] public string OpeningText => string.Join(' ', string.Join(' ', (Messages.FirstOrDefault(m => m.Role == Role.user)?.Parts ?? [])
         .Where(p => p.Type == "text").Select(p => PortableConversations.String(PortableConversations.Element(p), "text")))

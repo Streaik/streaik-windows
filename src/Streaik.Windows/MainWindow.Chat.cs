@@ -23,6 +23,7 @@ public sealed partial class MainWindow
     private StackPanel _turns = null!;
     private TextBox _prompt = null!;
     private Button _model = null!;
+    private string? _selectedModelId;
     private Button _send = null!;
     private Button _stop = null!;
     private InfoBar _notice = null!;
@@ -40,8 +41,11 @@ public sealed partial class MainWindow
         return $"Included in export: {string.Join(", ", types)}.";
     }
 
-    private StreaikApi? ChatApi => _conversation.Target == ChatTarget.Agents ? _edition.Agents : _edition.Gateway;
-    private IEnumerable<CatalogItem> ChatOptions => _conversation.Target == ChatTarget.Agents ? _agents : _models.Where(ChatOptionsForGateway);
+    private StreaikApi? ChatApi(ChatTarget? target) => target switch
+    {
+        ChatTarget.Gateway => _edition.Gateway, ChatTarget.Agents => _edition.Agents, _ => null
+    };
+    private IEnumerable<CatalogItem> ChatModels => _models.Where(ChatOptionsForGateway);
 
     private void BuildChat()
     {
@@ -50,15 +54,16 @@ public sealed partial class MainWindow
         _chat.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         _chat.RowDefinitions.Add(new() { Height = GridLength.Auto });
 
-        _model = new DropDownButton { Margin = new(12, 8, 12, 8) };
-        AutomationProperties.SetName(_model, "Select model or agent");
-        _model.Flyout = CatalogPicker("Search models or agents", () => ChatOptions, entry =>
+        _model = new DropDownButton { MaxWidth = 310 };
+        AutomationProperties.SetName(_model, "Select model");
+        _model.Flyout = CatalogPicker("Search models", () => ChatModels, entry =>
         {
+            if (!CanChangeConnection) return;
             _chatAgentSelection = null;
-            _conversation.Model = entry.Id;
+            _selectedModelId = entry.Id;
             RefreshChatControls();
         });
-        _chat.Children.Add(_model);
+        _chat.Children.Add(BuildChatPickerBar());
 
         _chatBody = new Grid { Padding = new(20, 0, 20, 8) };
         _chatBody.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
@@ -126,18 +131,24 @@ public sealed partial class MainWindow
     private void RefreshChatControls()
     {
         if (_model is null || _send is null || _closed) return;
-        var selected = SelectedChatItem();
-        _model.Content = selected?.Name ?? (_conversation.Target == ChatTarget.Agents ? "Select agent" : "Select model");
-        _model.IsEnabled = CanChangeConnection && ChatApi is not null && ChatOptions.Any();
-        ToolTipService.SetToolTip(_model, $"{_conversation.Target} · /{Protocol(_conversation.Target).Path()}");
-        _send.IsEnabled = CanChangeConnection && ChatApi is not null && selected is not null && !string.IsNullOrWhiteSpace(_prompt.Text);
+        var route = ActiveChatRoute;
+        var selected = SelectedChatItem(route);
+        if (!_agentMode)
+        {
+            _model.Content = selected?.Name ?? "Select model";
+            _model.IsEnabled = CanChangeConnection && _edition.Gateway is not null && ChatModels.Any();
+            ToolTipService.SetToolTip(_model, $"Gateway · /{_preferences.GatewayProtocol.Path()}");
+        }
+        RefreshAgentChatControls(route, selected);
+        _send.IsEnabled = CanChangeConnection && ChatApi(route?.Target) is not null && selected is not null
+            && !string.IsNullOrWhiteSpace(_prompt.Text);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
         RefreshContextSize();
     }
 
-    private CatalogItem? SelectedChatItem() => _conversation.Model is { } model
-        ? ChatOptions.FirstOrDefault(m => m.Id == model) : AssignedChatModel() ?? ChatOptions.FirstOrDefault();
+    private CatalogItem? SelectedModelChatItem() => _selectedModelId is { } model
+        ? ChatModels.FirstOrDefault(m => m.Id == model) : AssignedChatModel() ?? ChatModels.FirstOrDefault();
 
     private void SetStatus(string message)
     {
@@ -153,7 +164,8 @@ public sealed partial class MainWindow
     {
         ResetWelcome();
         _chatAgentSelection = null;
-        _conversation = new() { Target = _preferences.Target };
+        _selectedModelId = null;
+        _conversation = new();
         _prompt.Text = "";
         RenderTurns();
         RefreshChatControls();
@@ -171,7 +183,7 @@ public sealed partial class MainWindow
             if (turn.Role == Role.user) AppendUserTurn(PortableConversations.Text(turn), PartSummary(turn));
             else if (turn.Role == Role.assistant)
             {
-                var reply = AppendReply(_conversation.Target, PortableConversations.MetadataString(turn, "model"),
+                var reply = AppendReply(_conversation.TargetFor(turn), PortableConversations.MetadataString(turn, "model"),
                     PortableConversations.MetadataString(turn, "provider"));
                 UpdateReply(reply, turn, live: false, foldTrailing: i + 1 == messages.Count || messages[i + 1].Role != Role.assistant);
             }
@@ -247,19 +259,23 @@ public sealed partial class MainWindow
 
     private async Task SendAsync()
     {
-        if (_connecting || _turn is not null || ChatApi is not { } api || SelectedChatItem() is not { } selected || _edition.Profile is not { } profile) return;
+        if (!CanChangeConnection || ActiveChatRoute is not { } route || ChatApi(route.Target) is not { } api
+            || SelectedChatItem(route) is not { } selected || _edition.Profile is not { } profile) return;
         var input = _prompt.Text.Trim();
         if (input.Length == 0) return;
 
         var conversation = _conversation;
         _welcomeRequest?.Cancel();
-        var context = _activeRequestContext = CaptureContext(conversation.Target);
+        var context = _activeRequestContext = CaptureContext(route.Target);
         var token = _turn = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var firstTurn = conversation.Messages.Count == 0;
-        var assembler = new ReplyAccumulator(selected, conversation.Target, DateTimeOffset.UtcNow);
-        var instructions = ActiveChatInstructions(selected);
+        var assembler = new ReplyAccumulator(selected, route.Target, DateTimeOffset.UtcNow);
+        var instructions = route.Target != ChatTarget.Gateway ? null
+            : _agentMode ? SelectedAgentDefinition?.Instructions : ActiveChatInstructions(selected);
+        var inlineAgent = route.Target == ChatTarget.Agents ? InlineChatAgent() : null;
         var completed = false;
-        conversation.Model = selected.Id;
+        if (!_agentMode) _selectedModelId = selected.Id;
+        conversation.SetChatSelection(route, _agentMode ? _selectedAgentKey : null, selected.Id);
         conversation.Messages.Add(PortableConversations.TextMessage(Role.user, input, timestamp: DateTimeOffset.UtcNow));
         _prompt.Text = "";
         AppendUserTurn(input);
@@ -276,8 +292,8 @@ public sealed partial class MainWindow
         var renderQueued = false;
         try
         {
-            await foreach (var _ in api.StreamChatAsync(Protocol(conversation.Target), selected, conversation, token.Token, context,
-                assembler, instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender)) { }
+            await foreach (var _ in api.StreamChatAsync(route.Protocol, selected, conversation, token.Token, context,
+                assembler, instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender, inlineAgent)) { }
             completed = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus("Reply stopped."); }

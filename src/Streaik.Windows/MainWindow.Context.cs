@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     private async Task ShowContextAsync()
     {
         if (!CanShowSettings) return;
-        var context = _activeRequestContext ?? CaptureContext(_conversation.Target);
+        var context = _activeRequestContext ?? (ActiveChatRoute is { } route ? CaptureContext(route.Target) : null);
         const string omitted = "Hosted Agents use their own instructions. Streaik doesn’t send this context on the Agents route.";
         var tabs = TopSections("Context sections",
         [

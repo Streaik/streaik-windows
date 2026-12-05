@@ -15,10 +15,19 @@ public sealed record AppAgentDefinition(string Name, string Description, string 
 {
     public AppAgentModel? Model { get; init; }
     public AppAgentModel[]? Models { get; init; }
+    public string? Transport { get; init; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
     [JsonIgnore] public IEnumerable<AppAgentModel> ConfiguredModels => Models is { Length: > 0 } ? Models : Model is { } model ? [model] : [];
 
     public JsonElement ToJson() => JsonSerializer.SerializeToElement(this, ChatWire.Json);
+
+    public static AppAgentDefinition? FromDetails(JsonElement details)
+    {
+        if (PortableConversations.Value(details, "agent") is not { ValueKind: JsonValueKind.Object } agent) return null;
+        var definition = agent.Deserialize<AppAgentDefinition>(ChatWire.Json);
+        return definition is not null && !string.IsNullOrWhiteSpace(definition.Name) && definition.Instructions is not null
+            && definition.ConfiguredModels.All(model => model is not null && !string.IsNullOrWhiteSpace(model.Id)) ? definition : null;
+    }
 }
 
 public sealed record AppAgentEntry(string Id, AppAgentDefinition Definition)
