@@ -1,16 +1,20 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
+using Windows.ApplicationModel.DataTransfer;
 using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
 
 internal sealed record CatalogCardData(string Title, string Id, string? Subtitle, string? Description,
     string Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
-    Action? Edit = null, Action? Delete = null);
+    Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null);
+
+internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 
 // The repeater creates only cards near the viewport and rebinds their data context on reuse.
 public sealed class CatalogCard : Grid
@@ -28,14 +32,28 @@ public sealed class CatalogCard : Grid
         // UniformGridLayout gives every skill the same height. Measure the full card once per page,
         // including a wrapped title, three description lines, version metadata, and the local actions.
         static void NoAction() { }
-        var sample = Build(new("Ag\nAg", "Version 1", null, "Ag\nAg\nAg", "Central", "Version 1", null,
+        return MeasureItemHeight(new("Ag\nAg", "Version 1", null, "Ag\nAg\nAg", "Central", "Version 1", null,
             NoAction, IconOnlyDetails: true, Edit: NoAction, Delete: NoAction));
+    }
+
+    internal static double MeasureModelItemHeight()
+    {
+        // A uniform row needs room for the full description even when its first card has no description or token badges.
+        static void NoAction() { }
+        return MeasureItemHeight(new("Ag\nAg", "model-id", "Provider", "Ag\nAg\nAg", "Transcription", "tag", null,
+            NoAction, NoAction, ModelLimits: new(int.MaxValue, int.MaxValue)));
+    }
+
+    private static double MeasureItemHeight(CatalogCardData item)
+    {
+        var sample = Build(item);
         sample.Measure(new(CatalogItemWidth, double.PositiveInfinity));
         return Math.Ceiling(sample.DesiredSize.Height) + 4; // Allow for layout rounding in each row.
     }
 
     private static Border Build(CatalogCardData item)
     {
+        var isModel = item.ModelLimits is not null;
         var layout = new Grid { RowSpacing = 8 };
         layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
@@ -61,43 +79,110 @@ public sealed class CatalogCard : Grid
         var name = Text(item.Title, "BodyStrongTextBlockStyle", 2);
         AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level2);
         identity.Children.Add(name);
-        identity.Children.Add(Text(item.Subtitle ?? item.Id, "CaptionTextBlockStyle", 1));
+        if (item.Subtitle is { } subtitle) identity.Children.Add(Text(subtitle, "CaptionTextBlockStyle", 1));
+        else if (!isModel) identity.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 1));
         Grid.SetColumn(identity, 1);
         header.Children.Add(identity);
         layout.Children.Add(header);
 
+        var badge = Text(item.Kind, "CaptionTextBlockStyle", 1);
+        badge.MaxWidth = 120;
+        var kind = new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = badge };
         var body = new StackPanel { Spacing = 6 };
-        if (item.Subtitle is not null) body.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 1));
+        if (isModel)
+        {
+            kind.HorizontalAlignment = HorizontalAlignment.Left;
+            body.Children.Add(kind);
+        }
+        else if (item.Subtitle is not null) body.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 1));
         if (!string.IsNullOrWhiteSpace(item.Description)) body.Children.Add(Text(item.Description, "BodyTextBlockStyle", 3));
         Grid.SetRow(body, 1);
         layout.Children.Add(body);
 
         var metadata = new Grid { ColumnSpacing = 8 };
-        metadata.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        metadata.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        var badge = Text(item.Kind, "CaptionTextBlockStyle", 1);
-        badge.MaxWidth = 120;
-        metadata.Children.Add(new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = badge });
-        if (item.Hint.Length > 0)
+        if (item.ModelLimits is { } limits)
         {
-            var hint = Text(item.Hint, "CaptionTextBlockStyle", 1);
-            hint.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(hint, 1);
-            metadata.Children.Add(hint);
+            if (limits.ContextWindow is int window) AddMetadata(TokenBadge(Icon.TextWordCount, "Context window", window), GridLength.Auto);
+            if (limits.MaxTokens is int limit) AddMetadata(TokenBadge(Icon.ArrowRight, "Max output", limit), GridLength.Auto);
+            var tokenBadgeCount = metadata.Children.Count;
+            if (tokenBadgeCount > 0) metadata.SizeChanged += (_, e) =>
+            {
+                // A single column can be narrower than MinItemWidth. Limit each badge so neither is pushed outside the card.
+                var spacing = metadata.ColumnSpacing * (metadata.Children.Count - 1);
+                var badgeWidth = Math.Max(0, Math.Floor((e.NewSize.Width - spacing) / tokenBadgeCount));
+                for (var i = 0; i < tokenBadgeCount; i++) ((FrameworkElement)metadata.Children[i]).MaxWidth = badgeWidth;
+            };
         }
+        else AddMetadata(kind, GridLength.Auto);
+        if (item.Hint.Length > 0)
+            AddMetadata(Text(item.Hint, "CaptionTextBlockStyle", 1), new(1, GridUnitType.Star));
         Grid.SetRow(metadata, 2);
         layout.Children.Add(metadata);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        actions.Children.Add(item.IconOnlyDetails
+        actions.Children.Add(isModel || item.IconOnlyDetails
             ? MainWindow.IconButton($"Details: {item.Title}", Icon.Info, (_, _) => item.ShowDetails())
             : ActionButton("Details", item.Title, item.ShowDetails));
-        if (item.StartChat is { } start) actions.Children.Add(ActionButton("Start chat", item.Title, start));
+        if (item.StartChat is { } start) actions.Children.Add(isModel
+            ? MainWindow.IconButton($"Start chat: {item.Title}", Icon.Chat, (_, _) => start())
+            : ActionButton("Start chat", item.Title, start));
+        if (isModel) actions.Children.Add(CopyModelIdButton(item.Id));
         if (item.Edit is { } edit) actions.Children.Add(MainWindow.IconButton($"Edit: {item.Title}", Icon.Edit, (_, _) => edit()));
         if (item.Delete is { } delete) actions.Children.Add(MainWindow.IconButton($"Delete: {item.Title}", Icon.Delete, (_, _) => delete()));
         Grid.SetRow(actions, 3);
         layout.Children.Add(actions);
         return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = layout };
+
+        void AddMetadata(FrameworkElement element, GridLength width)
+        {
+            element.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(element, metadata.ColumnDefinitions.Count);
+            metadata.ColumnDefinitions.Add(new() { Width = width });
+            metadata.Children.Add(element);
+        }
+    }
+
+    private static Border TokenBadge(Icon icon, string label, int count)
+    {
+        var content = new Grid { ColumnSpacing = 4 };
+        content.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        var graphic = new FluentIcons.WinUI.FluentIcon { Icon = icon, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAccessibilityView(graphic, AccessibilityView.Raw);
+        content.Children.Add(graphic);
+        var caption = Text($"{count:N0}", "CaptionTextBlockStyle", 1);
+        caption.VerticalAlignment = VerticalAlignment.Center;
+        var description = $"{label}: {caption.Text} tokens";
+        AutomationProperties.SetName(caption, description);
+        Grid.SetColumn(caption, 1);
+        content.Children.Add(caption);
+        var badge = new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = content };
+        ToolTipService.SetToolTip(badge, description);
+        return badge;
+    }
+
+    private static Button CopyModelIdButton(string id)
+    {
+        var button = MainWindow.IconButton($"Copy model ID: {id}", Icon.Copy);
+        var tip = new TextBlock { Text = $"Copy model ID\n{id}", TextWrapping = TextWrapping.Wrap };
+        ToolTipService.SetToolTip(button, tip);
+        button.Click += (_, _) =>
+        {
+            try
+            {
+                var data = new DataPackage();
+                data.SetText(id);
+                Clipboard.SetContent(data);
+                tip.Text = $"Copy model ID\n{id}";
+                AutomationProperties.SetItemStatus(button, "Copied");
+            }
+            catch (Exception error) when (error is COMException or UnauthorizedAccessException)
+            {
+                tip.Text = $"Windows could not copy the model ID.\n{id}";
+                AutomationProperties.SetItemStatus(button, "Copy failed");
+            }
+        };
+        return button;
     }
 
     private static Button ActionButton(string label, string title, Action action)

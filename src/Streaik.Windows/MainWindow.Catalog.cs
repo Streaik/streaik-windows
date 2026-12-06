@@ -21,7 +21,7 @@ public sealed partial class MainWindow
         var summary = BodyText("");
         summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
-        var scroll = CatalogScroll(heading.Text, 228, out var cards);
+        var scroll = CatalogScroll(heading.Text, providers ? 228 : CatalogCard.MeasureModelItemHeight(), out var cards);
         var results = new Grid { RowSpacing = 8 };
         results.RowDefinitions.Add(new() { Height = GridLength.Auto });
         results.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
@@ -115,14 +115,17 @@ public sealed partial class MainWindow
         var brand = providerId is null ? null : ProviderDirectory.Find(providerId);
         var provider = brand?.Name ?? providerId;
         var kind = ModelCapabilities.Type(model).Label;
+        var tags = string.Join(" · ", model.Tags.Where(tag => !string.IsNullOrWhiteSpace(tag)));
         var capabilities = string.Join(" · ", new[]
         {
             model.ContextWindow is int window ? $"{window:N0} context" : null,
-            model.MaxTokens is int limit ? $"{limit:N0} output" : null
-        }.Concat(model.Tags).Where(value => !string.IsNullOrWhiteSpace(value)));
-        return new(model.Name, model.Id, provider, model.Description, kind, capabilities, brand,
+            model.MaxTokens is int limit ? $"{limit:N0} output" : null,
+            tags
+        }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        return new(model.Name, model.Id, provider, model.Description, kind, tags, brand,
             async () => await ShowCatalogDetailsAsync(model.Name, model.Id, model.Description, kind, provider, capabilities),
-            ChatOptionsForGateway(model) ? () => StartCatalogChat(ChatTarget.Gateway, model) : null);
+            ChatOptionsForGateway(model) ? () => StartCatalogChat(ChatTarget.Gateway, model) : null,
+            ModelLimits: new(model.ContextWindow, model.MaxTokens));
     }
 
     private Task ShowCatalogDetailsAsync(string title, string id, string? description, string kind, string? subtitle, string hint)
