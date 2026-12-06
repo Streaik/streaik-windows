@@ -2,7 +2,10 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Streaik.Client;
 
 namespace Streaik.Windows;
@@ -26,7 +29,7 @@ public partial class App : Application
             window.Activate();
             await window.RunDecisionsSmokeAsync();
             window.Close();
-            File.WriteAllText(result, "Multi-pickers, Decisions settings, live progress, model/agent/route ordering, and transcript activity passed.");
+            File.WriteAllText(result, "Grouped model picking and clearing, Decisions settings, live progress, model/agent/route ordering, and reply badges passed.");
             Environment.Exit(0);
         }
         catch (Exception error)
@@ -75,6 +78,7 @@ internal sealed class Edition : IEditionSession
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/gateway/v1/models") return Response("""
                 {"data":[{"id":"openai/gpt-6-luna","name":"Luna","type":"language"},{"id":"openai/gpt-6.1-terra","name":"Terra","type":"language"},
+                {"id":"fireworks/accounts/team/model","type":"language"},
                 {"id":"openai/gpt-6-luna","name":"Decision model","type":"decision"}]}
                 """);
             if (path == "/agents/v1/models") return Response("""
@@ -109,10 +113,11 @@ internal sealed class Edition : IEditionSession
             {
                 fixture.Calls.Add("reply");
                 var text = body.GetRawText().Contains("Use beta instructions.") ? "Beta reply" : "Terra reply";
+                const string complete = """{"type":"response.completed","response":{"usage":{"input_tokens":5,"output_tokens":2},"metadata":{"gateway":{"cost":0,"ttft":0.25,"tps":8}}}}""";
                 return Response($$"""
                     data: {"type":"response.output_text.delta","item_id":"reply","output_index":0,"content_index":0,"delta":"{{text}}"}
 
-                    data: {"type":"response.completed"}
+                    data: {{complete}}
 
                     [DONE]
                     
@@ -133,6 +138,8 @@ public sealed partial class MainWindow
         await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);
         _appAgentChoices[AppAgentRole.Welcome] = new(false);
         _appAgentChoices[AppAgentRole.ConversationName] = new(false);
+        _preferences.ShowMetrics = true;
+        await CheckModelPickerAsync();
         var settings = (StackPanel)BuildDecisionSettings([]);
         var execution = (ComboBox)settings.Children[0];
         var route = (ToggleSwitch)settings.Children[1];
@@ -144,6 +151,7 @@ public sealed partial class MainWindow
         await WaitFor(() => _preferences.RouteDecision);
 
         await PickAsync(_model, "Luna", [Edition.Luna, Edition.Terra]);
+        Check(_modelCaption.Text == "Luna, Terra", "The model picker must summarize display names in selection order.");
         _prompt.Text = "Pick the answer model and route";
         await WaitFor(() => _send.IsEnabled);
         var turn = SendAsync();
@@ -182,13 +190,48 @@ public sealed partial class MainWindow
             "Stop must cancel the decision before dispatch and clear the progress row.");
     }
 
+    private async Task CheckModelPickerAsync()
+    {
+        _prompt.Text = "Draft";
+        await WaitFor(() => _modelCaption.Text != "Select model" && _send.IsEnabled);
+        var flyout = (Flyout)_model.Flyout;
+        var content = (StackPanel)flyout.Content;
+        var search = (TextBox)content.Children[0];
+        var list = (ListView)content.Children[1];
+        await OpenPickerAsync(flyout, _model);
+        await WaitFor(() => list.Items.Count == 3);
+        Check(list.ItemsSource is ICollectionView { CollectionGroups.Count: 2 } && list.GroupStyle.Count == 1,
+            "The native list did not group the model catalog by provider.");
+        search.Text = "Fireworks AI";
+        await WaitFor(() => list.Items.Count == 1);
+        Check(list.Items[0] is CatalogItem { Id: "fireworks/accounts/team/model", Name: "accounts/team/model" },
+            "Provider display name search or nested fallback label failed.");
+        list.SelectedItems.Add(list.Items[0]);
+        await ClosePickerAsync(flyout);
+        Check(_modelCaption.Text == "accounts/team/model", "The closed picker used the full ID instead of the fallback label.");
+
+        ((IInvokeProvider)new ButtonAutomationPeer(_clearModel).GetPattern(PatternInterface.Invoke)).Invoke();
+        await WaitFor(() => _modelCaption.Text == "Select model");
+        Check(_modelCandidates.Count == 0 && !_send.IsEnabled && _model.IsEnabled && _prompt.Text == "Draft",
+            "Clearing models must preserve the draft and disable sending until a model is picked.");
+        await OpenPickerAsync(flyout, _model);
+        await WaitFor(() => list.Items.Count == 3 && list.SelectedItems.Count == 0);
+        list.SelectedItems.Add(list.Items.OfType<CatalogItem>().Single(item => item.Id == Edition.Luna));
+        await ClosePickerAsync(flyout);
+        await WaitFor(() => _modelCaption.Text == "Luna" && _send.IsEnabled);
+        ResetConversation();
+        _prompt.Text = "New draft";
+        await WaitFor(() => _modelCaption.Text != "Select model" && _send.IsEnabled && _modelCandidates.Count == 0);
+        _prompt.Text = "";
+    }
+
     private async Task PickAsync(Button button, string firstSearch, string[] ids)
     {
         var flyout = (Flyout)button.Flyout;
         var content = (StackPanel)flyout.Content;
         var search = (TextBox)content.Children[0];
         var list = (ListView)content.Children[1];
-        flyout.ShowAt(button);
+        await OpenPickerAsync(flyout, button);
         await WaitFor(() => list.IsMultiSelectCheckBoxEnabled && list.Items.Count >= 2);
         var entries = list.Items.OfType<CatalogItem>().ToArray();
         list.SelectedItems.Add(entries.Single(item => item.Id == ids[0]));
@@ -197,7 +240,33 @@ public sealed partial class MainWindow
         list.SelectedItems.Add(list.Items[0]);
         search.Text = firstSearch;
         await WaitFor(() => list.Items.Count == 1 && list.SelectedItems.Count == 1);
-        flyout.Hide();
+        await ClosePickerAsync(flyout);
+    }
+
+    private static async Task OpenPickerAsync(Flyout flyout, Button button)
+    {
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnOpened(object? sender, object args) => opened.TrySetResult();
+        flyout.Opened += OnOpened;
+        try
+        {
+            flyout.ShowAt(button);
+            await opened.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally { flyout.Opened -= OnOpened; }
+    }
+
+    private static async Task ClosePickerAsync(Flyout flyout)
+    {
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnClosed(object? sender, object args) => closed.TrySetResult();
+        flyout.Closed += OnClosed;
+        try
+        {
+            flyout.Hide();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally { flyout.Closed -= OnClosed; }
     }
 
     private void CheckReply(string text, string[] titles)
@@ -206,6 +275,11 @@ public sealed partial class MainWindow
         Check(PortableConversations.Text(reply) == text && ChatTranscript.Group(reply, true, true).OfType<ReplyActivity>().Single().Pages
             .Select(page => page.Title).SequenceEqual(titles) && ChatTranscript.Group(reply, false, true).OfType<ReplyActivity>().Count() == 0,
             "Reply decision activity or visibility did not match the turn.");
+        var view = _replyViews.Last();
+        var badge = view.Header.Children.OfType<Border>().SingleOrDefault(child => child.Name == "AiGeneratedBadge");
+        Check(badge is { Child: TextBlock { Text: "Generated by AI" } } && Grid.GetColumn(badge) + 1 == Grid.GetColumn(view.Timestamp)
+            && view.Badges.Children.Count == 4 && view.Usage is { Cost: 0, TimeToFirstToken: 0.25, TokensPerSecond: 8 },
+            "The AI disclosure or the native usage badges were missing from the reply.");
     }
 
     private static async Task WaitFor(Func<bool> condition)

@@ -84,6 +84,17 @@ Check(ReplyIdentity.DisplayModelId(ChatTarget.Gateway, "OpenAI/org/model", "open
     && ReplyIdentity.DisplayModelId(ChatTarget.Gateway, "router/org/model", "openai", true) == "router/org/model"
     && ReplyIdentity.DisplayModelId(ChatTarget.Agents, "openai/agent-name", "openai", true) == "openai/agent-name"
     && ReplyIdentity.DisplayModelId(ChatTarget.Gateway, null, null, false) is null, "Reply header fallback or prefix handling failed.");
+var routedModel = new CatalogItem("fireworks/accounts/team/model", "fireworks/accounts/team/model", null, ["openai"], "language");
+Check(ModelPickerPresentation.Label(routedModel with { Name = " Model Display Name " }) == "Model Display Name"
+    && ModelPickerPresentation.Label(routedModel) == "accounts/team/model"
+    && ModelPickerPresentation.Label(routedModel with { Name = "  " }) == "accounts/team/model"
+    && ModelPickerPresentation.Label(routedModel with { Id = "unqualified", Name = "" }) == "unqualified"
+    && routedModel.Id == "fireworks/accounts/team/model", "Picker labels must not change routing IDs or strip nested ID segments.");
+Check(ModelPickerPresentation.ProviderLabel(ModelPickerPresentation.ProviderId(routedModel)) == "Fireworks AI"
+    && ModelPickerPresentation.ProviderLabel(ModelPickerPresentation.ProviderId(routedModel with { Id = "unqualified" })) == "OpenAI"
+    && ModelPickerPresentation.ProviderLabel(ModelPickerPresentation.ProviderId(routedModel with { Id = "custom/model" })) == "custom"
+    && ModelPickerPresentation.ProviderId(routedModel with { Id = "unqualified", Providers = ["openai", "fireworks"] }) is null,
+    "The picker did not resolve the gateway provider or a sensible fallback.");
 var tagged = model with { Tags = ["realtime"] };
 var image = model with { Type = "image" };
 var explicitRealtime = model with { Type = "realtime" };
@@ -147,6 +158,9 @@ foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
         using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
         var body = json.RootElement;
         Check(body.GetProperty("model").GetString() == model.Id, "Wrong model.");
+        if (target == ChatTarget.Gateway && protocol == ChatProtocol.ChatCompletions)
+            Check(body.GetProperty("stream_options").GetProperty("include_usage").GetBoolean(), "Chat Completions did not request final usage.");
+        else Check(!body.TryGetProperty("stream_options", out _), "Usage options leaked into other chat routes.");
         var choiceKey = protocol == ChatProtocol.ApiChat ? "toolChoice" : "tool_choice";
         if (target == ChatTarget.Gateway && toolChoice == ChatToolChoice.None)
         {

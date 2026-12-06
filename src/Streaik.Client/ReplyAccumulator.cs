@@ -12,6 +12,8 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
     private readonly Dictionary<(string Type, string Id), PartState> _live = [];
     private readonly Dictionary<string, object> _metadata = [];
     private readonly Dictionary<string, JsonElement> _nativeUsage = [];
+    private readonly Dictionary<string, JsonElement> _nativeGateway = [];
+    private static readonly string[] NativeMetricFields = ["cost", "ttft", "tps"];
     private string _id = Guid.NewGuid().ToString();
     private CatalogItem? _model = model;
     public string? FinishReason { get; private set; }
@@ -22,7 +24,7 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
 
     internal void Reset()
     {
-        _parts.Clear(); _live.Clear(); _metadata.Clear(); _nativeUsage.Clear();
+        _parts.Clear(); _live.Clear(); _metadata.Clear(); _nativeUsage.Clear(); _nativeGateway.Clear();
         _id = Guid.NewGuid().ToString();
         FinishReason = null;
     }
@@ -83,6 +85,15 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
             if (PortableConversations.Value(usage, source) is { ValueKind: JsonValueKind.Number or JsonValueKind.String } value)
                 _nativeUsage[target] = value.Clone();
         }
+    }
+
+    internal void RecordNativeGatewayMetrics(JsonElement gateway)
+    {
+        if (gateway.ValueKind != JsonValueKind.Object) return;
+        foreach (var field in NativeMetricFields)
+            if (gateway.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.Number
+                && value.TryGetDouble(out var number) && double.IsFinite(number) && number >= 0)
+                _nativeGateway[field] = value.Clone();
     }
 
     private PartState TextPart(string type, string id)
@@ -175,6 +186,7 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
         if (_model is { } answer) metadata["model"] = answer.Id;
         else { metadata.Remove("model"); metadata.Remove("provider"); }
         if (_nativeUsage.Count != 0) metadata["usage"] = JsonSerializer.SerializeToElement(_nativeUsage);
+        if (_nativeGateway.Count != 0) metadata["providerMetadata"] = JsonSerializer.SerializeToElement(new { gateway = _nativeGateway });
         if (_model is { } selected && ReplyIdentity.ProviderId(target, selected) is { } provider) metadata["provider"] = provider;
         if (!completed) metadata["streaikWindows"] = new { partial = true };
         var parts = new List<UIMessagePart>();

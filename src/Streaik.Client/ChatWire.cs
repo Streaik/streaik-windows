@@ -91,6 +91,7 @@ internal static class ChatWire
                     { Type = "text", Text = turn.Text }).ToList() is { Count: > 0 } system ? new MessagesContent(system) : null },
             ChatProtocol.ChatCompletions => new ChatCompletionOptions { Model = model, Stream = true, ToolChoice = choice,
                 Store = blocks.Count > 0 ? false : null,
+                StreamOptions = conversation.Target == ChatTarget.Gateway ? new() { IncludeUsage = true } : null,
                 Messages = withContext.Select(turn => new ChatMessage { Role = turn.Role.ToString(), Content = turn.Text }) },
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))
         };
@@ -113,6 +114,15 @@ internal static class ChatWire
     public static (string? Text, bool Terminal) Receive(ChatProtocol protocol, JsonElement item, ReplyAccumulator? reply)
     {
         var type = PortableConversations.String(item, "type");
+        if (protocol != ChatProtocol.ApiChat && reply is not null)
+        {
+            // Responses nests metadata in response; Messages can use message or the frame itself.
+            // Chat Completions can report metrics again in a usage frame after finish_reason.
+            var envelope = PortableConversations.Value(item, "response");
+            if (envelope.ValueKind != JsonValueKind.Object) envelope = PortableConversations.Value(item, "message");
+            if (envelope.ValueKind != JsonValueKind.Object) envelope = item;
+            reply.RecordNativeGatewayMetrics(PortableConversations.Value(PortableConversations.Value(envelope, "metadata"), "gateway"));
+        }
         switch (protocol)
         {
             case ChatProtocol.ApiChat:

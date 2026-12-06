@@ -2,7 +2,10 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Markup;
 using Streaik.Client;
+using Windows.System;
 
 namespace Streaik.Windows;
 
@@ -28,12 +31,31 @@ public sealed partial class MainWindow
     }
 
     private Flyout ChatPicker(string label, Func<IEnumerable<CatalogItem>> entries, Func<bool> canSelectMany,
-        Func<string[]> selected, Action<string[], string[], bool> change, Button? footer = null)
+        Func<string[]> selected, Action<string[], string[], bool> change, Button? footer = null, bool groupModels = false)
     {
         var filter = new TextBox { PlaceholderText = label };
         AutomationProperties.SetName(filter, label);
-        var list = new ListView { MaxHeight = 360, DisplayMemberPath = nameof(CatalogItem.Name) };
-        AutomationProperties.SetName(list, label == "Search models" ? "Models" : "Agents");
+        var list = new ListView { MaxHeight = 360 };
+        AutomationProperties.SetName(list, groupModels ? "Models" : "Agents");
+        var source = new CollectionViewSource { IsSourceGrouped = true };
+        if (groupModels)
+        {
+            list.ItemTemplate = (DataTemplate)XamlReader.Load("""
+                <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Id}" />
+                </DataTemplate>
+                """);
+            list.GroupStyle.Add(new GroupStyle { HeaderTemplate = (DataTemplate)XamlReader.Load("""
+                <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                    <TextBlock Text="{Binding Key}" FontWeight="SemiBold" Margin="12,12,0,4" />
+                </DataTemplate>
+                """) });
+            filter.KeyDown += (_, args) =>
+            {
+                if (args.Key == VirtualKey.Down && list.Focus(FocusState.Keyboard)) args.Handled = true;
+            };
+        }
+        else list.DisplayMemberPath = nameof(CatalogItem.Name);
         var summary = Caption("");
         var done = new Button { Content = "Done", HorizontalAlignment = HorizontalAlignment.Right };
         var panel = new StackPanel { Width = 300, Spacing = 8 };
@@ -45,7 +67,7 @@ public sealed partial class MainWindow
         var flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var updating = false;
         var multiple = false;
-        flyout.Opened += (_, _) =>
+        flyout.Opening += (_, _) =>
         {
             updating = true;
             multiple = canSelectMany();
@@ -56,8 +78,8 @@ public sealed partial class MainWindow
             filter.Text = "";
             updating = false;
             Update();
-            filter.Focus(FocusState.Programmatic);
         };
+        flyout.Opened += (_, _) => filter.Focus(FocusState.Programmatic);
         filter.TextChanged += (_, _) => Update();
         done.Click += (_, _) => flyout.Hide();
         list.ItemClick += (_, args) =>
@@ -78,13 +100,21 @@ public sealed partial class MainWindow
         {
             if (updating) return;
             var term = filter.Text.Trim();
-            var results = entries().Where(item => item.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || item.Id.Contains(term, StringComparison.OrdinalIgnoreCase)).Take(51).ToArray();
-            var visible = results.Take(50).ToArray();
+            bool Matches(CatalogItem item) => item.Name.Contains(term, groupModels ? StringComparison.CurrentCultureIgnoreCase : StringComparison.OrdinalIgnoreCase)
+                || item.Id.Contains(term, StringComparison.OrdinalIgnoreCase);
+            var groups = groupModels ? ModelGroups() : [];
+            var results = groupModels ? groups.SelectMany(group => group).ToArray()
+                : entries().Where(Matches).Take(51).ToArray();
+            var visible = groupModels ? results : results.Take(50).ToArray();
             updating = true;
             try
             {
-                list.ItemsSource = visible;
+                if (groupModels)
+                {
+                    source.Source = groups;
+                    list.ItemsSource = source.View;
+                }
+                else list.ItemsSource = visible;
                 if (multiple)
                 {
                     var checkedIds = selected().ToHashSet(StringComparer.Ordinal);
@@ -93,8 +123,26 @@ public sealed partial class MainWindow
                 }
             }
             finally { updating = false; }
-            summary.Text = results.Length switch { 0 => "No matching entries", 51 => "Showing the first 50. Search to narrow the list.", _ => "" };
+            summary.Text = results.Length switch
+            {
+                0 => "No matching entries", 51 when !groupModels => "Showing the first 50. Search to narrow the list.", _ => ""
+            };
             summary.Visibility = summary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+            ModelPickerGroup[] ModelGroups() => entries().GroupBy(ModelPickerPresentation.ProviderId, StringComparer.OrdinalIgnoreCase)
+                .Select(group =>
+                {
+                    var name = ModelPickerPresentation.ProviderLabel(group.Key);
+                    var providerMatches = name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+                        || group.Key?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+                    return new ModelPickerGroup(name, group.Select(item => item with { Name = ModelPickerPresentation.Label(item) })
+                        .Where(item => providerMatches || Matches(item)));
+                }).Where(group => group.Count != 0).OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
+    }
+
+    public sealed class ModelPickerGroup(string key, IEnumerable<CatalogItem> models) : List<CatalogItem>(models)
+    {
+        public string Key { get; } = key;
     }
 }

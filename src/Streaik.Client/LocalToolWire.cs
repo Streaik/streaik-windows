@@ -94,6 +94,7 @@ internal static class LocalToolWire
                 system = system.Count > 0 ? system.Select(text => new { type = "text", text }) : null,
                 tools = tools.Select(tool => new { tool.Name, tool.Description, input_schema = tool.Schema }) },
             ChatProtocol.ChatCompletions => new { model, stream = true, store = false, messages,
+                stream_options = conversation.Target == ChatTarget.Gateway ? new { include_usage = true } : null,
                 tools = tools.Select(tool => new { type = "function", function = new { tool.Name, tool.Description, parameters = tool.Schema, strict = false } }) },
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))
         };

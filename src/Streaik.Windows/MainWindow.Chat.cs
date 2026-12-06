@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Streaik.Client;
 using Streaik.Vercel.Models;
-using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 using Windows.UI.Core;
 using Icon = FluentIcons.Common.Icon;
@@ -24,11 +23,19 @@ public sealed partial class MainWindow
     private StackPanel _turns = null!;
     private TextBox _prompt = null!;
     private Button _model = null!;
+    private TextBlock _modelCaption = null!;
+    private Button _clearModel = null!;
+    private bool _modelSelectionCleared;
     private readonly List<string> _modelCandidates = [];
     private string? _selectedModelId
     {
         get => _modelCandidates.FirstOrDefault();
-        set { _modelCandidates.Clear(); if (value is not null) _modelCandidates.Add(value); }
+        set
+        {
+            _modelSelectionCleared = false;
+            _modelCandidates.Clear();
+            if (value is not null) _modelCandidates.Add(value);
+        }
     }
     private Button _send = null!;
     private Button _stop = null!;
@@ -60,7 +67,8 @@ public sealed partial class MainWindow
         _chat.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         _chat.RowDefinitions.Add(new() { Height = GridLength.Auto });
 
-        _model = new DropDownButton { MaxWidth = 310 };
+        _modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        _model = new DropDownButton { MaxWidth = 310, Content = _modelCaption };
         AutomationProperties.SetName(_model, "Select model");
         _model.Flyout = ChatPicker("Search models", () => ChatModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
             () => _modelCandidates.ToArray(), (removed, added, multiple) =>
@@ -68,8 +76,20 @@ public sealed partial class MainWindow
             if (!CanChangeConnection) return;
             _chatAgentSelection = null;
             ChangeCandidates(_modelCandidates, _modelCandidates.ToArray(), removed, added, multiple);
+            _modelSelectionCleared = _modelCandidates.Count == 0;
+            RefreshChatControls();
+        }, groupModels: true);
+        _clearModel = IconButton("Clear model selection", Icon.Dismiss, (_, _) =>
+        {
+            if (!CanChangeConnection || _agentMode) return;
+            if (_model.Flyout.IsOpen) _model.Flyout.Hide();
+            _modelCandidates.Clear();
+            _modelSelectionCleared = true;
+            _chatAgentSelection = null;
+            _model.Focus(FocusState.Programmatic);
             RefreshChatControls();
         });
+        _clearModel.VerticalAlignment = VerticalAlignment.Center;
         _chat.Children.Add(BuildChatPickerBar());
 
         // Move the overlay scrollbar into the right padding without moving the message/composer edge.
@@ -112,7 +132,6 @@ public sealed partial class MainWindow
         var attach = IconButton("Attachments are not available yet", Icon.Add);
         attach.IsEnabled = false;
         left.Children.Add(attach);
-        left.Children.Add(IconButton("Paste into prompt", Icon.ClipboardPaste, async (_, _) => await PastePromptAsync()));
         left.Children.Add(IconButton("Chat settings", Icon.Settings, async (_, _) => await ShowChatSettingsAsync()));
         toolbar.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
@@ -143,12 +162,14 @@ public sealed partial class MainWindow
         if (_model is null || _send is null || _closed) return;
         var route = ActiveChatRoute;
         var selected = SelectedChatItem(route);
-        if (!_agentMode)
-        {
-            _model.Content = PickerCaption(ModelChoices(), "Select model");
-            _model.IsEnabled = CanChangeConnection && _edition.Gateway is not null && ChatModels.Any();
-            ToolTipService.SetToolTip(_model, $"Gateway · /{_preferences.GatewayProtocol.Path()}");
-        }
+        var selectedModels = _agentMode ? [] : ModelChoices();
+        var caption = selectedModels.Length == 0 ? "Select model" : string.Join(", ", selectedModels.Select(ModelPickerPresentation.Label));
+        _modelCaption.Text = caption;
+        _model.IsEnabled = CanChangeConnection && _edition.Gateway is not null && ChatModels.Any();
+        _clearModel.Visibility = !_agentMode && (selectedModels.Length != 0 || _modelCandidates.Count != 0) ? Visibility.Visible : Visibility.Collapsed;
+        _clearModel.IsEnabled = CanChangeConnection;
+        AutomationProperties.SetHelpText(_model, caption);
+        ToolTipService.SetToolTip(_model, $"{caption}\nGateway · /{_preferences.GatewayProtocol.Path()}");
         RefreshAgentChatControls(route, selected);
         _send.IsEnabled = CanChangeConnection && ChatApi(route?.Target) is not null && (selected is not null || _agentMode && AgentChoices().Length > 1)
             && !string.IsNullOrWhiteSpace(_prompt.Text);
@@ -159,6 +180,7 @@ public sealed partial class MainWindow
 
     private CatalogItem[] ModelChoices()
     {
+        if (_modelSelectionCleared && !_agentMode) return [];
         if (_modelCandidates.Count != 0) return PickedItems(ChatModels, _modelCandidates, SelectorFor(AppAgentRole.SelectModel) is not null);
         return (AssignedChatModel() ?? ChatModels.FirstOrDefault()) is { } fallback ? [fallback] : [];
     }
@@ -228,27 +250,6 @@ public sealed partial class MainWindow
         if (PartSummary(message) is { } other) bubble.Children.Add(BodyText(other));
         row.Children.Add(bubble);
         _turns.Children.Add(row);
-    }
-
-    private async Task PastePromptAsync()
-    {
-        var conversation = _conversation;
-        var draft = _prompt.Text;
-        var start = _prompt.SelectionStart;
-        var length = _prompt.SelectionLength;
-        try
-        {
-            var data = Clipboard.GetContent();
-            if (!data.Contains(StandardDataFormats.Text)) return;
-            var text = await data.GetTextAsync();
-            if (_closed || _page != "chat" || _conversation != conversation || _prompt.Text != draft || text.Length == 0) return;
-            _prompt.Focus(FocusState.Programmatic);
-            _prompt.Select(start, length);
-            _prompt.SelectedText = text;
-            _prompt.Select(_prompt.SelectionStart + _prompt.SelectionLength, 0);
-        }
-        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
-        { if (!_closed) SetStatus("Windows could not paste from the clipboard."); }
     }
 
     private void PlaceComposer()

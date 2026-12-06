@@ -87,7 +87,58 @@ internal static class ChatActivityChecks
             && ToolOutputView.From(card.Pages[0].Output).Text.SequenceEqual(["Sunny"]) && ReplyUsage.From(native).Total == 27,
             "Native MCP result display or reported tokens were lost.");
 
+        await VerifyNativeMetricsAsync(model, token);
         await VerifyPreferencesAndReplayAsync(model, token);
+    }
+
+    private static async Task VerifyNativeMetricsAsync(CatalogItem model, CancellationToken token)
+    {
+        using var http = new HttpClient(new FakeHandler((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath switch
+        {
+            "/v1/responses" => Sse(
+                """{"type":"response.output_text.delta","delta":"Hi"}""",
+                """{"type":"response.completed","response":{"usage":{"input_tokens":5,"output_tokens":2},"metadata":{"gateway":{"cost":0.125,"ttft":0.25,"tps":8}}}}"""),
+            "/v1/messages" => Sse(
+                """{"type":"message_start","message":{"usage":{"input_tokens":5},"metadata":{"gateway":{"ttft":0.25}}}}""",
+                """{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}""",
+                """{"type":"message_delta","usage":{"output_tokens":2},"metadata":{"gateway":{"tps":8,"ttft":"bad"}}}""",
+                """{"type":"message_stop","metadata":{"gateway":{"cost":-1,"tps":null}}}"""),
+            "/v1/chat/completions" => Sse(
+                """{"choices":[{"delta":{"content":"Hi"}}]}""",
+                """{"choices":[{"finish_reason":"stop","delta":{}}],"metadata":{"gateway":{"ttft":0.25}}}""",
+                """{"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7,"cost":1},"metadata":{"gateway":{"cost":0,"tps":8}}}""",
+                "[DONE]"),
+            "/api/chat" => Sse("""{"type":"text-delta","delta":"Hi"}""", """{"type":"finish"}"""),
+            _ => throw new InvalidOperationException("Unexpected route in metrics fixture.")
+        })));
+        var chat = new Conversation();
+        var turns = new (ChatProtocol Protocol, ReplyUsage Expected)[]
+        {
+            (ChatProtocol.Responses, new(5, 2, 7, 0.125, 0.25, 8)),
+            (ChatProtocol.Messages, new(5, 2, 7, null, 0.25, 8)),
+            (ChatProtocol.ChatCompletions, new(5, 2, 7, 0, 0.25, 8)),
+            (ChatProtocol.ApiChat, new(null, null, null, null, null, null))
+        };
+        foreach (var (protocol, expected) in turns)
+        {
+            chat.Messages.Add(PortableConversations.TextMessage(Role.user, "Hi"));
+            var accumulator = new ReplyAccumulator(model, ChatTarget.Gateway, DateTimeOffset.UtcNow);
+            await foreach (var _ in Api(http).StreamChatAsync(protocol, model, chat, token, reply: accumulator)) { }
+            var reply = accumulator.Snapshot(true);
+            Check(PortableConversations.Text(reply) == "Hi" && ReplyUsage.From(reply) == expected, $"{protocol} missed native metrics or changed reply text.");
+            chat.Messages.Add(reply);
+        }
+
+        var dir = Directory.CreateTempSubdirectory("streaik-chat-metrics-");
+        try
+        {
+            var state = new LocalState(dir.FullName);
+            state.Save("fixture", chat);
+            var restored = state.History("fixture").Single();
+            Check(restored.Messages.Where(message => message.Role == Role.assistant).Select(ReplyUsage.From)
+                .SequenceEqual(turns.Select(turn => turn.Expected)), "Switching routes or reopening history lost per-reply metrics.");
+        }
+        finally { dir.Delete(recursive: true); }
     }
 
     private static async Task VerifyPreferencesAndReplayAsync(CatalogItem model, CancellationToken token)
@@ -123,6 +174,10 @@ internal static class ChatActivityChecks
                     foreach (var category in new[] { "Link", "Text", "Image", "Document" })
                         Check(body.Contains($"{category} content omitted by user settings."), "Tool output was not filtered on replay.");
                     Check(body.Contains("structuredContent") && !body.Contains("Y2l0eSxtbQ==") && !body.Contains("Weather today"), "Replay keeps structured data but should remove disabled and duplicate blocks.");
+                    using var json = JsonDocument.Parse(body);
+                    if (protocol == ChatProtocol.ChatCompletions)
+                        Check(json.RootElement.GetProperty("stream_options").GetProperty("include_usage").GetBoolean(),
+                            "Native requests with local tools must also ask for final usage.");
                     return Sse(protocol == ChatProtocol.ApiChat ? """{"type":"finish"}""" : "[DONE]");
                 }));
                 var ctx = new LocalToolContext([model], localState, "fixture", chat.Id, (_, _) => Task.FromResult(false));

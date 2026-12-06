@@ -49,6 +49,7 @@ public sealed partial class MainWindow
         row.Children.Add(_modelModeButton);
         row.Children.Add(_agentModeButton);
         row.Children.Add(_model);
+        row.Children.Add(_clearModel);
 
         var clear = new Button { Content = "Clear agent selection" };
         clear.Click += (_, _) => { SelectChatAgent(null); _agentPicker.Flyout.Hide(); };
