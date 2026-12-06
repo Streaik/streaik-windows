@@ -88,6 +88,7 @@ public sealed partial class MainWindow : Window
         SetStatus("Connecting…");
         _refreshSettingsConnectionActions?.Invoke();
         _models = _agents = _directModels = [];
+        _refreshProviderAvailability?.Invoke();
         // Discovery doesn't depend on starting or successfully connecting to Gateway/Agents.
         var directTask = LoadDirectAsync();
         try
@@ -136,7 +137,8 @@ public sealed partial class MainWindow : Window
                 RefreshHistory();
                 if (_page == "chat") RefreshChatControls();
                 else if (_page == "skills") _refreshSkillsConnection?.Invoke();
-                else if (_page != "providers") ShowPage(_page);
+                else if (_page == "providers") _refreshProviderAvailability?.Invoke();
+                else ShowPage(_page);
                 QueueWelcome();
                 _refreshSettingsConnectionActions?.Invoke();
             }
@@ -402,6 +404,7 @@ public sealed partial class MainWindow : Window
         _refreshVideoPage = _refreshVideoReferences = null;
         _leaveSkillsPage?.Invoke();
         _leaveSkillsPage = _refreshSkillsConnection = null;
+        _refreshProviderAvailability = null;
         PageHost.Children.Clear();
         PageHost.Children.Add(page == "chat" ? _chat : BuildPage(page));
         if (page == "chat") { RefreshChatControls(); QueueWelcome(); }

@@ -10,12 +10,15 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
+    private static readonly (string Key, string Label)[] ProviderTabs = [("all", "All"), ("available", "Available")];
+    private Action? _refreshProviderAvailability;
+
     private FrameworkElement BuildCardCatalog(string id, TextBlock heading)
     {
         var providers = id == "providers";
-        var catalog = _models.Concat(_directModels).DistinctBy(model => (model.Id, ModelCapabilities.Type(model))).ToArray();
+        var catalog = providers ? [] : _models.Concat(_directModels).DistinctBy(model => (model.Id, ModelCapabilities.Type(model))).ToArray();
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
-        for (var i = 0; i < (providers ? 2 : 3); i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        for (var i = 0; i < 3; i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         var search = new TextBox { PlaceholderText = $"Search {id}" };
         AutomationProperties.SetName(search, $"Search {id}");
@@ -29,15 +32,20 @@ public sealed partial class MainWindow
         Place(results, summary, 0);
         Place(results, scroll, 1);
         var capabilities = providers ? [] : ModelCapabilities.Tabs(catalog).ToArray();
-        var tabs = providers ? null : FilterTabs("Model capabilities", capabilities);
-        if (tabs is not null)
+        var tabs = providers ? FilterTabs("Provider availability", ProviderTabs)
+            : FilterTabs("Model capabilities", capabilities);
+        if (providers)
         {
-            Place(page, tabs, 2);
-            tabs.SelectionChanged += (_, _) => Update(resetScroll: true);
+            _refreshProviderAvailability = () =>
+            {
+                if (SelectedFilter(tabs) == "available") Update(resetScroll: false);
+            };
         }
         Place(page, heading, 0);
         Place(page, search, 1);
-        Place(page, results, providers ? 2 : 3);
+        Place(page, tabs, 2);
+        Place(page, results, 3);
+        tabs.SelectionChanged += (_, _) => Update(resetScroll: true);
         search.TextChanged += (_, _) => Update(resetScroll: true);
         Update(resetScroll: false);
         return CenterColumn(page, 1120);
@@ -45,17 +53,21 @@ public sealed partial class MainWindow
         void Update(bool resetScroll)
         {
             var query = search.Text.Trim();
-            if (tabs is null)
+            var selected = SelectedFilter(tabs);
+            if (providers)
             {
-                var matches = ProviderDirectory.Search(query);
+                var available = selected == "available" ? _models.Concat(_directModels)
+                    .Select(model => ReplyIdentity.ProviderId(ChatTarget.Gateway, model)).OfType<string>()
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
+                var matches = ProviderDirectory.Search(query).Where(provider => available is null || available.Contains(provider.Id)).ToArray();
                 cards.ItemsSource = matches.Select(ProviderCard).ToArray();
-                summary.Text = matches.Count == 0 ? "No providers match your search." : $"{matches.Count:N0} · Bundled directory";
+                summary.Text = matches.Length > 0 ? "" : available is not null && _connecting ? "Loading models…"
+                    : available is { Count: 0 } ? "No providers have available models." : "No providers match your search.";
             }
             else
             {
                 var matches = catalog.Where(model => model.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || model.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-                var selected = SelectedFilter(tabs);
                 var visible = matches.Where(model => ModelCapabilities.Matches(model, selected)).ToArray();
                 for (var i = 0; i < capabilities.Length; i++)
                 {
