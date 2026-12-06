@@ -34,7 +34,7 @@ const providers = verified('providers/index.json').map(({ id, file }) => {
     throw new Error(`Invalid provider index entry: ${id}`);
   }
   ids.add(id);
-  const { name, description, category, providerCountry, inferenceRegions, urls, chatEndpoints, apiBaseUrl } = verified(`providers/${file}`);
+  const { name, description, category, providerCountry, inferenceRegions, urls, chatEndpoints, endpoints, apiBaseUrl } = verified(`providers/${file}`);
   if (typeof name !== 'string' || !name.trim()) throw new Error(`Missing provider name: ${id}`);
   let homepageOrigin;
   if (urls?.homepage) {
@@ -43,9 +43,12 @@ const providers = verified('providers/index.json').map(({ id, file }) => {
       if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) homepageOrigin = url.origin;
     } catch { /* An invalid homepage has no favicon. */ }
   }
-  const endpoints = [...new Set((chatEndpoints ?? []).filter(endpoint => nativeChatEndpoints.has(endpoint)))];
-  const routing = endpoints.length && apiBaseUrl ? { chatEndpoints: endpoints, tokenPricing: tokenPricing(id) } : {};
-  return { id, name, description, category, country: providerCountry, regions: inferenceRegions, homepageOrigin, ...routing };
+  const language = endpoints?.language ?? chatEndpoints;
+  const grouped = endpoints?.language === undefined && chatEndpoints !== undefined ? { ...endpoints, language } : endpoints;
+  const base = grouped && apiBaseUrl ? apiBaseUrl : undefined;
+  const pricing = base && language?.some(endpoint => nativeChatEndpoints.has(endpoint)) ? tokenPricing(id) : undefined;
+  return { id, name, description, category, country: providerCountry, regions: inferenceRegions, homepageOrigin,
+    apiBaseUrl: base, endpoints: grouped, tokenPricing: pricing };
 });
 
 const snapshot = JSON.stringify({ sourceManifestSha256: sha256(manifest), providers }, null, 2) + '\n';

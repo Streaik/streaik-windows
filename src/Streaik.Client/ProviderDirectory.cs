@@ -6,8 +6,15 @@ namespace Streaik.Client;
 public sealed record ProviderProfile(string Id, string Name, string? Description, string? Category,
     string? Country, IReadOnlyList<string>? Regions, string? HomepageOrigin)
 {
+    public string? ApiBaseUrl { get; init; }
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? Endpoints { get; init; }
     public IReadOnlyList<string>? ChatEndpoints { get; init; }
     public IReadOnlyDictionary<string, JsonElement>? TokenPricing { get; init; }
+
+    // Older snapshots only bundled chat hints when the source profile had an API base.
+    internal IReadOnlyList<string> LanguageEndpointHints => Endpoints?.TryGetValue("language", out var paths) == true
+        ? string.IsNullOrEmpty(ApiBaseUrl) ? [] : paths
+        : ChatEndpoints ?? [];
 
     public Uri? FaviconUri()
     {

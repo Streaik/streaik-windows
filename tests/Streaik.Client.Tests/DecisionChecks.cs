@@ -78,8 +78,18 @@ internal static class DecisionChecks
             "A route decision must not offer protocols that discard effective provider options.");
         using var routeInput = JsonDocument.Parse(route.Input);
         Check(routeInput.RootElement.GetProperty("model").GetString() == First.Id && routeInput.RootElement.GetProperty("browserTools").GetBoolean()
-            && routeInput.RootElement.GetProperty("nativeEndpointHints").EnumerateArray().Any(hint => hint.ValueEquals("/v1/responses")),
+            && routeInput.RootElement.GetProperty("nativeEndpointHints").EnumerateArray().Select(hint => hint.GetString())
+                .SequenceEqual(["/v1/responses", "/v1/chat/completions"]),
             "The route selector must see the final model, provider hints, and tool requirement.");
+        Check(ProviderDirectory.Find("openai")?.Endpoints?.GetValueOrDefault("image")?.Contains("/v1/images/edits") == true,
+            "The bundled provider profile must preserve non-language endpoint metadata.");
+        var noBase = ChatDecisions.RouteRequest(DecisionEndpoint.V1, Selector, "Select a route", ChatProtocol.ApiChat,
+            "pyrois/fixture", [], null, false)!;
+        using var noBaseInput = JsonDocument.Parse(noBase.Input);
+        Check(ProviderDirectory.Find("pyrois")?.Endpoints?.GetValueOrDefault("language")?.Contains("/v1/chat/completions") == true
+            && noBaseInput.RootElement.GetProperty("nativeEndpointHints").GetArrayLength() == 0
+            && noBase.Choices.Select(choice => choice.Value).SequenceEqual(["/api/chat", "/v1/responses", "/v1/messages", "/v1/chat/completions"]),
+            "A provider without an API base keeps its metadata without adding hints or limiting gateway routes.");
         foreach (var model in new[] { ChatDecisions.InteractiveModel, "openai/agent/sample", "anthropic/agent/agent_test/env_test", "copilot/copilot" })
             Check(ChatDecisions.RouteRequest(DecisionEndpoint.V1, Selector, "Select a route", ChatProtocol.ApiChat, model, [], null, false) is null,
                 "Managed and special targets must not run a protocol decision.");

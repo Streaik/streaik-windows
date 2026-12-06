@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "80dbade90af33d92ea1da6c92fe44977a8473be7c6d68e2722ca035d6ce832a3",
+  "sourceManifestSha256": "255f92bb6130dc52a877204127e477e1a463e58dcee733fd74e28f7f93cc70d0",
   "providers": [
     {
       "id": "openai",
@@ -11,10 +11,26 @@
         "World"
       ],
       "homepageOrigin": "https://openai.com",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses"
-      ],
+      "apiBaseUrl": "https://api.openai.com",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ],
+        "decision": [
+          "/v1/decisions"
+        ],
+        "image": [
+          "/v1/images/generations",
+          "/v1/images/edits"
+        ],
+        "transcription": [
+          "/v1/audio/transcriptions"
+        ],
+        "embedding": [
+          "/v1/embeddings"
+        ]
+      },
       "tokenPricing": {
         "openai/gpt-6.1-terra": {
           "input": 0.000001,
@@ -198,9 +214,12 @@
         "World"
       ],
       "homepageOrigin": "https://www.anthropic.com",
-      "chatEndpoints": [
-        "/v1/messages"
-      ],
+      "apiBaseUrl": "https://api.anthropic.com",
+      "endpoints": {
+        "language": [
+          "/v1/messages"
+        ]
+      },
       "tokenPricing": {
         "anthropic/claude-mythos-5-1": {
           "input": 0.00001,
@@ -320,9 +339,12 @@
         "World"
       ],
       "homepageOrigin": "https://openrouter.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://openrouter.ai/api",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "fireworks",
@@ -382,7 +404,12 @@
       "description": "Dedicated open-weight inference endpoints on managed GPU capacity.",
       "category": "inference_compute",
       "country": "CH",
-      "homepageOrigin": "https://pyrois.ai"
+      "homepageOrigin": "https://pyrois.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "inferel",
@@ -396,7 +423,13 @@
       "name": "FrontiereAI",
       "description": "Frontière AI is an OpenAI-compatible gateway to open-source models, with per-model jurisdiction labels distinguishing EU-sovereign providers from US-operated fast access.",
       "category": "gateway_router",
-      "homepageOrigin": "https://getfrontiereai.eu"
+      "homepageOrigin": "https://getfrontiereai.eu",
+      "apiBaseUrl": "https://getfrontiereai.eu/api/v1",
+      "endpoints": {
+        "language": [
+          "/chat/completions"
+        ]
+      }
     },
     {
       "id": "joulecloud",
@@ -407,9 +440,12 @@
         "World"
       ],
       "homepageOrigin": "https://greenjoules.cloud",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.greenjoules.cloud",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "raven",
@@ -417,9 +453,12 @@
       "description": "OpenAI-compatible inference for chat, embeddings and reranking.",
       "category": "inference_compute",
       "homepageOrigin": "https://raven.graphn.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://raven.graphn.ai/api/inference",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "juicefactory",
@@ -431,9 +470,12 @@
         "Europe"
       ],
       "homepageOrigin": "https://juicefactory.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.juicefactory.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "paperinstruments",
@@ -441,18 +483,28 @@
       "description": "Ultramarine model API with native streaming Chat Completions, Responses, and Anthropic Messages support.",
       "category": "model_provider",
       "homepageOrigin": "https://paperinstruments.com",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses",
-        "/v1/messages"
-      ]
+      "apiBaseUrl": "https://api.paperinstruments.com/v1",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ]
+      }
     },
     {
       "id": "coralbricks",
       "name": "CoralBricks",
       "description": "OpenAI-compatible inference for chat, interactive agents, long-running autonomous agents",
       "category": "inference_compute",
-      "homepageOrigin": "https://www.coralbricks.ai"
+      "homepageOrigin": "https://www.coralbricks.ai",
+      "apiBaseUrl": "https://inference.coralbricks.ai/v1",
+      "endpoints": {
+        "language": [
+          "/chat/completions",
+          "/responses"
+        ]
+      }
     },
     {
       "id": "particle",
@@ -460,9 +512,12 @@
       "description": "OpenAI-compatible inference for Particle-1, DeepSeek V4.1 Flash, and GLM 5.3 Flash with 1M-token context, reasoning, vision, and tool use.",
       "category": "model_provider",
       "homepageOrigin": "https://particle.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.particle.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "upivia",
@@ -663,14 +718,28 @@
       "name": "Conway",
       "description": "OpenAI-compatible multi-provider chat inference for OpenAI, Anthropic, Google, Moonshot and Qwen models, billed from Conway credits.",
       "category": "gateway_router",
-      "homepageOrigin": "https://conway.tech"
+      "homepageOrigin": "https://conway.tech",
+      "apiBaseUrl": "https://inference.conway.tech/v1",
+      "endpoints": {
+        "language": [
+          "/chat/completions"
+        ]
+      }
     },
     {
       "id": "guidai",
       "name": "GUID.AI",
       "description": "OpenAI-compatible gateway for chat completions, legacy text completions and the Responses API with SSE streaming.",
       "category": "gateway_router",
-      "homepageOrigin": "https://www.guid.ai"
+      "homepageOrigin": "https://www.guid.ai",
+      "apiBaseUrl": "https://www.guid.ai/v1",
+      "endpoints": {
+        "language": [
+          "/chat/completions",
+          "/completions",
+          "/responses"
+        ]
+      }
     },
     {
       "id": "manyfold",
@@ -790,10 +859,13 @@
         "World"
       ],
       "homepageOrigin": "https://doubleword.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses"
-      ]
+      "apiBaseUrl": "https://api.doubleword.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ]
+      }
     },
     {
       "id": "routera",
@@ -1161,9 +1233,12 @@
         "World"
       ],
       "homepageOrigin": "https://rebyte.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://model.rebyte.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "rebytetasks",
@@ -1218,9 +1293,12 @@
         "Europe"
       ],
       "homepageOrigin": "https://hostyourai.com",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://hostyourai.com/api",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "myrouter",
@@ -1588,11 +1666,14 @@
         "Asia"
       ],
       "homepageOrigin": "https://opencode.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses",
-        "/v1/messages"
-      ]
+      "apiBaseUrl": "https://opencode.ai/zen/go",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ]
+      }
     },
     {
       "id": "wayscloud",
@@ -1742,9 +1823,12 @@
       "description": "OpenAI-compatible AI gateway with frontier models and Vedika astrology models.",
       "category": "gateway_router",
       "homepageOrigin": "https://xalen.io",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.xalen.io",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "tiarina",
@@ -2712,11 +2796,14 @@
         "World"
       ],
       "homepageOrigin": "https://mimo.xiaomi.com",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/messages",
-        "/v1/responses"
-      ]
+      "apiBaseUrl": "https://api.xiaomimimo.com",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/messages",
+          "/v1/responses"
+        ]
+      }
     },
     {
       "id": "vivgrid",
@@ -3328,9 +3415,12 @@
         "World"
       ],
       "homepageOrigin": "https://www.sargalay.com",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.sargalay.com",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "piapi",
@@ -3744,9 +3834,12 @@
         "World"
       ],
       "homepageOrigin": "https://cline.bot",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.cline.bot/api",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "paxalabs",
@@ -4506,11 +4599,14 @@
         "World"
       ],
       "homepageOrigin": "https://infron.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses",
-        "/v1/messages"
-      ]
+      "apiBaseUrl": "https://llm.onerouter.pro",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ]
+      }
     },
     {
       "id": "edenai",
@@ -4948,11 +5044,14 @@
         "World"
       ],
       "homepageOrigin": "https://apertis.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses",
-        "/v1/messages"
-      ]
+      "apiBaseUrl": "https://api.apertis.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ]
+      }
     },
     {
       "id": "modal",
@@ -5325,9 +5424,12 @@
         "World"
       ],
       "homepageOrigin": "https://reka.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.reka.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "aicc",
@@ -5383,10 +5485,13 @@
         "World"
       ],
       "homepageOrigin": "https://mistral.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses"
-      ],
+      "apiBaseUrl": "https://api.mistral.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ]
+      },
       "tokenPricing": {
         "mistral/mistral-large-2512": {
           "input": 5e-7,
@@ -5579,10 +5684,13 @@
         "World"
       ],
       "homepageOrigin": "https://groq.com",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses"
-      ],
+      "apiBaseUrl": "https://api.groq.com/openai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ]
+      },
       "tokenPricing": {
         "groq/meta-llama/llama-4-scout-17b-16e-instruct": {
           "input": 1.1e-7,
@@ -5629,10 +5737,13 @@
         "World"
       ],
       "homepageOrigin": "https://x.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses"
-      ],
+      "apiBaseUrl": "https://api.x.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ]
+      },
       "tokenPricing": {}
     },
     {
@@ -5655,9 +5766,12 @@
         "World"
       ],
       "homepageOrigin": "https://www.together.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.together.xyz",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "researchagent",
@@ -5713,10 +5827,13 @@
         "World"
       ],
       "homepageOrigin": "https://www.siliconflow.com",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/messages"
-      ]
+      "apiBaseUrl": "https://api.siliconflow.com",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/messages"
+        ]
+      }
     },
     {
       "id": "deepbricks",
@@ -5807,10 +5924,13 @@
         "Europe"
       ],
       "homepageOrigin": "https://cortecs.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/messages"
-      ]
+      "apiBaseUrl": "https://api.cortecs.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/messages"
+        ]
+      }
     },
     {
       "id": "opperai",
@@ -5866,9 +5986,12 @@
         "Europe"
       ],
       "homepageOrigin": "https://cloud.ionos.com",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://openai.inference.de-txl.ionos.com",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "bergetai",
@@ -5880,9 +6003,12 @@
         "Europe"
       ],
       "homepageOrigin": "https://berget.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.berget.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "regoloai",
@@ -5940,11 +6066,14 @@
         "Americas"
       ],
       "homepageOrigin": "https://www.requesty.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses",
-        "/v1/messages"
-      ]
+      "apiBaseUrl": "https://router.eu.requesty.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ]
+      }
     },
     {
       "id": "recraft",
@@ -6046,9 +6175,12 @@
         "World"
       ],
       "homepageOrigin": "https://www.moonshot.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ],
+      "apiBaseUrl": "https://api.moonshot.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      },
       "tokenPricing": {
         "moonshot/kimi-k3.1-pro": {
           "input": 0.000002,
@@ -6117,9 +6249,12 @@
         "World"
       ],
       "homepageOrigin": "https://venice.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.venice.ai/api",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "relaxai",
@@ -6535,9 +6670,12 @@
         "World"
       ],
       "homepageOrigin": "https://featherless.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.featherless.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "cambai",
@@ -6615,9 +6753,12 @@
         "World"
       ],
       "homepageOrigin": "https://aetherapi.dev",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.aetherapi.dev",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "blackbox",
@@ -6661,10 +6802,13 @@
         "Europe"
       ],
       "homepageOrigin": "https://blade.sh",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses"
-      ]
+      "apiBaseUrl": "https://api.models.blade.sh/v1",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ]
+      }
     },
     {
       "id": "commandcode",
@@ -6745,11 +6889,14 @@
         "World"
       ],
       "homepageOrigin": "https://abliteration.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses",
-        "/v1/messages"
-      ]
+      "apiBaseUrl": "https://api.abliteration.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ]
+      }
     },
     {
       "id": "truefoundry",
@@ -6974,11 +7121,14 @@
         "Americas"
       ],
       "homepageOrigin": "https://opencode.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses",
-        "/v1/messages"
-      ]
+      "apiBaseUrl": "https://opencode.ai/zen",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ]
+      }
     },
     {
       "id": "chaingpt",
@@ -7062,7 +7212,13 @@
       "name": "Porten",
       "description": "OpenAI-compatible inference routed across a network of GPU nodes, with region and hardware pinning.",
       "category": "inference_compute",
-      "homepageOrigin": "https://porten.ai"
+      "homepageOrigin": "https://porten.ai",
+      "apiBaseUrl": "https://porten.ai/v1",
+      "endpoints": {
+        "language": [
+          "chat/completions"
+        ]
+      }
     },
     {
       "id": "portkey",
@@ -7095,10 +7251,13 @@
         "World"
       ],
       "homepageOrigin": "https://www.minimax.io",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses"
-      ],
+      "apiBaseUrl": "https://api.minimax.io",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses"
+        ]
+      },
       "tokenPricing": {
         "minimax/MiniMax-M3.1-Flash": {
           "input": 1.5e-7,
@@ -7343,7 +7502,13 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://www.deepseek.com"
+      "homepageOrigin": "https://www.deepseek.com",
+      "apiBaseUrl": "https://api.deepseek.com",
+      "endpoints": {
+        "language": [
+          "/chat/completions"
+        ]
+      }
     },
     {
       "id": "llmlayer",
@@ -7439,9 +7604,12 @@
         "World"
       ],
       "homepageOrigin": "https://tinfoil.sh",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://inference.tinfoil.sh",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "llmapi",
@@ -7507,7 +7675,13 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://deepinfra.com"
+      "homepageOrigin": "https://deepinfra.com",
+      "apiBaseUrl": "https://api.deepinfra.com",
+      "endpoints": {
+        "language": [
+          "/v1/openai/chat/completions"
+        ]
+      }
     },
     {
       "id": "nvidia",
@@ -7684,9 +7858,12 @@
         "Europe"
       ],
       "homepageOrigin": "https://www.scaleway.com",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.scaleway.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "sambanova",
@@ -7742,9 +7919,12 @@
         "World"
       ],
       "homepageOrigin": "https://www.cerebras.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ],
+      "apiBaseUrl": "https://api.cerebras.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      },
       "tokenPricing": {
         "cerebras/qwen-3.8-27b": {
           "input": 9.9e-7,
@@ -7769,7 +7949,14 @@
       "regions": [
         "World"
       ],
-      "homepageOrigin": "https://z.ai"
+      "homepageOrigin": "https://z.ai",
+      "apiBaseUrl": "https://api.z.ai/api",
+      "endpoints": {
+        "language": [
+          "/paas/v4/chat/completions",
+          "/v1/agents"
+        ]
+      }
     },
     {
       "id": "hyperbolic",
@@ -8324,11 +8511,14 @@
       "description": "Fast inference for open-weight models with OpenAI-compatible Chat Completions, Responses and Anthropic Messages, streaming, tool calling and reasoning.",
       "category": "inference_compute",
       "homepageOrigin": "https://creeksidecompute.ai",
-      "chatEndpoints": [
-        "/v1/chat/completions",
-        "/v1/responses",
-        "/v1/messages"
-      ]
+      "apiBaseUrl": "https://api.creeksidecompute.ai/v1",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ]
+      }
     },
     {
       "id": "opinference",
@@ -8336,9 +8526,12 @@
       "description": "One OpenAI-compatible API for text, image, video, speech, transcription and music.",
       "category": "gateway_router",
       "homepageOrigin": "https://opinference.com",
-      "chatEndpoints": [
-        "/v1/chat/completions"
-      ]
+      "apiBaseUrl": "https://api.opinference.com/v1",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
     },
     {
       "id": "inferenceclub",
@@ -8406,6 +8599,13 @@
       "category": "media_voice",
       "country": "IN",
       "homepageOrigin": "https://www.gnani.ai"
+    },
+    {
+      "id": "boundless",
+      "name": "Boundless",
+      "description": "Open-weight and proprietary model inference with OpenAI-compatible and Anthropic-compatible APIs and System One decision models.",
+      "category": "inference_compute",
+      "homepageOrigin": "https://inference.boundless.network"
     }
   ]
 }

@@ -87,7 +87,7 @@ public static class ChatDecisions
             .Select(route => new DecisionOption("/" + route.Protocol.Path(), route.Description)).ToArray();
         if (choices.Length < 2) return null;
         var currentRoute = "/" + current.Path();
-        var hints = provider is null ? null : ProviderDirectory.Find(provider)?.ChatEndpoints;
+        var hints = provider is null ? null : ProviderDirectory.Find(provider)?.LanguageEndpointHints;
         var nativeEndpointHints = Routes.Skip(1).Select(route => "/" + route.Protocol.Path()).Where(path => hints?.Contains(path) == true).ToArray();
         var input = Encode(new { model, currentRoute, nativeEndpointHints, browserTools = localTools, conversation = TextEvidence(messages) });
         return new(endpoint, selector, instructions, choices, input, CurrentRoute: current);
