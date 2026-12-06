@@ -6,8 +6,7 @@ internal sealed partial class OpenAIChatSettingsForm
 {
     private void ManagedAgent()
     {
-        var agent = Option("agent");
-        OptionalCard("agent", "Managed agent session", "Configure managed agent", agent, () => new(), fields =>
+        OptionalCard("agent", "Managed agent session", "Configure managed agent", Option("agent"), () => new(), (fields, agent) =>
         {
             fields.Text("Session agent model", agent.At("model"));
             fields.Text("Session agent instructions", agent.At("instructions"), multiline: true);
@@ -60,11 +59,10 @@ internal sealed partial class OpenAIChatSettingsForm
 
     private void ManagedEnvironment()
     {
-        var environment = Option("environment");
-        var type = environment.At("type");
-        OptionalCard("environment", "Managed environment session", "Configure managed environment", environment,
-            () => new() { ["type"] = "openai_hosted" }, fields =>
+        OptionalCard("environment", "Managed environment session", "Configure managed environment", Option("environment"),
+            () => new() { ["type"] = "openai_hosted" }, (fields, environment) =>
             {
+                var type = environment.At("type");
                 fields.Choice("Session environment type", () => type.Text, next => environment.Write(new JsonObject { ["type"] = next ?? "openai_hosted" }),
                     [("none", "None"), ("openai_hosted", "OpenAI hosted")]);
                 fields.When(() => type.Text == "openai_hosted", active =>

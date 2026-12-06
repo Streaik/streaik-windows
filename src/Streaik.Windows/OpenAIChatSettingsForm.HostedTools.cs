@@ -6,8 +6,7 @@ internal sealed partial class OpenAIChatSettingsForm
 {
     private void WebSearch()
     {
-        var web = Tool("web_search");
-        OptionalCard("web_search", "Web search", "Web search", web, () => new() { ["search_context_size"] = "medium" }, fields =>
+        OptionalCard("web_search", "Web search", "Web search", Tool("web_search"), () => new() { ["search_context_size"] = "medium" }, (fields, web) =>
         {
             ChoicePair(fields, ("Search context size", web.At("search_context_size"), Levels), ("Return token budget", web.At("return_token_budget"), ["unlimited"]));
             var filters = web.At("filters");
@@ -55,8 +54,7 @@ internal sealed partial class OpenAIChatSettingsForm
 
     private void ImageGeneration()
     {
-        var image = Tool("image_generation");
-        OptionalCard("image_generation", "Image generation", "Image generation", image, () => new(), fields =>
+        OptionalCard("image_generation", "Image generation", "Image generation", Tool("image_generation"), () => new(), (fields, image) =>
         {
             ChoicePair(fields, ("Image model", image.At("model"), ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-2"]),
                 ("Image action", image.At("action"), ["auto", "generate", "edit"]));
@@ -88,8 +86,8 @@ internal sealed partial class OpenAIChatSettingsForm
 
     private void FileSearch()
     {
-        var file = Tool("file_search");
-        OptionalCard("file_search", "File search", "File search", file, () => new() { ["max_num_results"] = 10, ["vector_store_ids"] = new JsonArray() }, fields =>
+        OptionalCard("file_search", "File search", "File search", Tool("file_search"),
+            () => new() { ["max_num_results"] = 10, ["vector_store_ids"] = new JsonArray() }, (fields, file) =>
         {
             fields.List("File search vector store IDs (one per line)", file.At("vector_store_ids"), keepEmpty: true);
             fields.Pair(left => left.Integer("Maximum file search results", file.At("max_num_results"), 1, 50),

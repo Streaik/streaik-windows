@@ -56,21 +56,13 @@ jobs:
         with:
           global-json-file: streaik-windows/global.json
 
-      - name: Publish Direct
+      - name: Publish Lite
         working-directory: streaik-windows
         shell: pwsh
         run: |
           ./publish.ps1 `
-            -Edition DirectByok `
-            -Output ./artifacts/streaik-direct-windows-x64
-
-      - name: Publish Light
-        working-directory: streaik-windows
-        shell: pwsh
-        run: |
-          ./publish.ps1 `
-            -Edition CloudByok `
-            -Output ./artifacts/streaik-light-windows-x64 `
+            -Edition LiteByok `
+            -Output ./artifacts/streaik-lite-windows-x64 `
             -GatewayUrl 'https://ai.streaik.net/' `
             -AgentBackendUrl 'https://agents.streaik.net/'
 
@@ -162,6 +154,14 @@ jobs:
             gh release edit latest \
               --latest \
               --notes "Rolling build from $GITHUB_SHA"
+
+            # Uploading with --clobber only replaces assets with matching names.
+            assets=$(gh release view latest --json assets --jq '.assets[].name')
+            for retired in streaik-direct-windows-x64.zip streaik-light-windows-x64.zip; do
+              if grep -Fxq -- "$retired" <<< "$assets"; then
+                gh release delete-asset latest "$retired" --yes
+              fi
+            done
           else
             gh release create latest dist/*.zip \
               --target "$GITHUB_SHA" \

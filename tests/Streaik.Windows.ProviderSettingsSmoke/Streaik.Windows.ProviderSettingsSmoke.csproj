@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <StreaikEdition>CloudByok</StreaikEdition>
+    <StreaikEdition>LiteByok</StreaikEdition>
     <StreaikIncludeShell>false</StreaikIncludeShell>
   </PropertyGroup>
   <Import Project="../../src/Streaik.Windows/WinUI.Shared.props" />

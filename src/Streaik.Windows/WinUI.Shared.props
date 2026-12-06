@@ -20,25 +20,18 @@
     <StreaikIncludeShell Condition="'$(StreaikIncludeShell)' == ''">true</StreaikIncludeShell>
     <StreaikEdition Condition="'$(StreaikEdition)' == ''">Byok</StreaikEdition>
     <AssemblyName Condition="'$(StreaikExeName)' != ''">$(StreaikExeName)</AssemblyName>
-    <StreaikDisplayName Condition="'$(StreaikDisplayName)' == '' and '$(StreaikEdition)' == 'DirectByok'">Streaik Direct</StreaikDisplayName>
-    <StreaikDisplayName Condition="'$(StreaikDisplayName)' == '' and '$(StreaikEdition)' == 'CloudByok'">Streaik Light</StreaikDisplayName>
+    <StreaikDisplayName Condition="'$(StreaikDisplayName)' == '' and '$(StreaikEdition)' == 'LiteByok'">Streaik Lite</StreaikDisplayName>
     <StreaikDisplayName Condition="'$(StreaikDisplayName)' == '' and '$(StreaikEdition)' == 'Entra'">Streaik Azure Auth</StreaikDisplayName>
     <StreaikDisplayName Condition="'$(StreaikDisplayName)' == ''">Streaik</StreaikDisplayName>
     <StreaikAppAgentsConfig Condition="'$(StreaikAppAgentsConfig)' == ''">$(StreaikShell)../../samples/shared/app-agents.json</StreaikAppAgentsConfig>
     <RootNamespace>Streaik.Windows</RootNamespace>
     <ApplicationManifest>$(StreaikShell)app.manifest</ApplicationManifest>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(StreaikEdition)' == 'Byok' Or '$(StreaikEdition)' == 'CloudByok' Or '$(StreaikEdition)' == 'DirectByok'">
+  <PropertyGroup Condition="'$(StreaikEdition)' == 'Byok' Or '$(StreaikEdition)' == 'LiteByok'">
     <DefineConstants>$(DefineConstants);STREAIK_BYOK</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="'$(StreaikEdition)' == 'Byok'">
     <DefineConstants>$(DefineConstants);STREAIK_BUNDLED</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(StreaikEdition)' == 'CloudByok'">
-    <DefineConstants>$(DefineConstants);STREAIK_CLOUD</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(StreaikEdition)' == 'DirectByok'">
-    <DefineConstants>$(DefineConstants);STREAIK_DIRECT</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(StreaikShell)../Streaik.Client/Streaik.Client.csproj" />
@@ -56,7 +49,7 @@
     <Page Include="$(StreaikShell)MainWindow.xaml" Link="MainWindow.xaml" />
     <Compile Include="$(StreaikShell)*.cs" Link="%(Filename)%(Extension)" />
   </ItemGroup>
-  <ItemGroup Condition="'$(StreaikEdition)' == 'Byok' Or '$(StreaikEdition)' == 'CloudByok' Or '$(StreaikEdition)' == 'DirectByok'">
+  <ItemGroup Condition="'$(StreaikEdition)' == 'Byok' Or '$(StreaikEdition)' == 'LiteByok'">
     <Compile Include="$(StreaikShell)Byok/Edition.cs" Link="Byok/Edition.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
@@ -68,10 +61,10 @@
     <Compile Include="$(StreaikShell)Entra/EntraSettings.cs" Link="Entra/EntraSettings.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.93.0" />
   </ItemGroup>
-  <Import Project="Byok.Endpoints.targets" Condition="('$(StreaikEdition)' == 'Byok' or '$(StreaikEdition)' == 'CloudByok') and '$(StreaikIncludeShell)' == 'true'" />
+  <Import Project="Byok.Endpoints.targets" Condition="('$(StreaikEdition)' == 'Byok' or '$(StreaikEdition)' == 'LiteByok') and '$(StreaikIncludeShell)' == 'true'" />
   <Target Name="ValidateEdition" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(StreaikEdition)' != 'Byok' and '$(StreaikEdition)' != 'CloudByok' and '$(StreaikEdition)' != 'DirectByok' and '$(StreaikEdition)' != 'Entra'" Text="Unsupported Streaik edition." />
-    <Error Condition="('$(StreaikEdition)' == 'DirectByok' or '$(StreaikEdition)' == 'Entra') and ('$(StreaikGatewayUrl)' != '' or '$(StreaikAgentBackendUrl)' != '')" Text="StreaikGatewayUrl and StreaikAgentBackendUrl apply only to CloudByok and Byok. Entra endpoints belong in entra.json." />
+    <Error Condition="'$(StreaikEdition)' != 'Byok' and '$(StreaikEdition)' != 'LiteByok' and '$(StreaikEdition)' != 'Entra'" Text="Unsupported Streaik edition." />
+    <Error Condition="'$(StreaikEdition)' == 'Entra' and ('$(StreaikGatewayUrl)' != '' or '$(StreaikAgentBackendUrl)' != '')" Text="StreaikGatewayUrl and StreaikAgentBackendUrl apply only to LiteByok and Byok. Entra endpoints belong in entra.json." />
   </Target>
   <Target Name="IncludeWinUIResourcesInPortablePublish" AfterTargets="ComputeFilesToPublish">
     <!-- Unpackaged WinUI 3 copies these to the build output, but .NET publish does not pick them up. -->

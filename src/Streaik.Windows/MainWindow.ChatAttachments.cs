@@ -219,18 +219,4 @@ public sealed partial class MainWindow
         }
         finally { _settingsDialog = null; }
     }
-
-    private StackPanel BuildChatAttachmentSettings()
-    {
-        var panel = SettingsPanel("Attachments");
-        var toggle = LabelSwitch("Convert files to text", _preferences.ConvertAttachmentsToText);
-        toggle.Toggled += (_, _) =>
-        {
-            _preferences.ConvertAttachmentsToText = toggle.IsOn;
-            SavePreferences();
-        };
-        panel.Children.Add(toggle);
-        return panel;
-    }
-
 }

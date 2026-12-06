@@ -1,9 +1,9 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('DirectByok', 'CloudByok', 'BundledByok', 'AzureAuth')][string]$Sample,
+    [Parameter(Mandatory)][ValidateSet('LiteByok', 'BundledByok', 'AzureAuth')][string]$Sample,
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
-    [string]$GatewayUrl = $(if ($Sample -in 'CloudByok', 'BundledByok') { $env:STREAIK_SAMPLE_GATEWAY_URL }),
-    [string]$AgentBackendUrl = $(if ($Sample -in 'CloudByok', 'BundledByok') { $env:STREAIK_SAMPLE_AGENT_BACKEND_URL }),
+    [string]$GatewayUrl = $(if ($Sample -in 'LiteByok', 'BundledByok') { $env:STREAIK_SAMPLE_GATEWAY_URL }),
+    [string]$AgentBackendUrl = $(if ($Sample -in 'LiteByok', 'BundledByok') { $env:STREAIK_SAMPLE_AGENT_BACKEND_URL }),
     [string]$AppAgentsConfig = $env:STREAIK_SAMPLE_APP_AGENTS_CONFIG
 )
 

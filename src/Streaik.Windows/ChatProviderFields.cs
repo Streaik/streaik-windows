@@ -167,6 +167,29 @@ internal sealed class ChatProviderFields(StackPanel panel, Action<Action> edit)
 
     public void When(Func<bool> condition, Action<ChatProviderFields> build) => Region(condition, (fields, active) => { if (active) build(fields); });
 
+    // Rebuild on toggle so fields reflect defaults on enable and cannot edit the draft on disable.
+    public void EditableRegion(Func<bool> isEnabled, Action<ChatProviderFields, bool> build) =>
+        Region(isEnabled, (region, enabled) =>
+        {
+            var body = new StackPanel { Spacing = 10 };
+            region.Panel.Children.Add(new ContentControl { Content = body, IsEnabled = enabled, IsTabStop = false,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch });
+            var fields = new ChatProviderFields(body, action => { if (enabled && isEnabled()) edit(action); });
+            region._refresh.Add(fields.Refresh);
+            build(fields, enabled);
+        });
+
+    public void ObjectEditor(NativeField field, Func<JsonObject> starter, Action<ChatProviderFields, NativeField> build) =>
+        EditableRegion(() => field.Object is not null, (fields, enabled) =>
+        {
+            if (enabled) build(fields, field);
+            else
+            {
+                var preview = starter();
+                build(fields, new(() => preview, _ => { }));
+            }
+        });
+
     public ToggleSwitch Toggle(string title, Func<bool> read, Action<bool> write, bool add = true, Func<bool>? enabled = null)
     {
         var toggle = new ToggleSwitch { OnContent = "", OffContent = "", MinWidth = 0 };
@@ -259,10 +282,12 @@ internal sealed class ChatProviderFields(StackPanel panel, Action<Action> edit)
         box.PasswordChanged += (_, _) => edit(() => field.Write(box.Password.Length == 0 ? null : JsonValue.Create(box.Password)));
     }
 
-    public void Integer(string label, NativeField field, long min, long max = 9_007_199_254_740_991, bool required = false, string? placeholder = null)
+    public void Integer(string label, NativeField field, long min, long max = 9_007_199_254_740_991, bool required = false, long? defaultValue = null)
     {
-        var input = Input(label, field.Read() is JsonValue number && number.GetValueKind() == JsonValueKind.Number ? number.ToJsonString() : "", false);
-        if (placeholder is not null) input.PlaceholderText = placeholder;
+        var defaultText = defaultValue?.ToString(CultureInfo.InvariantCulture);
+        var input = Input(label, field.Read() is JsonValue number && number.GetValueKind() == JsonValueKind.Number
+            ? number.ToJsonString() : defaultText ?? "", false);
+        if (defaultText is not null) input.PlaceholderText = defaultText;
         input.InputScope = new Microsoft.UI.Xaml.Input.InputScope { Names = { new() { NameValue = Microsoft.UI.Xaml.Input.InputScopeNameValue.Number } } };
         var warning = Note(max == 9_007_199_254_740_991 ? $"Enter a whole number of at least {min}." : $"Enter a whole number from {min} to {max}.");
         warning.Visibility = Visibility.Collapsed;

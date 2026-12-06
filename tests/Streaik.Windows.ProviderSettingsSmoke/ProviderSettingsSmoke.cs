@@ -39,6 +39,15 @@ public partial class App : Application
             window.Content = root;
             window.Activate();
 
+            var cache = Card("prompt_cache_options");
+            cache.IsExpanded = true;
+            await Task.Delay(250);
+            var cacheLifetime = Field<ComboBox>("prompt_cache_options", "Cache lifetime");
+            Check(cacheLifetime.ActualWidth > 0 && !cacheLifetime.Focus(FocusState.Keyboard)
+                && ((ComboBoxItem)cacheLifetime.SelectedItem).Tag is "30m" && cache.Content is ToggleSwitch { IsOn: false, IsEnabled: true }
+                && changes == 0 && JsonNode.DeepEquals(form.Draft, options),
+                "Expanding disabled OpenAI caching should show its read-only fields without editing the draft.");
+
             Enable("reasoning"); Enable("prompt_cache_options"); Enable("moderation"); Enable("multi_agent");
             Enable("web_search"); Enable("image_generation"); Enable("file_search"); Enable("tool_search");
             Enable("code_interpreter"); Enable("shell"); Enable("agent"); Enable("environment");
@@ -95,6 +104,9 @@ public partial class App : Application
             Check(cards.ActualTheme == ElementTheme.Dark && Grid.GetRow((StackPanel)summary.Parent) == 1 && effort.Focus(FocusState.Keyboard),
                 "Narrow or dark layout broke the native keyboard-accessible form.");
             Check(options.Count == 1 && changes > 20 && (bool?)form.Draft["future"]?["preserve"] == true, "Draft edits changed the source or discarded unknown fields.");
+            ((ToggleSwitch)cache.Content).IsOn = false;
+            Check(cache.IsExpanded && Field<ComboBox>("prompt_cache_options", "Cache lifetime").SelectedItem is ComboBoxItem { Tag: "30m" }
+                && !form.Draft.ContainsKey("prompt_cache_options"), "Turning a card off must keep its preview visible without saving its values.");
             await CheckAnthropicAsync(root, scroll);
             File.WriteAllText(result, "OpenAI and Anthropic provider cards, default and edited JSON, draft isolation, responsive layout and theme checks passed.");
             Environment.Exit(0);
@@ -125,8 +137,8 @@ public partial class App : Application
         IChatProviderForm Create(JsonObject options) => registration!.Create(new(model, options, () => changes++, default));
         var fresh = Create(new());
         Check(fresh.Draft.Count == 0 && changes == 0
-            && Descendants(fresh.View).OfType<TextBox>().Single(box => Equals(box.Header, "Maximum output tokens")).PlaceholderText == "128000",
-            "Opening a fresh Anthropic form wrote persisted defaults.");
+            && Descendants(fresh.View).OfType<TextBox>().Single(box => Equals(box.Header, "Maximum output tokens")).Text == "128000",
+            "A fresh Anthropic form must show the effective output limit without writing a default override.");
 
         var source = JsonNode.Parse("""
             {"future":{"preserve":[null,false,0]},"container":"container_fixture",
@@ -138,12 +150,19 @@ public partial class App : Application
         root.RequestedTheme = ElementTheme.Light;
         scroll.Width = 600;
         scroll.Content = form.View;
+        Card("web_fetch").IsExpanded = true;
+        Card("headers").IsExpanded = true;
         await Task.Delay(100);
         var headers = new[] { "Cache", "Context compaction", "Thinking", "Output", "Container", "Web search", "Web fetch", "Code execution", "Text editor",
-            "Memory", "Advisor", "Tool search (BM25)", "Tool search (regex)", "Context management", "Session budget", "Other", "Provider headers", "Anthropic beta headers" };
+            "Memory", "Advisor", "Tool search (BM25)", "Tool search (regex)", "Context management", "Session budget", "Other", "Headers" };
         Check(cards.Children.OfType<SettingsExpander>().Select(card => card.Header).SequenceEqual(headers), "Anthropic is missing Web form cards.");
-        Check(Equals(((ComboBoxItem)Field<ComboBox>("headers", "Anthropic API version").SelectedItem).Content, "Provider default (2026-10-21)"),
-            "The default API version is not shown.");
+        var version = Field<ComboBox>("headers", "Anthropic API version");
+        Check(((StackPanel)((Border)Card("headers").ItemsHeader).Child).Children[0] == version
+            && version.SelectedItem is ComboBoxItem { Tag: "2026-10-21" }, "Headers must start with the effective API version.");
+        var fetchLimit = Field<TextBox>("web_fetch", "Maximum uses");
+        Check(fetchLimit.ActualWidth > 0 && fetchLimit.Text == "5" && !fetchLimit.Focus(FocusState.Keyboard)
+            && changes == 0 && JsonNode.DeepEquals(form.Draft, source),
+            "Expanding disabled Anthropic web fetch should preview its starter configuration without editing the draft.");
         foreach (var key in new[] { "cache_control", "thinking", "output_config", "web_search", "web_fetch", "code_execution", "text_editor",
             "memory", "advisor", "tool_search_tool_bm25", "tool_search_tool_regex", "budget" }) Enable(key);
         await Task.Delay(100);
@@ -154,7 +173,7 @@ public partial class App : Application
             && (bool?)Tool("web_fetch")["citations"]?["enabled"] == true && (string?)Tool("advisor")["model"] == "claude-sonnet-5-5" &&
             new[] { "web_search", "web_fetch", "code_execution", "text_editor", "memory", "tool_search_tool_bm25", "tool_search_tool_regex" }
                 .All(tool => (string?)Tool(tool)["allowed_callers"]?[0] == "direct"), "Tool activation didn't create Web starter configurations.");
-        Check(Field<ToggleSwitch>("betas", "advisor-tool-2026-03-01") is { IsOn: true, IsEnabled: false }, "Advisor beta was not locked on.");
+        Check(Field<ToggleSwitch>("headers", "advisor-tool-2026-03-01") is { IsOn: true, IsEnabled: false }, "Advisor beta was not locked on.");
 
         Choose("thinking", "Thinking mode", "enabled");
         Check((int?)form.Draft["thinking"]?["budget_tokens"] == 1024, "Enabled thinking did not get its required budget.");
@@ -192,8 +211,10 @@ public partial class App : Application
             && (string?)form.Draft["container"]?["id"] == "container_fixture" && (string?)form.Draft["container"]?["skills"]?[0]?["version"] == "latest",
             "Nested JSON, USD minor units, or native container values were not preserved.");
 
-        Card("betas").IsExpanded = true;
-        Field<ToggleSwitch>("betas", "compact-2026-09-04").IsOn = true;
+        Check((string?)form.Draft["anthropic-version"] == "2023-06-01", "The selected API version override was not recorded.");
+        Choose("headers", "Anthropic API version", "2026-10-21");
+        Check(!form.Draft.ContainsKey("anthropic-version"), "Selecting the effective API version default must clear the override.");
+        Field<ToggleSwitch>("headers", "compact-2026-09-04").IsOn = true;
         Check((string?)form.Draft["compaction"]?["type"] == "summarize", "The explicit compaction beta should enable compaction.");
         Card("context_management").IsExpanded = true;
         await Press("Add context edit");
@@ -203,13 +224,13 @@ public partial class App : Application
         var edits = form.Draft["context_management"]!["edits"]!.AsArray();
         Check(edits.Count == 2 && (string?)edits[0]?["keep"] == "all" && (int?)edits[1]?["trigger"]?["value"] == 10000
             && form.Draft["compaction"] is null && form.Draft["anthropic-beta"] is null
-            && Field<ToggleSwitch>("betas", "context-management-2025-06-27") is { IsOn: true, IsEnabled: false },
+            && Field<ToggleSwitch>("headers", "context-management-2025-06-27") is { IsOn: true, IsEnabled: false },
             "Context edit variants, starter limits, and compaction exclusivity did not match the native form.");
         await Press("Move context edit 2 up");
         Check((string?)edits[0]?["type"] == "clear_tool_uses_20250919", "Context edits did not reorder.");
         await Press("Remove context edit 1");
         await Press("Remove context edit 1");
-        Check(form.Draft["context_management"] is null && Field<ToggleSwitch>("betas", "context-management-2025-06-27") is { IsOn: false, IsEnabled: true },
+        Check(form.Draft["context_management"] is null && Field<ToggleSwitch>("headers", "context-management-2025-06-27") is { IsOn: false, IsEnabled: true },
             "Removing the final context edit did not remove its required beta.");
 
         var reopened = Create(form.Draft);
@@ -242,6 +263,8 @@ public partial class App : Application
         yield return element;
         if (element is Border { Child: FrameworkElement child })
             foreach (var item in Descendants(child)) yield return item;
+        if (element is ContentControl { Content: FrameworkElement content })
+            foreach (var item in Descendants(content)) yield return item;
         if (element is Panel panel)
             foreach (var entry in panel.Children.OfType<FrameworkElement>())
                 foreach (var item in Descendants(entry)) yield return item;

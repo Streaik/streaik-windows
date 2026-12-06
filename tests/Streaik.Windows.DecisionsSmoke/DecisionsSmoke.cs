@@ -347,11 +347,25 @@ public sealed partial class MainWindow
                 && _edition.Calls.Count == calls && _status.Contains("does not support", StringComparison.Ordinal),
                 "An incompatible file should leave the draft intact without dispatching a request.");
 
-            var settings = BuildChatAttachmentSettings();
-            var toggle = settings.Children.OfType<ToggleSwitch>().Single();
-            Check(!toggle.IsOn, "Document conversion must be off by default.");
+            var chatSettings = ShowChatSettingsAsync();
+            if (_settingsDialog is not { Content: Grid chatBody } chatDialog || chatBody.Children[0] is not NavigationView chatTabs)
+                throw new InvalidOperationException("Chat settings must show its settings tabs.");
+            Check(!chatTabs.MenuItems.OfType<NavigationViewItem>().Any(item => Equals(item.Content, "Attachments")),
+                "Attachment conversion should not be in Chat settings.");
+            chatDialog.Hide();
+            await chatSettings.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var settings = ShowUserSettingsAsync();
+            if (_settingsDialog is not { Content: NavigationView settingsTabs } userDialog)
+                throw new InvalidOperationException("User settings must show its settings tabs.");
+            var attachmentTab = settingsTabs.MenuItems.OfType<NavigationViewItem>().Single(item => Equals(item.Content, "Attachments"));
+            settingsTabs.SelectedItem = attachmentTab;
+            var toggle = ((StackPanel)((ScrollViewer)attachmentTab.Tag).Content).Children.OfType<ToggleSwitch>().Single();
+            Check(!toggle.IsOn && Equals(toggle.OffContent, "Convert files to text"), "Document conversion must be off by default.");
             toggle.IsOn = true;
             await WaitFor(() => _state.ReadPreferences().ConvertAttachmentsToText);
+            userDialog.Hide();
+            await settings.WaitAsync(TimeSpan.FromSeconds(10));
             SelectRoute(ChatTarget.Gateway, ChatProtocol.Responses);
             await SendAsync().WaitAsync(TimeSpan.FromSeconds(10));
             var user = _conversation.Messages[0];

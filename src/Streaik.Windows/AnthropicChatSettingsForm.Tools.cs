@@ -55,20 +55,10 @@ internal sealed partial class AnthropicChatSettingsForm
 
     private void BuildTool(string id, string title, string[] versions)
     {
-        var tool = Tool(id);
-        var version = tool.At("type");
         var web = id is "web_search" or "web_fetch";
-        var fields = OptionalCard(id, title, tool, () =>
+        OptionalCard(id, title, Tool(id), Starter, (body, tool) =>
         {
-            var starter = new JsonObject { ["name"] = ToolName(id, versions[0]), ["type"] = versions[0] };
-            if (id == "advisor") starter["model"] = AdvisorModels[0];
-            else starter["allowed_callers"] = new JsonArray("direct");
-            if (web) starter["max_uses"] = 5;
-            if (id == "web_fetch") starter["citations"] = new JsonObject { ["enabled"] = true };
-            return starter;
-        });
-        fields.When(() => tool.Object is not null, body =>
-        {
+            var version = tool.At("type");
             if (id == "advisor")
             {
                 var model = tool.At("model");
@@ -102,6 +92,16 @@ internal sealed partial class AnthropicChatSettingsForm
                 newest => newest.Integer("Maximum characters", tool.At("max_characters"), 1));
             if (web) WebTool(body, id, versions[0], tool);
         });
+
+        JsonObject Starter()
+        {
+            var starter = new JsonObject { ["name"] = ToolName(id, versions[0]), ["type"] = versions[0] };
+            if (id == "advisor") starter["model"] = AdvisorModels[0];
+            else starter["allowed_callers"] = new JsonArray("direct");
+            if (web) starter["max_uses"] = 5;
+            if (id == "web_fetch") starter["citations"] = new JsonObject { ["enabled"] = true };
+            return starter;
+        }
     }
 
     private static (string, string)[] Labeled(IEnumerable<string> values) => values.Select(value => (value, value)).ToArray();

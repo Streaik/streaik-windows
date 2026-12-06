@@ -26,6 +26,7 @@ public sealed partial class MainWindow
         sections.Add(("Account", Icon.Person, BuildAccountSettings(refreshActions)));
 #endif
         sections.Add(("Chat", Icon.Chat, BuildChatPreferences()));
+        sections.Add(("Attachments", Icon.Attach, BuildAttachmentPreferences()));
         if (_appAgentCatalog.Roles.Length > 0) sections.Add(("Agents", Icon.Bot, BuildAgentSettings(refreshActions)));
         sections.Add(("Decisions", Icon.BrainCircuit, BuildDecisionSettings(refreshActions)));
 
@@ -76,7 +77,7 @@ public sealed partial class MainWindow
         colorMode.SizeChanged += (_, args) => colorMode.ContentAlignment = args.NewSize.Width < 280
             ? ContentAlignment.Vertical : ContentAlignment.Right;
         general.Children.Add(colorMode);
-#if STREAIK_CLOUD
+#if STREAIK_BYOK && !STREAIK_BUNDLED
         if (Edition.HasHostedEndpoints)
         {
             var retry = new Button { Content = "Refresh connection", HorizontalAlignment = HorizontalAlignment.Left };
@@ -158,6 +159,19 @@ public sealed partial class MainWindow
             };
             return toggle;
         }
+    }
+
+    private FrameworkElement BuildAttachmentPreferences()
+    {
+        var panel = SettingsPanel("Attachments");
+        var toggle = LabelSwitch("Convert files to text", _preferences.ConvertAttachmentsToText);
+        toggle.Toggled += (_, _) =>
+        {
+            _preferences.ConvertAttachmentsToText = toggle.IsOn;
+            SavePreferences();
+        };
+        panel.Children.Add(toggle);
+        return panel;
     }
 
     private FrameworkElement BuildDecisionSettings(List<Action> refreshActions)

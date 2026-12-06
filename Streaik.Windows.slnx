@@ -1,7 +1,6 @@
 <Solution>
   <Folder Name="/Samples/">
-    <Project Path="samples/Streaik.Windows.DirectByok/Streaik.Windows.DirectByok.csproj" />
-    <Project Path="samples/Streaik.Windows.CloudByok/Streaik.Windows.CloudByok.csproj" />
+    <Project Path="samples/Streaik.Windows.LiteByok/Streaik.Windows.LiteByok.csproj" />
     <Project Path="samples/Streaik.Windows.BundledByok/Streaik.Windows.BundledByok.csproj" />
     <Project Path="samples/Streaik.Windows.AzureAuth/Streaik.Windows.AzureAuth.csproj" />
   </Folder>

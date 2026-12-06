@@ -2,26 +2,15 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Build Direct BYOK sample",
+      "label": "Build Lite BYOK sample",
       "type": "process",
       "command": "powershell.exe",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Build-Sample.ps1", "-Sample", "DirectByok"],
-      "options": {
-        "cwd": "${workspaceFolder}",
-        "env": { "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}" }
-      },
-      "problemMatcher": "$msCompile"
-    },
-    {
-      "label": "Build Cloud BYOK sample",
-      "type": "process",
-      "command": "powershell.exe",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Build-Sample.ps1", "-Sample", "CloudByok"],
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Build-Sample.ps1", "-Sample", "LiteByok"],
       "options": {
         "cwd": "${workspaceFolder}",
         "env": {
-          "STREAIK_SAMPLE_GATEWAY_URL": "${input:cloudGatewayUrl}",
-          "STREAIK_SAMPLE_AGENT_BACKEND_URL": "${input:cloudAgentBackendUrl}",
+          "STREAIK_SAMPLE_GATEWAY_URL": "${input:liteGatewayUrl}",
+          "STREAIK_SAMPLE_AGENT_BACKEND_URL": "${input:liteAgentBackendUrl}",
           "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}"
         }
       },
@@ -62,14 +51,14 @@
   ],
   "inputs": [
     {
-      "id": "cloudGatewayUrl",
+      "id": "liteGatewayUrl",
       "type": "promptString",
-      "description": "Streaik Light Gateway base URL (optional)"
+      "description": "Streaik Lite hosted Gateway base URL (optional)"
     },
     {
-      "id": "cloudAgentBackendUrl",
+      "id": "liteAgentBackendUrl",
       "type": "promptString",
-      "description": "Streaik Light agent backend base URL (optional)"
+      "description": "Streaik Lite hosted agent backend base URL (optional)"
     },
     {
       "id": "bundleGatewayUrl",

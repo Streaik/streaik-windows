@@ -35,8 +35,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
         _root = new(() => Draft, _ => throw new InvalidOperationException());
         _fields = new(new StackPanel { Spacing = 12 }, Change);
 
-        _fields.Integer("Maximum output tokens", Option("max_tokens"), 1, int.MaxValue,
-            placeholder: DefaultMaxTokens.ToString(CultureInfo.InvariantCulture));
+        _fields.Integer("Maximum output tokens", Option("max_tokens"), 1, int.MaxValue, defaultValue: DefaultMaxTokens);
         Cache(_fields, Option("cache_control"), "Cache", topLevel: true);
         Compaction(); Thinking(); Output(); Container();
         Tools(); ContextManagement(); SessionBudget(); Other(); Headers();
@@ -55,8 +54,10 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
     private ChatProviderFields ToggleCard(string key, string title, Func<bool> enabled, Action<bool> set, Func<bool>? canToggle = null) =>
         _fields.Card("Anthropic_" + key, title, _fields.Toggle("Configure " + title, enabled, set, add: false, enabled: canToggle));
 
-    private ChatProviderFields OptionalCard(string key, string title, NativeField field, Func<JsonObject> starter) =>
-        ToggleCard(key, title, () => field.Object is not null, on => field.Write(on ? starter() : null));
+    private void OptionalCard(string key, string title, NativeField field, Func<JsonObject> starter,
+        Action<ChatProviderFields, NativeField> build) =>
+        ToggleCard(key, title, () => field.Object is not null, on => field.Write(on ? starter() : null))
+            .ObjectEditor(field, starter, build);
 
     // Keep optional child objects sparse without dropping unrelated native fields.
     private static NativeField Child(NativeField parent, string key)
@@ -80,9 +81,14 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
     {
         bool Active() => cache.Object is not null;
         void Set(bool enabled) => cache.Write(enabled ? new JsonObject { ["type"] = "ephemeral" } : null);
-        if (topLevel) fields = ToggleCard("cache_control", label, Active, Set);
-        else fields.Toggle(label, Active, Set);
-        fields.When(Active, body =>
+        if (topLevel) ToggleCard("cache_control", label, Active, Set).EditableRegion(Active, (body, _) => Build(body));
+        else
+        {
+            fields.Toggle(label, Active, Set);
+            fields.When(Active, Build);
+        }
+
+        void Build(ChatProviderFields body)
         {
             if (!topLevel) body.Choice(label + " type", () => cache.At("type").Text, next => cache.At("type").Write(next),
                 [("ephemeral", "ephemeral")], optional: false);
@@ -91,7 +97,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
                 if (cache.At("type").Text is null) cache.At("type").Write("ephemeral");
                 cache.At("ttl").Write(ttl);
             }, CacheTtls);
-        });
+        }
     }
 
     private bool HasContextEdits() => Option("context_management").At("edits").Array is { Count: > 0 };
@@ -109,17 +115,15 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
                 SetBeta(CompactionBeta, false);
             }
         }, () => !HasContextEdits());
-        fields.When(HasCompaction, body => body.Text("Compaction instructions", compaction.At("instructions"), multiline: true));
+        fields.EditableRegion(HasCompaction, (body, _) => body.Text("Compaction instructions", compaction.At("instructions"), multiline: true));
     }
 
     private void Thinking()
     {
-        var thinking = Option("thinking");
-        var type = thinking.At("type");
-        var budget = thinking.At("budget_tokens");
-        var fields = OptionalCard("thinking", "Thinking", thinking, () => new() { ["type"] = "adaptive" });
-        fields.When(() => thinking.Object is not null, body =>
+        OptionalCard("thinking", "Thinking", Option("thinking"), () => new() { ["type"] = "adaptive" }, (body, thinking) =>
         {
+            var type = thinking.At("type");
+            var budget = thinking.At("budget_tokens");
             body.Choice("Thinking mode", () => type.Text, next =>
             {
                 type.Write(next);
@@ -138,11 +142,9 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
 
     private void Output()
     {
-        var output = Option("output_config");
-        var budget = output.At("task_budget");
-        var fields = OptionalCard("output_config", "Output", output, () => new() { ["effort"] = "medium" });
-        fields.When(() => output.Object is not null, body =>
+        OptionalCard("output_config", "Output", Option("output_config"), () => new() { ["effort"] = "medium" }, (body, output) =>
         {
+            var budget = output.At("task_budget");
             Choice(body, "Effort", Child(output, "effort"), ("low", "Low"), ("medium", "Medium"), ("high", "High"),
                 ("xhigh", "Extra high"), ("max", "Maximum"));
             body.Integer("Task budget", new(budget.At("total").Read, total =>
@@ -163,7 +165,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
         JsonObject[] KnownSkills(string type) => skills.Array?.OfType<JsonObject>()
             .Where(skill => Text(skill["type"]) == type).ToArray() ?? [];
         var fields = ToggleCard("container", "Container", Active, on => container.Write(on ? new JsonObject() : null));
-        fields.When(Active, body =>
+        fields.EditableRegion(Active, (body, _) =>
         {
             body.Text("Container ID", new(() => container.Text is { } reference ? JsonValue.Create(reference) : container.At("id").Read(),
                 next => WriteProperty("id", next)));
@@ -202,7 +204,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
         var cost = budget.At("max_list_cost");
         var active = budget.Read() is not null;
         var fields = ToggleCard("budget", "Session budget", () => active, on => { active = on; if (!on) budget.Write(null); });
-        fields.When(() => active, body =>
+        fields.EditableRegion(() => active, (body, enabled) =>
         {
             var old = cost.At("amount").Text;
             var display = old is { } && BigInteger.TryParse(old, NumberStyles.None, CultureInfo.InvariantCulture, out var amount)
@@ -211,6 +213,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
             body.Note("Enter a positive USD amount with no more than two decimal places. No limit is sent if the amount is left blank.");
             input.TextChanged += (_, _) =>
             {
+                if (!enabled || !active) return;
                 var text = input.Text.Trim();
                 if (text.Length == 0) { Change(() => budget.Write(null)); return; }
                 var match = UsdAmount().Match(text);
@@ -257,19 +260,22 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
 
     private void Headers()
     {
-        Card("headers", "Provider headers").Choice("Anthropic API version", () => ReadHeader(Draft, VersionHeader),
-            next => WriteHeader(VersionHeader, next), [(DefaultVersion, DefaultVersion), ("2023-06-01", "2023-06-01")],
-            defaultLabel: $"Provider default ({DefaultVersion})");
-        var fields = Card("betas", "Anthropic beta headers");
-        foreach (var beta in BetaOptions.Order(StringComparer.Ordinal))
+        var fields = Card("headers", "Headers");
+        fields.Choice("Anthropic API version", () => ReadHeader(Draft, VersionHeader) ?? DefaultVersion,
+            next => WriteHeader(VersionHeader, next == DefaultVersion ? null : next),
+            [(DefaultVersion, $"{DefaultVersion} (default)"), ("2023-06-01", "2023-06-01")], optional: false);
+        fields.Group("Beta headers", betas =>
         {
-            bool Required() => RequiredBetas(Draft).Contains(beta, StringComparer.Ordinal);
-            fields.Toggle(beta, () => Required() || SelectedBetas().Contains(beta, StringComparer.Ordinal), on =>
+            foreach (var beta in BetaOptions.Order(StringComparer.Ordinal))
             {
-                SetBeta(beta, on);
-                if (beta == CompactionBeta && on && !HasCompaction()) Option("compaction").Write(new JsonObject { ["type"] = "summarize" });
-            }, enabled: () => !Required() && (beta != CompactionBeta || !HasContextEdits()));
-        }
+                bool Required() => RequiredBetas(Draft).Contains(beta, StringComparer.Ordinal);
+                betas.Toggle(beta, () => Required() || SelectedBetas().Contains(beta, StringComparer.Ordinal), on =>
+                {
+                    SetBeta(beta, on);
+                    if (beta == CompactionBeta && on && !HasCompaction()) Option("compaction").Write(new JsonObject { ["type"] = "summarize" });
+                }, enabled: () => !Required() && (beta != CompactionBeta || !HasContextEdits()));
+            }
+        });
     }
 
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

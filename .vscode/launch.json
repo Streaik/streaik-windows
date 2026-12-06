@@ -2,21 +2,12 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Streaik Direct",
+      "name": "Streaik Lite",
       "type": "coreclr",
       "request": "launch",
-      "preLaunchTask": "Build Direct BYOK sample",
-      "program": "${workspaceFolder}/samples/Streaik.Windows.DirectByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64/Streaik.Windows.DirectByok.exe",
-      "cwd": "${workspaceFolder}/samples/Streaik.Windows.DirectByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64",
-      "console": "internalConsole"
-    },
-    {
-      "name": "Streaik Light",
-      "type": "coreclr",
-      "request": "launch",
-      "preLaunchTask": "Build Cloud BYOK sample",
-      "program": "${workspaceFolder}/samples/Streaik.Windows.CloudByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64/Streaik.Windows.CloudByok.exe",
-      "cwd": "${workspaceFolder}/samples/Streaik.Windows.CloudByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64",
+      "preLaunchTask": "Build Lite BYOK sample",
+      "program": "${workspaceFolder}/samples/Streaik.Windows.LiteByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64/Streaik.Windows.LiteByok.exe",
+      "cwd": "${workspaceFolder}/samples/Streaik.Windows.LiteByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64",
       "console": "internalConsole"
     },
     {

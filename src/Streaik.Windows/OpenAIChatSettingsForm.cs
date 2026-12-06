@@ -49,11 +49,11 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
         bool expandable = true) => _fields.Card("OpenAI_" + key, title, _fields.Toggle(label, enabled, set, add: false), expandable);
 
     private void OptionalCard(string key, string title, string label, NativeField field, Func<JsonObject> defaults,
-        Action<ChatProviderFields> content, string? note = null)
+        Action<ChatProviderFields, NativeField> content, string? note = null)
     {
         var body = ToggleCard(key, title, label, () => field.Object is not null, on => field.Write(on ? defaults() : null));
         if (note is not null) body.Note(note);
-        body.When(() => field.Object is not null, content);
+        body.ObjectEditor(field, defaults, content);
     }
 
     private static void ChoicePair(ChatProviderFields fields, (string Label, NativeField Field, string[] Choices) left,
@@ -74,17 +74,15 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
 
     private void Reasoning()
     {
-        var field = Option("reasoning");
-        var fields = ToggleCard("reasoning", "Reasoning", "Configure reasoning", () => field.Object is not null,
-            on => field.Write(on ? new JsonObject { ["effort"] = "medium", ["context"] = "auto", ["mode"] = "standard", ["summary"] = "auto" } : null));
-        fields.When(() => field.Object is not null, active =>
-        {
-            ChoicePair(active, ("Reasoning effort", field.At("effort"), Efforts), ("Reasoning summary", field.At("summary"), Summaries));
-            ChoicePair(active, ("Reasoning context", field.At("context"), ["auto", "current_turn", "all_turns"]),
-                ("Reasoning mode", field.At("mode"), ["standard", "pro"]));
-        });
-        var encrypted = Option("includeEncryptedReasoning");
-        fields.Toggle("Include encrypted reasoning", () => encrypted.Flag != false, on => encrypted.Write(on ? null : JsonValue.Create(false)));
+        OptionalCard("reasoning", "Reasoning", "Configure reasoning", Option("reasoning"),
+            () => new() { ["effort"] = "medium", ["context"] = "auto", ["mode"] = "standard", ["summary"] = "auto" }, (fields, reasoning) =>
+            {
+                ChoicePair(fields, ("Reasoning effort", reasoning.At("effort"), Efforts), ("Reasoning summary", reasoning.At("summary"), Summaries));
+                ChoicePair(fields, ("Reasoning context", reasoning.At("context"), ["auto", "current_turn", "all_turns"]),
+                    ("Reasoning mode", reasoning.At("mode"), ["standard", "pro"]));
+                var encrypted = Option("includeEncryptedReasoning");
+                fields.Toggle("Include encrypted reasoning", () => encrypted.Flag != false, on => encrypted.Write(on ? null : JsonValue.Create(false)));
+            });
     }
 
     private void ContextManagement()
@@ -138,25 +136,23 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
 
     private void PromptCaching()
     {
-        var cache = Option("prompt_cache_options");
-        OptionalCard("prompt_cache_options", "Prompt caching", "Configure prompt caching", cache,
-            () => new() { ["mode"] = "implicit", ["ttl"] = "30m" }, fields =>
+        OptionalCard("prompt_cache_options", "Prompt caching", "Configure prompt caching", Option("prompt_cache_options"),
+            () => new() { ["mode"] = "implicit", ["ttl"] = "30m" }, (fields, cache) =>
                 ChoicePair(fields, ("Cache mode", cache.At("mode"), ["implicit", "explicit"]), ("Cache lifetime", cache.At("ttl"), ["30m", "12h"])));
     }
 
     private void Moderation()
     {
-        var moderation = Option("moderation");
-        OptionalCard("moderation", "Moderation", "Enable moderation", moderation,
-            () => JsonNode.Parse("""{"model":"omni-moderation-latest","policy":{"input":{"mode":"score"},"output":{"mode":"score"}}}""")!.AsObject(), fields =>
+        OptionalCard("moderation", "Moderation", "Enable moderation", Option("moderation"),
+            () => JsonNode.Parse("""{"model":"omni-moderation-latest","policy":{"input":{"mode":"score"},"output":{"mode":"score"}}}""")!.AsObject(), (fields, moderation) =>
             {
                 fields.Text("Moderation model", moderation.At("model"));
-                fields.Pair(left => Direction(left, "input", "Input moderation"), right => Direction(right, "output", "Output moderation"));
+                fields.Pair(left => Direction(left, moderation.At("policy").At("input"), "Input moderation"),
+                    right => Direction(right, moderation.At("policy").At("output"), "Output moderation"));
             });
 
-        void Direction(ChatProviderFields fields, string direction, string label)
+        static void Direction(ChatProviderFields fields, NativeField branch, string label)
         {
-            var branch = moderation.At("policy").At(direction);
             var mode = branch.At("mode");
             fields.Choice(label, () => mode.Text, next => { if (next is null) branch.Write(null); else mode.Write(next); },
                 [("score", "score"), ("block", "block")]);
@@ -165,6 +161,7 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
 
     private void MultiAgent()
     {
+        const int defaultLimit = 3;
         var multi = Option("multi_agent");
         var enabled = multi.At("enabled");
         var limit = multi.At("max_concurrent_subagents");
@@ -174,10 +171,11 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
             else
             {
                 enabled.Write(true);
-                if (limit.Read() is null) limit.Write(3);
+                if (limit.Read() is null) limit.Write(defaultLimit);
             }
         });
-        fields.When(() => enabled.Flag == true, active => active.Integer("Maximum concurrent subagents", limit, 1));
+        fields.EditableRegion(() => enabled.Flag == true, (body, on) =>
+            body.Integer("Maximum concurrent subagents", limit, 1, defaultValue: on ? null : defaultLimit));
     }
 
     private void Other()

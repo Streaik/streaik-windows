@@ -27,8 +27,7 @@ public sealed partial class MainWindow
 
     private async Task ShowChatSettingsTabsAsync(StackPanel general, StackPanel tools, Action refreshGeneral)
     {
-        var sections = new List<(string Label, FrameworkElement Panel)> { ("General", general), ("Tools", tools),
-            ("Attachments", BuildChatAttachmentSettings()) };
+        var sections = new List<(string Label, FrameworkElement Panel)> { ("General", general), ("Tools", tools) };
         var route = ActiveChatRoute;
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
@@ -49,7 +48,7 @@ public sealed partial class MainWindow
         }
         var host = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var panel = new StackPanel { Spacing = 10 };
-        var reset = new Button { Content = "Reset provider settings" };
+        var reset = new Button { Content = "Defaults" };
         var feedback = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
         if (route is { } selectedRoute && !ChatProviderSettings.Supports(provider, selectedRoute.Protocol))
         {
@@ -58,9 +57,9 @@ public sealed partial class MainWindow
             panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational,
                 Title = "These settings are saved but not used on this route.", Message = "Supported routes: " + string.Join(", ", paths) });
         }
-        panel.Children.Add(reset);
         panel.Children.Add(feedback);
         panel.Children.Add(host);
+        panel.Children.Add(reset);
         sections.Add((registration.Label, panel));
 
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);

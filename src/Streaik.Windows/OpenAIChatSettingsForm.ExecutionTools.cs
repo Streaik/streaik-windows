@@ -10,8 +10,7 @@ internal sealed partial class OpenAIChatSettingsForm
 
     private void ToolSearch()
     {
-        var search = Tool("tool_search");
-        OptionalCard("tool_search", "Tool search", "Tool search", search, () => new(), fields =>
+        OptionalCard("tool_search", "Tool search", "Tool search", Tool("tool_search"), () => new(), (fields, search) =>
         {
             var mode = search.At("execution");
             fields.Choice("Tool search execution", () => mode.Text ?? "hosted", next =>
@@ -56,8 +55,8 @@ internal sealed partial class OpenAIChatSettingsForm
 
     private void CodeInterpreter()
     {
-        var code = Tool("code_interpreter");
-        OptionalCard("code_interpreter", "Code interpreter", "Code interpreter", code, () => ExecutionDefaults("container", "auto"), fields =>
+        OptionalCard("code_interpreter", "Code interpreter", "Code interpreter", Tool("code_interpreter"),
+            () => ExecutionDefaults("container", "auto"), (fields, code) =>
         {
             AllowedCallers(fields, code);
             var container = code.At("container");
@@ -79,8 +78,8 @@ internal sealed partial class OpenAIChatSettingsForm
 
     private void Shell()
     {
-        var shell = Tool("shell");
-        OptionalCard("shell", "Shell", "Shell", shell, () => ExecutionDefaults("environment", "container_auto"), fields =>
+        var option = Tool("shell");
+        OptionalCard("shell", "Shell", "Shell", option, () => ExecutionDefaults("environment", "container_auto"), (fields, shell) =>
         {
             AllowedCallers(fields, shell);
             var environment = shell.At("environment");
@@ -102,7 +101,11 @@ internal sealed partial class OpenAIChatSettingsForm
                 else
                 {
                     ContainerOptions(active, environment);
-                    if (_context.Skills is not null) ShellSkills(active, environment.At("skills"), environment.Object);
+                    if (_context.Skills is not null)
+                    {
+                        if (option.Object is not null) ShellSkills(active, environment.At("skills"), environment.Object);
+                        else active.Choice("Shell skills", () => null, _ => { }, [], defaultLabel: "Select a skill");
+                    }
                 }
             });
         });

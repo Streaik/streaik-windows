@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Byok','CloudByok','DirectByok','Entra')][string]$Edition,
+    [Parameter(Mandatory)][ValidateSet('Byok','LiteByok','Entra')][string]$Edition,
     [Parameter(Mandatory)][string]$Output,
     [string]$GatewayZip, [string]$GatewaySha256,
     [string]$AgentsZip, [string]$AgentsSha256,
@@ -20,8 +20,8 @@ if ($Edition -ne 'Entra' -and $EntraConfig) { throw 'Do not supply Entra configu
 if ($Edition -ne 'Byok' -and ($GatewayZip -or $GatewaySha256 -or $AgentsZip -or $AgentsSha256)) {
     throw "$Edition cannot include bundled runtimes."
 }
-if ($Edition -notin 'CloudByok', 'Byok' -and ($PSBoundParameters.ContainsKey('GatewayUrl') -or $PSBoundParameters.ContainsKey('AgentBackendUrl'))) {
-    throw '-GatewayUrl and -AgentBackendUrl apply only to CloudByok and Byok. Entra endpoints belong in -EntraConfig.'
+if ($Edition -eq 'Entra' -and ($PSBoundParameters.ContainsKey('GatewayUrl') -or $PSBoundParameters.ContainsKey('AgentBackendUrl'))) {
+    throw '-GatewayUrl and -AgentBackendUrl apply only to LiteByok and Byok. Entra endpoints belong in -EntraConfig.'
 }
 
 $build = @('-p:StreaikEdition=' + $Edition)
