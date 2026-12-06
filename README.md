@@ -1,11 +1,11 @@
 
 # streaik-windows
 
-A native AI chat client for Windows 11, built with WinUI 3, with direct provider access, local and cloud runtimes, Agents, [MCP](https://modelcontextprotocol.io/) and [Skills](https://agentskills.io/).
+A native AI chat client for Windows 11, built with WinUI 3, with direct provider access, local and cloud runtimes, Agents, [Model Context](https://modelcontextprotocol.io/) and [Skills](https://agentskills.io/).
 
-Connect directly to AI providers or run a complete AI gateway and agent runtime on your own PC.
+Connect directly to AI providers or run a complete AI gateway and Agent runtime on your own PC.
 
-[![streaik-windows](./assets/screenshot_windows.png)]
+![streaik-windows](./assets/screenshot_windows.png)
 
 ## Features
 
@@ -30,13 +30,11 @@ Connect directly to AI providers or run a complete AI gateway and agent runtime 
 
 | | Standard | Lite |
 |---|---|---|
-| Direct provider access | ✓ | ✓ |
-| Cloud Gateway | ✓ | ✓ |
-| Cloud Agents | ✓ | ✓ |
-| Local Gateway | ✓ | |
-| Local Agents | ✓ | |
+| Provider direct | ✓ | ✓ |
+| Cloud gateway | ✓ | ✓ |
+| Local gateway | ✓ | |
 
-**Standard** includes the AI gateway and agent runtime. Both run locally on your PC without requiring separately installed services.  
+**Standard** includes the AI gateway and Agent runtime. Both run locally on your PC without requiring separately installed services.  
 **Lite** is a lightweight standalone client with direct provider access and optional connections to remote Gateway and Agents runtimes.
 
 A separate Microsoft Entra edition is available for centrally managed enterprise deployments.
@@ -49,8 +47,8 @@ Requires Windows 11 x64.
 
 ## Related projects
 
-- [Web client](https://github.com/Streaik/streaik-web)
-- [AI Gateway](https://github.com/Streaik/streaik-gateway)
-- [Agents runtime](https://github.com/Streaik/streaik-agents)
+- [Web](https://github.com/Streaik/streaik-web)
+- [Gateway](https://github.com/Streaik/streaik-gateway)
+- [Agents](https://github.com/Streaik/streaik-agents)
 
 Web app: https://chat.streaik.com
