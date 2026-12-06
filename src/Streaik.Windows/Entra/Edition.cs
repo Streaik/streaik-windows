@@ -48,6 +48,52 @@ internal sealed class Edition : IEditionSession
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
+    public IEnumerable<Uri> McpHostRegistries
+    {
+        get
+        {
+            if (_configuration is not { } config) yield break;
+            if (config.McpBackend is { } mcp) yield return new(mcp.BaseUrl, "v0.1/servers");
+            yield return new(config.Gateway, "v0.1/servers");
+            if (config.AgentBackend is { } agents) yield return new(agents.BaseUrl, "v0.1/servers");
+        }
+    }
+
+    private string? ExactMcpScope(Uri endpoint)
+    {
+        if (_configuration is not { } config || endpoint.Scheme != "https") return null;
+        foreach (var path in new[] { "ai-responses", "ai-chatcompletions", "ai-messages", "ai-images", "ai-telemetry" })
+            if (endpoint.AbsoluteUri == new Uri(config.Gateway, path).AbsoluteUri) return config.GatewayScope;
+        return config.AgentBackend is { } agents && endpoint.AbsoluteUri == new Uri(agents.BaseUrl, "ai-telemetry").AbsoluteUri
+            ? agents.Scope : null;
+    }
+
+    public bool IsManagedMcp(Uri endpoint) => ExactMcpScope(endpoint) is not null ||
+        _configuration?.McpBackend is { Scopes.Count: > 0 } runtime && McpEntra.IsRuntimeEndpoint(runtime.BaseUrl, endpoint);
+
+    public Task<string> AcquireMcpBearerAsync(Uri endpoint, CancellationToken token)
+    {
+        var account = _account ?? throw new ClientFailure("Sign in with Microsoft to connect to this MCP server.");
+        return ExactMcpScope(endpoint) is { } scope ? AcquireAsync(scope, token)
+            : _configuration is { McpBackend: { } runtime } config && McpEntra.IsRuntimeEndpoint(runtime.BaseUrl, endpoint)
+                ? McpEntra.ExchangeAsync(_http, runtime.BaseUrl, endpoint, config.ClientId, runtime.Scopes, AcquireAsync, token)
+                : throw new ClientFailure("Microsoft authentication is not configured for this MCP URL.");
+
+        async Task<string> AcquireAsync(string requestedScope, CancellationToken cancellationToken)
+        {
+            if (!ReferenceEquals(_account, account)) throw new ClientFailure("Microsoft sign-in changed.");
+            try
+            {
+                var result = await _identity!.AcquireTokenSilent([requestedScope], account).ExecuteAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(_account, account) || string.IsNullOrWhiteSpace(result.AccessToken))
+                    throw new ClientFailure("Microsoft sign-in changed.");
+                return result.AccessToken;
+            }
+            catch (MsalException) { throw new ClientFailure("Microsoft could not authorize the MCP connection. Check the desktop app's MCP API permissions."); }
+        }
+    }
+
     public async Task SignInAsync(CancellationToken token)
     {
         _configuration ??= EntraSettings.Load();

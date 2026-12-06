@@ -43,15 +43,17 @@
     <None Include="$(StreaikShell)Licenses/Markdig-LICENSE.txt" Link="Markdig-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
     <AssemblyMetadata Include="StreaikDisplayName" Value="$(StreaikDisplayName)" />
     <EmbeddedResource Include="$(StreaikAppAgentsConfig)" LogicalName="Streaik.AppAgents.json" />
+    <None Include="$(StreaikMcpConfig)" Condition="'$(StreaikMcpConfig)' != '' and '$(StreaikIncludeShell)' == 'true'"
+          Link="mcp.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ApplicationDefinition Include="$(StreaikShell)App.xaml" Link="App.xaml" />
   </ItemGroup>
   <ItemGroup Condition="'$(StreaikIncludeShell)' == 'true'">
     <Page Include="$(StreaikShell)MainWindow.xaml" Link="MainWindow.xaml" />
     <Compile Include="$(StreaikShell)*.cs" Link="%(Filename)%(Extension)" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(StreaikEdition)' == 'Byok' Or '$(StreaikEdition)' == 'LiteByok'">
     <Compile Include="$(StreaikShell)Byok/Edition.cs" Link="Byok/Edition.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(StreaikEdition)' == 'Byok'">
     <Compile Include="$(StreaikShell)Byok/RuntimePair.cs" Link="Byok/RuntimePair.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />

@@ -8,6 +8,9 @@
             <DataTemplate x:Key="CatalogCardTemplate">
                 <local:CatalogCard />
             </DataTemplate>
+            <DataTemplate x:Key="McpCardTemplate">
+                <local:McpCard />
+            </DataTemplate>
             <DataTemplate x:Key="ImageGalleryTileTemplate">
                 <local:ImageGalleryTile />
             </DataTemplate>

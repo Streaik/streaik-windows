@@ -15,8 +15,22 @@ internal static class EntraConfigurationChecks
         };
 
         var gatewayOnly = EntraSettings.Parse(deployment.ToJsonString());
-        if (gatewayOnly.AgentBackend is not null || gatewayOnly.Gateway.AbsoluteUri != "https://gateway.example.test/prefix/")
+        if (gatewayOnly.AgentBackend is not null || gatewayOnly.McpBackend is not null || gatewayOnly.Gateway.AbsoluteUri != "https://gateway.example.test/prefix/")
             throw new InvalidOperationException("Gateway-only Entra configuration did not load correctly.");
+
+        deployment["mcpScope"] = "api://mcp/access_as_user";
+        Rejects(deployment, "MCP scope without trusted runtime URL");
+        deployment["mcpBase"] = "https://mcp.example.test/team/mcp";
+        deployment["mcpScopes"] = new JsonObject { ["calendar"] = "api://calendar/access_as_user" };
+        var mcp = EntraSettings.Parse(deployment.ToJsonString()).McpBackend;
+        if (mcp is not { BaseUrl.AbsoluteUri: "https://mcp.example.test/team/mcp/", Scopes.Count: 2 }
+            || mcp.Scopes["default"] != "api://mcp/access_as_user" || mcp.Scopes["calendar"] != "api://calendar/access_as_user")
+            throw new InvalidOperationException("Entra did not load the configured MCP runtime scopes.");
+        deployment["mcpScopes"] = new JsonObject { ["../calendar"] = "api://calendar/access_as_user" };
+        Rejects(deployment, "invalid MCP profile");
+        deployment.Remove("mcpScopes");
+        deployment.Remove("mcpScope");
+        deployment.Remove("mcpBase");
 
         deployment["agentsBase"] = "https://agents.example.test";
         Rejects(deployment, "agent base without scope");

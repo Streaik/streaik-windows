@@ -17,6 +17,9 @@ jobs:
   build:
     runs-on: windows-latest
 
+    env:
+      StreaikMcpConfig: ${{ github.workspace }}/streaik-windows/samples/mcp.production.json
+
     steps:
       - uses: actions/checkout@v6
         with:

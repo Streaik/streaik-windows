@@ -15,7 +15,7 @@ public sealed partial class MainWindow : Window
     [new("images", "Images", Icon.Image), new("videos", "Videos", Icon.Video),
         new("transcriptions", "Transcriptions", Icon.Mic), new("speech", "Speech", Icon.Speaker2),
         new("agents", "Agents", Icon.Bot),
-        new("skills", "Skills", SkillsIcon), new("mcp", "Model Context", Icon.Globe)];
+        new("skills", "Skills", SkillsIcon), new("mcp", "Model Context", Icon.Wrench)];
     private static readonly Destination[] MorePages =
     [new("models", "Models", Icon.Box), new("providers", "Providers", Icon.Building), new("files", "Files", Icon.Folder), new("plugins", "Plugins", Icon.PlugConnected)];
 
@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window
         var profileDirectory = App.ExecutableName == "Streaik.Windows" ? Edition.Id : Path.Combine(Edition.Id, App.ExecutableName);
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Streaik", "Windows", profileDirectory);
         _state = new(directory);
+        _mcpLibrary = new(directory);
         try { _preferences = _state.ReadPreferences(); }
         catch (IOException) { _preferences = new(); _status = "Windows could not read the local settings."; }
         _preferences.PinnedPages ??= [];
@@ -64,6 +65,8 @@ public sealed partial class MainWindow : Window
             LeaveSpeechPage();
             _messageTimeTimer.Stop();
             _lifetime.Cancel();
+            _leaveMcpPage?.Invoke();
+            _mcpHttp.Dispose();
             _videoSession?.Lifetime.Dispose();
             _edition.Dispose();
         };
@@ -79,6 +82,7 @@ public sealed partial class MainWindow : Window
     {
         if (_closed || !CanChangeConnection) return;
         _connecting = true;
+        _refreshMcpPage?.Invoke();
         _refreshSkillsConnection?.Invoke();
         _refreshImagePage?.Invoke();
         _refreshVideoPage?.Invoke();
@@ -127,6 +131,7 @@ public sealed partial class MainWindow : Window
             {
                 if (previousProfile != _edition.Profile)
                 {
+                    _mcpSelections.Clear();
                     LoadChatProviderSettings(null);
                     LoadAgentChoices();
                     SetHistoryTransferStatus("");
@@ -139,6 +144,7 @@ public sealed partial class MainWindow : Window
                 LoadChatAgentDetails();
                 RenderAccount();
                 RefreshHistory();
+                if (_page == "mcp") _refreshMcpPage?.Invoke();
                 if (_page == "chat") RefreshChatControls();
                 else if (_page == "skills") _refreshSkillsConnection?.Invoke();
                 else if (_page == "providers") _refreshProviderAvailability?.Invoke();
@@ -417,6 +423,8 @@ public sealed partial class MainWindow : Window
         _refreshVideoPage = _refreshVideoReferences = null;
         _leaveSkillsPage?.Invoke();
         _leaveSkillsPage = _refreshSkillsConnection = null;
+        _leaveMcpPage?.Invoke();
+        _leaveMcpPage = _refreshMcpPage = null;
         _refreshProviderAvailability = null;
         PageHost.Children.Clear();
         PageHost.Children.Add(page == "chat" ? _chat : BuildPage(page));
@@ -499,6 +507,7 @@ public sealed partial class MainWindow : Window
                 if (await dialog.ShowAsync() != ContentDialogResult.Primary || !CanChangeConnection || _edition.Profile != profile) return;
                 if (_nameRequests.Remove(entry.Id, out var naming)) naming.Cancel();
                 _state.Delete(profile, entry.Id);
+                _mcpSelections.Remove(entry.Id);
                 if (_conversation.Id == entry.Id) ResetConversation();
             }
             else

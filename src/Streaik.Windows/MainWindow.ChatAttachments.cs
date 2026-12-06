@@ -22,7 +22,7 @@ public sealed partial class MainWindow
 
     private Button BuildChatAttachmentMenu()
     {
-        _attachmentMenu = IconButton("Add attachments", Icon.Add);
+        _attachmentMenu = IconButton("Add attachments or model context", Icon.Add);
         var menu = new MenuFlyout();
         var file = new MenuFlyoutItem { Text = "Add file…", Icon = new SymbolIcon(Symbol.OpenFile) };
         var link = new MenuFlyoutItem { Text = "Add link…", Icon = new SymbolIcon(Symbol.Link) };
@@ -30,6 +30,9 @@ public sealed partial class MainWindow
         link.Click += async (_, _) => await AddChatLinkAsync();
         menu.Items.Add(file);
         menu.Items.Add(link);
+        var context = new MenuFlyoutItem { Text = "Model Context…", Icon = FluentIconOf(Icon.Wrench) };
+        context.Click += async (_, _) => await ShowModelContextPickerAsync();
+        menu.Items.Add(context);
         _attachmentMenu.Flyout = menu;
         return _attachmentMenu;
     }

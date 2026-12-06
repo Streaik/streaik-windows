@@ -16,6 +16,9 @@ internal interface IEditionSession : IDisposable
     InferenceRoute SelectedRoute(ChatTarget target);
     StreaikApi? RouteApi(InferenceRoute route);
     Task StartAsync(CancellationToken cancellationToken);
+    IEnumerable<Uri> McpHostRegistries => [];
+    bool IsManagedMcp(Uri endpoint) => false;
+    Task<string> AcquireMcpBearerAsync(Uri endpoint, CancellationToken token) => throw new ClientFailure("Microsoft MCP authentication is not configured.");
     static HttpClient CreateRemoteClient() => new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,

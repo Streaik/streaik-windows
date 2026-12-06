@@ -5,10 +5,13 @@ using Streaik.Client;
 namespace Streaik.Windows;
 
 internal sealed record EntraAgentBackend(Uri BaseUrl, string Scope);
+internal sealed record EntraMcpBackend(Uri BaseUrl, IReadOnlyDictionary<string, string> Scopes);
 
-internal sealed record EntraSettings(Guid TenantId, Guid ClientId, Uri Gateway, string GatewayScope, EntraAgentBackend? AgentBackend)
+internal sealed record EntraSettings(Guid TenantId, Guid ClientId, Uri Gateway, string GatewayScope, EntraAgentBackend? AgentBackend,
+    EntraMcpBackend? McpBackend = null)
 {
-    private sealed record Configuration(Guid TenantId, Guid ClientId, string? GatewayBase, string? AgentsBase, string? GatewayScope, string? AgentsScope);
+    private sealed record Configuration(Guid TenantId, Guid ClientId, string? GatewayBase, string? AgentsBase, string? GatewayScope,
+        string? AgentsScope, string? McpBase, string? McpScope, Dictionary<string, string>? McpScopes);
 
     public static EntraSettings Load()
     {
@@ -33,7 +36,19 @@ internal sealed record EntraSettings(Guid TenantId, Guid ClientId, Uri Gateway, 
                 throw new ClientFailure("Configure a remote HTTPS Agents base URL and a distinct Agents scope, or omit both.");
             agentBackend = new(Remote(config.AgentsBase, "Agents"), config.AgentsScope);
         }
-        return new(config.TenantId, config.ClientId, gateway, config.GatewayScope, agentBackend);
+        EntraMcpBackend? mcpBackend = null;
+        if (!string.IsNullOrWhiteSpace(config.McpBase) || config.McpScope is not null || config.McpScopes is { Count: > 0 })
+        {
+            var scopes = new Dictionary<string, string>(config.McpScopes ?? [], StringComparer.Ordinal);
+            if (config.McpScope is not null) scopes.TryAdd("default", config.McpScope);
+            if (scopes.Count > 32 || scopes.Any(pair => !McpEntra.ValidProfile(pair.Key) || !ValidScope(pair.Value)))
+                throw new ClientFailure("Configure valid Entra MCP scopes by profile.");
+            var mcp = Remote(config.McpBase, "MCP");
+            if (McpCatalog.Endpoint(mcp.AbsoluteUri)?.AbsoluteUri != mcp.AbsoluteUri)
+                throw new ClientFailure("Configure a valid Entra MCP base URL.");
+            mcpBackend = new(mcp, scopes);
+        }
+        return new(config.TenantId, config.ClientId, gateway, config.GatewayScope, agentBackend, mcpBackend);
     }
 
     private static bool ValidScope([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? scope) =>

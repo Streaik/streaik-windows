@@ -5,14 +5,23 @@
       "label": "Build Lite BYOK sample",
       "type": "process",
       "command": "powershell.exe",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Build-Sample.ps1", "-Sample", "LiteByok"],
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/samples/Build-Sample.ps1",
+        "-Sample",
+        "LiteByok"
+      ],
       "options": {
         "cwd": "${workspaceFolder}",
         "env": {
           "STREAIK_SAMPLE_GATEWAY_URL": "${input:liteGatewayUrl}",
           "STREAIK_SAMPLE_AGENT_BACKEND_URL": "${input:liteAgentBackendUrl}",
-          "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}"
-        }
+          "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}",
+          "StreaikMcpConfig": "${workspaceFolder}/samples/mcp.example.json"
+        },
       },
       "problemMatcher": "$msCompile"
     },
@@ -32,7 +41,8 @@
         "env": {
           "STREAIK_SAMPLE_GATEWAY_URL": "${input:bundleGatewayUrl}",
           "STREAIK_SAMPLE_AGENT_BACKEND_URL": "${input:bundleAgentBackendUrl}",
-          "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}"
+          "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}",
+          "StreaikMcpConfig": "${workspaceFolder}/samples/mcp.example.json"
         }
       },
       "problemMatcher": "$msCompile"
@@ -41,10 +51,20 @@
       "label": "Build Azure Auth sample",
       "type": "process",
       "command": "powershell.exe",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Build-Sample.ps1", "-Sample", "AzureAuth"],
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/samples/Build-Sample.ps1",
+        "-Sample",
+        "AzureAuth"
+      ],
       "options": {
         "cwd": "${workspaceFolder}",
-        "env": { "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}" }
+        "env": {
+          "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}"
+        }
       },
       "problemMatcher": "$msCompile"
     }

@@ -28,6 +28,7 @@ public sealed partial class MainWindow
         if (id is "models" or "providers") return BuildCardCatalog(id, heading);
         if (id == "agents") return BuildAgentsPage(heading);
         if (id == "skills") return BuildSkillsPage(heading);
+        if (id == "mcp") return BuildModelContextPage(heading);
         if (id == "images") return BuildImagesPage(heading);
         if (id == "videos") return BuildVideosPage(heading);
         if (id == "speech") return BuildSpeechPage(heading);
@@ -38,7 +39,6 @@ public sealed partial class MainWindow
         {
             "videos" => ("Video generation", "Video generation, job tracking and playback are not wired yet."),
             "transcriptions" => ("Transcription", "File transcription and live dictation are not wired yet."),
-            "mcp" => ("MCP servers", "Server discovery, tool approvals and resource browsing are not wired yet."),
             "files" => ("Local file library", "Importing and reusing files is not wired yet."),
             _ => ("Plugins", "Plugin discovery and management are not wired yet.")
         };

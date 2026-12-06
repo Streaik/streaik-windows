@@ -87,15 +87,15 @@ public sealed partial class MainWindow
         }
     }
 
-    private ScrollViewer CatalogScroll(string name, double minItemHeight, out ItemsRepeater cards)
+    private ScrollViewer CatalogScroll(string name, double minItemHeight, out ItemsRepeater cards, string template = "CatalogCardTemplate", int columns = 3)
     {
         cards = new ItemsRepeater
         {
-            ItemTemplate = (DataTemplate)Shell.Resources["CatalogCardTemplate"],
+            ItemTemplate = (DataTemplate)Shell.Resources[template],
             Layout = new UniformGridLayout
             {
                 MinItemWidth = CatalogCard.CatalogItemWidth, MinItemHeight = minItemHeight, MinColumnSpacing = 12, MinRowSpacing = 12,
-                MaximumRowsOrColumns = 3, ItemsStretch = UniformGridLayoutItemsStretch.Fill
+                MaximumRowsOrColumns = columns, ItemsStretch = UniformGridLayoutItemsStretch.Fill
             }
         };
         var scroll = new ScrollViewer
