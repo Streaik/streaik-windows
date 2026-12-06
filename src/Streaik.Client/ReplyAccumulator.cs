@@ -24,6 +24,8 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
 
     internal void SetAnswerModel(CatalogItem selected) => _model = selected;
 
+    internal void SetMetadata(string key, object value) => _metadata[key] = value;
+
     public void PrependDecision(UIMessagePart part) => _parts.Insert(0, new(Node(PortableConversations.Element(part))));
 
     internal void Reset()
@@ -43,6 +45,17 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
         if (output is { } result) part["output"] = JsonNode.Parse(result.GetRawText());
         if (error is not null) part["errorText"] = error;
         _metadata[LocalToolWire.ProtocolField] = protocol.Path();
+    }
+
+    internal void SetToolDecision(string id, bool approved, JsonElement? reviewedResult = null, bool local = false)
+    {
+        var state = _live[("tool", id)];
+        state.Cached = null;
+        var part = state.Value;
+        part["approval"]!.AsObject()["approved"] = approved;
+        part["state"] = reviewedResult is null ? "approval-responded" : "output-available";
+        if (reviewedResult is { } result) part["output"] = JsonNode.Parse(result.GetRawText());
+        if (local) _metadata[LocalToolWire.ProtocolField] = ChatProtocol.ApiChat.Path();
     }
 
     private sealed class PartState(JsonObject value, bool isText = false)
@@ -165,13 +178,26 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
     private void ApplyTool(string type, JsonElement chunk)
     {
         if (PortableConversations.String(chunk, "toolCallId") is not { Length: > 0 } id) return;
+        if (type == "tool-approval-request")
+        {
+            if (!_live.TryGetValue(("tool", id), out var pending) || (string?)pending.Value["state"] != "input-available"
+                || pending.Value.ContainsKey("approval") || PortableConversations.String(chunk, "approvalId") is not { } approval
+                || string.IsNullOrWhiteSpace(approval)) return;
+            pending.Cached = null;
+            pending.Value["state"] = "approval-requested";
+            var value = new JsonObject { ["id"] = approval };
+            Copy(chunk, value, "signature");
+            if (PortableConversations.Value(chunk, "approvalDescriptor") is { ValueKind: JsonValueKind.Object } descriptor)
+                value["descriptor"] = Node(descriptor);
+            pending.Value["approval"] = value;
+            return;
+        }
         var state = type switch
         {
             "tool-input-start" or "tool-input-delta" => "input-streaming",
             "tool-call" or "tool-input-available" => "input-available",
             "tool-input-error" or "tool-output-error" => "output-error",
             "tool-output-available" => "output-available",
-            "tool-approval-request" => "approval-requested",
             "tool-output-denied" => "output-denied",
             _ => null
         };
@@ -189,12 +215,6 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
         Copy(chunk, part.Value, "input", "output", "errorText", "providerExecuted", "preliminary", "title", "toolMetadata");
         if (PortableConversations.Value(chunk, "providerMetadata") is { ValueKind: JsonValueKind.Object } metadata)
             part.Value[type.StartsWith("tool-output", StringComparison.Ordinal) ? "resultProviderMetadata" : "callProviderMetadata"] = Node(metadata);
-        if (type == "tool-approval-request" && PortableConversations.String(chunk, "approvalId") is { } approval)
-        {
-            var value = new JsonObject { ["id"] = approval };
-            Copy(chunk, value, "signature");
-            part.Value["approval"] = value;
-        }
     }
 
     public UIMessage Snapshot(bool completed)

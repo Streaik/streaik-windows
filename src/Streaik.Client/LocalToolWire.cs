@@ -35,7 +35,8 @@ internal static class LocalToolWire
         && message.Metadata?.ContainsKey("streaikWindows") != true
         && PortableConversations.MetadataString(message, "model") == model && part.ProviderExecuted != true
         && tools.Any(tool => tool.Name == Name(part)) && part.Input is JsonElement { ValueKind: JsonValueKind.Object }
-        && part.State is "output-available" or "output-error" && (protocol != ChatProtocol.ApiChat || part.Approval?.Approved == true);
+        && (part.State is "output-available" or "output-error" && (protocol != ChatProtocol.ApiChat || part.Approval?.Approved == true)
+            || protocol == ChatProtocol.ApiChat && part.State == "approval-responded" && part.Approval?.Approved == false);
 
     internal static object NativeRequest(ChatProtocol protocol, string model, Conversation conversation, List<string> context,
         IReadOnlyList<LocalTool> tools, Func<UIMessagePart, UIMessage, bool> replay, ToolOutputPreferences? toolOutput = null)

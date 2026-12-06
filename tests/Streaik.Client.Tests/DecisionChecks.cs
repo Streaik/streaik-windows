@@ -142,6 +142,7 @@ internal static class DecisionChecks
         var hosted = new HostedModelSelection(request, Candidates);
         var round = 0;
         var reported = 0;
+        var approvals = 0;
         var invalid = false;
         var auth = new List<ApiAccess>();
         var conversation = new Conversation { Messages = [PortableConversations.TextMessage(Role.user, "Choose the best model")] };
@@ -185,7 +186,8 @@ internal static class DecisionChecks
         }));
         var api = new StreaikApi(client, new Uri("https://fixture.invalid/"), (_, access, _) => { auth.Add(access); return ValueTask.CompletedTask; });
         await Send();
-        Check(round == (protocol == ChatProtocol.ApiChat ? 2 : 1) && reported == 1 && PortableConversations.MetadataString(reply.Snapshot(true), "model") == Second.Id,
+        Check(round == (protocol == ChatProtocol.ApiChat ? 2 : 1) && approvals == (protocol == ChatProtocol.ApiChat ? 1 : 0)
+            && reported == 1 && PortableConversations.MetadataString(reply.Snapshot(true), "model") == Second.Id,
             "Hosted mode must bind reply identity to the reported offered model.");
         Check(auth[0] is { Operation: ApiOperation.Decision, Provider: "openai", CandidateProviders: ["openai", "anthropic"] }
             && (auth.Count == 1 || auth[1] is { Operation: ApiOperation.Chat, Item: { Id: "anthropic/fixture" }, CandidateProviders: null }),
@@ -202,7 +204,12 @@ internal static class DecisionChecks
             var settings = new Dictionary<string, System.Text.Json.Nodes.JsonObject> { ["openai"] = new() { ["service_tier"] = "flex" } };
             await foreach (var _ in api.StreamChatAsync(protocol, First, conversation, token, reply: reply,
                 tools: tools, toolContext: context, providerSettings: settings, hostedSelection: hosted, onModelSelected: model =>
-                { reported++; reply.PrependDecision(ChatDecisions.Activity(DecisionKind.Model, request, model.Id)); })) { }
+                { reported++; reply.PrependDecision(ChatDecisions.Activity(DecisionKind.Model, request, model.Id)); }, approveTool: (_, _) =>
+                {
+                    Check(!invalid && reported == 1, "Hosted approval must wait for the reported winner.");
+                    approvals++;
+                    return Task.FromResult(true);
+                })) { }
         }
     }
 

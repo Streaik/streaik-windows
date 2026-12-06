@@ -140,7 +140,8 @@ public sealed class DirectChatClient : IDisposable
     public async IAsyncEnumerable<string> StreamChatAsync(ChatProtocol protocol, CatalogItem model, Conversation conversation,
         [EnumeratorCancellation] CancellationToken cancellationToken, RequestContext? context = null, ReplyAccumulator? reply = null,
         string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic,
-        IReadOnlyDictionary<string, JsonObject>? providerSettings = null, Action? onProgress = null)
+        IReadOnlyDictionary<string, JsonObject>? providerSettings = null, Action? onProgress = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
+        Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (conversation.Target != ChatTarget.Direct || Resolve(model, protocol) is not { } target)
@@ -150,22 +151,69 @@ public sealed class DirectChatClient : IDisposable
         var token = deadline.Token;
         var nativeModel = model.Id[(model.Id.IndexOf('/') + 1)..];
         var options = ChatProviderSettings.Prepare(ChatTarget.Direct, protocol, model.Id, providerSettings);
-        var payload = ChatWire.Request(protocol, nativeModel, conversation, context, instructions, toolChoice, replayTools: false);
-        // Don't assume every OpenAI-compatible endpoint accepts stream_options.
-        if (payload is ChatCompletionOptions completion && target.Profile.Id is "openai" or "openrouter")
-            completion.StreamOptions = new() { IncludeUsage = true };
-        if (options is not null) payload = ChatWire.WithProviderSettings(payload, protocol, options, direct: true);
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(target.Base, protocol.Path()))
-        { Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json) };
-        request.Headers.Accept.ParseAdd("text/event-stream");
-        AddAuth(request, target.Profile.Id, protocol, options?.Headers);
-        var metrics = reply is null ? null : new DirectChatMetrics(protocol, target.Profile, model.Id, _clock);
-        using var response = await SendAsync(request, token);
-        await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply,
-            metrics is null ? null : metrics.Observe, onProgress, token, direct: true))
-            yield return delta;
-        token.ThrowIfCancellationRequested();
-        if (reply is not null) metrics!.Complete(reply);
+        var url = new Uri(target.Base, protocol.Path());
+        var supportsMcp = approveTool is not null && protocol == ChatProtocol.Responses && target.Profile.Id == "openai"
+            && url.AbsoluteUri == "https://api.openai.com/v1/responses";
+        if (supportsMcp) reply ??= new ReplyAccumulator(model, ChatTarget.Direct, _clock.GetUtcNow());
+        var seen = supportsMcp ? LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
+            .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal) : [];
+        var count = 0;
+        List<ResponsesMcp.Decision> decisions = [];
+        for (var round = 0; ; round++)
+        {
+            var mcp = supportsMcp ? new ResponsesMcp(gateway: false) : null;
+            var payload = ChatWire.Request(protocol, nativeModel, conversation, context, instructions, toolChoice, replayTools: false);
+            // Don't assume every OpenAI-compatible endpoint accepts stream_options.
+            if (payload is ChatCompletionOptions completion && target.Profile.Id is "openai" or "openrouter")
+                completion.StreamOptions = new() { IncludeUsage = true };
+            if (options is not null) payload = ChatWire.WithProviderSettings(payload, protocol, options, direct: true);
+            payload = ChatWire.WithReasoning(payload, protocol, reasoning);
+            if (mcp is not null) payload = ResponsesMcp.Replay(payload, conversation, url.AbsoluteUri, model.Id, gateway: false, decisions);
+            var stream = ReadRoundAsync(payload, mcp, token);
+            if (decisions.Any(decision => decision.Approved)) stream = ChatEventStream.ConfirmApprovalOutcome(stream, token);
+            await foreach (var delta in stream) yield return delta;
+            if (mcp is null) yield break;
+            decisions.Clear();
+            mcp.SaveCompleted(reply, url.AbsoluteUri, model.Id);
+            var requests = mcp.Requests();
+            if (requests.Length == 0) yield break;
+            count += requests.Length;
+            if (round >= 8 || count > 32) throw new ClientFailure("The reply reached its tool limit.");
+            foreach (var pending in requests)
+            {
+                if (!seen.Add(pending.Id)) throw new ClientFailure("The service repeated an MCP approval request.");
+                pending.Display(reply!);
+            }
+            onProgress?.Invoke();
+            foreach (var pending in requests)
+            {
+                token.ThrowIfCancellationRequested();
+                var approved = await approveTool!(pending.Review, token);
+                token.ThrowIfCancellationRequested();
+                reply!.SetToolDecision(pending.Id, approved);
+                decisions.Add(new(pending, approved));
+                onProgress?.Invoke();
+            }
+            conversation.Messages.Add(reply!.Snapshot(true));
+            reply.Reset();
+            onProgress?.Invoke();
+        }
+
+        async IAsyncEnumerable<string> ReadRoundAsync(object payload, ResponsesMcp? mcp, [EnumeratorCancellation] CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            { Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json) };
+            request.Headers.Accept.ParseAdd("text/event-stream");
+            AddAuth(request, target.Profile.Id, protocol, options?.Headers);
+            var metrics = reply is null ? null : new DirectChatMetrics(protocol, target.Profile, model.Id, _clock);
+            using var response = await SendAsync(request, ct);
+            await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply, item =>
+            {
+                metrics?.Observe(item);
+                mcp?.Observe(item);
+            }, onProgress, ct, direct: true)) yield return delta;
+            if (reply is not null) metrics!.Complete(reply);
+        }
     }
 
     private void AddAuth(HttpRequestMessage request, string provider, ChatProtocol? protocol = null, IReadOnlyDictionary<string, string>? settings = null)

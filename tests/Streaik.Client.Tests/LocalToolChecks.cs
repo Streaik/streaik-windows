@@ -29,6 +29,7 @@ internal static class LocalToolChecks
                 var toolContext = new LocalToolContext([model], state, "profile", conversation.Id, (_, _) => Task.FromResult(false));
                 var parts = new ReplyAccumulator(model, target, DateTimeOffset.UtcNow);
                 var toolActivity = new List<bool>();
+                var reviews = 0;
                 var count = 0;
                 var local = LocalPlugins.Enabled(["local-charts"]);
                 var providerSettings = new Dictionary<string, JsonObject> { ["openai"] = JsonNode.Parse("""
@@ -41,6 +42,7 @@ internal static class LocalToolChecks
                     var body = await request.Content!.ReadAsStringAsync();
                     using var json = JsonDocument.Parse(body);
                     AttachmentChecks.AssertRequest(protocol, json.RootElement);
+                    ChatReasoningChecks.AssertMapping(JsonNode.Parse(body)!.AsObject(), protocol, target == ChatTarget.Gateway ? "high" : null);
                     var defs = json.RootElement.GetProperty("tools");
                     Require(defs.GetArrayLength() == (configured && protocol == ChatProtocol.Responses ? 2 : 1)
                         && defs[0].GetRawText().Contains(Chart), "Wrong declarations.");
@@ -70,8 +72,15 @@ internal static class LocalToolChecks
                     return Sse(Final(protocol));
                 });
                 Require(await Run(http, conversation, protocol, model, local, toolContext, parts, settings: providerSettings,
-                    onLocalToolActivity: toolActivity.Add) == "Here is the answer.",
+                    onLocalToolActivity: toolActivity.Add, reasoning: ChatReasoningLevel.High, approveTool: (review, _) =>
+                    {
+                        Require(review.Name == Chart && review.Input.GetRawText() == "{}" && toolActivity.Count == 0,
+                            "The approval did not show the tool input before execution.");
+                        reviews++;
+                        return Task.FromResult(true);
+                    }) == "Here is the answer.",
                     $"{target}/{protocol}: final streamed reply lost.");
+                Require(reviews == (protocol == ChatProtocol.ApiChat ? 1 : 0), $"Unexpected approval UI on {target}/{protocol}.");
                 Require(count == 2 && conversation.Messages.Count == 2 && PortableConversations.PartState(conversation.Messages[1].Parts.Single()) == "output-available",
                     $"{target}/{protocol} did not settle the tool call.");
                 conversation.Messages.Add(parts.Snapshot(true));
@@ -93,7 +102,7 @@ internal static class LocalToolChecks
             var other = Chat(ChatTarget.Gateway, "Private profile text");
             state.Save("profile", history);
             state.Save("other", other);
-            foreach (var scenario in new[] { "declined", "confirmed", "cancelled", "cross-profile", "active", "truncated", "duplicate", "unapproved" })
+            foreach (var scenario in new[] { "declined", "confirmed", "cancelled", "cross-profile", "active", "truncated", "duplicate", "unapproved", "deny-approval", "cancel-approval", "no-approval-handler" })
             {
                 state.Save("profile", history);
                 var conversation = scenario == "active" ? history : Chat(ChatTarget.Gateway, "Can you edit my history?");
@@ -107,25 +116,44 @@ internal static class LocalToolChecks
                     return Task.FromResult(scenario is "confirmed" or "cancelled" or "duplicate");
                 });
                 var count = 0;
-                var protocol = scenario == "unapproved" ? ChatProtocol.ApiChat : ChatProtocol.ChatCompletions;
+                var approvalPrompts = 0;
+                var protocol = scenario is "unapproved" or "deny-approval" or "cancel-approval" or "no-approval-handler" ? ChatProtocol.ApiChat : ChatProtocol.ChatCompletions;
                 using var http = Http(async request =>
                 {
                     var body = await request.Content!.ReadAsStringAsync();
                     if (++count == 1 || scenario == "duplicate")
                         return Sse(Call(protocol, scenario == "cross-profile" ? Fetch : Delete, JsonSerializer.Serialize(new { conversationId = requested }),
                             complete: scenario != "truncated", approved: scenario != "unapproved"));
-                    Require(body.Contains(scenario == "confirmed" ? "deletedId" : scenario == "declined" ? "declined" : scenario == "active" ? "active conversation" : "Conversation not found"),
+                    Require(body.Contains(scenario == "confirmed" ? "deletedId" : scenario == "declined" ? "declined" : scenario == "active" ? "active conversation"
+                        : scenario == "deny-approval" ? "approval-responded" : "Conversation not found"),
                         "The result does not reflect the safe local outcome.");
+                    if (scenario == "deny-approval")
+                    {
+                        using var json = JsonDocument.Parse(body);
+                        var part = json.RootElement.GetProperty("messages")[1].GetProperty("parts")[0];
+                        Require(!part.GetProperty("approval").GetProperty("approved").GetBoolean() && !part.TryGetProperty("output", out _),
+                            "Denial submitted a tool result or failed to return the negative decision.");
+                    }
                     Require(!body.Contains("Private profile text"), "Cross-profile access leaked text.");
                     return Sse(Final(protocol));
                 });
                 var local = LocalPlugins.Enabled(["local-conversations"]);
                 var failed = false;
-                try { await Run(http, conversation, protocol, model, local, context, token: cancellation.Token); }
+                try
+                {
+                    await Run(http, conversation, protocol, model, local, context, token: cancellation.Token,
+                        approveTool: scenario == "no-approval-handler" ? null : (_, _) =>
+                        {
+                            approvalPrompts++;
+                            if (scenario == "cancel-approval") cancellation.Cancel();
+                            return Task.FromResult(scenario == "cancel-approval");
+                        });
+                }
                 catch (ClientFailure) { failed = true; }
-                catch (OperationCanceledException) when (scenario == "cancelled") { failed = true; }
-                Require(failed == (scenario is "cancelled" or "truncated" or "duplicate" or "unapproved"), $"Unexpected outcome: {scenario}.");
-                Require(confirmations == (scenario is "cross-profile" or "active" or "truncated" or "unapproved" ? 0 : 1), $"Wrong confirmation count: {scenario}.");
+                catch (OperationCanceledException) when (scenario is "cancelled" or "cancel-approval") { failed = true; }
+                Require(failed == (scenario is "cancelled" or "truncated" or "duplicate" or "unapproved" or "cancel-approval" or "no-approval-handler"), $"Unexpected outcome: {scenario}.");
+                Require(approvalPrompts == (scenario is "deny-approval" or "cancel-approval" ? 1 : 0), $"Wrong approval prompt count: {scenario}.");
+                Require(confirmations == (scenario is "declined" or "confirmed" or "cancelled" or "duplicate" ? 1 : 0), $"Wrong confirmation count: {scenario}.");
                 Require((state.Find("profile", history.Id) is null) == (scenario is "confirmed" or "duplicate"), $"Wrong deletion outcome: {scenario}.");
             }
         }
@@ -171,12 +199,13 @@ internal static class LocalToolChecks
 
     private static async Task<string> Run(HttpClient http, Conversation chat, ChatProtocol protocol, CatalogItem model, IReadOnlyList<LocalTool> tools,
         LocalToolContext context, ReplyAccumulator? reply = null, CancellationToken token = default, IReadOnlyDictionary<string, JsonObject>? settings = null,
-        Action<bool>? onLocalToolActivity = null)
+        Action<bool>? onLocalToolActivity = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
+        Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null)
     {
         var api = new StreaikApi(http, new Uri("https://test.invalid"), (_, _, _) => ValueTask.CompletedTask);
         var text = new StringBuilder();
         await foreach (var delta in api.StreamChatAsync(protocol, model, chat, token, reply: reply, tools: tools, toolContext: context,
-            providerSettings: settings, onLocalToolActivity: onLocalToolActivity)) text.Append(delta);
+            providerSettings: settings, onLocalToolActivity: onLocalToolActivity, reasoning: reasoning, approveTool: approveTool)) text.Append(delta);
         return text.ToString();
     }
 

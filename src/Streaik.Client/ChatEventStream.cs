@@ -6,6 +6,23 @@ namespace Streaik.Client;
 
 internal static class ChatEventStream
 {
+    internal static async IAsyncEnumerable<string> ConfirmApprovalOutcome(IAsyncEnumerable<string> stream,
+        [EnumeratorCancellation] CancellationToken token)
+    {
+        await using var frames = stream.GetAsyncEnumerator(token);
+        while (true)
+        {
+            bool next;
+            try { next = await frames.MoveNextAsync(); }
+            catch (Exception error) when (!token.IsCancellationRequested && error is ClientFailure or HttpRequestException or IOException or JsonException)
+            {
+                throw new ClientFailure(ResponsesMcp.UnknownOutcome);
+            }
+            if (!next) yield break;
+            yield return frames.Current;
+        }
+    }
+
     internal static async IAsyncEnumerable<string> ReadAsync(HttpResponseMessage response, ChatProtocol protocol,
         ReplyAccumulator? reply, Action<JsonElement>? observe, Action? progress, [EnumeratorCancellation] CancellationToken token,
         bool direct = false)
@@ -46,6 +63,7 @@ internal static class ChatEventStream
                 if (!string.IsNullOrEmpty(delta)) yield return delta;
             }
         }
+        token.ThrowIfCancellationRequested();
         if (!terminal) throw new ClientFailure("The chat stream ended before the service finished its reply.");
     }
 }

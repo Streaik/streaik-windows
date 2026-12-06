@@ -208,7 +208,9 @@ foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
 Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn.Role != Role.system), "Request context was added to saved history.");
 await AttachmentChecks.RunAsync(token);
 await LocalToolChecks.RunAsync();
+await ToolApprovalChecks.RunAsync();
 await ChatProviderChecks.RunAsync();
+await ChatReasoningChecks.RunAsync(token);
 await DirectChatChecks.RunAsync(token);
 await DirectMetricsChecks.RunAsync(token);
 await ChatActivityChecks.RunAsync(model, token);

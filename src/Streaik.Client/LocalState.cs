@@ -26,6 +26,7 @@ public sealed class Preferences
 
     public bool ShowHistory { get; set; }
     public ChatToolChoice ToolChoice { get; set; }
+    public ChatReasoningLevel Reasoning { get; set; }
     public HashSet<string> LocalPlugins { get; set; } = [];
     public HashSet<string> PinnedPages { get; set; } = [];
     public ChatTarget Target { get; set; } = ChatTarget.Gateway;
@@ -52,6 +53,7 @@ public sealed class LocalState(string editionDirectory)
     {
         var preferences = Read<Preferences>(Path.Combine(editionDirectory, "settings.json")) ?? new();
         preferences.ToolOutput ??= new();
+        if (!Enum.IsDefined(preferences.Reasoning)) preferences.Reasoning = ChatReasoningLevel.Default;
         if (!Enum.IsDefined(preferences.DecisionEndpoint)) preferences.DecisionEndpoint = DecisionEndpoint.V1;
         if (!Enum.IsDefined(preferences.DecisionExecution)) preferences.DecisionExecution = DecisionExecution.Client;
         return preferences;

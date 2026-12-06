@@ -37,6 +37,7 @@ public sealed partial class MainWindow
             if (value is not null) _modelCandidates.Add(value);
         }
     }
+    private ComboBox _reasoning = null!;
     private Button _send = null!;
     private Button _stop = null!;
     private InfoBar _notice = null!;
@@ -132,17 +133,21 @@ public sealed partial class MainWindow
         _dock.Children.Add(_prompt);
 
         var toolbar = new Grid();
+        toolbar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        toolbar.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         left.Children.Add(BuildChatAttachmentMenu());
         left.Children.Add(IconButton("Chat settings", Icon.Settings, async (_, _) => await ShowChatSettingsAsync()));
         toolbar.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
+        right.Children.Add(BuildReasoningPicker());
         right.Children.Add(IconButton("Context", Icon.Info, async (_, _) => await ShowContextAsync()));
         _send = IconButton("Send message", Icon.Send, async (_, _) => await SendAsync());
         _send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         right.Children.Add(_send);
         _stop = IconButton("Stop reply", Icon.Stop, (_, _) => _turn?.Cancel());
         right.Children.Add(_stop);
+        Grid.SetColumn(right, 1);
         toolbar.Children.Add(right);
         _dock.Children.Add(toolbar);
         EnableChatFileDrop(_dock);
@@ -155,6 +160,23 @@ public sealed partial class MainWindow
         _chat.Children.Add(disclaimer);
         InitializeMessageTimeRefresh();
         RenderTurns();
+    }
+
+    private ComboBox BuildReasoningPicker()
+    {
+        var levels = Enum.GetValues<ChatReasoningLevel>();
+        _reasoning = new ComboBox { Name = "ComposerReasoning", ItemsSource = levels.Select(level => level.ToString()).ToArray(),
+            SelectedIndex = Array.IndexOf(levels, _preferences.Reasoning), MinWidth = 104, VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed };
+        AutomationProperties.SetName(_reasoning, "Reasoning level");
+        ToolTipService.SetToolTip(_reasoning, "Reasoning level");
+        _reasoning.SelectionChanged += (_, _) =>
+        {
+            if (_reasoning.SelectedIndex < 0 || !CanEditChatAttachments) return;
+            _preferences.Reasoning = levels[_reasoning.SelectedIndex];
+            SavePreferences();
+        };
+        return _reasoning;
     }
 
     private void RefreshChatControls()
@@ -172,6 +194,8 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(_model, $"{caption}\n{ModelChatRoute.Target} · /{ModelChatRoute.Protocol.Path()}");
         RefreshAgentChatControls(route, selected);
         RefreshChatAttachmentControls();
+        _reasoning.Visibility = route is { } current && ChatRoutes.SupportsReasoning(current.Target) ? Visibility.Visible : Visibility.Collapsed;
+        _reasoning.IsEnabled = CanEditChatAttachments;
         _send.IsEnabled = CanEditChatAttachments && CanChatOn(route?.Target) && (selected is not null || _agentMode && AgentChoices().Length > 1)
             && (!string.IsNullOrWhiteSpace(_prompt.Text) || _chatAttachments.Count != 0);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
@@ -305,6 +329,7 @@ public sealed partial class MainWindow
         var attachments = _chatAttachments.ToArray();
         if (input.Length == 0 && attachments.Length == 0) return;
         var convert = _preferences.ConvertAttachmentsToText;
+        var reasoning = _preferences.Reasoning;
 
         var conversation = _conversation;
         var modelChoices = ModelChoices();
@@ -322,6 +347,7 @@ public sealed partial class MainWindow
         ReplyView? output = null;
         var completed = false;
         var runningLocalTool = false;
+        var reviewingTool = false;
         var committed = false;
         _prompt.IsReadOnly = true;
         SetStatus("");
@@ -364,14 +390,14 @@ public sealed partial class MainWindow
             if (run.Route.Target == ChatTarget.Direct)
             {
                 await foreach (var _ in Direct!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
-                    assembler, run.Instructions, toolChoice, run.ProviderSettings, QueueRender)) { }
+                    assembler, run.Instructions, toolChoice, run.ProviderSettings, QueueRender, reasoning: reasoning, approveTool: ReviewToolAsync)) { }
             }
             else
             {
                 var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
                 await foreach (var _ in ChatApi(run.Route.Target)!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                     assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
-                    run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity)) { }
+                    run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity, reasoning: reasoning, approveTool: ReviewToolAsync)) { }
             }
             completed = true;
         }
@@ -451,6 +477,18 @@ public sealed partial class MainWindow
             SetChatProgress(active ? RunningTool : Responding);
         }
 
+        async Task<bool> ReviewToolAsync(ChatToolApproval request, CancellationToken ct)
+        {
+            reviewingTool = true;
+            SetChatProgress("Waiting for tool approval…");
+            try { return await ShowToolApprovalAsync(request, ct); }
+            finally
+            {
+                reviewingTool = false;
+                if (!_closed) SetChatProgress(Responding);
+            }
+        }
+
         void QueueRender()
         {
             // Coalesce frames already available in this dispatch, including reasoning and tool-only frames.
@@ -463,7 +501,7 @@ public sealed partial class MainWindow
             if (_closed || _turn != token || output is null || assembler is null) return;
             var following = IsFollowingTranscript();
             ShowFinishedRounds();
-            if (run?.Hosted is null || answer is not null)
+            if (!reviewingTool && (run?.Hosted is null || answer is not null))
                 SetChatProgress(runningLocalTool || assembler.IsCallingTool ? RunningTool : Responding);
             var snapshot = _liveComposerReply = assembler.Snapshot(completed: false);
             UpdateReply(output!, snapshot, live: true, foldTrailing: false);

@@ -1,0 +1,161 @@
+name: Streaik Windows Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: windows-rolling-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: streaik-windows
+
+      - uses: actions/checkout@v6
+        with:
+          repository: Streaik/streaik-responses
+          path: streaik-responses
+
+      - uses: actions/checkout@v6
+        with:
+          repository: Streaik/streaik-messages
+          path: streaik-messages
+
+      - uses: actions/checkout@v6
+        with:
+          repository: Streaik/streaik-chat-completions
+          path: streaik-chat-completions
+
+      - uses: actions/checkout@v6
+        with:
+          repository: Streaik/streaik-vercel
+          path: streaik-vercel
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: streaik-windows/global.json
+
+      - name: Publish Direct
+        working-directory: streaik-windows
+        shell: pwsh
+        run: |
+          ./publish.ps1 `
+            -Edition DirectByok `
+            -Output ./artifacts/streaik-direct-windows-x64
+
+      - name: Publish Light
+        working-directory: streaik-windows
+        shell: pwsh
+        run: |
+          ./publish.ps1 `
+            -Edition CloudByok `
+            -Output ./artifacts/streaik-light-windows-x64 `
+            -GatewayUrl 'https://ai.streaik.net/' `
+            -AgentBackendUrl 'https://agents.streaik.net/'
+
+      - name: Publish Bundle
+        working-directory: streaik-windows
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Path runtimes -Force | Out-Null
+
+          function Get-Runtime([string]$Repo, [string]$Output) {
+            $json = gh api "repos/Streaik/$Repo/releases/latest"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not retrieve release for $Repo."
+            }
+
+            $release = $json | ConvertFrom-Json
+
+            $assets = @($release.assets | Where-Object {
+              $_.name -like '*.zip' -and $_.state -eq 'uploaded'
+            })
+
+            if ($assets.Count -ne 1) {
+              throw "Expected exactly one runtime ZIP for $Repo."
+            }
+
+            $asset = $assets[0]
+
+            if ($asset.digest -notmatch '^sha256:[0-9a-fA-F]{64}$') {
+              throw "Missing SHA-256 digest for $Repo."
+            }
+
+            Write-Host "Downloading $Repo $($release.tag_name): $($asset.name)"
+
+            Invoke-WebRequest `
+              -Uri $asset.browser_download_url `
+              -OutFile $Output
+
+            return $asset.digest.Substring(7)
+          }
+
+          $gatewaySha = Get-Runtime 'streaik-gateway' './runtimes/gateway.zip'
+          $agentsSha = Get-Runtime 'streaik-agents' './runtimes/agents.zip'
+
+          ./publish.ps1 `
+            -Edition Byok `
+            -Output ./artifacts/streaik-windows-x64 `
+            -GatewayZip ./runtimes/gateway.zip `
+            -GatewaySha256 $gatewaySha `
+            -AgentsZip ./runtimes/agents.zip `
+            -AgentsSha256 $agentsSha
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: streaik-windows
+          path: streaik-windows/artifacts/*.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: streaik-windows
+          path: dist
+
+      - name: Update rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if gh release view latest > /dev/null 2>&1; then
+            gh release upload latest dist/*.zip --clobber
+
+            gh api --method PATCH \
+              "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" \
+              -f sha="$GITHUB_SHA" \
+              -F force=true
+
+            gh release edit latest \
+              --latest \
+              --notes "Rolling build from $GITHUB_SHA"
+          else
+            gh release create latest dist/*.zip \
+              --target "$GITHUB_SHA" \
+              --title "Windows latest" \
+              --notes "Rolling build from $GITHUB_SHA" \
+              --latest
+          fi

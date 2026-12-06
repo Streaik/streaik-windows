@@ -9,11 +9,13 @@ namespace Streaik.Client;
 public enum ChatProtocol { ApiChat, Responses, Messages, ChatCompletions }
 public enum ChatTarget { Gateway, Agents, Direct }
 public enum ChatToolChoice { Automatic, None }
+public enum ChatReasoningLevel { Default, Low, Medium, High }
 public enum ApiOperation { Catalog, Chat, Image, Skill, Decision }
 
 public static class ChatRoutes
 {
     public static bool SupportsToolChoice(ChatTarget target) => target is ChatTarget.Gateway or ChatTarget.Direct;
+    public static bool SupportsReasoning(ChatTarget target) => target is ChatTarget.Gateway or ChatTarget.Direct;
 
     public static string Path(this ChatProtocol route) => route switch
     {
@@ -141,7 +143,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         IReadOnlyList<LocalTool>? tools = null, LocalToolContext? toolContext = null,
         ToolOutputPreferences? toolOutput = null, Action? onProgress = null, AppAgentDefinition? inlineAgent = null,
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, HostedModelSelection? hostedSelection = null,
-        Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null)
+        Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
+        Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null)
     {
         if (conversation.Target == ChatTarget.Direct) throw new ClientFailure("A Direct request cannot use the Streaik service client.");
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
@@ -157,15 +160,22 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         var candidateOptions = hostedSelection?.Candidates.ToDictionary(candidate => candidate.Id,
             candidate => ChatProviderSettings.Prepare(conversation.Target, protocol, candidate.Id, providerSettings), StringComparer.Ordinal);
         var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).ToArray();
-        if (enabled.Length > 0)
+        var url = new Uri(root, protocol.Path()).AbsoluteUri;
+        var supportsApiMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat;
+        var supportsResponsesMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.Responses;
+        if (enabled.Length > 0 || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null)
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
         var definitions = enabled.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
-        var previous = enabled.Length == 0 ? [] : LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
+        var previous = reply is null ? [] : LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
             .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal);
-        var executed = new HashSet<string>(StringComparer.Ordinal);
+        var handled = new HashSet<string>(StringComparer.Ordinal);
+        var approvalIds = new HashSet<string>(StringComparer.Ordinal);
+        UIMessage? approvalFrontier = null;
+        List<ResponsesMcp.Decision> decisions = [];
         for (var round = 0; ; round++)
         {
             var native = enabled.Length != 0 && protocol != ChatProtocol.ApiChat ? new NativeToolCalls(protocol) : null;
+            var mcp = supportsResponsesMcp && approveTool is not null ? new ResponsesMcp(gateway: true) : null;
             var hosted = round == 0 ? hostedSelection : null;
             CatalogItem? winner = null;
             var requestOptions = provider;
@@ -174,43 +184,87 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             var offeredOptions = hosted is not null && protocol == ChatProtocol.ApiChat
                 ? candidateOptions!.Values.OfType<ChatProviderRequest>().DistinctBy(options => options.Provider).ToArray()
                 : requestOptions is null ? [] : new[] { requestOptions };
-            await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress,
-                inlineAgent, offeredOptions, hosted, ReportWinner))
+            var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider) : null;
+            var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress,
+                inlineAgent, offeredOptions, hosted, ReportWinner, reasoning, apiMcpScope, approvalFrontier, mcp, decisions, url);
+            if (decisions.Any(decision => decision.Approved) || approvalFrontier?.Parts.Any(part => LocalToolWire.Invocation(part) is { } call
+                && ApiChatApprovals.IsMcpRequest(call) && LocalToolWire.Name(call) != ApiChatApprovals.Review && call.Approval?.Approved == true) == true)
+                stream = ChatEventStream.ConfirmApprovalOutcome(stream, token);
+            await foreach (var delta in stream)
                 yield return delta;
+            decisions.Clear();
 
             if (hosted is not null && winner is null)
                 throw new ClientFailure("The gateway did not report one of the offered models.");
 
-            if (enabled.Length == 0 || reply is null) yield break;
+            if (reply is null) yield break;
+            if (supportsApiMcp) reply.SetMetadata(ApiChatApprovals.ScopeField, hosted is null ? apiMcpScope! : ApiChatApprovals.Scope(url, conversation.Id, provider));
+            mcp?.SaveCompleted(reply, url, model.Id);
             if (native is not null)
                 foreach (var part in native.Completed()) reply.Apply(part);
+            var mcpRequests = mcp?.Requests() ?? [];
             var calls = LocalToolWire.Invocations(reply.Snapshot(true).Parts)
-                .Where(part => part.ProviderExecuted != true && part.State is "input-available" or "approval-requested").ToArray();
-            if (calls.Length == 0) yield break;
-            onProgress?.Invoke();
-            if (round >= 8 || calls.Length > NativeToolCalls.MaxCalls || executed.Count + calls.Length > 32)
-                throw new ClientFailure("The reply reached its local tool limit.");
-            // Validate the entire batch first, before any side effects. Only fresh, declared calls from this stream can execute.
+                .Where(part => part.ProviderExecuted != true && enabled.Length != 0 && part.State is "input-available" or "approval-requested"
+                    || supportsApiMcp && ApiChatApprovals.IsMcpRequest(part) && part.State == "approval-requested").ToArray();
+            var count = calls.Length + mcpRequests.Length;
+            if (count == 0) yield break;
+            if (round >= 8 || count > NativeToolCalls.MaxCalls || handled.Count + count > 32)
+                throw new ClientFailure("The reply reached its tool limit.");
+            var reviews = new Dictionary<string, ChatToolApproval>(StringComparer.Ordinal);
+            // Validate the entire batch first. History and incomplete calls cannot authorize execution.
             foreach (var call in calls)
             {
-                if (call.ToolCallId is not { Length: > 0 and <= 256 } id || !executed.Add(id)
-                    || previous.Contains(id)
-                    || !definitions.ContainsKey(LocalToolWire.Name(call)) || call.Input is not JsonElement { ValueKind: JsonValueKind.Object }
-                    || protocol == ChatProtocol.ApiChat && (call.State != "approval-requested" || call.Approval?.Id is not { Length: > 0 }))
+                if (call.ToolCallId is not { Length: > 0 and <= 256 } id || !handled.Add(id) || previous.Contains(id)
+                    || call.ProviderExecuted != true && !definitions.ContainsKey(LocalToolWire.Name(call))
+                    || call.Input is not JsonElement { ValueKind: JsonValueKind.Object } input)
                     throw new ClientFailure("The service did not return a valid request for an enabled local tool.");
+                if (protocol != ChatProtocol.ApiChat) continue;
+                if (call.State != "approval-requested" || call.Approval?.Id is not { Length: > 0 and <= 65536 } approvalId || !approvalIds.Add(approvalId))
+                    throw new ClientFailure("The gateway did not return a valid approval for this tool.");
+                if (approveTool is null) throw new ClientFailure("This tool requires an explicit user approval.");
+                reviews.Add(id, ApiChatApprovals.Describe(call, input));
             }
-            onLocalToolActivity?.Invoke(true);
-            try
+            foreach (var request in mcpRequests)
             {
-                foreach (var call in calls)
+                if (!handled.Add(request.Id) || previous.Contains(request.Id))
+                    throw new ClientFailure("The service repeated an MCP approval request.");
+                request.Display(reply);
+            }
+            onProgress?.Invoke();
+            foreach (var call in calls)
+            {
+                token.ThrowIfCancellationRequested();
+                if (reviews.TryGetValue(call.ToolCallId, out var review))
+                {
+                    var approved = await approveTool!(review, token);
+                    token.ThrowIfCancellationRequested();
+                    if (call.ProviderExecuted == true || !approved)
+                    {
+                        reply.SetToolDecision(call.ToolCallId, approved, approved ? review.Result : null, local: call.ProviderExecuted != true);
+                        onProgress?.Invoke();
+                        continue;
+                    }
+                }
+                onLocalToolActivity?.Invoke(true);
+                try
                 {
                     var (output, error) = await LocalPlugins.ExecuteAsync(definitions[LocalToolWire.Name(call)], (JsonElement)call.Input!, toolContext!, token);
                     reply.SetLocalToolResult(call.ToolCallId, output, error, protocol);
                     onProgress?.Invoke();
                 }
+                finally { onLocalToolActivity?.Invoke(false); }
             }
-            finally { onLocalToolActivity?.Invoke(false); }
-            conversation.Messages.Add(reply.Snapshot(true));
+            foreach (var request in mcpRequests)
+            {
+                token.ThrowIfCancellationRequested();
+                var approved = await approveTool!(request.Review, token);
+                token.ThrowIfCancellationRequested();
+                reply.SetToolDecision(request.Id, approved);
+                decisions.Add(new(request, approved));
+                onProgress?.Invoke();
+            }
+            approvalFrontier = reply.Snapshot(true);
+            conversation.Messages.Add(approvalFrontier);
             reply.Reset();
             onProgress?.Invoke();
 
@@ -230,11 +284,16 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         [EnumeratorCancellation] CancellationToken token, RequestContext? context, ReplyAccumulator? reply, string? instructions,
         ChatToolChoice toolChoice, IReadOnlyList<LocalTool> tools, NativeToolCalls? native, ToolOutputPreferences? toolOutput, Action? onProgress,
         AppAgentDefinition? inlineAgent, IReadOnlyList<ChatProviderRequest> providers, HostedModelSelection? hosted,
-        Action<CatalogItem> onModelSelected)
+        Action<CatalogItem> onModelSelected, ChatReasoningLevel reasoning, string? apiMcpScope, UIMessage? approvalFrontier,
+        ResponsesMcp? mcp, IReadOnlyList<ResponsesMcp.Decision> decisions, string url)
     {
-        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput, replayTools: hosted is null);
+        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput,
+            replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier);
         foreach (var provider in providers) payload = ChatWire.WithProviderSettings(payload, protocol, provider);
+        if (ChatRoutes.SupportsReasoning(conversation.Target)) payload = ChatWire.WithReasoning(payload, protocol, reasoning);
         if (hosted is not null) payload = hosted.AddTo(payload, protocol);
+        if (mcp is not null)
+            payload = ResponsesMcp.Replay(payload, conversation, url, model.Id, gateway: true, decisions, replayHistory: hosted is null);
         if (inlineAgent is not null)
         {
             var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
@@ -242,7 +301,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             body["agent"] = JsonNode.Parse(inlineAgent.ToJson().GetRawText());
             payload = body;
         }
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, protocol.Path()))
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)
         };
@@ -258,6 +317,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         {
             if (hosted?.ReportedWinner(protocol, item) is { } winner) onModelSelected(winner);
             native?.Apply(item);
+            mcp?.Observe(item);
         }, onProgress, token)) yield return delta;
     }
 

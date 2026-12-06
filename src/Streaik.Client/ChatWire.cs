@@ -18,7 +18,7 @@ internal static class ChatWire
     {
         "model", "input", "messages", "instructions", "prompt", "stream", "stream_options", "store", "background",
         "previous_response_id", "conversation", "tools", "tool_choice", "authorization", "api_key", "apikey", "x-api-key",
-        "headers", "openai", "providerMetadata"
+        "headers", "openai", "providerMetadata", "streaik_mcp_approvals", "streaik_mcp_history"
     };
 
     private static readonly HashSet<string> OwnedMessagesFields = new(StringComparer.OrdinalIgnoreCase)
@@ -62,8 +62,55 @@ internal static class ChatWire
         return body;
     }
 
+    // Like the web composer, fill only missing native settings after provider options have been merged.
+    public static object WithReasoning(object payload, ChatProtocol protocol, ChatReasoningLevel reasoning)
+    {
+        var effort = reasoning switch
+        {
+            ChatReasoningLevel.Low => "low",
+            ChatReasoningLevel.Medium => "medium",
+            ChatReasoningLevel.High => "high",
+            _ => null
+        };
+        if (effort is null) return payload;
+        if (payload is ChatRequest chat)
+        {
+            chat.Reasoning = effort;
+            return chat;
+        }
+
+        var body = payload as JsonObject ?? JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
+        switch (protocol)
+        {
+            case ChatProtocol.Responses:
+                AddEffort("reasoning");
+                break;
+            case ChatProtocol.ChatCompletions:
+                if (!body.ContainsKey(Key(body, "reasoning_effort"))) body["reasoning_effort"] = effort;
+                break;
+            case ChatProtocol.Messages:
+                var thinking = Key(body, "thinking");
+                if (!body.ContainsKey(thinking)) body[thinking] = new JsonObject { ["type"] = "adaptive" };
+                if (body[thinking] is JsonObject config && config["type"] is JsonValue type && type.TryGetValue<string>(out var mode) && mode == "adaptive")
+                    AddEffort("output_config");
+                break;
+        }
+        return body;
+
+        void AddEffort(string name)
+        {
+            var key = Key(body, name);
+            if (!body.ContainsKey(key)) body[key] = new JsonObject { ["effort"] = effort };
+            else if (body[key] is JsonObject config && !config.ContainsKey(Key(config, "effort"))) config["effort"] = effort;
+        }
+
+        static string Key(JsonObject obj, string name) => obj.Select(entry => entry.Key)
+            .FirstOrDefault(key => key.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? name;
+    }
+
     public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions,
-        ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null, ToolOutputPreferences? toolOutput = null, bool replayTools = true)
+        ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null, ToolOutputPreferences? toolOutput = null, bool replayTools = true,
+        string? apiMcpScope = null, UIMessage? approvalFrontier = null)
     {
         localTools ??= [];
         var blocks = new List<string>();
@@ -83,8 +130,14 @@ internal static class ChatWire
                     Parts = blocks.Select(text => (UIMessagePart)new TextUIPart { Text = text }).ToList() });
             foreach (var message in conversation.Messages)
             {
-                var parts = message.Parts.Where(p => ReplayPart(p, protocol, message, model, localTools, replayTools))
-                    .Select(p => toolOutput is not null && LocalToolWire.IsInvocation(p) ? LocalToolWire.FilterPart(p, toolOutput) : p).ToList();
+                var parts = new List<UIMessagePart>();
+                foreach (var part in message.Parts)
+                {
+                    if (ReplayPart(part, protocol, message, model, localTools, replayTools))
+                        parts.Add(toolOutput is not null && LocalToolWire.IsInvocation(part) ? LocalToolWire.FilterPart(part, toolOutput) : part);
+                    else if (replayTools && apiMcpScope is not null && ApiChatApprovals.Replay(part, message, approvalFrontier, apiMcpScope, model) is { } mcp)
+                        parts.Add(mcp);
+                }
                 if (parts.Any(part => part.Type != "step-start")) messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts });
             }
             return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, ToolChoice = choice,

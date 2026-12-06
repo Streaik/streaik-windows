@@ -32,7 +32,7 @@ public partial class App : Application
             window.Activate();
             await window.RunDecisionsSmokeAsync();
             window.Close();
-            File.WriteAllText(result, "Model picking, Decisions, chat attachments and progress, and image fixtures passed.");
+            File.WriteAllText(result, "Model picking, Decisions, chat reasoning, attachments, progress, images, and tool approvals passed.");
             Environment.Exit(0);
         }
         catch (Exception error)
@@ -52,6 +52,8 @@ internal sealed class Edition : IEditionSession
     private readonly HttpClient _http;
     internal readonly List<string> Calls = [];
     internal readonly List<string> ImageCalls = [];
+    internal readonly List<JsonElement> ApprovalRequests = [];
+    internal string? LastReplyEffort { get; private set; }
     internal TaskCompletionSource? HoldFirstDecision { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal TaskCompletionSource? HoldReply { get; set; }
     public string Profile => "fixture";
@@ -59,6 +61,8 @@ internal sealed class Edition : IEditionSession
     public RequestUserIdentity? UserIdentity => null;
     public StreaikApi Gateway { get; }
     public StreaikApi Agents { get; }
+    internal bool OffersGateway => true;
+    internal bool OffersAgents => true;
 
     public Edition(string directory, Preferences preferences)
     {
@@ -106,6 +110,7 @@ internal sealed class Edition : IEditionSession
             var body = document.RootElement;
             if (path == "/gateway/v1/decisions")
             {
+                if (body.TryGetProperty("reasoning", out _)) throw new InvalidOperationException("Chat reasoning leaked to a selector.");
                 var question = body.GetProperty("questions")[0];
                 var choices = question.GetProperty("choices").EnumerateArray().Select(choice => choice.GetProperty("value").GetString()).ToArray();
                 var image = choices.Contains(ImageWinner) && choices.Contains(ImageOther);
@@ -122,6 +127,7 @@ internal sealed class Edition : IEditionSession
             }
             if (path == "/gateway/v1/responses" && body.GetProperty("model").ValueEquals(Terra))
             {
+                fixture.LastReplyEffort = body.TryGetProperty("reasoning", out var reasoning) ? reasoning.GetProperty("effort").GetString() : null;
                 fixture.Calls.Add("reply");
                 if (fixture.HoldReply is { } gate) await gate.Task.WaitAsync(token);
                 var text = body.GetRawText().Contains("Use beta instructions.") ? "Beta reply" : "Terra reply";
@@ -134,6 +140,19 @@ internal sealed class Edition : IEditionSession
                     [DONE]
                     
                     """, "text/event-stream");
+            }
+            if (path == "/gateway/api/chat")
+            {
+                fixture.ApprovalRequests.Add(body.Clone());
+                if (body.GetRawText().Contains("approval-from-gateway", StringComparison.Ordinal))
+                    return Response("data: {\"type\":\"text-delta\",\"id\":\"reply\",\"delta\":\"Review complete\"}\n\ndata: {\"type\":\"finish\"}\n\n", "text/event-stream");
+                return Response("""
+                    data: {"type":"tool-input-available","toolCallId":"review","toolName":"streaik_mcp_result_review","dynamic":true,"providerExecuted":true,"input":{"sku":"A1"},"toolMetadata":{"mcpReviewOutput":{"stock":7}}}
+
+                    data: {"type":"tool-approval-request","toolCallId":"review","approvalId":"approval-from-gateway","approvalDescriptor":{"name":"lookup","server":"inventory"}}
+
+                    data: {"type":"finish","finishReason":"tool-calls"}
+                    """ + "\n\n", "text/event-stream");
             }
             if (path == "/gateway/api/images")
             {
@@ -187,10 +206,19 @@ public sealed partial class MainWindow
 
         await PickAsync(_model, "Luna", [Edition.Luna, Edition.Terra]);
         Check(_modelCaption.Text == "Luna, Terra", "The model picker must summarize display names in selection order.");
+        var toolbar = (Grid)_dock.Children[_dock.Children.IndexOf(_prompt) + 1];
+        Check(_reasoning is { Visibility: Visibility.Visible, IsEnabled: true, IsTabStop: true, SelectedItem: "Default" }
+            && AutomationProperties.GetName(_reasoning) == "Reasoning level"
+            && _reasoning.Items.Cast<string>().SequenceEqual(new[] { "Default", "Low", "Medium", "High" })
+            && _reasoning.Parent is StackPanel right && toolbar.Children.Contains(right) && right.HorizontalAlignment == HorizontalAlignment.Right,
+            "The reasoning picker should be keyboard-accessible and on the right below the prompt.");
+        _reasoning.SelectedItem = "Medium";
+        await WaitFor(() => _state.ReadPreferences().Reasoning == ChatReasoningLevel.Medium);
         _prompt.Text = "Pick the answer model and route";
         await WaitFor(() => _send.IsEnabled);
         var turn = SendAsync();
         await WaitFor(() => _edition.Calls.Count == 1);
+        Check(!_reasoning.IsEnabled, "A pending turn should disable the reasoning picker.");
         Check(_chatSpinner.IsActive && _chatProgressText.Text == "Choosing a model…"
             && _chatProgress.HorizontalAlignment == HorizontalAlignment.Center
             && _dock.Children.IndexOf(_chatProgress) + 1 == _dock.Children.IndexOf(_composerMeta)
@@ -207,6 +235,7 @@ public sealed partial class MainWindow
         Check(_edition.Calls.SequenceEqual(new[] { Edition.Terra, "/v1/responses", "reply" }) && !_chatSpinner.IsActive
             && _preferences.GatewayProtocol == ChatProtocol.ApiChat && _modelCandidates.SequenceEqual(new[] { Edition.Luna, Edition.Terra }),
             "The model winner should route the reply, not change the candidate list or manual protocol.");
+        Check(_reasoning.IsEnabled && _edition.LastReplyEffort == "medium", "The selected effort should follow the resolved Responses route.");
         CheckReply("Terra reply", ["Decision", "Route decision"]);
         Check(_contextBar.Visibility == Visibility.Visible && _contextBar.Maximum == 6 && _contextBar.Value == 6
             && _contextMeter.Visibility == Visibility.Visible && AutomationProperties.GetHelpText(_contextBar).StartsWith("Tokens used: 7 of 6")
@@ -239,29 +268,65 @@ public sealed partial class MainWindow
         await stoppedTurn.WaitAsync(TimeSpan.FromSeconds(10));
         Check(_edition.Calls.Count == 8 && !_chatSpinner.IsActive && _chatProgress.Visibility == Visibility.Collapsed && _status == "Reply stopped.",
             "Stop must cancel the decision before dispatch and clear the progress row.");
+        SelectRoute(ChatTarget.Agents, ChatProtocol.ApiChat);
+        Check(_reasoning.Visibility == Visibility.Collapsed, "Hosted Agents should not display the reasoning picker.");
         await CheckImagesAsync();
         await CheckChatAttachmentsAsync();
+        await CheckToolApprovalAsync();
+    }
+
+    private async Task CheckToolApprovalAsync()
+    {
+        _preferences.DecisionEndpoint = DecisionEndpoint.Off;
+        foreach (var decision in new[] { "share", "decline", "stop" })
+        {
+            StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
+            SelectRoute(ChatTarget.Gateway, ChatProtocol.ApiChat);
+            _prompt.Text = "Look up inventory";
+            await WaitFor(() => _send.IsEnabled);
+            var before = _edition.ApprovalRequests.Count;
+            var pending = SendAsync();
+            await WaitFor(() => pending.IsCompleted || _settingsDialog is { IsLoaded: true } dialog && DialogButton(dialog, "PrimaryButton") is not null);
+            Check(!pending.IsCompleted, $"The approval turn ended without a dialog: {_status}");
+            var review = _settingsDialog!;
+            var previews = ((StackPanel)((ScrollViewer)review.Content).Content).Children.OfType<TextBox>().ToArray();
+            Check(_edition.ApprovalRequests.Count == before + 1, "The decision was submitted before the user responded.");
+            Check(_chatProgressText.Text == "Waiting for tool approval…", $"Unexpected pending approval progress: {_chatProgressText.Text}");
+            Check(Equals(review.Title, "Review tool result") && review.DefaultButton == ContentDialogButton.Close,
+                $"Unexpected approval title/default: {review.Title}, {review.DefaultButton}");
+            Check(previews is [{ IsReadOnly: true }, { IsReadOnly: true }] && previews[0].Text.Contains("A1") && previews[1].Text.Contains("stock"),
+                $"Unexpected approval previews: {string.Join("; ", previews.Select(preview => $"{preview.Header}: {preview.Text}"))}");
+            if (decision == "stop") _turn!.Cancel();
+            else Invoke(DialogButton(review, decision == "share" ? "PrimaryButton" : "CloseButton")!);
+            await pending.WaitAsync(TimeSpan.FromSeconds(10));
+            Check(_settingsDialog is null && _edition.ApprovalRequests.Count == before + (decision == "stop" ? 1 : 2),
+                "Stopping a modal must not send a continuation; a button decision must send it exactly once.");
+            if (decision != "stop")
+            {
+                var followup = _edition.ApprovalRequests[^1].GetRawText();
+                Check(followup.Contains("approval-from-gateway") && followup.Contains("stock") == (decision == "share"), "Only sharing can release the result.");
+            }
+        }
     }
 
     private async Task CheckChatAttachmentsAsync()
     {
         StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
         _preferences.DecisionEndpoint = DecisionEndpoint.Off;
-        _preferences.GatewayProtocol = ChatProtocol.ChatCompletions;
-        RefreshChatControls();
+        SelectRoute(ChatTarget.Gateway, ChatProtocol.ChatCompletions);
         Check(_attachmentMenu is { IsEnabled: true, Flyout: MenuFlyout menu }
             && menu.Items.OfType<MenuFlyoutItem>().Select(item => item.Text).SequenceEqual(new[] { "Add file…", "Add link…" })
             && _dock.AllowDrop && _attachmentStrip.Visibility == Visibility.Collapsed, "The attachment menu or drop target is missing.");
 
         var addLink = AddChatLinkAsync();
-        await WaitFor(() => _settingsDialog is { IsLoaded: true } dialog && PrimaryButton(dialog) is not null);
+        await WaitFor(() => _settingsDialog is { IsLoaded: true } dialog && DialogButton(dialog, "PrimaryButton") is not null);
         var linkDialog = _settingsDialog!;
         var input = (TextBox)((StackPanel)linkDialog.Content).Children[0];
         input.Text = "file:///C:/temp/example.html";
-        Invoke(PrimaryButton(linkDialog)!);
+        Invoke(DialogButton(linkDialog, "PrimaryButton")!);
         await WaitFor(() => ((StackPanel)linkDialog.Content).Children[1].Visibility == Visibility.Visible);
         input.Text = "https://example.com/reference";
-        Invoke(PrimaryButton(linkDialog)!);
+        Invoke(DialogButton(linkDialog, "PrimaryButton")!);
         await addLink.WaitAsync(TimeSpan.FromSeconds(10));
         Check(_attachmentStrip.Visibility == Visibility.Visible && _send.IsEnabled && _prompt.Text.Length == 0, "A link alone must enable send.");
         Invoke((Button)_attachmentBadges.Children.Single());
@@ -287,7 +352,7 @@ public sealed partial class MainWindow
             Check(!toggle.IsOn, "Document conversion must be off by default.");
             toggle.IsOn = true;
             await WaitFor(() => _state.ReadPreferences().ConvertAttachmentsToText);
-            _preferences.GatewayProtocol = ChatProtocol.Responses;
+            SelectRoute(ChatTarget.Gateway, ChatProtocol.Responses);
             await SendAsync().WaitAsync(TimeSpan.FromSeconds(10));
             var user = _conversation.Messages[0];
             Check(_edition.Calls.Count == calls + 1 && _attachmentStrip.Visibility == Visibility.Collapsed
@@ -299,13 +364,14 @@ public sealed partial class MainWindow
         }
         finally { directory.Delete(recursive: true); }
 
-        static Button? PrimaryButton(DependencyObject root)
-        {
-            if (root is Button { Name: "PrimaryButton" } primary) return primary;
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-                if (PrimaryButton(VisualTreeHelper.GetChild(root, i)) is { } match) return match;
-            return null;
-        }
+    }
+
+    private static Button? DialogButton(DependencyObject root, string name)
+    {
+        if (root is Button button && button.Name == name) return button;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            if (DialogButton(VisualTreeHelper.GetChild(root, i), name) is { } match) return match;
+        return null;
     }
 
     private async Task CheckImagesAsync()

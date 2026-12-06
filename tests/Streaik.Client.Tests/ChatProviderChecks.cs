@@ -267,7 +267,7 @@ internal static class ChatProviderChecks
             && requests == 1, "OpenAI references should not download an archive.");
     }
 
-    private static HttpResponseMessage Sse(ChatProtocol protocol)
+    internal static HttpResponseMessage Sse(ChatProtocol protocol)
     {
         var frame = protocol switch
         {
