@@ -16,6 +16,15 @@ The published Lite app keeps the existing Light profile. The old Direct app's se
 
 In Streaik Bundle, **Settings → General → Connection → Runtime source** defaults to **Local**. **Hosted** is offered when at least one hosted URL was supplied; it stops the bundled services and connects only to the configured hosted endpoints, with no local fallback. Only choose Hosted for services you trust with your requests and provider keys. **Off** disables both services. An existing preference to turn off bundled runtimes stays Off until you choose a source.
 
+## Skills in chat
+
+For a Gateway chat, open **Chat settings → Skills** to search for and enable skills from your local library and the connected gateway. Existing local skills and new imports start disabled. Skills created in the local editor start enabled.
+
+- **Default / Client:** The chat request lists enabled skills by name, ID, and description. The Windows client supplies instructions and resources when requested through the skill tools. API Chat asks for approval before running them. Bundled scripts can be read, not launched by the skill tools.
+- **Hosted:** The active gateway (bundled or cloud) executes the skill tools. Windows sends enabled local skills as ZIP bundles and centrally managed skills as references. Only use Hosted with a gateway you trust with those bundles.
+
+These chat settings do not apply to Direct or Agents routes, and they are separate from provider-specific shell skill settings.
+
 ## Build and configure samples
 
 Open this repo in VS Code and select **Streaik Lite**, **Streaik**, or **Azure Auth**. For Lite, leave both optional URL prompts blank to debug a Direct-only build. The App-agents JSON path is optional for all three profiles; leave it blank to embed [the shared defaults](samples/shared/app-agents.json). In Visual Studio, open [the solution](Streaik.Windows.slnx) and choose the sample as the startup project. The Lite sample defaults to Direct-only when built without endpoint properties.

@@ -34,7 +34,8 @@ public sealed record CatalogItem(string Id, string Name, string? Description, st
     public int? MaxTokens { get; init; }
     public JsonElement? Pricing { get; init; }
 }
-public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null, string? Provider = null, IReadOnlyList<string>? CandidateProviders = null);
+public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null, string? Provider = null, IReadOnlyList<string>? CandidateProviders = null,
+    IReadOnlyList<string>? SkillProviders = null);
 public sealed class ClientFailure(string message, System.Net.HttpStatusCode? statusCode = null) : Exception(message)
 {
     public System.Net.HttpStatusCode? StatusCode { get; } = statusCode;
@@ -46,6 +47,9 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
     Func<HttpRequestMessage, ApiAccess, CancellationToken, ValueTask> authenticate, string? videoGatewayScope = null)
 {
     public string VideoGatewayScope { get; } = videoGatewayScope ?? root.AbsoluteUri;
+
+    // Bundled services can use a different port each run; editions provide a stable scope for them.
+    public string SkillGatewayScope => VideoGatewayScope;
 
     public async Task<IReadOnlyList<CatalogItem>> CatalogAsync(CancellationToken cancellationToken)
     {
@@ -128,6 +132,30 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         return new(skills, next);
     }
 
+    public async Task<IReadOnlyList<CentralSkill>> SelectedSkillsAsync(IEnumerable<string> ids, CancellationToken ct)
+    {
+        var remaining = ids.ToHashSet(StringComparer.Ordinal);
+        var selected = new List<CentralSkill>();
+        if (remaining.Count == 0) return selected;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        var cursors = new HashSet<string>(StringComparer.Ordinal);
+        string? cursor = null;
+        try
+        {
+            while (remaining.Count != 0)
+            {
+                var page = await ListSkillsAsync(cursor, deadline.Token);
+                selected.AddRange(page.Skills.Where(skill => remaining.Remove(skill.Id)));
+                cursor = page.NextCursor;
+                if (cursor is null) break;
+                if (!cursors.Add(cursor)) throw new ClientFailure("The gateway repeated a skills cursor.");
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new ClientFailure("Loading selected skills timed out."); }
+        return selected;
+    }
+
     public async Task<JsonObject> PrepareShellSkillAsync(CentralSkill entry, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -149,7 +177,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         ToolOutputPreferences? toolOutput = null, Action? onProgress = null, AppAgentDefinition? inlineAgent = null,
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, HostedModelSelection? hostedSelection = null,
         Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
-        Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null)
+        Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatSkillTurn? skills = null)
     {
         if (conversation.Target == ChatTarget.Direct) throw new ClientFailure("A Direct request cannot use the Streaik service client.");
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
@@ -160,11 +188,14 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
+        if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None) skills = null;
+        if (skills is not null && !skills.UsesGateway(this)) throw new ClientFailure("The selected skills belong to a different gateway.");
+        var hostedSkills = skills is null ? null : await skills.PrepareHostedAsync(token);
         // Capture options before any request or tool runs. Hosted can change the answer provider once.
         var provider = ChatProviderSettings.Prepare(conversation.Target, protocol, model.Id, providerSettings);
         var candidateOptions = hostedSelection?.Candidates.ToDictionary(candidate => candidate.Id,
             candidate => ChatProviderSettings.Prepare(conversation.Target, protocol, candidate.Id, providerSettings), StringComparer.Ordinal);
-        var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).ToArray();
+        var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).Concat(skills?.ClientTools ?? []).ToArray();
         var url = new Uri(root, protocol.Path()).AbsoluteUri;
         var supportsApiMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat;
         var supportsResponsesMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.Responses;
@@ -191,7 +222,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 : requestOptions is null ? [] : new[] { requestOptions };
             var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider) : null;
             var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress,
-                inlineAgent, offeredOptions, hosted, ReportWinner, reasoning, apiMcpScope, approvalFrontier, mcp, decisions, url);
+                inlineAgent, offeredOptions, hosted, ReportWinner, reasoning, apiMcpScope, approvalFrontier, mcp, decisions, url,
+                toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders);
             if (decisions.Any(decision => decision.Approved) || approvalFrontier?.Parts.Any(part => LocalToolWire.Invocation(part) is { } call
                 && ApiChatApprovals.IsMcpRequest(call) && LocalToolWire.Name(call) != ApiChatApprovals.Review && call.Approval?.Approved == true) == true)
                 stream = ChatEventStream.ConfirmApprovalOutcome(stream, token);
@@ -290,13 +322,15 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         ChatToolChoice toolChoice, IReadOnlyList<LocalTool> tools, NativeToolCalls? native, ToolOutputPreferences? toolOutput, Action? onProgress,
         AppAgentDefinition? inlineAgent, IReadOnlyList<ChatProviderRequest> providers, HostedModelSelection? hosted,
         Action<CatalogItem> onModelSelected, ChatReasoningLevel reasoning, string? apiMcpScope, UIMessage? approvalFrontier,
-        ResponsesMcp? mcp, IReadOnlyList<ResponsesMcp.Decision> decisions, string url)
+        ResponsesMcp? mcp, IReadOnlyList<ResponsesMcp.Decision> decisions, string url, string? skillCatalogText, JsonArray? hostedSkills,
+        IReadOnlyList<string>? skillProviders)
     {
         var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput,
-            replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier);
+            replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText);
         foreach (var provider in providers) payload = ChatWire.WithProviderSettings(payload, protocol, provider);
         if (ChatRoutes.SupportsReasoning(conversation.Target)) payload = ChatWire.WithReasoning(payload, protocol, reasoning);
         if (hosted is not null) payload = hosted.AddTo(payload, protocol);
+        if (hostedSkills is not null) payload = ChatWire.WithHostedSkills(payload, protocol, hostedSkills);
         if (mcp is not null)
             payload = ResponsesMcp.Replay(payload, conversation, url, model.Id, gateway: true, decisions, replayHistory: hosted is null);
         if (inlineAgent is not null)
@@ -314,9 +348,9 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         foreach (var provider in providers)
             if (provider.Headers is { } headers)
                 foreach (var (name, value) in headers) request.Headers.Add(name, value);
-        var access = hosted is null ? new ApiAccess(ApiOperation.Chat, model)
+        var access = hosted is null ? new ApiAccess(ApiOperation.Chat, model, SkillProviders: skillProviders)
             : new(ApiOperation.Decision, Provider: ChatDecisions.QualifiedProvider(hosted.Request.Model), CandidateProviders: hosted.Candidates
-                .Select(candidate => ChatDecisions.QualifiedProvider(candidate.Id)!).Distinct(StringComparer.Ordinal).ToArray());
+                .Select(candidate => ChatDecisions.QualifiedProvider(candidate.Id)!).Distinct(StringComparer.Ordinal).ToArray(), SkillProviders: skillProviders);
         using var response = await SendAsync(request, access, token);
         await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply, item =>
         {

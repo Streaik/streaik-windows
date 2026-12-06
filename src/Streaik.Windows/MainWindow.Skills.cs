@@ -241,6 +241,7 @@ public sealed partial class MainWindow
             if (!IsActive() || profile != _edition.Profile || _connecting)
                 throw new ClientFailure("The connection changed. Reopen the local skill library before saving.");
             var updated = profile is null ? (_guestSkills = change(_guestSkills)) : await Task.Run(() => _state.ChangeSkills(profile, change));
+            if (profile is not null) UpdateComposerLocalSkills(profile, updated);
             if (IsActive() && localProfile == profile) { local = updated; Render(); }
             return updated;
         }

@@ -53,9 +53,7 @@ public sealed partial class MainWindow
     {
         var view = new ReplyView(target, modelId, providerId);
         UpdateReplyHeader(view);
-        view.Copy = IconButton("Copy reply", Icon.Copy, (_, _) => CopyReply(view));
-        view.Copy.Width = 36;
-        view.Copy.Height = 32;
+        view.Copy = MessageCopyButton("reply", () => view.CopyText);
         view.Copy.Visibility = Visibility.Collapsed;
         view.Actions.Children.Add(view.Copy);
         view.Actions.Children.Add(view.Badges);
@@ -174,19 +172,25 @@ public sealed partial class MainWindow
         view.Root.Visibility = visuals.Count != 0 || view.Actions.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void CopyReply(ReplyView view)
+    private Button MessageCopyButton(string subject, Func<string?> text)
     {
-        if (view.CopyText is not { Length: > 0 } text) return;
-        try
+        var button = IconButton($"Copy {subject}", Icon.Copy, (sender, _) =>
         {
-            var data = new DataPackage();
-            data.SetText(text);
-            Clipboard.SetContent(data);
-            ToolTipService.SetToolTip(view.Copy, "Copied reply");
-            AutomationProperties.SetItemStatus(view.Copy, "Copied");
-        }
-        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
-        { SetStatus("Windows could not copy the reply."); }
+            if (text() is not { Length: > 0 } value) return;
+            try
+            {
+                var data = new DataPackage();
+                data.SetText(value);
+                Clipboard.SetContent(data);
+                ToolTipService.SetToolTip((Button)sender, $"Copied {subject}");
+                AutomationProperties.SetItemStatus((Button)sender, "Copied");
+            }
+            catch (Exception error) when (error is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+            { SetStatus($"Windows could not copy the {subject}."); }
+        });
+        button.Width = 36;
+        button.Height = 32;
+        return button;
     }
 
     private void UpdateReplyBadges(ReplyView view)

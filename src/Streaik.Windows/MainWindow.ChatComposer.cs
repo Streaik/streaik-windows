@@ -12,6 +12,7 @@ public sealed partial class MainWindow
 {
     private Grid _composerMeta = null!;
     private StackPanel _contextBadges = null!;
+    private ScrollViewer _contextBadgeScroll = null!;
     private StackPanel _composerUsage = null!;
     private StackPanel _contextMeter = null!;
     private ProgressBar _contextBar = null!;
@@ -19,6 +20,7 @@ public sealed partial class MainWindow
     private Border _conversationCost = null!;
     private TextBlock _costCaption = null!;
     private readonly Dictionary<string, Button> _pluginBadges = new(StringComparer.Ordinal);
+    private readonly Dictionary<(Guid? Local, string? Provider), (Button Button, TextBlock Caption)> _skillBadges = [];
     private ComposerUsage _savedComposerUsage;
     private int _summarizedChatMessages;
     private UIMessage? _liveComposerReply;
@@ -34,27 +36,17 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(_contextBadges, "Active chat context");
         foreach (var plugin in LocalPlugins.All)
         {
-            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            content.Children.Add(MetaIcon(Icon.Wrench));
-            content.Children.Add(Caption(plugin.Label));
-            content.Children.Add(MetaIcon(Icon.Dismiss));
-            var badge = new Button { Content = content, CornerRadius = new(12), Padding = new(7, 3, 7, 3), HorizontalAlignment = HorizontalAlignment.Left };
-            var remove = $"Remove {plugin.Label} from chat context";
-            AutomationProperties.SetName(badge, remove);
-            ToolTipService.SetToolTip(badge, remove);
-            badge.Click += (_, _) =>
+            var (badge, _) = ContextBadge(plugin.Label, Icon.Wrench, () =>
             {
-                if (!CanChangeConnection || _preferences.LocalPlugins?.Remove(plugin.Id) != true) return;
+                if (_preferences.LocalPlugins?.Remove(plugin.Id) != true) return false;
                 SavePreferences();
-                RefreshChatControls();
-                var next = _pluginBadges.Values.FirstOrDefault(item => item.Visibility == Visibility.Visible);
-                if (next is not null) next.Focus(FocusState.Programmatic);
-                else _prompt.Focus(FocusState.Programmatic);
-            };
+                return true;
+            });
             _pluginBadges.Add(plugin.Id, badge);
             _contextBadges.Children.Add(badge);
         }
-        _composerMeta.Children.Add(_contextBadges);
+        _contextBadgeScroll = new ScrollViewer { Content = _contextBadges, IsTabStop = false, VerticalAlignment = VerticalAlignment.Center };
+        _composerMeta.Children.Add(_contextBadgeScroll);
 
         _composerUsage = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -79,15 +71,48 @@ public sealed partial class MainWindow
         _composerMeta.Children.Add(_composerUsage);
         _composerMeta.SizeChanged += (_, args) => ArrangeComposerMetadata(args.NewSize.Width);
         return _composerMeta;
+    }
 
-        static FrameworkElement MetaIcon(Icon icon)
+    private (Button Button, TextBlock Caption) ContextBadge(string name, Icon icon, Func<bool> remove)
+    {
+        var label = Caption("");
+        label.MaxWidth = 180;
+        label.TextWrapping = TextWrapping.NoWrap;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        content.Children.Add(MetaIcon(icon));
+        content.Children.Add(label);
+        content.Children.Add(MetaIcon(Icon.Dismiss));
+        var button = new Button { Content = content, CornerRadius = new(12), Padding = new(7, 3, 7, 3), HorizontalAlignment = HorizontalAlignment.Left };
+        SetContextBadgeLabel(button, label, name);
+        button.Click += (_, _) =>
         {
-            var element = FluentIconOf(icon);
-            element.FontSize = 14;
-            element.VerticalAlignment = VerticalAlignment.Center;
-            AutomationProperties.SetAccessibilityView(element, AccessibilityView.Raw);
-            return element;
-        }
+            if (!CanChangeConnection || !remove()) return;
+            RefreshChatControls();
+            var next = _contextBadges.Children.OfType<Button>().FirstOrDefault(item => item.Visibility == Visibility.Visible && item.IsEnabled);
+            if (next is not null) next.Focus(FocusState.Programmatic);
+            else _prompt.Focus(FocusState.Programmatic);
+        };
+        return (button, label);
+    }
+
+    private static void SetContextBadgeLabel(Button button, TextBlock caption, string label)
+    {
+        if (caption.Text == label) return;
+        caption.Text = label;
+        var remove = $"Remove {label} from chat context";
+        AutomationProperties.SetName(button, remove);
+        ToolTipService.SetToolTip(button, remove);
+    }
+
+    private static FrameworkElement MetaIcon(Icon icon)
+    {
+        var element = FluentIconOf(icon);
+        element.FontSize = 14;
+        element.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetAccessibilityView(element, AccessibilityView.Raw);
+        return element;
     }
 
     private void ArrangeComposerMetadata(double width)
@@ -96,9 +121,15 @@ public sealed partial class MainWindow
         Grid.SetColumn(_composerUsage, compact ? 0 : 1);
         Grid.SetColumnSpan(_composerUsage, compact ? 2 : 1);
         Grid.SetRow(_composerUsage, compact ? 1 : 0);
-        Grid.SetColumnSpan(_contextBadges, compact ? 2 : 1);
-        _contextBadges.Orientation = width < 350 ? Orientation.Vertical : Orientation.Horizontal;
-        _composerUsage.Margin = compact && _contextBadges.Visibility == Visibility.Visible ? new(0, 4, 0, 0) : new(0);
+        Grid.SetColumnSpan(_contextBadgeScroll, compact ? 2 : 1);
+        var stacked = width < 350;
+        _contextBadges.Orientation = stacked ? Orientation.Vertical : Orientation.Horizontal;
+        _contextBadgeScroll.HorizontalScrollMode = stacked ? ScrollMode.Disabled : ScrollMode.Enabled;
+        _contextBadgeScroll.HorizontalScrollBarVisibility = stacked ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        _contextBadgeScroll.VerticalScrollMode = stacked ? ScrollMode.Enabled : ScrollMode.Disabled;
+        _contextBadgeScroll.VerticalScrollBarVisibility = stacked ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        _contextBadgeScroll.MaxHeight = stacked ? 96 : double.PositiveInfinity;
+        _composerUsage.Margin = compact && _contextBadgeScroll.Visibility == Visibility.Visible ? new(0, 4, 0, 0) : new(0);
     }
 
     private void RefreshComposerMetadata(AgentChatRoute? route)
@@ -111,9 +142,36 @@ public sealed partial class MainWindow
             badge.Visibility = usePlugins && _preferences.LocalPlugins?.Contains(id) == true ? Visibility.Visible : Visibility.Collapsed;
             badge.IsEnabled = CanChangeConnection;
         }
-        _contextBadges.Visibility = _pluginBadges.Values.Any(badge => badge.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+        var skills = ComposerSkillsFor(route);
+        var activeSkills = new HashSet<(Guid?, string?)>();
+        if (skills is not null && _preferences.ToolChoice != ChatToolChoice.None)
+        {
+            foreach (var (id, name) in skills.Local) ShowSkill((id, null), name);
+            foreach (var id in skills.Providers) ShowSkill((null, id), skills.ProviderNames.GetValueOrDefault(id, id));
+        }
+        foreach (var key in _skillBadges.Keys.Where(key => !activeSkills.Contains(key)).ToArray())
+        {
+            _contextBadges.Children.Remove(_skillBadges[key].Button);
+            _skillBadges.Remove(key);
+        }
+        _contextBadgeScroll.Visibility = activeSkills.Count > 0 || _pluginBadges.Values.Any(badge => badge.Visibility == Visibility.Visible)
+            ? Visibility.Visible : Visibility.Collapsed;
         RefreshComposerUsage();
         ArrangeComposerMetadata(_composerMeta.ActualWidth);
+        if (skills is not null && _preferences.ToolChoice != ChatToolChoice.None) _ = LoadComposerSkillNamesAsync(skills);
+
+        void ShowSkill((Guid? Local, string? Provider) key, string label)
+        {
+            activeSkills.Add(key);
+            if (!_skillBadges.TryGetValue(key, out var badge))
+            {
+                badge = ContextBadge(label, SkillsIcon, () => RemoveComposerSkill(key.Local, key.Provider));
+                _skillBadges.Add(key, badge);
+                _contextBadges.Children.Add(badge.Button);
+            }
+            else SetContextBadgeLabel(badge.Button, badge.Caption, label);
+            badge.Button.IsEnabled = CanChangeConnection;
+        }
     }
 
     private void RefreshComposerUsage()
@@ -153,7 +211,7 @@ public sealed partial class MainWindow
 
         _composerUsage.Visibility = _contextMeter.Visibility == Visibility.Visible || _conversationCost.Visibility == Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
-        _composerMeta.Visibility = _composerUsage.Visibility == Visibility.Visible || _contextBadges.Visibility == Visibility.Visible
+        _composerMeta.Visibility = _composerUsage.Visibility == Visibility.Visible || _contextBadgeScroll.Visibility == Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
 
         static string Compact(double value) => value switch

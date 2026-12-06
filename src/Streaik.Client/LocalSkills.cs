@@ -15,6 +15,7 @@ public sealed record SkillDraft(string Name, string Description, string Instruct
 public sealed record SkillVersion(int Number, DateTimeOffset Created, SkillDraft Draft);
 public sealed record LocalSkill(Guid Id, int DefaultVersion, SkillVersion[] Versions)
 {
+    public bool Enabled { get; init; }
     [JsonIgnore]
     public SkillVersion Current => Versions.Single(version => version.Number == DefaultVersion);
 }
@@ -100,7 +101,7 @@ public static partial class LocalSkills
         draft = Validate(draft);
         CheckName(skills, draft.Name, id);
         var now = DateTimeOffset.UtcNow;
-        if (id is null) return [.. skills, new(Guid.NewGuid(), 1, [new(1, now, draft)])];
+        if (id is null) return [.. skills, new LocalSkill(Guid.NewGuid(), 1, [new(1, now, draft)]) { Enabled = true }];
         var skill = Find(skills, id.Value);
         var number = checked(skill.Versions.Max(v => v.Number) + 1);
         return skills.Select(item => item.Id == id ? item with { DefaultVersion = number,
@@ -131,6 +132,12 @@ public static partial class LocalSkills
 
     public static LocalSkill[] Delete(IReadOnlyList<LocalSkill> skills, Guid id) =>
         skills.Where(skill => skill.Id != id).ToArray();
+
+    public static LocalSkill[] SetEnabled(IReadOnlyList<LocalSkill> skills, Guid id, bool enabled)
+    {
+        Find(skills, id);
+        return skills.Select(skill => skill.Id == id ? skill with { Enabled = enabled } : skill).ToArray();
+    }
 
     private static LocalSkill Find(IReadOnlyList<LocalSkill> skills, Guid id) =>
         skills.SingleOrDefault(skill => skill.Id == id) ?? throw new ClientFailure("This skill no longer exists.");

@@ -21,17 +21,11 @@ public sealed partial class MainWindow
         const string omitted = "Hosted Agents use their own instructions. Streaik doesn’t send this context on the Agents route.";
         var tabs = TopSections("Context sections",
         [
-            ("System", BuildSection("System", context?.SystemText(indented: true), "App information, time zone, and request time.")),
-            ("User", BuildSection("User", context?.UserText(indented: true), "Language, appearance, and Microsoft account information when available."))
+            ("System", BuildSection("System context", context?.SystemText(indented: true))),
+            ("User", BuildSection("User context", context?.UserText(indented: true)))
         ]);
         await ShowSettingsDialogAsync("Context", tabs, 600, 350);
 
-        FrameworkElement BuildSection(string name, string? json, string description)
-        {
-            if (json is null) return BodyText(omitted);
-            var group = SettingsGroup($"{name} context", description, JsonViewer.ForText(json, $"{name} context"));
-            group.IsExpanded = true;
-            return group;
-        }
+        FrameworkElement BuildSection(string name, string? json) => json is null ? BodyText(omitted) : JsonViewer.ForText(json, name);
     }
 }

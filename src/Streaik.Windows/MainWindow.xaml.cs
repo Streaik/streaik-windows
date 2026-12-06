@@ -15,7 +15,7 @@ public sealed partial class MainWindow : Window
     [new("images", "Images", Icon.Image), new("videos", "Videos", Icon.Video),
         new("transcriptions", "Transcriptions", Icon.Mic), new("speech", "Speech", Icon.Speaker2),
         new("agents", "Agents", Icon.Bot),
-        new("skills", "Skills", Icon.Star), new("mcp", "Model Context", Icon.Globe)];
+        new("skills", "Skills", SkillsIcon), new("mcp", "Model Context", Icon.Globe)];
     private static readonly Destination[] MorePages =
     [new("models", "Models", Icon.Box), new("providers", "Providers", Icon.Building), new("files", "Files", Icon.Folder), new("plugins", "Plugins", Icon.PlugConnected)];
 

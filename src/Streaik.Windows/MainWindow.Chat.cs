@@ -280,7 +280,8 @@ public sealed partial class MainWindow
             SetMessageTime(label, timestamp);
             bubble.Children.Add(label);
         }
-        if (PortableConversations.Text(message) is { Length: > 0 } prompt)
+        var prompt = PortableConversations.Text(message);
+        if (prompt.Length > 0)
         {
             var text = BodyText(prompt);
             text.IsTextSelectionEnabled = true;
@@ -293,6 +294,12 @@ public sealed partial class MainWindow
                 HorizontalAlignment = HorizontalAlignment.Right, Child = AttachmentBadgeContent(name, Icon.Attach) });
         }
         if (PartSummary(message) is { } other) bubble.Children.Add(BodyText(other));
+        if (prompt.Length > 0)
+        {
+            var copy = MessageCopyButton("message", () => prompt);
+            copy.HorizontalAlignment = HorizontalAlignment.Right;
+            bubble.Children.Add(copy);
+        }
         row.Children.Add(bubble);
         _turns.Children.Add(row);
     }
@@ -304,6 +311,7 @@ public sealed partial class MainWindow
         _transcript.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         _dock.VerticalAlignment = empty ? VerticalAlignment.Center : VerticalAlignment.Bottom;
         Grid.SetRow(_dock, empty ? 0 : 1);
+        RefreshChatProgress();
     }
 
     private void FollowTranscript()
@@ -363,8 +371,9 @@ public sealed partial class MainWindow
                 () => ChatAttachments.PrepareAsync(input, attachments, convert, token.Token), token.Token);
             var messageSent = PortableConversations.Message(Role.user, parts, timestamp: sentAt);
             var history = conversation.Messages.Append(messageSent);
+            var skills = _preferences.ToolChoice == ChatToolChoice.None ? null : await CaptureChatSkillsAsync(route, profile, token.Token);
             run = await ResolveChatRunAsync(route, modelChoices, agentChoices, profile, history, decisions,
-                _preferences.ToolChoice != ChatToolChoice.None && tools.Count > 0, SetChatProgress, token.Token);
+                _preferences.ToolChoice != ChatToolChoice.None && (tools.Count > 0 || skills is not null), SetChatProgress, token.Token);
             if (!CanChatOn(run.Route.Target)) throw new ClientFailure("The selected chat route is unavailable.");
             ChatAttachments.ValidateForRoute(run.Route.Protocol, history);
             token.Token.ThrowIfCancellationRequested();
@@ -397,7 +406,8 @@ public sealed partial class MainWindow
                 var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
                 await foreach (var _ in ChatApi(run.Route.Target)!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                     assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
-                    run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity, reasoning: reasoning, approveTool: ReviewToolAsync)) { }
+                    run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity, reasoning: reasoning, approveTool: ReviewToolAsync,
+                    skills: skills)) { }
             }
             completed = true;
         }

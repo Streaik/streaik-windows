@@ -31,10 +31,16 @@ public sealed partial class MainWindow
         var route = ActiveChatRoute;
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var (skills, refreshSkills) = BuildChatSkillsSettings(profile, route, lifetime.Token);
+        sections.Add(("Skills", skills));
+        var refresh = refreshGeneral;
+        refreshGeneral = () => { refresh(); refreshSkills(); };
+        _refreshSettingsConnectionActions = refreshGeneral;
         if (model is null || profile is null || ChatProviderSettings.ProviderId(model.Id) is not { } provider
             || ChatProviderForms.Find(provider) is not { } registration)
         {
-            await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", sections.ToArray()), 550, 420);
+            await ShowWithoutProviderAsync();
             return;
         }
 
@@ -43,7 +49,7 @@ public sealed partial class MainWindow
         {
             sections.Add((registration.Label, new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Error,
                 Message = "Windows could not read provider settings. The saved settings were not changed." }));
-            await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", sections.ToArray()), 550, 420);
+            await ShowWithoutProviderAsync();
             return;
         }
         var host = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -62,7 +68,6 @@ public sealed partial class MainWindow
         panel.Children.Add(reset);
         sections.Add((registration.Label, panel));
 
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var gateway = route?.Target == ChatTarget.Gateway ? _edition.Gateway : null;
         var catalog = new ChatProviderSkillCatalog(
             token => Task.Run(() => _state.ReadSkills(profile), token),
@@ -119,6 +124,7 @@ public sealed partial class MainWindow
         }
         finally
         {
+            lifetime.Cancel();
             editorLife.Cancel();
             editorLife.Dispose();
         }
@@ -131,6 +137,12 @@ public sealed partial class MainWindow
             if (dialog is null) return;
             dialog.CloseButtonText = dirty ? "Cancel" : "Close";
             dialog.IsPrimaryButtonEnabled = Current() && dirty && !busy;
+        }
+
+        async Task ShowWithoutProviderAsync()
+        {
+            try { await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", sections.ToArray()), 550, 420); }
+            finally { lifetime.Cancel(); }
         }
     }
 }

@@ -10,6 +10,14 @@ namespace Streaik.Client;
 [JsonConverter(typeof(JsonStringEnumConverter<BundleRuntimeSource>))]
 public enum BundleRuntimeSource { Off, Local, Hosted }
 
+public enum SkillExecution { Default, Client, Hosted }
+
+public sealed record ChatSkillPreferences(SkillExecution Execution = SkillExecution.Default, string[]? RemoteSkillIds = null)
+{
+    public string[] SelectedIds() => (RemoteSkillIds ?? []).Where(id => id is not null && OpenAIShellSkills.TryCentralId(id, out _, out _))
+        .Distinct(StringComparer.Ordinal).ToArray();
+}
+
 public sealed class Preferences
 {
     public string Theme { get; set; } = "System";
@@ -76,6 +84,15 @@ public sealed class LocalState(string editionDirectory)
     public void SaveChatProviderSettings(string profile, Dictionary<string, JsonObject> options) =>
         Write(ChatProviderSettingsPath(profile), ChatProviderSettings.Persistent(options));
     private string ChatProviderSettingsPath(string profile) => Path.Combine(editionDirectory, "chat-providers", Key(profile) + ".json");
+    public ChatSkillPreferences ReadChatSkillPreferences(string profile, string gatewayScope)
+    {
+        var value = Read<ChatSkillPreferences>(ChatSkillPreferencesPath(profile, gatewayScope)) ?? new();
+        return Enum.IsDefined(value.Execution) ? value : value with { Execution = SkillExecution.Default };
+    }
+    public void SaveChatSkillPreferences(string profile, string gatewayScope, ChatSkillPreferences value) =>
+        Write(ChatSkillPreferencesPath(profile, gatewayScope), value with { RemoteSkillIds = value.SelectedIds() });
+    private string ChatSkillPreferencesPath(string profile, string gatewayScope) =>
+        Path.Combine(editionDirectory, "chat-skills", Key(profile), Key(gatewayScope) + ".json");
     public ImageLibrary ImageLibrary(string profile) => new(Path.Combine(editionDirectory, "images", Key(profile)));
     public Dictionary<string, AppAgentChoice> ReadAgentChoices(string profile) => Read<Dictionary<string, AppAgentChoice>>(AgentChoicesPath(profile)) ?? [];
     public void SaveAgentChoices(string profile, Dictionary<string, AppAgentChoice> choices) => Write(AgentChoicesPath(profile), choices);

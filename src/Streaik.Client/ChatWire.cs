@@ -110,7 +110,7 @@ internal static class ChatWire
 
     public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions,
         ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null, ToolOutputPreferences? toolOutput = null, bool replayTools = true,
-        string? apiMcpScope = null, UIMessage? approvalFrontier = null)
+        string? apiMcpScope = null, UIMessage? approvalFrontier = null, string? skillCatalogText = null)
     {
         localTools ??= [];
         var blocks = new List<string>();
@@ -118,8 +118,11 @@ internal static class ChatWire
         // Hosted agents own their instructions and must never receive the local request context.
         if (conversation.Target is ChatTarget.Gateway or ChatTarget.Direct)
         {
-            if (!string.IsNullOrWhiteSpace(instructions)) blocks.Add(instructions);
+            var hasSkillCatalog = conversation.Target == ChatTarget.Gateway && skillCatalogText is not null;
+            if (hasSkillCatalog) blocks.Add(skillCatalogText!);
+            else if (!string.IsNullOrWhiteSpace(instructions)) blocks.Add(instructions);
             if (context is not null) { blocks.Add(context.SystemText()); blocks.Add(context.UserText()); }
+            if (hasSkillCatalog && !string.IsNullOrWhiteSpace(instructions)) blocks.Add(instructions);
         }
         if (protocol == ChatProtocol.ApiChat)
         {
@@ -170,6 +173,29 @@ internal static class ChatWire
                 Messages = withContext.Select(turn => new ChatMessage { Role = turn.Role.ToString(), Content = turn.Content.ForCompletions() }) },
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))
         };
+    }
+
+    // Hosted descriptors are consumed by the Streaik Gateway, not forwarded as client functions.
+    internal static object WithHostedSkills(object payload, ChatProtocol protocol, JsonArray skills)
+    {
+        if (skills.Count == 0) return payload;
+        var body = payload as JsonObject ?? JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
+        if (body["tools"] is not JsonArray tools) body["tools"] = tools = new();
+        var entries = (JsonArray)skills.DeepClone();
+        if (protocol == ChatProtocol.Responses)
+            tools.Add(new JsonObject { ["type"] = "skills", ["name"] = "skills", ["skills"] = entries });
+        else
+        {
+            var schema = new JsonObject { ["type"] = "object", ["skills"] = new JsonObject { ["skills"] = entries } };
+            tools.Add(protocol switch
+            {
+                ChatProtocol.ApiChat => new JsonObject { ["name"] = "skills", ["inputSchema"] = schema },
+                ChatProtocol.Messages => new JsonObject { ["name"] = "skills", ["input_schema"] = schema },
+                ChatProtocol.ChatCompletions => new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = "skills", ["parameters"] = schema } },
+                _ => throw new ArgumentOutOfRangeException(nameof(protocol))
+            });
+        }
+        return body;
     }
 
     private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol, UIMessage message, string model, IReadOnlyList<LocalTool> tools, bool replayTools)

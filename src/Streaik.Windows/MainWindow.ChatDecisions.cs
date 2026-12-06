@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     private Grid _chatProgress = null!;
     private ProgressRing _chatSpinner = null!;
     private TextBlock _chatProgressText = null!;
+    private string? _chatProgressStatus;
     private const string ChoosingModel = "Choosing a model…";
     private const string Responding = "Assistant is responding…";
     private const string RunningTool = "Running tool…";
@@ -46,7 +47,14 @@ public sealed partial class MainWindow
 
     private void SetChatProgress(string? text)
     {
+        _chatProgressStatus = text;
+        RefreshChatProgress();
+    }
+
+    private void RefreshChatProgress()
+    {
         if (_closed) return;
+        var text = _welcome.Visibility == Visibility.Visible ? null : _chatProgressStatus;
         _chatProgress.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         _chatSpinner.IsActive = text is not null;
         text ??= "";

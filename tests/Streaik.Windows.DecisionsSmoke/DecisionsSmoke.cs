@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -32,7 +33,7 @@ public partial class App : Application
             window.Activate();
             await window.RunDecisionsSmokeAsync();
             window.Close();
-            File.WriteAllText(result, "Model picking, Decisions, chat reasoning, attachments, progress, images, videos, and tool approvals passed.");
+            File.WriteAllText(result, "Model picking, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
             Environment.Exit(0);
         }
         catch (Exception error)
@@ -48,6 +49,7 @@ internal sealed class Edition : IEditionSession
 {
     internal static readonly string Id = "decisions-smoke-" + Guid.NewGuid().ToString("N");
     internal const string Luna = "openai/gpt-6-luna", Terra = "openai/gpt-6.1-terra";
+    internal const string ProviderSkill = "openai/skill_fixture", MissingSkill = "openai/skill_missing";
     internal const string ImageWinner = "openai/gpt-image-2.6-sunburst", ImageOther = "google/imagen-fixture";
     internal const string VideoWinner = "google/veo-fixture", VideoOther = "openai/video-fixture";
     private readonly HttpClient _http;
@@ -72,6 +74,9 @@ internal sealed class Edition : IEditionSession
         _http = new(new FixtureHandler(this));
         Gateway = new(_http, new Uri("https://fixture.invalid/gateway/"), (_, _, _) => ValueTask.CompletedTask);
         Agents = new(_http, new Uri("https://fixture.invalid/agents/"), (_, _, _) => ValueTask.CompletedTask);
+        var state = new LocalState(directory);
+        state.ChangeSkills(Profile, items => LocalSkills.SaveVersion(items, new("local-fixture", "Local fixture skill.", "Write a summary.", "", "", "", [])));
+        state.SaveChatSkillPreferences(Profile, Gateway.SkillGatewayScope, new(SkillExecution.Hosted, [ProviderSkill, MissingSkill]));
     }
 
     public Task StartAsync(CancellationToken token) => Task.CompletedTask;
@@ -101,6 +106,9 @@ internal sealed class Edition : IEditionSession
                 """);
             if (path == "/agents/v1/models") return Response("""
                 {"data":[{"id":"alpha","name":"Fixture Alpha"},{"id":"beta","name":"Fixture Beta"}]}
+                """);
+            if (path == "/gateway/v1/skills") return Response("""
+                {"data":[{"id":"openai/skill_fixture","name":"Provider fixture","description":"Summarize text."}],"has_more":false}
                 """);
             if (path is "/agents/v1/models/alpha" or "/agents/v1/models/beta")
             {
@@ -201,6 +209,8 @@ public sealed partial class MainWindow
         _preferences.ShowMetrics = true;
         _preferences.ShowContextSize = true;
         await CheckModelPickerAsync();
+        await CheckComposerSkillsAsync();
+        await CheckContextDialogAsync(expectJson: true);
         _preferences.LocalPlugins.Add("local-charts");
         RefreshChatControls();
         var toolBadge = _pluginBadges["local-charts"];
@@ -240,8 +250,9 @@ public sealed partial class MainWindow
         var turn = SendAsync();
         await WaitFor(() => _edition.Calls.Count == 1);
         Check(!_reasoning.IsEnabled, "A pending turn should disable the reasoning picker.");
-        Check(_chatSpinner.IsActive && _chatProgressText.Text == "Choosing a model…"
-            && _chatProgress.HorizontalAlignment == HorizontalAlignment.Center
+        Check(_welcome.Visibility == Visibility.Visible && !_chatSpinner.IsActive && _chatProgressText.Text.Length == 0
+            && _chatProgress.Visibility == Visibility.Collapsed, "Do not show first-turn preparation progress on Welcome.");
+        Check(_chatProgress.HorizontalAlignment == HorizontalAlignment.Center
             && _dock.Children.IndexOf(_chatProgress) + 1 == _dock.Children.IndexOf(_composerMeta)
             && _dock.Children.IndexOf(_composerMeta) + 1 == _dock.Children.IndexOf(_attachmentStrip)
             && _dock.Children.IndexOf(_attachmentStrip) + 1 == _dock.Children.IndexOf(_prompt), "Progress, metadata and attachments should be above the prompt.");
@@ -250,6 +261,8 @@ public sealed partial class MainWindow
         var heldReply = _edition.HoldReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
         gate.SetResult();
         await WaitFor(() => _edition.Calls.Count == 3 && _chatProgressText.Text == "Assistant is responding…");
+        Check(_welcome.Visibility == Visibility.Collapsed && _chatProgress.Visibility == Visibility.Visible && _chatSpinner.IsActive,
+            "Show progress once the first message has been placed in the conversation.");
         _edition.HoldReply = null;
         heldReply.SetResult();
         await turn.WaitAsync(TimeSpan.FromSeconds(10));
@@ -258,6 +271,11 @@ public sealed partial class MainWindow
             "The model winner should route the reply, not change the candidate list or manual protocol.");
         Check(_reasoning.IsEnabled && _edition.LastReplyEffort == "medium", "The selected effort should follow the resolved Responses route.");
         CheckReply("Terra reply", ["Decision", "Route decision"]);
+        var userCopy = ((Grid)_turns.Children[0]).Children.OfType<StackPanel>().Single().Children.OfType<Button>().Single();
+        var replyCopy = _replyViews.Last().Copy;
+        Check(AutomationProperties.GetName(userCopy) == "Copy message" && userCopy.HorizontalAlignment == HorizontalAlignment.Right
+            && userCopy.Width == replyCopy.Width && userCopy.Height == replyCopy.Height && userCopy.Style == replyCopy.Style,
+            "User messages should have the same copy button as assistant replies, aligned to the right.");
         Check(_contextBar.Visibility == Visibility.Visible && _contextBar.Maximum == 6 && _contextBar.Value == 6
             && _contextMeter.Visibility == Visibility.Visible && AutomationProperties.GetHelpText(_contextBar).StartsWith("Tokens used: 7 of 6")
             && _conversationCost.Visibility == Visibility.Collapsed,
@@ -291,10 +309,70 @@ public sealed partial class MainWindow
             "Stop must cancel the decision before dispatch and clear the progress row.");
         SelectRoute(ChatTarget.Agents, ChatProtocol.ApiChat);
         Check(_reasoning.Visibility == Visibility.Collapsed, "Hosted Agents should not display the reasoning picker.");
+        await CheckContextDialogAsync(expectJson: false);
         await CheckImagesAsync();
         await CheckVideosAsync();
         await CheckChatAttachmentsAsync();
         await CheckToolApprovalAsync();
+    }
+
+    private async Task CheckComposerSkillsAsync()
+    {
+        var localId = _state.ReadSkills(_edition.Profile).Single().Id;
+        await WaitFor(() => _skillBadges.TryGetValue((null, Edition.ProviderSkill), out var badge) && badge.Caption.Text == "Provider fixture");
+        var provider = _skillBadges[(null, Edition.ProviderSkill)].Button;
+        var missing = _skillBadges[(null, Edition.MissingSkill)];
+        var local = _skillBadges[(localId, null)].Button;
+        Check(AutomationProperties.GetName(local) == "Remove local-fixture from chat context" && missing.Caption.Text == Edition.MissingSkill,
+            "Show enabled local and provider skills and keep missing selections removable.");
+        var gatewayScope = _edition.Gateway.SkillGatewayScope;
+        Invoke(provider);
+        await WaitFor(() => !_skillBadges.ContainsKey((null, Edition.ProviderSkill)));
+        var saved = _state.ReadChatSkillPreferences(_edition.Profile, gatewayScope);
+        Check(saved.Execution == SkillExecution.Hosted && saved.SelectedIds().SequenceEqual([Edition.MissingSkill]),
+            "Removing one provider badge must preserve execution mode and other selections.");
+        Invoke(missing.Button);
+        await WaitFor(() => !_skillBadges.ContainsKey((null, Edition.MissingSkill)));
+        Invoke(local);
+        await WaitFor(() => _skillBadges.Count == 0);
+        Check(!_state.ReadSkills(_edition.Profile).Single().Enabled
+            && _state.ReadChatSkillPreferences(_edition.Profile, gatewayScope).SelectedIds().Length == 0
+            && _composerMeta.Visibility == Visibility.Collapsed, "Badge removal must persist and collapse the empty badge row.");
+
+        var (panel, _) = BuildChatSkillsSettings(_edition.Profile, ActiveChatRoute, _lifetime.Token);
+        var opened = ShowSettingsDialogAsync("Skills", panel, 550, 420);
+        var stacks = ((StackPanel)panel).Children.OfType<StackPanel>().ToArray();
+        var execution = stacks[0].Children.OfType<SettingsCard>().Single();
+        Check(Equals(execution.Header, "Execution") && string.IsNullOrEmpty(execution.Description?.ToString())
+            && execution.Content is ComboBox, "The Skills Execution row should have a label and dropdown only.");
+        await WaitFor(() => stacks[1].Children.OfType<ToggleSwitch>().Count() == 2);
+        foreach (var toggle in stacks[1].Children.OfType<ToggleSwitch>()) toggle.IsOn = true;
+        await WaitFor(() => _skillBadges.Count == 2);
+        Check(_skillBadges[(null, Edition.ProviderSkill)].Caption.Text == "Provider fixture", "Settings should update the badges immediately.");
+        _settingsDialog!.Hide();
+        await opened.WaitAsync(TimeSpan.FromSeconds(10));
+        foreach (var badge in _skillBadges.Values.ToArray()) Invoke(badge.Button);
+        await WaitFor(() => _skillBadges.Count == 0);
+    }
+
+    private async Task CheckContextDialogAsync(bool expectJson)
+    {
+        var opened = ShowContextAsync();
+        await WaitFor(() => _settingsDialog is { IsLoaded: true });
+        var dialog = _settingsDialog!;
+        var body = (Grid)dialog.Content;
+        var tabs = body.Children.OfType<NavigationView>().Single();
+        var host = body.Children.OfType<ContentControl>().Single(control => Grid.GetRow(control) == 1);
+        foreach (var tab in tabs.MenuItems.OfType<NavigationViewItem>())
+        {
+            tabs.SelectedItem = tab;
+            await WaitFor(() => ReferenceEquals(host.Content, tab.Tag));
+            var content = ((ScrollViewer)host.Content).Content;
+            Check(expectJson ? content is JsonViewer : content is TextBlock text && text.Text.Contains("Hosted Agents"),
+                $"The {tab.Content} tab should show context directly, or explain why hosted routes omit it.");
+        }
+        dialog.Hide();
+        await opened.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private async Task CheckToolApprovalAsync()

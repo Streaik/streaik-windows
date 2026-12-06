@@ -10,7 +10,11 @@ public sealed record LocalToolContext(IReadOnlyList<CatalogItem> Catalog, LocalS
 public sealed record LocalPlugin(string Id, string Label, string Description, IReadOnlyList<LocalTool> Tools);
 
 public sealed record LocalTool(string Name, string Description, JsonElement Schema,
-    Func<JsonElement, LocalToolContext, CancellationToken, ValueTask<object>> Run);
+    Func<JsonElement, LocalToolContext, CancellationToken, ValueTask<object>> Run)
+{
+    internal bool ReturnsToolContent { get; init; }
+    internal Func<JsonElement, bool>? ReplayScope { get; init; }
+}
 
 public static class LocalPlugins
 {
@@ -54,6 +58,12 @@ public static class LocalPlugins
         ct.ThrowIfCancellationRequested();
         if (input.ValueKind != JsonValueKind.Object || input.GetRawText().Length > 32 * 1024)
             return (null, "Expected a bounded JSON object for tool arguments.");
+        if (tool.ReturnsToolContent)
+        {
+            var result = await tool.Run(input, context, ct);
+            ct.ThrowIfCancellationRequested();
+            return (JsonSerializer.SerializeToElement(result, PortableConversations.Json), null);
+        }
         var properties = tool.Schema.GetProperty("properties");
         foreach (var required in tool.Schema.GetProperty("required").EnumerateArray())
             if (!input.TryGetProperty(required.GetString()!, out _)) return (null, $"Missing argument: {required.GetString()}.");

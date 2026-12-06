@@ -8,7 +8,7 @@
                 <XamlChartsResources xmlns="using:Microsoft.UI.Xaml.Controls.Charts" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="ChatActivityRailStyle" TargetType="Border">
-                <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                 <Setter Property="BorderThickness" Value="2,0,0,0" />
                 <Setter Property="Padding" Value="10,2,0,2" />
             </Style>

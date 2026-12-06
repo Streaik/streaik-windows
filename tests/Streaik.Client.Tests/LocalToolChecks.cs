@@ -163,23 +163,23 @@ internal static class LocalToolChecks
     private static Conversation Chat(ChatTarget target, string text) => new()
     { Target = target, Messages = [PortableConversations.TextMessage(Role.user, text)] };
 
-    private static string Call(ChatProtocol protocol, string name, string args, bool complete = true, bool approved = true)
+    internal static string Call(ChatProtocol protocol, string name, string args, bool complete = true, bool approved = true, string callId = "call_123")
     {
-        var item = new { id = "fc_123", type = "function_call", call_id = "call_123", name, arguments = args, status = "completed" };
+        var item = new { id = "fc_" + callId, type = "function_call", call_id = callId, name, arguments = args, status = "completed" };
         var input = JsonSerializer.Deserialize<JsonElement>(args);
         return protocol switch
         {
-            ChatProtocol.ApiChat => Frames(new { type = "tool-input-available", toolCallId = "call_123", toolName = name, input })
-                + (approved ? Frames(new { type = "tool-approval-request", toolCallId = "call_123", approvalId = "approval_123", signature = "signed-by-server" }) : "")
+            ChatProtocol.ApiChat => Frames(new { type = "tool-input-available", toolCallId = callId, toolName = name, input })
+                + (approved ? Frames(new { type = "tool-approval-request", toolCallId = callId, approvalId = callId == "call_123" ? "approval_123" : "approval_" + callId, signature = "signed-by-server" }) : "")
                 + Frames(new { type = "finish", finishReason = "tool-calls" }) + Done,
             ChatProtocol.Responses => Frames(new { type = "response.output_item.added", item = new { item.id, item.type, item.call_id, item.name, arguments = "" } },
                 new { type = "response.function_call_arguments.delta", item_id = item.id, delta = args },
                 new { type = "response.output_item.done", item }, new { type = "response.completed", response = new { output = new[] { item }, status = "completed" } }) + Done,
-            ChatProtocol.Messages => Frames(new { type = "content_block_start", index = 0, content_block = new { type = "tool_use", id = "call_123", name, input = new { } } },
+            ChatProtocol.Messages => Frames(new { type = "content_block_start", index = 0, content_block = new { type = "tool_use", id = callId, name, input = new { } } },
                 new { type = "content_block_delta", index = 0, delta = new { type = "input_json_delta", partial_json = args } },
                 new { type = "content_block_stop", index = 0 }, new { type = "message_delta", delta = new { stop_reason = "tool_use" } }, new { type = "message_stop" }),
             _ => Frames(new { choices = new[] { new { index = 0, delta = new { tool_calls = new[] {
-                    new { index = 0, id = "call_123", type = "function", function = new { name, arguments = args[..1] } } } } } } },
+                    new { index = 0, id = callId, type = "function", function = new { name, arguments = args[..1] } } } } } } },
                 new { choices = new[] { new { index = 0, delta = new { tool_calls = new[] {
                     new { index = 0, function = new { arguments = args[1..] } } } } } } })
                 + (complete ? Frames(new { choices = new[] { new { index = 0, delta = new { }, finish_reason = "tool_calls" } } }) + Done : "")
@@ -188,7 +188,7 @@ internal static class LocalToolChecks
 
     private const string Done = "data: [DONE]\n\n";
     private static string Frames(params object[] frames) => string.Concat(frames.Select(frame => "data: " + JsonSerializer.Serialize(frame) + "\n\n"));
-    private static string Final(ChatProtocol protocol) => protocol switch
+    internal static string Final(ChatProtocol protocol) => protocol switch
     {
         ChatProtocol.ApiChat => Frames(new { type = "text-delta", id = "1", delta = "Here is the answer." }, new { type = "finish", finishReason = "stop" }) + Done,
         ChatProtocol.Responses => Frames(new { type = "response.output_text.delta", item_id = "m", content_index = 0, delta = "Here is the answer." },
@@ -210,7 +210,7 @@ internal static class LocalToolChecks
     }
 
     private static HttpClient Http(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) => new(new Handler(send));
-    private static HttpResponseMessage Sse(string frames) => new(HttpStatusCode.OK) { Content = new StringContent(frames, Encoding.UTF8, "text/event-stream") };
+    internal static HttpResponseMessage Sse(string frames) => new(HttpStatusCode.OK) { Content = new StringContent(frames, Encoding.UTF8, "text/event-stream") };
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     private sealed class Handler(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) : HttpMessageHandler
     {

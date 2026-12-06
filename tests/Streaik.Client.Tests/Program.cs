@@ -220,6 +220,7 @@ await VideoChecks.RunAsync(token);
 await AgentChatChecks.RunAsync(token);
 await DecisionChecks.RunAsync(token);
 await SkillImportChecks.RunAsync(token);
+await ChatSkillChecks.RunAsync(token);
 
 using (var http = new HttpClient(new FakeHandler((request, _) =>
 {
