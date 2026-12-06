@@ -1,0 +1,272 @@
+using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Streaik.Client;
+
+public sealed partial class StreaikApi
+{
+    private static readonly HashSet<string> ReservedSpeechFields = new(StringComparer.OrdinalIgnoreCase)
+    { "model", "input", "text", "files", "voice", "instructions", "speed", "response_format", "stream_format", "providerOptions" };
+
+    internal static JsonObject SpeechBody(string model, string provider, string text, SpeechSettings settings)
+    {
+        var native = settings.Route == SpeechRoute.AudioSpeech;
+        var options = settings.ForProvider(provider);
+        var body = new JsonObject { ["model"] = model };
+        if (options.Voice is { } voice) body["voice"] = voice;
+        if (options.Instructions is { } instructions) body["instructions"] = instructions;
+        if (options.Speed is { } speed) body["speed"] = speed;
+        if (native)
+        {
+            body["input"] = text;
+            if (options.OutputFormat is { } format) body["response_format"] = format;
+            if (options.StreamFormat is { } stream) body["stream_format"] = stream;
+            if (settings.Extensions(provider) is { } extensions)
+                foreach (var (key, value) in extensions)
+                    if (!ReservedSpeechFields.Contains(key)) body[key] = value?.DeepClone();
+        }
+        else
+        {
+            var stream = settings.Route == SpeechRoute.ApiStream;
+            body["text"] = stream ? new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }) : JsonValue.Create(text);
+            if (options.Language is { } language) body["language"] = language;
+            if (options.OutputFormat is { } format)
+                body["outputFormat"] = stream ? new JsonObject { ["type"] = format } : JsonValue.Create(format);
+            if (settings.Extensions(provider) is { } extensions) body["providerOptions"] = new JsonObject { [provider] = extensions };
+        }
+        return body;
+    }
+
+    public async Task<SpeechAudio> GenerateSpeechAsync(CatalogItem model, string text, SpeechSettings settings,
+        CancellationToken token, Action<SpeechChunk>? preview = null)
+    {
+        if (ChatDecisions.QualifiedProvider(model.Id) is not { } provider || model.Type != "speech")
+            throw new ClientFailure("Choose a speech model supported by the gateway.");
+        text = text.Trim();
+        if (text.Length == 0) throw new ClientFailure("Enter text to generate speech.");
+        if (Encoding.UTF8.GetByteCount(text) > SpeechRoutes.MaxTextBytes) throw new ClientFailure("Speech text must be 10 MB or less.");
+        settings = settings.Normalized();
+        var options = settings.ForProvider(provider);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromMinutes(5));
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, settings.Route.Path()))
+        { Content = JsonContent.Create(SpeechBody(model.Id, provider, text, settings)) };
+        request.Headers.Accept.ParseAdd(settings.Route switch
+        {
+            SpeechRoute.ApiSpeech => "application/json",
+            SpeechRoute.ApiStream => "text/event-stream",
+            _ when options.StreamFormat == "sse" => "text/event-stream, audio/*, application/octet-stream, application/zip",
+            _ => "audio/*, application/octet-stream, application/zip"
+        });
+        request.Headers.CacheControl = new() { NoStore = true };
+        try
+        {
+            using var response = await SendAsync(request, new(ApiOperation.Speech, model, provider), deadline.Token).ConfigureAwait(false);
+            return await SpeechWire.ReadAsync(response, settings.Route, provider, options.OutputFormat, preview, deadline.Token).ConfigureAwait(false);
+        }
+        catch (JsonException) { throw new ClientFailure("The gateway returned an unreadable speech response."); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new ClientFailure("Speech generation timed out."); }
+    }
+}
+
+public sealed record SpeechChunk(byte[] Bytes, string MediaType, int? PcmRate);
+public sealed record SpeechAudio(byte[] Bytes, string MediaType, string? Format, DateTimeOffset Timestamp, IReadOnlyList<string> Warnings);
+
+internal static class SpeechWire
+{
+    private const int EventLimit = 4_000_000;
+    private const string Binary = "application/octet-stream";
+    private const string Sse = "text/event-stream";
+    private static readonly Dictionary<string, string> MediaTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["mp3"] = "audio/mpeg", ["mpeg"] = "audio/mpeg", ["wav"] = "audio/wav", ["x-wav"] = "audio/wav", ["wave"] = "audio/wav",
+        ["opus"] = "audio/ogg", ["ogg"] = "audio/ogg", ["aac"] = "audio/aac", ["flac"] = "audio/flac", ["webm"] = "audio/webm",
+        ["m4a"] = "audio/mp4", ["mp4"] = "audio/mp4", ["zip"] = "application/zip", ["pcm"] = Binary, ["pcm16"] = Binary, ["pcm_s16le"] = Binary
+    };
+
+    private static string? AudioType(string? value)
+    {
+        var type = value?.Split(';', 2)[0].Trim().ToLowerInvariant();
+        return type is Binary or "application/zip" || (type is { Length: > 6 and <= 80 } && type.StartsWith("audio/", StringComparison.Ordinal)
+            && type[6..].All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '+' or '-' or '_')) ? type : null;
+    }
+
+    private static string TypeFor(string? format) => AudioType(format) ?? MediaTypes.GetValueOrDefault(format ?? "") ?? Binary;
+    private static JsonElement Property(JsonElement value, string name) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var result) ? result : default;
+    private static string? Text(JsonElement value, string name) => String(Property(value, name));
+    private static string? String(JsonElement value) => value.ValueKind == JsonValueKind.String && value.GetString() is { } text && !string.IsNullOrWhiteSpace(text) ? text : null;
+    private static DateTimeOffset? Timestamp(JsonElement value) => Property(value, "timestamp") is { ValueKind: JsonValueKind.String } time
+        && time.TryGetDateTimeOffset(out var stamp) ? stamp : null;
+
+    internal static async Task<SpeechAudio> ReadAsync(HttpResponseMessage response, SpeechRoute route, string provider, string? format,
+        Action<SpeechChunk>? preview, CancellationToken token)
+    {
+        var contentType = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant();
+        var mediaType = Binary;
+        var timestamp = DateTimeOffset.UtcNow;
+        int? rate = null;
+        var warnings = new HashSet<string>(StringComparer.Ordinal);
+        using var audio = new MemoryStream();
+        var native = route == SpeechRoute.AudioSpeech;
+        bool IsPcm() => mediaType == "audio/pcm" || (mediaType == "audio/l16" && provider == "google")
+            || (mediaType == Binary && format?.ToLowerInvariant() is ("pcm" or "pcm16" or "pcm_s16le"));
+        int? PcmRate() => IsPcm() ? rate ?? (provider is "openai" or "google" ? 24000 : (int?)null) : null;
+
+        void Append(byte[] bytes, bool streaming = false)
+        {
+            token.ThrowIfCancellationRequested();
+            if (bytes.Length == 0) return;
+            if (bytes.Length > SpeechRoutes.MaxAudioBytes - audio.Length) throw new ClientFailure("Speech audio is too large.");
+            audio.Write(bytes);
+            if (streaming) preview?.Invoke(new(bytes, mediaType, PcmRate()));
+        }
+
+        if (route == SpeechRoute.ApiSpeech)
+        {
+            if (contentType != "application/json") throw new ClientFailure("The gateway did not return a speech response.");
+            await response.Content.LoadIntoBufferAsync((SpeechRoutes.MaxAudioBytes + 2L) / 3 * 4 + 1024 * 1024, token).ConfigureAwait(false);
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), cancellationToken: token).ConfigureAwait(false);
+            var value = json.RootElement;
+            var output = Property(value, "audio");
+            format = Text(output, "format") ?? format;
+            mediaType = AudioType(Text(output, "mediaType")) ?? TypeFor(format);
+            timestamp = Timestamp(Property(value, "response")) ?? timestamp;
+            AddWarnings(value);
+            Append(Decode(output, "base64"));
+        }
+        else if (!native || contentType == Sse)
+        {
+            if (contentType != Sse) throw new ClientFailure("The gateway did not return a speech event stream.");
+            if (native) mediaType = TypeFor(format ?? "mp3");
+            var done = false;
+            await foreach (var (eventName, data) in Events(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), token).ConfigureAwait(false))
+            {
+                if (data.Trim() == "[DONE]") break;
+                if (eventName == "error") throw new ClientFailure("The gateway reported a speech streaming error.");
+                using var json = JsonDocument.Parse(data);
+                var item = json.RootElement;
+                switch (Text(item, "type") ?? eventName)
+                {
+                    case "error" when native: throw new ClientFailure("The gateway reported a speech streaming error.");
+                    case "error": warnings.Add("The speech provider reported a streaming error."); break;
+                    case "stream-start" when !native: AddWarnings(item); break;
+                    case "response-metadata" when !native: timestamp = Timestamp(item) ?? timestamp; break;
+                    case "finish" when !native:
+                    case "speech.audio.done" when native: done = true; break;
+                    case "audio" when !native:
+                    case "speech.audio.delta" when native:
+                        if (!native)
+                        {
+                            var audioFormat = Property(item, "audioFormat");
+                            var next = Text(audioFormat, "type") ?? format;
+                            var nextType = TypeFor(next);
+                            var nextRate = Property(audioFormat, "rate") is { ValueKind: JsonValueKind.Number } n && n.TryGetInt32(out var hz) && hz is >= 8000 and <= 192000 ? hz : (int?)null;
+                            if (audio.Length > 0 && (nextType != mediaType || nextRate is not null && rate is not null && nextRate != rate
+                                || nextType == Binary && !string.Equals(next, format, StringComparison.OrdinalIgnoreCase)))
+                                throw new ClientFailure("The speech stream changed audio formats.");
+                            (mediaType, format, rate) = (nextType, next, nextRate ?? rate);
+                        }
+                        Append(Decode(item, "audio"), streaming: true);
+                        break;
+                }
+                if (done) break;
+            }
+            token.ThrowIfCancellationRequested();
+            if (!done) throw new ClientFailure("The speech stream ended before it completed.");
+        }
+        else
+        {
+            mediaType = AudioType(contentType) ?? throw new ClientFailure("The gateway did not return speech audio.");
+            if (mediaType == Binary) mediaType = TypeFor(format);
+            if (response.Content.Headers.ContentLength > SpeechRoutes.MaxAudioBytes) throw new ClientFailure("Speech audio is too large.");
+            await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            var buffer = new byte[16384];
+            while (await source.ReadAsync(buffer, token).ConfigureAwait(false) is > 0 and var length)
+                Append(buffer.AsSpan(0, length).ToArray(), streaming: true);
+        }
+
+        token.ThrowIfCancellationRequested();
+        if (audio.Length == 0) throw new ClientFailure("The gateway did not return speech audio.");
+        var bytes = audio.ToArray();
+        if (bytes.Length >= 12 && bytes.AsSpan().StartsWith("RIFF"u8) && bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8))
+            (mediaType, format) = ("audio/wav", "wav");
+        else if (PcmRate() is { } sampleRate && bytes.Length % 2 == 0)
+            (bytes, mediaType, format) = (PcmWave(bytes, sampleRate), "audio/wav", "wav");
+        else if (mediaType == Binary || native && contentType == Sse && format is null)
+        {
+            if (bytes.AsSpan().StartsWith("ID3"u8)) (mediaType, format) = ("audio/mpeg", "mp3");
+            else if (bytes.AsSpan().StartsWith("OggS"u8)) (mediaType, format) = ("audio/ogg", "ogg");
+            else if (bytes.AsSpan().StartsWith("fLaC"u8)) (mediaType, format) = ("audio/flac", "flac");
+            else if (bytes.AsSpan().StartsWith("PK\u0003\u0004"u8)) (mediaType, format) = ("application/zip", "zip");
+        }
+        return new(bytes, mediaType, format, timestamp, warnings.ToArray());
+
+        void AddWarnings(JsonElement item)
+        {
+            if (Property(item, "warnings") is not { ValueKind: JsonValueKind.Array } values) return;
+            foreach (var warning in values.EnumerateArray())
+            {
+                if (warnings.Count >= 32) break;
+                var message = String(warning) ?? Text(warning, "message") ?? string.Join(": ",
+                    new[] { Text(warning, "type"), Text(warning, "feature"), Text(warning, "details") }.OfType<string>());
+                if (message.Length > 0) warnings.Add(message[..Math.Min(message.Length, 512)]);
+            }
+        }
+    }
+
+    private static byte[] Decode(JsonElement parent, string key) => Property(parent, key) is { ValueKind: JsonValueKind.String } base64
+        && base64.TryGetBytesFromBase64(out var bytes) ? bytes : throw new ClientFailure("The gateway returned invalid speech audio.");
+
+    private static byte[] PcmWave(byte[] pcm, int rate)
+    {
+        using var result = new MemoryStream(pcm.Length + 44);
+        using var writer = new BinaryWriter(result);
+        writer.Write("RIFF"u8); writer.Write(pcm.Length + 36); writer.Write("WAVEfmt "u8);
+        writer.Write(16); writer.Write((short)1); writer.Write((short)1);
+        writer.Write(rate); writer.Write(rate * 2); writer.Write((short)2); writer.Write((short)16);
+        writer.Write("data"u8); writer.Write(pcm.Length); writer.Write(pcm);
+        return result.ToArray();
+    }
+
+    private static async IAsyncEnumerable<(string Name, string Data)> Events(Stream stream, [EnumeratorCancellation] CancellationToken token)
+    {
+        using var reader = new StreamReader(stream);
+        var buffer = new char[8192];
+        var line = new StringBuilder();
+        var data = new StringBuilder();
+        var name = "";
+        var afterCr = false;
+        while (await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false) is > 0 and var length)
+        {
+            for (var index = 0; index < length; index++)
+            {
+                var c = buffer[index];
+                if (afterCr && c == '\n') { afterCr = false; continue; }
+                afterCr = c == '\r';
+                if (c is not ('\r' or '\n'))
+                {
+                    line.Append(c);
+                    if (line.Length + data.Length > EventLimit) throw new ClientFailure("A speech stream event is too large.");
+                    continue;
+                }
+                if (line.Length == 0)
+                {
+                    if (data.Length > 0) yield return (name, data.ToString());
+                    data.Clear(); name = "";
+                    continue;
+                }
+                var field = line.ToString();
+                line.Clear();
+                if (field.StartsWith("event:", StringComparison.Ordinal)) name = field[6..].Trim();
+                else if (field.StartsWith("data:", StringComparison.Ordinal))
+                {
+                    if (data.Length > 0) data.Append('\n');
+                    data.Append(field.AsSpan(field.Length > 5 && field[5] == ' ' ? 6 : 5));
+                }
+            }
+        }
+    }
+}

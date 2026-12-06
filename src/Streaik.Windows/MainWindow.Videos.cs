@@ -131,7 +131,7 @@ public sealed partial class MainWindow
                 ChangeCandidates(_videoModelSelection, previous, removed, added, multiple);
                 _videoError = null;
                 Update();
-            }, resetModel, groupModels: true);
+            }, resetModel, ModelProviderType.Video);
         prompt.TextChanged += (_, _) =>
         {
             if (!CanEditVideoDraft || _videoPrompt == prompt.Text) return;

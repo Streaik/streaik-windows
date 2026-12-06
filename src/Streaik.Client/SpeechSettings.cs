@@ -1,0 +1,97 @@
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+
+namespace Streaik.Client;
+
+[JsonConverter(typeof(JsonStringEnumConverter<SpeechRoute>))]
+public enum SpeechRoute { ApiSpeech, ApiStream, AudioSpeech }
+
+public sealed record SpeechOptions(string? Voice = null, string? Instructions = null, double? Speed = null,
+    string? OutputFormat = null, string? Language = null, string? StreamFormat = null)
+{
+    internal SpeechOptions Normalize(bool native) => new(
+        Limit(Voice, 200), Limit(Instructions, 4096), Speed >= (native ? .25 : .5) && Speed <= (native ? 4 : 2) ? Speed : null,
+        OutputFormat is { } format && SpeechSettings.Formats.Contains(format) ? format : null,
+        native ? null : Limit(Language, 35), native && StreamFormat is ("sse" or "audio") ? StreamFormat : null);
+
+    private static string? Limit(string? value, int max) => value?.Trim() is { Length: > 0 } text ? text[..Math.Min(text.Length, max)] : null;
+}
+
+public sealed record SpeechProviderField(string Key, string Label, double? Min = null, double? Max = null, double Step = .01);
+
+public sealed record SpeechSettings
+{
+    public static IReadOnlyList<string> Formats { get; } = Array.AsReadOnly(new[] { "mp3", "wav", "opus", "aac", "flac", "pcm" });
+    public static IReadOnlyList<string> Voices { get; } = Array.AsReadOnly(new[] { "alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse", "marin", "cedar" });
+    public static IReadOnlyDictionary<string, SpeechProviderField[]> ProviderFields { get; } = new Dictionary<string, SpeechProviderField[]>
+    {
+        ["google"] = [new("temperature", "Temperature", 0, 2)],
+        ["deepgram"] = [new("sample_rate", "Sample rate", 8000, 48000, 1), new("bit_rate", "Bit rate", 8000, 320000, 1), new("mip_opt_out", "Opt out of model improvement")],
+        ["elevenlabs"] = [new("stability", "Stability", 0, 1), new("similarity_boost", "Similarity boost", 0, 1), new("style", "Style", 0, 1), new("use_speaker_boost", "Speaker boost")]
+    };
+
+    public SpeechRoute Route { get; init; }
+    public SpeechOptions Vercel { get; init; } = new();
+    public SpeechOptions Native { get; init; } = new();
+    public Dictionary<string, JsonObject> Providers { get; init; } = new(StringComparer.Ordinal);
+
+    public SpeechSettings Normalized()
+    {
+        var providers = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        foreach (var (provider, fields) in ProviderFields)
+        {
+            if (Providers?.GetValueOrDefault(provider) is not { } input) continue;
+            var options = new JsonObject();
+            foreach (var field in fields)
+            {
+                if (input[field.Key] is not JsonValue value) continue;
+                if (field.Min is { } min && field.Max is { } max && TryNumber(value, out var n) && n >= min && n <= max
+                    && (field.Step != 1 || n == Math.Truncate(n))) options[field.Key] = n;
+                else if (field.Min is null && value.TryGetValue<bool>(out var flag)) options[field.Key] = flag;
+            }
+            if (options.Count > 0) providers[provider] = options;
+        }
+        return this with { Route = Enum.IsDefined(Route) ? Route : SpeechRoute.ApiSpeech,
+            Vercel = (Vercel ?? new()).Normalize(false), Native = (Native ?? new()).Normalize(true), Providers = providers };
+
+        static bool TryNumber(JsonValue value, out double number)
+        {
+            if (value.TryGetValue(out number)) return true;
+            if (value.TryGetValue<int>(out var whole)) { number = whole; return true; }
+            return false;
+        }
+    }
+
+    internal SpeechOptions ForProvider(string provider)
+    {
+        var options = Route == SpeechRoute.AudioSpeech ? Native : Vercel;
+        if (provider == "openai" && Route != SpeechRoute.AudioSpeech)
+            options = options with { Voice = Native.Voice ?? options.Voice, Speed = Native.Speed ?? options.Speed,
+                Instructions = Native.Instructions ?? options.Instructions, OutputFormat = Native.OutputFormat ?? options.OutputFormat };
+        if (provider == "openai") options = options with { Voice = options.Voice ?? "alloy" };
+        if (provider == "google") options = options with { OutputFormat = options.OutputFormat ?? "wav" };
+        return options;
+    }
+
+    internal JsonObject? Extensions(string provider)
+    {
+        if (Providers.GetValueOrDefault(provider)?.DeepClone() is not JsonObject preferences) return null;
+        return provider switch
+        {
+            "google" => new() { ["generation_config"] = preferences },
+            "elevenlabs" => new() { ["voice_settings"] = preferences },
+            _ => preferences
+        };
+    }
+}
+
+public static class SpeechRoutes
+{
+    public const int MaxAudioBytes = 25 * 1024 * 1024;
+    public const int MaxTextBytes = 10 * 1024 * 1024;
+    public static string Path(this SpeechRoute route) => route switch
+    {
+        SpeechRoute.ApiSpeech => "api/speech", SpeechRoute.ApiStream => "api/speech/stream",
+        SpeechRoute.AudioSpeech => "v1/audio/speech", _ => throw new ArgumentOutOfRangeException(nameof(route))
+    };
+}

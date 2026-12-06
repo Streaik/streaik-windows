@@ -58,10 +58,10 @@ public sealed class VideoTile : UserControl
         _body.Children.Add(prompt);
     }
 
-    private static Grid Shimmer()
+    internal static Grid Shimmer(double height = 160)
     {
         var clip = new RectangleGeometry();
-        var skeleton = new Grid { Height = 160, Clip = clip, IsHitTestVisible = false,
+        var skeleton = new Grid { Height = height, Clip = clip, IsHitTestVisible = false,
             Background = (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"] };
         AutomationProperties.SetAccessibilityView(skeleton, AccessibilityView.Raw);
         var transform = new TranslateTransform();

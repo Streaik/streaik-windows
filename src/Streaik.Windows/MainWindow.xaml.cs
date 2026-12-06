@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
         if (!Enum.IsDefined(_preferences.AgentProtocol)) _preferences.AgentProtocol = ChatProtocol.ApiChat;
         _edition = new(directory, _preferences);
         LoadImagePreferences();
+        ResetSpeechForProfile();
         LoadAgentCatalog();
         LoadAgentChoices();
         ApplyTheme();
@@ -60,6 +61,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            LeaveSpeechPage();
             _messageTimeTimer.Stop();
             _lifetime.Cancel();
             _videoSession?.Lifetime.Dispose();
@@ -80,6 +82,7 @@ public sealed partial class MainWindow : Window
         _refreshSkillsConnection?.Invoke();
         _refreshImagePage?.Invoke();
         _refreshVideoPage?.Invoke();
+        _refreshSpeechPage?.Invoke();
         CancelAppAgentRequests();
         _agentCatalogReady = false;
         ClearChatAgentDetails();
@@ -130,6 +133,7 @@ public sealed partial class MainWindow : Window
                     RestoreChatMode(new());
                     ResetConversation();
                     ResetImagesForProfile();
+                    ResetSpeechForProfile();
                 }
                 SyncVideoSession();
                 LoadChatAgentDetails();
@@ -186,9 +190,9 @@ public sealed partial class MainWindow : Window
         foreach (var page in MorePages)
         {
             var group = new MenuFlyoutSubItem { Text = page.Label, Icon = FluentIconOf(page.Icon) };
-            group.Items.Add(MenuItem($"Open {page.Label}", () => ShowPage(page.Id)));
+            group.Items.Add(MenuItem("Open", () => ShowPage(page.Id)));
             var isPinned = _preferences.PinnedPages.Contains(page.Id);
-            group.Items.Add(MenuItem(isPinned ? "Unpin from rail" : "Pin to rail", () =>
+            group.Items.Add(MenuItem(isPinned ? "Unpin" : "Pin", () =>
             {
                 if (!_preferences.PinnedPages.Add(page.Id)) _preferences.PinnedPages.Remove(page.Id);
                 SavePreferences();
@@ -224,7 +228,8 @@ public sealed partial class MainWindow : Window
             var settings = new MenuFlyoutItem { Text = "Settings", Icon = FluentIconOf(Icon.Settings) };
             settings.Click += async (_, _) => await ShowUserSettingsAsync();
             menu.Items.Add(settings);
-            if (_page is "chat" or "models" or "images" or "videos" or "transcriptions" or "speech")
+            if (ProviderMenu() is { } providers) menu.Items.Add(providers);
+            else if (_page is "models" or "transcriptions" or "speech")
                 menu.Items.Add(MenuItem("Providers", () => ShowPage("providers")));
             if (RouteMenu() is { } routes) menu.Items.Add(routes);
 #if !STREAIK_BYOK
@@ -248,7 +253,7 @@ public sealed partial class MainWindow : Window
             if (_edition.Gateway is not null && (ActiveChatRoute?.Target == ChatTarget.Gateway || _agentMode && ActiveChatRoute?.Target != ChatTarget.Direct))
                 AddDecisions();
         }
-        else if (_page == "images")
+        else if (_page is "images" or "speech")
         {
             if (!_edition.OffersGateway) return null;
             menu.IsEnabled = CanChangeConnection;
@@ -257,37 +262,43 @@ public sealed partial class MainWindow : Window
             foreach (var source in ServiceRoutes(ChatTarget.Gateway).Where(_edition.Routes.Has))
             {
                 var branch = new MenuFlyoutSubItem { Text = SourceLabel(source), IsEnabled = _edition.RouteApi(source) is not null };
-                AddImageRoutes(branch, source);
+                AddMediaRoutes(branch, source);
                 group.Items.Add(branch);
             }
             menu.Items.Add(group);
 #else
-            AddImageRoutes(menu, _edition.SelectedRoute(ChatTarget.Gateway));
+            AddMediaRoutes(menu, _edition.SelectedRoute(ChatTarget.Gateway));
 #endif
             if (_edition.Gateway is not null) AddDecisions();
         }
-        else if (_page is "speech" or "transcriptions")
+        else if (_page == "transcriptions")
         {
             if (!_edition.OffersGateway) return null;
-            var routes = _page == "speech" ? new[] { "/api/speech", "/api/speech/stream", "/v1/audio/speech" }
-                : ["/api/transcriptions", "/v1/audio/transcriptions", "/api/transcriptions/stream"];
-            foreach (var path in routes) menu.Items.Add(new MenuFlyoutItem { Text = path + " (not available yet)", IsEnabled = false });
+            foreach (var path in new[] { "/api/transcriptions", "/v1/audio/transcriptions", "/api/transcriptions/stream" })
+                menu.Items.Add(new MenuFlyoutItem { Text = path + " (not available yet)", IsEnabled = false });
         }
         else return null;
         return menu.Items.Count > 0 ? menu : null;
 
-        void AddImageRoutes(MenuFlyoutSubItem parent, InferenceRoute source)
+        void AddMediaRoutes(MenuFlyoutSubItem parent, InferenceRoute source)
         {
-            foreach (var route in Enum.GetValues<ImageRoute>())
+            if (_page == "speech")
+                foreach (var route in Enum.GetValues<SpeechRoute>())
+                    AddMediaRoute(route.Path(), "Speech route", route == _speechSettings.Route, () => SelectSpeechRoute(route));
+            else
+                foreach (var route in Enum.GetValues<ImageRoute>())
+                    AddMediaRoute(route.Path(), "Image route", route == _imagePreferences.Route, () => SelectImageRoute(route));
+
+            void AddMediaRoute(string path, string group, bool selected, Action select)
             {
-                var item = new RadioMenuFlyoutItem { Text = "/" + route.Path(), GroupName = "Image route",
-                    IsChecked = source == _edition.SelectedRoute(ChatTarget.Gateway) && route == _imagePreferences.Route,
+                var item = new RadioMenuFlyoutItem { Text = "/" + path, GroupName = group,
+                    IsChecked = source == _edition.SelectedRoute(ChatTarget.Gateway) && selected,
                     IsEnabled = _edition.RouteApi(source) is not null };
                 item.Click += async (_, _) =>
                 {
                     if (!CanChangeConnection || _edition.RouteApi(source) is null) return;
                     if (SelectSource(ChatTarget.Gateway, source)) await ConnectAsync(_ => Task.CompletedTask);
-                    SelectImageRoute(route);
+                    select();
                 };
                 parent.Items.Add(item);
             }
@@ -321,6 +332,7 @@ public sealed partial class MainWindow : Window
                     RefreshChatControls();
                     _refreshImagePage?.Invoke();
                     _refreshVideoPage?.Invoke();
+                    _refreshSpeechPage?.Invoke();
                 };
                 decisions.Items.Add(item);
             }
@@ -373,7 +385,7 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    private bool CanChangeConnection => !_connecting && _turn is null && !_generating;
+    private bool CanChangeConnection => !_connecting && _turn is null && !_generating && _speechRun is null;
 
     private void SelectRoute(ChatTarget target, ChatProtocol route)
     {
@@ -394,6 +406,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowPage(string page)
     {
+        if (_page == "speech") LeaveSpeechPage();
         if (page != _page)
         {
             if (_page == "images") _imageRun?.Cancel();

@@ -10,7 +10,7 @@ public enum ChatProtocol { ApiChat, Responses, Messages, ChatCompletions }
 public enum ChatTarget { Gateway, Agents, Direct }
 public enum ChatToolChoice { Automatic, None }
 public enum ChatReasoningLevel { Default, Low, Medium, High }
-public enum ApiOperation { Catalog, Chat, Image, Skill, Decision, Video }
+public enum ApiOperation { Catalog, Chat, Image, Skill, Decision, Video, Speech }
 
 public static class ChatRoutes
 {
@@ -400,6 +400,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             413 when access.Operation == ApiOperation.Image => "The service rejected the attachment size. Try smaller reference images.",
             400 or 422 when access.Operation == ApiOperation.Video => "The gateway rejected the video request. Check the selected model, settings, and attachments.",
             413 when access.Operation == ApiOperation.Video => "The gateway rejected the attachment size. Try smaller video references.",
+            400 or 422 when access.Operation == ApiOperation.Speech => "The gateway rejected the speech request. Check the model, route, and speech settings.",
+            413 when access.Operation == ApiOperation.Speech => "The gateway rejected the speech text size. Try a shorter passage.",
             429 => "The service is rate-limited. Wait and try again.",
             _ => $"The service returned HTTP {status}."
         }, code);

@@ -39,8 +39,6 @@ public sealed partial class MainWindow
     private CatalogItem? FindAgentModel(AppAgentEntry? agent, string role) => AppAgentCatalog.PickModel(agent,
         role == AppAgentRole.Image ? _models.Where(m => m.Type == "image") : _models.Where(ChatOptionsForGateway));
 
-    private CatalogItem? AssignedChatModel() => FindAgentModel(ResolveAppAgent(AppAgentRole.Chat), AppAgentRole.Chat);
-
     private string? ActiveChatInstructions(CatalogItem selected)
     {
         if (_chatAgentSelection is { } active && active.Chat == _conversation && active.Model == selected.Id) return active.Instructions;
@@ -324,6 +322,7 @@ public sealed partial class MainWindow
                 if (role.Id is AppAgentRole.SelectAgent or AppAgentRole.SelectModel) RefreshChatControls();
                 if (role.Id == AppAgentRole.Image && _page == "images") ShowPage("images");
                 if (role.Id is AppAgentRole.Video or AppAgentRole.SelectModel) _refreshVideoPage?.Invoke();
+                if (role.Id is AppAgentRole.Speech or AppAgentRole.SelectModel) _refreshSpeechPage?.Invoke();
                 if (role.Id == AppAgentRole.ConversationName)
                 {
                     foreach (var pending in _nameRequests.Values) pending.Cancel();

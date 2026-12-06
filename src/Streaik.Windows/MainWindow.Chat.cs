@@ -25,17 +25,12 @@ public sealed partial class MainWindow
     private Button _model = null!;
     private TextBlock _modelCaption = null!;
     private Button _clearModel = null!;
-    private bool _modelSelectionCleared;
-    private readonly List<string> _modelCandidates = [];
+    // Null inherits defaults; an empty array is an intentional clear.
+    private string[]? _modelCandidates;
     private string? _selectedModelId
     {
-        get => _modelCandidates.FirstOrDefault();
-        set
-        {
-            _modelSelectionCleared = false;
-            _modelCandidates.Clear();
-            if (value is not null) _modelCandidates.Add(value);
-        }
+        get => _modelCandidates?.FirstOrDefault();
+        set => _modelCandidates = value is null ? null : [value];
     }
     private ComboBox _reasoning = null!;
     private Button _send = null!;
@@ -73,21 +68,19 @@ public sealed partial class MainWindow
         _model = new DropDownButton { MaxWidth = 310, Content = _modelCaption };
         AutomationProperties.SetName(_model, "Select model");
         _model.Flyout = ChatPicker("Search models", () => ChatModels, () => CanChooseMultipleModels,
-            () => _modelCandidates.ToArray(), (removed, added, multiple) =>
+            () => ModelChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
         {
             if (!CanChangeConnection) return;
+            _modelCandidates = ModelSelection.ApplyChange(ModelChoices().Select(item => item.Id), removed, added, multiple);
             _chatAgentSelection = null;
-            ChangeCandidates(_modelCandidates, _modelCandidates.ToArray(), removed, added, multiple);
-            _modelSelectionCleared = _modelCandidates.Count == 0;
             UpdateDirectProtocolForModel();
             RefreshChatControls();
-        }, groupModels: true);
+        }, providerType: ModelProviderType.Language);
         _clearModel = IconButton("Clear model selection", Icon.Dismiss, (_, _) =>
         {
             if (!CanChangeConnection || _agentMode) return;
             if (_model.Flyout.IsOpen) _model.Flyout.Hide();
-            _modelCandidates.Clear();
-            _modelSelectionCleared = true;
+            _modelCandidates = [];
             _chatAgentSelection = null;
             _model.Focus(FocusState.Programmatic);
             RefreshChatControls();
@@ -188,7 +181,7 @@ public sealed partial class MainWindow
         var caption = selectedModels.Length == 0 ? "Select model" : string.Join(", ", selectedModels.Select(ModelPickerPresentation.Label));
         _modelCaption.Text = caption;
         _model.IsEnabled = CanChangeConnection && CanChatOn(ModelChatRoute.Target) && ChatModels.Any();
-        _clearModel.Visibility = !_agentMode && (selectedModels.Length != 0 || _modelCandidates.Count != 0) ? Visibility.Visible : Visibility.Collapsed;
+        _clearModel.Visibility = !_agentMode && (selectedModels.Length != 0 || _modelCandidates is { Length: > 0 }) ? Visibility.Visible : Visibility.Collapsed;
         _clearModel.IsEnabled = CanChangeConnection;
         AutomationProperties.SetHelpText(_model, caption);
         ToolTipService.SetToolTip(_model, $"{caption}\n{ModelChatRoute.Target} · /{ModelChatRoute.Protocol.Path()}");
@@ -201,18 +194,17 @@ public sealed partial class MainWindow
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
         RefreshComposerMetadata(route);
+        _refreshSpeechPage?.Invoke();
     }
 
     private CatalogItem[] ModelChoices()
     {
-        if (_modelSelectionCleared && !_agentMode) return [];
-        if (_modelCandidates.Count != 0) return PickedItems(ChatModels, _modelCandidates, CanChooseMultipleModels);
+        if (_modelCandidates is { } ids && (ids.Length > 0 || !_agentMode))
+            return ModelSelection.Pick(ChatModels, ids, CanChooseMultipleModels);
+        var agent = ResolveAppAgent(AppAgentRole.Chat)?.Definition;
         if (ModelChatRoute is { Target: ChatTarget.Direct } route && Direct is { } direct)
-        {
-            var compatible = _directModels.Where(model => direct.Supports(model, route.Protocol));
-            return (AppAgentCatalog.PickModel(ResolveAppAgent(AppAgentRole.Chat), compatible) ?? compatible.FirstOrDefault()) is { } model ? [model] : [];
-        }
-        return (AssignedChatModel() ?? GatewayChatModels.FirstOrDefault()) is { } fallback ? [fallback] : [];
+            return ModelSelection.ForChat(_directModels.Where(model => direct.Supports(model, route.Protocol)), agent, null, false);
+        return ModelSelection.ForChat(GatewayChatModels, agent, null, CanChooseMultipleModels);
     }
 
     private CatalogItem? SelectedModelChatItem() => ModelChoices().FirstOrDefault();
@@ -464,7 +456,8 @@ public sealed partial class MainWindow
 
         void RememberAnswer(CatalogItem model)
         {
-            if (!_agentMode && _modelCandidates.Count == 0) _selectedModelId = model.Id;
+            // The routing winner belongs to the reply, not to the composer selection.
+            if (!_agentMode) _modelCandidates ??= modelIds;
             conversation.SetChatSelection(run!.Route, run.AgentKey, model.Id, modelIds, agentKeys, run.OriginalProtocol, _requestedAgentRoute is null);
         }
 

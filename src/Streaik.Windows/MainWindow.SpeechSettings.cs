@@ -1,0 +1,161 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Streaik.Client;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow
+{
+    private async Task ShowSpeechSettingsAsync()
+    {
+        if (!CanEditSpeech || !CanShowSettings) return;
+        var version = _speechPageVersion;
+        var route = _speechSettings.Route;
+        var native = route == SpeechRoute.AudioSpeech;
+        var providers = SpeechChoices().Select(model => ChatDecisions.QualifiedProvider(model.Id)).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        var draft = _speechSettings.Normalized();
+        var inputs = new List<Func<string?>>();
+        var body = new Grid { RowSpacing = 8 };
+        body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        body.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        var host = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+        Place(body, host, 0);
+        var footer = new StackPanel { Spacing = 8 };
+        var feedback = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
+        var reset = new Button { Content = "Restore defaults" };
+        footer.Children.Add(feedback);
+        footer.Children.Add(reset);
+        Place(body, footer, 1);
+        var save = false;
+        reset.Click += (_, _) => { draft = new() { Route = route }; feedback.IsOpen = false; BuildTabs(); };
+        BuildTabs();
+        await ShowSettingsDialogAsync("Speech settings", body, 540, 475, dialog =>
+        {
+            dialog.PrimaryButtonText = "Save";
+            dialog.CloseButtonText = "Cancel";
+            dialog.PrimaryButtonClick += (_, args) =>
+            {
+                if (!CurrentSpeechPage(version) || !CanEditSpeech || _speechSettings.Route != route) { args.Cancel = true; return; }
+                foreach (var input in inputs)
+                    if (input() is { } issue) { ShowNotice(feedback, issue); args.Cancel = true; return; }
+                save = true;
+            };
+        });
+        if (!save || !CurrentSpeechPage(version) || _speechSettings.Route != route) return;
+        _speechSettings = draft.Normalized();
+        _speechError = null;
+        SaveSpeechSettings();
+        _refreshSpeechPage?.Invoke();
+
+        void BuildTabs()
+        {
+            inputs.Clear();
+            var tabs = new List<(string, FrameworkElement)> { ("General", Form(native, general: true)) };
+            foreach (var provider in providers)
+            {
+                if (provider == "openai" && !native) tabs.Add(("OpenAI", Form(compatible: true, general: false)));
+                else if (SpeechSettings.ProviderFields.TryGetValue(provider, out var fields))
+                {
+                    var panel = new StackPanel { Spacing = 10 };
+                    var options = draft.Providers.GetValueOrDefault(provider);
+                    foreach (var field in fields)
+                    {
+                        var value = options?[field.Key] as JsonValue;
+                        if (field.Min is { } min && field.Max is { } max)
+                            AddNumber(panel, field.Label, value?.TryGetValue<double>(out var n) == true ? n : null, min, max,
+                                number => Set(number is { } next ? JsonValue.Create(next) : null), whole: field.Step == 1);
+                        else
+                        {
+                            bool? initial = value?.TryGetValue<bool>(out var flag) == true ? flag : null;
+                            var choice = Choice(field.Label, ["On", "Off"], initial is null ? null : initial.Value ? "On" : "Off");
+                            panel.Children.Add(choice);
+                            inputs.Add(() => { Set(choice.SelectedIndex == 0 ? null : JsonValue.Create(choice.SelectedIndex == 1)); return null; });
+                        }
+                        void Set(JsonValue? next)
+                        {
+                            if (!draft.Providers.TryGetValue(provider, out var targetOptions)) draft.Providers[provider] = targetOptions = new();
+                            if (next is null) targetOptions.Remove(field.Key);
+                            else targetOptions[field.Key] = next;
+                        }
+                    }
+                    tabs.Add((ModelPickerPresentation.ProviderLabel(provider), panel));
+                }
+            }
+            host.Content = TopSections("Speech settings sections", tabs.ToArray());
+        }
+
+        FrameworkElement Form(bool compatible, bool general)
+        {
+            var panel = new StackPanel { Spacing = 10 };
+            var options = compatible ? draft.Native : draft.Vercel;
+            void Set(Func<SpeechOptions, SpeechOptions> change) => draft = compatible
+                ? draft with { Native = change(draft.Native) } : draft with { Vercel = change(draft.Vercel) };
+            if (general) panel.Children.Add(Caption($"{(compatible ? "OpenAI-compatible" : "Vercel")} · /{route.Path()}"));
+            AddNumber(panel, "Speed", options.Speed, compatible ? .25 : .5, compatible ? 4 : 2, n => Set(value => value with { Speed = n }), placeholder: "1");
+            if (compatible)
+            {
+                var presets = SpeechSettings.Voices.Append("Custom").ToArray();
+                var custom = options.Voice is { } knownVoice && !SpeechSettings.Voices.Contains(knownVoice);
+                var voice = Choice("Voice", presets, custom ? "Custom" : options.Voice);
+                var customVoice = new TextBox { Header = "Custom voice", MaxLength = 200, Text = custom ? options.Voice! : "",
+                    Visibility = custom ? Visibility.Visible : Visibility.Collapsed };
+                voice.SelectionChanged += (_, _) => customVoice.Visibility = voice.SelectedItem is "Custom" ? Visibility.Visible : Visibility.Collapsed;
+                panel.Children.Add(voice);
+                panel.Children.Add(customVoice);
+                inputs.Add(() =>
+                {
+                    var name = voice.SelectedIndex == 0 ? null : voice.SelectedItem is "Custom" ? customVoice.Text.Trim() : voice.SelectedItem as string;
+                    if (name is "") return "Enter a custom voice name or choose a preset.";
+                    Set(value => value with { Voice = name });
+                    return null;
+                });
+            }
+            else AddText("Voice", options.Voice, 200, voice => Set(value => value with { Voice = voice }));
+
+            var formats = SpeechSettings.Formats.Select(format => format.ToUpperInvariant()).ToArray();
+            var format = Choice(native && general ? "Response format" : "Output format", formats, options.OutputFormat?.ToUpperInvariant());
+            panel.Children.Add(format);
+            inputs.Add(() => { Set(value => value with { OutputFormat = format.SelectedIndex == 0 ? null : (format.SelectedItem as string)?.ToLowerInvariant() }); return null; });
+            if (native && general)
+            {
+                var stream = Choice("Stream format", ["Audio", "SSE"], options.StreamFormat == "audio" ? "Audio" : options.StreamFormat?.ToUpperInvariant());
+                panel.Children.Add(stream);
+                inputs.Add(() => { Set(value => value with { StreamFormat = stream.SelectedIndex == 0 ? null : (stream.SelectedItem as string)?.ToLowerInvariant() }); return null; });
+            }
+            if (!compatible) AddText("Language", options.Language, 35, language => Set(value => value with { Language = language }));
+            AddText("Instructions", options.Instructions, 4096, instructions => Set(value => value with { Instructions = instructions }), multiline: true);
+            return panel;
+
+            void AddText(string label, string? initial, int limit, Action<string?> set, bool multiline = false)
+            {
+                var field = new TextBox { Header = label, Text = initial ?? "", MaxLength = limit, PlaceholderText = "Default", AcceptsReturn = multiline,
+                    TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap, MinHeight = multiline ? 100 : 0 };
+                panel.Children.Add(field);
+                inputs.Add(() => { set(field.Text.Trim() is { Length: > 0 } text ? text : null); return null; });
+            }
+        }
+
+        void AddNumber(StackPanel panel, string label, double? initial, double min, double max, Action<double?> set, bool whole = false, string placeholder = "Default")
+        {
+            var field = new TextBox { Header = label, Text = initial?.ToString(CultureInfo.CurrentCulture) ?? "", PlaceholderText = placeholder };
+            panel.Children.Add(field);
+            inputs.Add(() =>
+            {
+                if (string.IsNullOrWhiteSpace(field.Text)) { set(null); return null; }
+                if (!double.TryParse(field.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var number) || !double.IsFinite(number)
+                    || number < min || number > max || whole && Math.Truncate(number) != number)
+                    return $"{label}: enter {(whole ? "a whole number" : "a number")} from {min} to {max}, or leave it blank.";
+                set(number);
+                return null;
+            });
+        }
+
+        static ComboBox Choice(string label, string[] values, string? selected) => new()
+        {
+            Header = label, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { "Default" }.Concat(values).ToArray(),
+            SelectedIndex = Array.IndexOf(values, selected) + 1
+        };
+    }
+}

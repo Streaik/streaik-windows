@@ -1,0 +1,447 @@
+using System.Text;
+using System.Text.Json;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Streaik.Client;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
+using Windows.Storage.Pickers;
+using Windows.System;
+using Windows.UI.Core;
+using Icon = FluentIcons.Common.Icon;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow
+{
+    private const double SpeechCardHeight = 126;
+    private static readonly string[] SpeechTextExtensions = [".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", ".xml", ".yaml", ".yml", ".srt", ".vtt", ".ssml"];
+    private SpeechSettings _speechSettings = new();
+    private List<string>? _speechSelection;
+    private string _speechDraft = "";
+    private string? _speechStatus, _speechError, _speechLibraryError;
+    private IReadOnlyList<string> _speechWarnings = [];
+    private SpeechLibrary? _speechLibrary;
+    private readonly List<SpeechClip> _speechClips = [];
+    private (Guid Id, byte[] Bytes)? _unsavedSpeech;
+    private CancellationTokenSource? _speechRun;
+    private bool _loadingSpeech, _importingSpeech;
+    private int _speechPageVersion;
+    private Action? _refreshSpeechPage, _renderSpeechClips, _closeSpeechPlayback;
+    private SpeechLivePreview? _speechPreview;
+    private MediaPlayerElement? _speechLiveElement;
+
+    private IEnumerable<CatalogItem> SpeechModels => _models.Where(model => model.Type == "speech" && ChatDecisions.QualifiedProvider(model.Id) is not null);
+    private CatalogItem[] SpeechChoices()
+    {
+        var multiple = SelectorFor(AppAgentRole.SelectModel) is not null;
+        if (_speechSelection is { } selection) return PickedItems(SpeechModels, selection, multiple);
+        var defaults = ResolveAppAgent(AppAgentRole.Speech)?.Definition.ConfiguredModels
+            .Where(model => model.Type != "decision").Select(model => model.Id).Distinct(StringComparer.Ordinal).ToArray() ?? [];
+        var choices = PickedItems(SpeechModels, defaults, multiple);
+        return choices.Length > 0 ? choices : SpeechModels.FirstOrDefault() is { } first ? [first] : [];
+    }
+
+    private bool CurrentSpeechPage(int version) => !_closed && _page == "speech" && _speechPageVersion == version;
+    private bool CanEditSpeech => !_closed && _page == "speech" && !_connecting && _speechRun is null && !_importingSpeech;
+
+    private void ResetSpeechForProfile()
+    {
+        _speechSettings = new();
+        _speechSelection = null;
+        _speechDraft = "";
+        _speechLibrary = null;
+        _speechClips.Clear();
+        _unsavedSpeech = null;
+        _speechWarnings = [];
+        _speechError = _speechStatus = _speechLibraryError = null;
+        _loadingSpeech = false;
+        if (_edition.Profile is not { } profile) return;
+        try { _speechSettings = _state.ReadSpeechSettings(profile); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _speechError = "Windows could not read your speech settings."; }
+    }
+
+    private void SaveSpeechSettings()
+    {
+        if (_edition.Profile is not { } profile) return;
+        try { _state.SaveSpeechSettings(profile, _speechSettings); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { _speechError = "Windows could not save your speech settings. They apply for this session."; }
+    }
+
+    private void SelectSpeechRoute(SpeechRoute route)
+    {
+        if (!CanEditSpeech || !CanChangeConnection || _edition.Gateway is null || _speechSettings.Route == route) return;
+        _speechError = _speechStatus = null;
+        _speechSettings = _speechSettings with { Route = route };
+        SaveSpeechSettings();
+        _refreshSpeechPage?.Invoke();
+    }
+
+    private void LeaveSpeechPage()
+    {
+        _speechPageVersion++;
+        _speechRun?.Cancel();
+        _importingSpeech = false;
+        _speechStatus = null;
+        _refreshSpeechPage = _renderSpeechClips = null;
+        CloseSpeechPlayback();
+        _speechLiveElement = null;
+    }
+
+    private Grid BuildSpeechPage(TextBlock heading)
+    {
+        var page = new Grid();
+        page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        var version = _speechPageVersion;
+        var pickerBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 8, 12, 8), Spacing = 4 };
+        var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        var picker = new DropDownButton { MaxWidth = 310, Content = modelCaption };
+        AutomationProperties.SetName(picker, "Select speech model");
+        var reset = new Button { Content = "Use app default" };
+        var clear = IconButton("Clear speech model selection", Icon.Dismiss);
+        clear.VerticalAlignment = VerticalAlignment.Center;
+        pickerBar.Children.Add(picker);
+        pickerBar.Children.Add(clear);
+        Place(page, pickerBar, 0);
+
+        var panel = new StackPanel { Padding = new(22, 16, 22, 20), Spacing = 12 };
+        panel.Children.Add(heading);
+        var prompt = new TextBox { PlaceholderText = "Enter text to generate speech", Text = _speechDraft, AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 170, AllowDrop = true };
+        AutomationProperties.SetName(prompt, "Speech text");
+        AutomationProperties.SetHelpText(prompt, "Enter generates speech. Shift+Enter starts a new line.");
+        panel.Children.Add(prompt);
+        var composing = false;
+        prompt.TextCompositionStarted += (_, _) => composing = true;
+        prompt.TextCompositionEnded += (_, _) => composing = false;
+        prompt.LostFocus += (_, _) => composing = false;
+        prompt.DragOver += (_, args) =>
+        {
+            if (!CanEditSpeech || !args.DataView.Contains(StandardDataFormats.StorageItems)) return;
+            args.AcceptedOperation = DataPackageOperation.Copy;
+            args.Handled = true;
+        };
+        prompt.Drop += async (_, args) =>
+        {
+            if (!CanEditSpeech || !args.DataView.Contains(StandardDataFormats.StorageItems)) return;
+            args.Handled = true;
+            var drop = args.GetDeferral();
+            try { await ImportSpeechTextAsync(async () => await args.DataView.GetStorageItemsAsync(), prompt, version); }
+            finally { drop.Complete(); }
+        };
+
+        var toolbar = new Grid();
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var attach = IconButton("Import text files", Icon.Attach, async (_, _) => await ImportSpeechTextAsync(async () =>
+        {
+            var files = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+            WinRT.Interop.InitializeWithWindow.Initialize(files, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            foreach (var extension in SpeechTextExtensions) files.FileTypeFilter.Add(extension);
+            return (await files.PickMultipleFilesAsync()).Cast<IStorageItem>().ToArray();
+        }, prompt, version));
+        var settings = IconButton("Speech settings", Icon.Settings, async (_, _) => await ShowSpeechSettingsAsync());
+        left.Children.Add(attach);
+        left.Children.Add(settings);
+        toolbar.Children.Add(left);
+        var send = IconButton("Generate speech", Icon.Send, async (_, _) => await GenerateSpeechAsync());
+        send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        send.HorizontalAlignment = HorizontalAlignment.Right;
+        var stop = IconButton("Stop speech generation", Icon.Stop);
+        stop.HorizontalAlignment = HorizontalAlignment.Right;
+        toolbar.Children.Add(send);
+        toolbar.Children.Add(stop);
+        panel.Children.Add(toolbar);
+        prompt.PreviewKeyDown += async (_, args) =>
+        {
+            if (args.Key != VirtualKey.Enter || composing || InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down)) return;
+            args.Handled = true;
+            if (send.IsEnabled) await GenerateSpeechAsync();
+        };
+
+        var error = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
+        var warnings = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
+        panel.Children.Add(error);
+        panel.Children.Add(warnings);
+        var status = Caption("");
+        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        panel.Children.Add(status);
+        var live = new MediaPlayerElement { Height = 56, AreTransportControlsEnabled = true, Visibility = Visibility.Collapsed };
+        AutomationProperties.SetName(live, "Live speech playback");
+        _speechLiveElement = live;
+        panel.Children.Add(live);
+        var libraryTitle = SettingsHeading("My speech");
+        AutomationProperties.SetHeadingLevel(libraryTitle, AutomationHeadingLevel.Level2);
+        panel.Children.Add(libraryTitle);
+        var libraryNotice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
+        panel.Children.Add(libraryNotice);
+        var empty = Caption("");
+        AutomationProperties.SetLiveSetting(empty, AutomationLiveSetting.Polite);
+        panel.Children.Add(empty);
+        var pendingLabel = BodyText("");
+        pendingLabel.VerticalAlignment = VerticalAlignment.Center;
+        pendingLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        var skeleton = VideoTile.Shimmer(SpeechCardHeight - 26);
+        var pendingContent = new Grid();
+        pendingContent.Children.Add(skeleton);
+        pendingContent.Children.Add(pendingLabel);
+        var pending = SpeechCard(pendingContent);
+        panel.Children.Add(pending);
+        var clips = new StackPanel { Spacing = 10 };
+        panel.Children.Add(clips);
+        Place(page, CenterColumn(new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch }, 940), 1);
+
+        // Update captures the controls above, so register its handlers after initialization.
+        prompt.TextChanged += (_, _) =>
+        {
+            if (!CanEditSpeech || prompt.Text == _speechDraft) return;
+            _speechDraft = prompt.Text;
+            _speechError = _speechStatus = null;
+            Update();
+        };
+        stop.Click += (_, _) => { _speechRun?.Cancel(); CloseSpeechPreview(); Update(); };
+
+        picker.Flyout = ChatPicker("Search speech models", () => SpeechModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
+            () => SpeechChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
+            {
+                if (!CanChangeConnection || !CanEditSpeech) return;
+                var previous = SpeechChoices().Select(item => item.Id).ToArray();
+                _speechSelection ??= [];
+                ChangeCandidates(_speechSelection, previous, removed, added, multiple);
+                _speechError = _speechStatus = null;
+                Update();
+            }, reset, ModelProviderType.Speech);
+        clear.Click += (_, _) => SetSelection([]);
+        reset.Click += (_, _) => SetSelection(null);
+        _refreshSpeechPage = Update;
+        _renderSpeechClips = RenderClips;
+        RenderClips();
+        if (_speechLibrary is null && _edition.Profile is { } profile)
+        {
+            _speechLibrary = _state.SpeechLibrary(profile);
+            _ = LoadSpeechLibraryAsync(_speechLibrary);
+        }
+        Update();
+        return page;
+
+        void SetSelection(List<string>? selection)
+        {
+            if (!CanEditSpeech || !CanChangeConnection) return;
+            picker.Flyout.Hide();
+            _speechSelection = selection;
+            _speechError = _speechStatus = null;
+            picker.Focus(FocusState.Programmatic);
+            Update();
+        }
+
+        void RenderClips()
+        {
+            clips.Children.Clear();
+            foreach (var clip in _speechClips.OrderByDescending(clip => clip.Timestamp)) clips.Children.Add(BuildSpeechCard(clip, version));
+            Update();
+        }
+
+        void Update()
+        {
+            var choices = SpeechChoices();
+            var busy = _speechRun is not null;
+            var available = !_connecting && _edition.Gateway is not null;
+            modelCaption.Text = choices.Length == 0 ? "Select speech model" : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
+            AutomationProperties.SetHelpText(picker, modelCaption.Text);
+            ToolTipService.SetToolTip(picker, $"{modelCaption.Text}\n/{_speechSettings.Route.Path()} · Change in Account → Route");
+            picker.IsEnabled = CanChangeConnection && CanEditSpeech && available && SpeechModels.Any();
+            clear.IsEnabled = picker.IsEnabled;
+            clear.Visibility = choices.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            reset.IsEnabled = picker.IsEnabled && _speechSelection is not null;
+            prompt.IsReadOnly = !CanEditSpeech;
+            if (prompt.Text != _speechDraft) prompt.Text = _speechDraft;
+            attach.IsEnabled = settings.IsEnabled = CanEditSpeech;
+            send.IsEnabled = CanChangeConnection && CanEditSpeech && available && choices.Length > 0
+                && _speechLibrary is not null && !_loadingSpeech && !string.IsNullOrWhiteSpace(_speechDraft);
+            send.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+            stop.Visibility = pending.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            stop.IsEnabled = _speechRun is { IsCancellationRequested: false };
+            pendingLabel.Text = _speechStatus ?? "Generating speech…";
+            error.Message = _speechError ?? "";
+            error.IsOpen = _speechError is not null;
+            warnings.Message = string.Join('\n', _speechWarnings);
+            warnings.IsOpen = _speechWarnings.Count > 0;
+            status.Text = _connecting ? "Loading speech models…" : !available ? "Connect to the Gateway to generate speech."
+                : !SpeechModels.Any() ? "No speech models are available on this Gateway." : _importingSpeech ? "Importing text…" : _speechStatus ?? "";
+            status.Visibility = status.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            libraryNotice.Message = _speechLibraryError ?? "";
+            libraryNotice.IsOpen = _speechLibraryError is not null;
+            empty.Text = _loadingSpeech ? "Loading speech…" : "No generated speech yet.";
+            empty.Visibility = _loadingSpeech || !busy && _speechClips.Count == 0 && _speechLibraryError is null ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private async Task LoadSpeechLibraryAsync(SpeechLibrary library)
+    {
+        _loadingSpeech = true;
+        bool Current() => !_closed && ReferenceEquals(_speechLibrary, library);
+        try
+        {
+            var clips = await library.ListAsync(_lifetime.Token);
+            if (Current()) _speechClips.AddRange(clips);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { if (Current()) _speechLibraryError = "Windows could not load your saved speech."; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        finally
+        {
+            if (Current()) { _loadingSpeech = false; _renderSpeechClips?.Invoke(); }
+        }
+    }
+
+    private async Task GenerateSpeechAsync()
+    {
+        if (!CanChangeConnection || !CanEditSpeech || _loadingSpeech || _speechLibrary is not { } library || _edition.Gateway is not { } gateway) return;
+        var models = SpeechChoices();
+        var text = _speechDraft.Trim();
+        if (models.Length == 0 || text.Length == 0) return;
+        if (Encoding.UTF8.GetByteCount(text) > SpeechRoutes.MaxTextBytes)
+        { _speechError = "Speech text must be 10 MB or less."; _refreshSpeechPage?.Invoke(); return; }
+
+        var version = _speechPageVersion;
+        var settings = _speechSettings;
+        var endpoint = _preferences.DecisionEndpoint;
+        var selector = models.Length > 1 ? SelectorFor(AppAgentRole.SelectModel) : null;
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _speechRun = run;
+        _speechError = null;
+        _speechWarnings = [];
+        _speechStatus = selector is null ? "Generating speech…" : ChoosingModel;
+        CloseSpeechPlayback();
+        RefreshSpeechRun();
+        SpeechLivePreview? live = null;
+        var completed = false;
+        try
+        {
+            var model = models[0];
+            if (selector is not null)
+            {
+                var options = settings.Route == SpeechRoute.AudioSpeech ? settings.Native : settings.Vercel;
+                var decision = new DecisionRequest(endpoint, selector.Model, selector.Instructions, models.Select(ChatDecisions.ModelOption).ToArray(),
+                    JsonSerializer.Serialize(new { text, route = "/" + settings.Route.Path(), options.Voice, options.Instructions,
+                        options.Language, options.OutputFormat, options.Speed }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+                var answer = await gateway.DecideAsync(decision, run.Token);
+                model = models.First(item => item.Id == answer.Choice);
+            }
+            run.Token.ThrowIfCancellationRequested();
+            _speechStatus = "Generating speech…";
+            _refreshSpeechPage?.Invoke();
+            if (settings.Route != SpeechRoute.ApiSpeech && _speechLiveElement is { } element && _closeSpeechPlayback is null)
+                _speechPreview = live = new SpeechLivePreview(element);
+            var audio = await gateway.GenerateSpeechAsync(model, text, settings, run.Token, live is null ? null : live.Append);
+            run.Token.ThrowIfCancellationRequested();
+            live?.Complete();
+            var clip = SpeechClip.Create(text, model.Id, audio);
+            string? saveError = null;
+            try { await library.SaveAsync(clip, audio.Bytes, run.Token); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                saveError = "Windows could not save this clip to My speech. Use Save a copy to keep it.";
+                if (CurrentSpeechPage(version))
+                {
+                    if (_unsavedSpeech is { } old) _speechClips.RemoveAll(item => item.Id == old.Id);
+                    _unsavedSpeech = (clip.Id, audio.Bytes);
+                }
+            }
+            if (ReferenceEquals(library, _speechLibrary) && (saveError is null || CurrentSpeechPage(version))) _speechClips.Add(clip);
+            if (CurrentSpeechPage(version))
+            {
+                _speechError = saveError;
+                _speechWarnings = audio.Warnings;
+                _speechDraft = "";
+                _speechStatus = null;
+            }
+            completed = true;
+            _renderSpeechClips?.Invoke();
+        }
+        catch (OperationCanceledException) when (run.IsCancellationRequested)
+        { if (CurrentSpeechPage(version)) _speechStatus = "Speech generation stopped."; }
+        catch (Exception error)
+        { if (CurrentSpeechPage(version)) { _speechStatus = null; _speechError = Problem(error); } }
+        finally
+        {
+            if (live is not null && (!completed || run.IsCancellationRequested || !CurrentSpeechPage(version)))
+            { live.Dispose(); if (ReferenceEquals(_speechPreview, live)) _speechPreview = null; }
+            _speechRun = null;
+            if (!_closed) RefreshSpeechRun();
+        }
+    }
+
+    private void RefreshSpeechRun()
+    {
+        _refreshImagePage?.Invoke();
+        _refreshVideoPage?.Invoke();
+        RefreshChatControls();
+        _refreshSettingsConnectionActions?.Invoke();
+    }
+
+    private async Task ImportSpeechTextAsync(Func<Task<IReadOnlyList<IStorageItem>>> choose, TextBox prompt, int version)
+    {
+        if (!CanEditSpeech) return;
+        _importingSpeech = true;
+        _refreshSpeechPage?.Invoke();
+        try
+        {
+            var items = await choose();
+            if (!CurrentSpeechPage(version) || items.Count == 0) return;
+            if (items.Count > 10) throw new ClientFailure("Choose up to 10 text files totaling no more than 10 MB.");
+            var parts = new List<string>();
+            var skipped = false;
+            long size = 0;
+            foreach (var item in items)
+            {
+                if (!CurrentSpeechPage(version)) return;
+                if (item is not StorageFile file || !SpeechTextExtensions.Contains(file.FileType, StringComparer.OrdinalIgnoreCase)) { skipped = true; continue; }
+                using var source = await file.OpenStreamForReadAsync();
+                size += source.Length;
+                if (size > SpeechRoutes.MaxTextBytes) throw new ClientFailure("Choose up to 10 text files totaling no more than 10 MB.");
+                var bytes = new byte[(int)source.Length];
+                await source.ReadExactlyAsync(bytes, _lifetime.Token);
+                try
+                {
+                    var offset = 0;
+                    Encoding encoding = new UTF8Encoding(false, true);
+                    if (bytes.AsSpan().StartsWith(new byte[] { 0xff, 0xfe })) { encoding = new UnicodeEncoding(false, false, true); offset = 2; }
+                    else if (bytes.AsSpan().StartsWith(new byte[] { 0xfe, 0xff })) { encoding = new UnicodeEncoding(true, false, true); offset = 2; }
+                    else if (bytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf })) offset = 3;
+                    var text = encoding.GetString(bytes, offset, bytes.Length - offset).Trim();
+                    if (text.Length == 0 || text.Contains('\0')) skipped = true;
+                    else parts.Add(text);
+                }
+                catch (DecoderFallbackException) { skipped = true; }
+            }
+            if (!CurrentSpeechPage(version)) return;
+            if (parts.Count > 0)
+            {
+                var next = string.Join("\n\n", new[] { _speechDraft.TrimEnd() }.Concat(parts).Where(part => part.Length > 0));
+                if (Encoding.UTF8.GetByteCount(next) > SpeechRoutes.MaxTextBytes) throw new ClientFailure("Imported text and your draft must total 10 MB or less.");
+                _speechDraft = next;
+            }
+            _speechError = skipped ? "Some files could not be imported as text." : null;
+            _speechStatus = null;
+        }
+        catch (Exception error) { if (CurrentSpeechPage(version)) _speechError = Problem(error); }
+        finally
+        {
+            if (CurrentSpeechPage(version)) { _importingSpeech = false; _refreshSpeechPage?.Invoke(); prompt.Focus(FocusState.Programmatic); }
+        }
+    }
+
+    private static Border SpeechCard(UIElement body) => new()
+    {
+        Height = SpeechCardHeight, Padding = new(12), CornerRadius = new(8), BorderThickness = new(1),
+        BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+        Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"], Child = body
+    };
+}

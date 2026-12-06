@@ -212,7 +212,7 @@ public sealed partial class MainWindow
                 ChangeCandidates(_imageModelSelection, previous, removed, added, multiple);
                 _imageError = _imageStatus = null;
                 Update();
-            }, resetModel, groupModels: true);
+            }, resetModel, ModelProviderType.Image);
         prompt.TextChanged += (_, _) =>
         {
             if (_generating) return;

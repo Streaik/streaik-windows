@@ -11,12 +11,8 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private static CatalogItem[] PickedItems(IEnumerable<CatalogItem> entries, IReadOnlyList<string> keys, bool multiple)
-    {
-        if (keys.Count == 0) return [];
-        var options = entries.ToDictionary(item => item.Id, StringComparer.Ordinal);
-        return keys.Select(options.GetValueOrDefault).OfType<CatalogItem>().Take(multiple ? keys.Count : 1).ToArray();
-    }
+    private static CatalogItem[] PickedItems(IEnumerable<CatalogItem> entries, IReadOnlyList<string> keys, bool multiple) =>
+        ModelSelection.Pick(entries, keys, multiple);
 
     private static string PickerCaption(CatalogItem[] choices, string placeholder) => choices.Length == 0 ? placeholder
         : string.Join(", ", choices.Select(choice => choice.Name));
@@ -24,15 +20,15 @@ public sealed partial class MainWindow
     private static void ChangeCandidates(List<string> candidates, IReadOnlyList<string> current, IEnumerable<string> removed,
         IEnumerable<string> added, bool multiple)
     {
+        var next = ModelSelection.ApplyChange(current, removed, added, multiple);
         candidates.Clear();
-        if (multiple) candidates.AddRange(current.Except(removed, StringComparer.Ordinal));
-        foreach (var id in added)
-            if (!candidates.Contains(id, StringComparer.Ordinal)) candidates.Add(id);
+        candidates.AddRange(next);
     }
 
     private Flyout ChatPicker(string label, Func<IEnumerable<CatalogItem>> entries, Func<bool> canSelectMany,
-        Func<string[]> selected, Action<string[], string[], bool> change, Button? footer = null, bool groupModels = false)
+        Func<string[]> selected, Action<string[], string[], bool> change, Button? footer = null, ModelProviderType? providerType = null)
     {
+        var groupModels = providerType is not null;
         var filter = new TextBox { PlaceholderText = label };
         AutomationProperties.SetName(filter, label);
         var list = new ListView { MaxHeight = 360 };
@@ -71,7 +67,8 @@ public sealed partial class MainWindow
         {
             updating = true;
             multiple = canSelectMany();
-            list.SelectionMode = multiple ? ListViewSelectionMode.Multiple : ListViewSelectionMode.None;
+            list.SelectionMode = multiple ? ListViewSelectionMode.Multiple
+                : groupModels ? ListViewSelectionMode.Single : ListViewSelectionMode.None;
             list.IsMultiSelectCheckBoxEnabled = multiple;
             list.IsItemClickEnabled = !multiple;
             done.Visibility = multiple ? Visibility.Visible : Visibility.Collapsed;
@@ -90,9 +87,11 @@ public sealed partial class MainWindow
         };
         list.SelectionChanged += (_, args) =>
         {
-            if (multiple && !updating)
-                change(args.RemovedItems.OfType<CatalogItem>().Select(item => item.Id).ToArray(),
-                    args.AddedItems.OfType<CatalogItem>().Select(item => item.Id).ToArray(), true);
+            if (!multiple || updating) return;
+            var removed = args.RemovedItems.OfType<CatalogItem>().ToArray();
+            change(removed.Select(item => item.Id).ToArray(), args.AddedItems.OfType<CatalogItem>().Select(item => item.Id).ToArray(), true);
+            if (providerType is { } type && removed.Length > 0 && ProviderFilters.VisibleChoices(type, removed, selected()).Length < removed.Length)
+                list.DispatcherQueue.TryEnqueue(() => { if (flyout.IsOpen) Update(); });
         };
         return flyout;
 
@@ -102,6 +101,7 @@ public sealed partial class MainWindow
             var term = filter.Text.Trim();
             bool Matches(CatalogItem item) => item.Name.Contains(term, groupModels ? StringComparison.CurrentCultureIgnoreCase : StringComparison.OrdinalIgnoreCase)
                 || item.Id.Contains(term, StringComparison.OrdinalIgnoreCase);
+            var ids = multiple || groupModels ? selected() : [];
             var groups = groupModels ? ModelGroups() : [];
             var results = groupModels ? groups.SelectMany(group => group).ToArray()
                 : entries().Where(Matches).Take(51).ToArray();
@@ -115,11 +115,16 @@ public sealed partial class MainWindow
                     list.ItemsSource = source.View;
                 }
                 else list.ItemsSource = visible;
-                if (multiple)
+                if (multiple || groupModels)
                 {
-                    var checkedIds = selected().ToHashSet(StringComparer.Ordinal);
-                    list.SelectedItems.Clear();
-                    foreach (var item in visible.Where(item => checkedIds.Contains(item.Id))) list.SelectedItems.Add(item);
+                    var checkedIds = ids.ToHashSet(StringComparer.Ordinal);
+                    var checkedItems = visible.Where(item => checkedIds.Contains(item.Id));
+                    if (multiple)
+                    {
+                        list.SelectedItems.Clear();
+                        foreach (var item in checkedItems) list.SelectedItems.Add(item);
+                    }
+                    else list.SelectedItem = checkedItems.FirstOrDefault();
                 }
             }
             finally { updating = false; }
@@ -129,7 +134,8 @@ public sealed partial class MainWindow
             };
             summary.Visibility = summary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
-            ModelPickerGroup[] ModelGroups() => entries().GroupBy(ModelPickerPresentation.ProviderId, StringComparer.OrdinalIgnoreCase)
+            ModelPickerGroup[] ModelGroups() => ProviderFilters.VisibleChoices(providerType!.Value, entries(), ids)
+                .GroupBy(ModelPickerPresentation.ProviderId, StringComparer.OrdinalIgnoreCase)
                 .Select(group =>
                 {
                     var name = ModelPickerPresentation.ProviderLabel(group.Key);

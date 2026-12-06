@@ -1,0 +1,150 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Streaik.Client;
+
+internal static class SpeechChecks
+{
+    private static readonly CatalogItem Model = new("elevenlabs/tts/voice", "Voice", null, ["elevenlabs"], "speech");
+
+    public static async Task RunAsync(CancellationToken token)
+    {
+        var settings = new SpeechSettings
+        {
+            Vercel = new(Voice: " Web voice ", Speed: 1.25, OutputFormat: "wav", Language: "nl"),
+            Native = new(Voice: "native voice", Instructions: "Read calmly.", Speed: .3, OutputFormat: "mp3", Language: "omit", StreamFormat: "sse"),
+            Providers = new() { ["elevenlabs"] = new() { ["style"] = .5, ["use_speaker_boost"] = false, ["model"] = "wrong" },
+                ["google"] = new() { ["temperature"] = 1 }, ["deepgram"] = new() { ["sample_rate"] = 24000 } }
+        };
+        var endpoint = "api/speech";
+        var replyType = "application/json";
+        var replyBody = """{"audio":{"base64":"AQID","mediaType":"audio/wav","format":"wav"},"response":{"timestamp":"2026-12-01T00:00:00Z"},"warnings":[{"type":"unsupported","feature":"language"},"warn","warn"]}""";
+        long? declaredLength = null;
+        JsonElement sent = default;
+        ApiAccess? authorization = null;
+        var accepts = "";
+        using var http = new HttpClient(new Handler(async (request, ct) =>
+        {
+            Check(request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/gateway/" + endpoint
+                && request.Headers.CacheControl?.NoStore == true, "correct base URL, route and method");
+            using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            sent = json.RootElement.Clone();
+            accepts = request.Headers.Accept.ToString();
+            var content = new ByteArrayContent(Encoding.UTF8.GetBytes(replyBody)) { Headers = { ContentType = new MediaTypeHeaderValue(replyType) } };
+            if (declaredLength is { } size) content.Headers.ContentLength = size;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }));
+        var api = new StreaikApi(http, new("https://gateway.example.test/gateway/"), (_, access, _) =>
+        { authorization = access; return ValueTask.CompletedTask; });
+        var preview = new List<SpeechChunk>();
+        var batch = await api.GenerateSpeechAsync(Model, " Hello. ", settings, token, preview.Add);
+        Check(authorization is { Operation: ApiOperation.Speech, Provider: "elevenlabs" } && authorization.Item == Model, "Gateway authorization uses the selected provider");
+        Check(accepts == "application/json" && sent.GetProperty("model").ValueEquals(Model.Id) && sent.GetProperty("text").ValueEquals("Hello.")
+            && sent.GetProperty("outputFormat").ValueEquals("wav") && sent.GetProperty("voice").ValueEquals("Web voice")
+            && sent.GetProperty("language").ValueEquals("nl") && !sent.TryGetProperty("input", out _), "buffered Vercel body");
+        var providers = sent.GetProperty("providerOptions");
+        var eleven = providers.GetProperty("elevenlabs").GetProperty("voice_settings");
+        Check(providers.EnumerateObject().Count() == 1 && eleven.GetProperty("style").GetDouble() == .5
+            && !eleven.GetProperty("use_speaker_boost").GetBoolean() && !eleven.TryGetProperty("model", out _), "only selected provider, correct nesting and explicit false");
+        Check(preview.Count == 0 && batch.Bytes.SequenceEqual(new byte[] { 1, 2, 3 }) && batch.MediaType == "audio/wav"
+            && batch.Timestamp == DateTimeOffset.Parse("2026-12-01T00:00:00Z") && batch.Warnings.Count == 2, "buffered metadata, warnings and decoded audio");
+
+        endpoint = "api/speech/stream";
+        replyType = "text/event-stream";
+        replyBody = ": heartbeat\r\n\r\ndata: {\"type\":\"stream-start\",\"warnings\":[\"notice\"]}\r\n\r\n"
+            + "event: audio\r\ndata: {\"audio\":\"AQ==\",\r\ndata: \"audioFormat\":{\"type\":\"pcm16\",\"rate\":16000}}\r\n\r\n"
+            + "data: {\"type\":\"audio\",\"audio\":\"AgME\",\"audioFormat\":{\"type\":\"pcm16\"}}\r\n\r\n"
+            + "data: {\"type\":\"finish\"}\r\n\r\n";
+        var streamedSettings = settings with { Route = SpeechRoute.ApiStream };
+        var pcm = await api.GenerateSpeechAsync(Model, "Stream", streamedSettings, token, preview.Add);
+        Check(accepts == "text/event-stream" && sent.GetProperty("text")[0].GetProperty("type").ValueEquals("text")
+            && sent.GetProperty("text")[0].GetProperty("text").ValueEquals("Stream") && sent.GetProperty("outputFormat").GetProperty("type").ValueEquals("wav"), "Vercel streaming request shape");
+        Check(preview.Count == 2 && preview.All(chunk => chunk.PcmRate == 16000) && pcm.MediaType == "audio/wav" && pcm.Warnings.SequenceEqual(["notice"])
+            && BinaryPrimitives.ReadInt32LittleEndian(pcm.Bytes.AsSpan(24)) == 16000 && pcm.Bytes[44..].SequenceEqual(new byte[] { 1, 2, 3, 4 }), "SSE assembly and playable PCM container");
+        PreviewChecks(pcm.Bytes);
+        using (var stop = CancellationTokenSource.CreateLinkedTokenSource(token))
+        {
+            try
+            {
+                await api.GenerateSpeechAsync(Model, "Stop", streamedSettings, stop.Token, _ => stop.Cancel());
+                throw new InvalidOperationException("Speech: a canceled stream returned a clip.");
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+        replyBody = replyBody[..replyBody.IndexOf("data: {\"type\":\"finish\"}", StringComparison.Ordinal)];
+        await Fails(() => api.GenerateSpeechAsync(Model, "Incomplete", streamedSettings, token), "truncated Vercel stream must not return a partial clip");
+
+        endpoint = "v1/audio/speech";
+        replyBody = "data: {\"type\":\"speech.audio.delta\",\"audio\":\"AQID\"}\n\nevent: speech.audio.done\ndata: {}\n\n";
+        var native = settings with { Route = SpeechRoute.AudioSpeech };
+        var sse = await api.GenerateSpeechAsync(Model, "Native", native, token);
+        Check(sent.GetProperty("input").ValueEquals("Native") && sent.GetProperty("response_format").ValueEquals("mp3")
+            && sent.GetProperty("stream_format").ValueEquals("sse") && sent.GetProperty("voice").ValueEquals("native voice")
+            && sent.GetProperty("voice_settings").GetProperty("style").GetDouble() == .5 && !sent.TryGetProperty("language", out _)
+            && !sent.TryGetProperty("providerOptions", out _) && !sent.TryGetProperty("text", out _), "native request fields and top-level provider extensions");
+        Check(accepts.Contains("text/event-stream", StringComparison.Ordinal) && sse.Bytes.SequenceEqual(new byte[] { 1, 2, 3 }), "native SSE response");
+        replyBody = "event: error\ndata: {}\n\n";
+        await Fails(() => api.GenerateSpeechAsync(Model, "Error", native, token), "native SSE error is not an audio clip");
+        replyType = "audio/mpeg";
+        replyBody = "fixture";
+        var bytes = await api.GenerateSpeechAsync(Model, "Binary", native with { Native = native.Native with { StreamFormat = "audio" } }, token);
+        Check(sent.GetProperty("stream_format").ValueEquals("audio") && !accepts.Contains("text/event-stream", StringComparison.Ordinal)
+            && bytes.MediaType == "audio/mpeg" && bytes.Bytes.SequenceEqual("fixture"u8.ToArray()), "native binary response");
+        declaredLength = SpeechRoutes.MaxAudioBytes + 1;
+        await Fails(() => api.GenerateSpeechAsync(Model, "Too large", native, token), "reject oversized binary audio before reading");
+        declaredLength = null;
+        replyType = "text/html";
+        await Fails(() => api.GenerateSpeechAsync(Model, "Unexpected", native, token), "reject non-audio content");
+
+        var folder = Path.Combine(Path.GetTempPath(), "streaik-speech-checks-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var local = new LocalState(folder);
+            local.SaveSpeechSettings("a", native);
+            var stored = local.ReadSpeechSettings("a");
+            Check(stored.Route == SpeechRoute.AudioSpeech && stored.Native.StreamFormat == "sse" && stored.Vercel.Language == "nl"
+                && local.ReadSpeechSettings("b").Route == SpeechRoute.ApiSpeech, "profile settings, independent forms and default route");
+            var library = local.SpeechLibrary("a");
+            var clip = SpeechClip.Create(" Hello \n world ", Model.Id, pcm);
+            await library.SaveAsync(clip, pcm.Bytes, token);
+            Check(clip.Title == "Hello world" && clip.Extension == ".wav" && (await library.ListAsync(token)).Single() == clip
+                && (await File.ReadAllBytesAsync(library.AudioPath(clip), token)).SequenceEqual(pcm.Bytes)
+                && (await local.SpeechLibrary("b").ListAsync(token)).Count == 0, "clip metadata/bytes and history isolation");
+            library.Remove(clip.Id);
+            Check((await library.ListAsync(token)).Count == 0, "remove clip and metadata");
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+    }
+
+    private static void PreviewChecks(byte[] wave)
+    {
+        var samples = new List<(SpeechPreviewFormat Format, byte[] Bytes, int Frames)>();
+        var preview = new SpeechPreviewDecoder((format, bytes, frames) => samples.Add((format, bytes, frames)));
+        foreach (var b in wave) Check(preview.Append(new([b], "audio/wav", null)), "incremental WAV decode");
+        Check(samples.Sum(sample => sample.Frames) == 2 && samples.All(sample => sample.Format == new SpeechPreviewFormat(16000, 1))
+            && samples.SelectMany(sample => sample.Bytes).SequenceEqual(new byte[] { 1, 2, 3, 4 }), "WAV preview sends only aligned samples");
+        samples.Clear();
+        var frame = new byte[417]; // MPEG-1 layer III, 128 kbps, 44.1 kHz, stereo.
+        new byte[] { 0xff, 0xfb, 0x90, 0x00 }.CopyTo(frame, 0);
+        preview = new((format, bytes, frames) => samples.Add((format, bytes, frames)));
+        Check(preview.Append(new(frame[..100], "audio/mpeg", null)) && samples.Count == 0
+            && preview.Append(new(frame[100..], "audio/mpeg", null)) && samples is [{ Frames: 1152 }]
+            && samples[0].Format == new SpeechPreviewFormat(44100, 2, 128000), "MP3 preview requires a complete timed frame");
+    }
+
+    private static async Task Fails(Func<Task> action, string message)
+    {
+        try { await action(); }
+        catch (ClientFailure) { return; }
+        throw new InvalidOperationException("Speech: " + message);
+    }
+
+    private static void Check(bool pass, string message) { if (!pass) throw new InvalidOperationException("Speech: " + message); }
+
+    private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request, cancellationToken);
+    }
+}

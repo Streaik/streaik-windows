@@ -119,7 +119,7 @@ public sealed partial class MainWindow
             && conversation.DirectProtocol is { } direct ? new(ChatTarget.Direct, direct)
             : !_agentMode && conversation.Messages.Count > 0 ? new(ChatTarget.Gateway, _preferences.GatewayProtocol) : null;
         if (conversation.AgentCandidates is { Length: > 0 } agentKeys) { _agentCandidates.Clear(); _agentCandidates.AddRange(agentKeys); }
-        if (conversation.ModelCandidates is { Length: > 0 } modelIds) { _modelCandidates.Clear(); _modelCandidates.AddRange(modelIds); }
+        if (conversation.ModelCandidates is { Length: > 0 } modelIds) _modelCandidates = modelIds;
         _requestedAgentRoute = !_agentMode ? null
             : Direct is not null && conversation.Target == ChatTarget.Direct && conversation.DirectProtocol is { } protocol
                 ? new(ChatTarget.Direct, protocol) : conversation.RequestedAgentRoute

@@ -1,0 +1,79 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Streaik.Client;
+
+public sealed record SpeechClip(Guid Id, string Title, string Model, DateTimeOffset Timestamp, string MediaType, string? Format)
+{
+    [JsonIgnore] public string Extension => MediaType switch
+    {
+        "audio/mpeg" or "audio/mp3" => ".mp3", "audio/wav" or "audio/wave" or "audio/x-wav" => ".wav",
+        "audio/ogg" or "audio/opus" => ".ogg", "audio/aac" => ".aac", "audio/flac" or "audio/x-flac" => ".flac",
+        "audio/mp4" or "audio/x-m4a" => ".m4a", "audio/webm" => ".webm", "application/zip" => ".zip",
+        "audio/pcm" or "audio/l16" => ".pcm", "audio/basic" => ".au",
+        _ when Format is "pcm" or "pcm16" or "pcm_s16le" => ".pcm",
+        _ => ".bin"
+    };
+
+    [JsonIgnore] public bool CanPlay => Extension is ".mp3" or ".wav" or ".ogg" or ".aac" or ".flac" or ".m4a" or ".webm";
+    public static SpeechClip Create(string text, string model, SpeechAudio audio) => new(Guid.NewGuid(),
+        string.Concat(string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).EnumerateRunes().Take(72).Select(r => r.ToString())),
+        model, audio.Timestamp, audio.MediaType, audio.Format);
+}
+
+public sealed class SpeechLibrary(string directory)
+{
+    private const int ManifestLimit = 16 * 1024;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private string Folder(Guid id) => Path.Combine(directory, id.ToString("N"));
+    public string AudioPath(SpeechClip clip) => Path.Combine(Folder(clip.Id), "audio" + clip.Extension);
+
+    public async Task<IReadOnlyList<SpeechClip>> ListAsync(CancellationToken token)
+    {
+        if (!Directory.Exists(directory)) return [];
+        var clips = new List<SpeechClip>();
+        foreach (var folder in Directory.EnumerateDirectories(directory))
+        {
+            token.ThrowIfCancellationRequested();
+            if (!Guid.TryParseExact(Path.GetFileName(folder), "N", out var id)) continue;
+            try
+            {
+                await using var manifest = new FileStream(Path.Combine(folder, "clip.json"), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, true);
+                if (manifest.Length is <= 0 or > ManifestLimit) continue;
+                var clip = await JsonSerializer.DeserializeAsync<SpeechClip>(manifest, Json, token).ConfigureAwait(false);
+                if (clip is not { Title.Length: > 0, Model.Length: > 0, MediaType.Length: > 0 } || clip.Id != id) continue;
+                var file = new FileInfo(AudioPath(clip));
+                if (file.Exists && file.Length is > 0 and <= SpeechRoutes.MaxAudioBytes + 44) clips.Add(clip);
+            }
+            catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException) { /* Skip unreadable entries. */ }
+        }
+        return clips.OrderByDescending(clip => clip.Timestamp).ToArray();
+    }
+
+    public async Task SaveAsync(SpeechClip clip, byte[] audio, CancellationToken token)
+    {
+        if (audio.Length is <= 0 or > SpeechRoutes.MaxAudioBytes + 44) throw new IOException("Invalid speech audio size.");
+        token.ThrowIfCancellationRequested();
+        var temporary = Path.Combine(directory, ".pending-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temporary);
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(temporary, "audio" + clip.Extension), audio, token).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(temporary, "clip.json"), JsonSerializer.Serialize(clip, Json), token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            Directory.Move(temporary, Folder(clip.Id));
+        }
+        finally
+        {
+            try { if (Directory.Exists(temporary)) Directory.Delete(temporary, true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* A pending folder is never listed. */ }
+        }
+    }
+
+    public void Remove(Guid id)
+    {
+        var path = Folder(id);
+        if (Directory.Exists(path)) Directory.Delete(path, true);
+    }
+}

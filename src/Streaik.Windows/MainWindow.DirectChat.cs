@@ -26,9 +26,9 @@ public sealed partial class MainWindow
     {
         if (Direct is not { } direct) return [];
         // A Gateway alias must also be independently discoverable on Direct.
-        var selected = _modelCandidates.Count > 0
-            ? _modelCandidates.Select(id => _directModels.FirstOrDefault(model => model.Id == id)).ToArray()
-            : _modelSelectionCleared ? [] : ModelChoices().Cast<CatalogItem?>().ToArray();
+        var selected = _modelCandidates is { } ids
+            ? ids.Select(id => _directModels.FirstOrDefault(model => model.Id == id)).ToArray()
+            : ModelChoices().Cast<CatalogItem?>().ToArray();
         if (selected.Length == 0) return direct.Routes(_directModels);
         var discovered = _directModels.ToDictionary(model => model.Id, StringComparer.Ordinal);
         if (selected.Any(model => model is null || !discovered.ContainsKey(model.Id))) return [];

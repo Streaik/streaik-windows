@@ -79,6 +79,10 @@ public sealed class LocalState(string editionDirectory)
     }
     public void SaveImagePreferences(string profile, ImagePreferences preferences) => Write(ImagePreferencesPath(profile), preferences);
     private string ImagePreferencesPath(string profile) => Path.Combine(editionDirectory, "images", Key(profile) + ".json");
+    public SpeechSettings ReadSpeechSettings(string profile) => (Read<SpeechSettings>(SpeechSettingsPath(profile)) ?? new()).Normalized();
+    public void SaveSpeechSettings(string profile, SpeechSettings settings) => Write(SpeechSettingsPath(profile), settings.Normalized());
+    private string SpeechSettingsPath(string profile) => Path.Combine(editionDirectory, "speech-settings", Key(profile) + ".json");
+    public SpeechLibrary SpeechLibrary(string profile) => new(Path.Combine(editionDirectory, "speech", Key(profile)));
     public VideoSettings ReadVideoSettings(string profile) => (Read<VideoSettings>(VideoSettingsPath(profile)) ?? new()).Normalized();
     public void SaveVideoSettings(string profile, VideoSettings settings) => Write(VideoSettingsPath(profile), settings.Normalized());
     private string VideoSettingsPath(string profile) => Path.Combine(editionDirectory, "video-settings", Key(profile) + ".json");
@@ -88,6 +92,9 @@ public sealed class LocalState(string editionDirectory)
     public void SaveChatProviderSettings(string profile, Dictionary<string, JsonObject> options) =>
         Write(ChatProviderSettingsPath(profile), ChatProviderSettings.Persistent(options));
     private string ChatProviderSettingsPath(string profile) => Path.Combine(editionDirectory, "chat-providers", Key(profile) + ".json");
+    public ModelProviderFilters ReadModelProviderFilters(string profile) => new(Read<Dictionary<ModelProviderType, string[]>>(ModelProviderFiltersPath(profile)));
+    public void SaveModelProviderFilters(string profile, ModelProviderFilters filters) => Write(ModelProviderFiltersPath(profile), filters.Snapshot());
+    private string ModelProviderFiltersPath(string profile) => Path.Combine(editionDirectory, "provider-filters", Key(profile) + ".json");
     public ChatSkillPreferences ReadChatSkillPreferences(string profile, string gatewayScope)
     {
         var value = Read<ChatSkillPreferences>(ChatSkillPreferencesPath(profile, gatewayScope)) ?? new();
