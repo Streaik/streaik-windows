@@ -27,7 +27,8 @@ public sealed partial class MainWindow
 
     private async Task ShowChatSettingsTabsAsync(StackPanel general, StackPanel tools, Action refreshGeneral)
     {
-        var sections = new List<(string Label, FrameworkElement Panel)> { ("General", general), ("Tools", tools) };
+        var sections = new List<(string Label, FrameworkElement Panel)> { ("General", general), ("Tools", tools),
+            ("Attachments", BuildChatAttachmentSettings()) };
         var route = ActiveChatRoute;
         var model = !_agentMode && route?.Target == ChatTarget.Gateway ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;

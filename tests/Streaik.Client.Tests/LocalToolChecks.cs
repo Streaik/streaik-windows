@@ -25,6 +25,7 @@ internal static class LocalToolChecks
             foreach (var protocol in Enum.GetValues<ChatProtocol>())
             {
                 var conversation = Chat(target, "Show a chart");
+                conversation.Messages[0].Parts = await AttachmentChecks.CommonPartsAsync(protocol, CancellationToken.None);
                 var toolContext = new LocalToolContext([model], state, "profile", conversation.Id, (_, _) => Task.FromResult(false));
                 var parts = new ReplyAccumulator(model, target, DateTimeOffset.UtcNow);
                 var toolActivity = new List<bool>();
@@ -39,6 +40,7 @@ internal static class LocalToolChecks
                     Require(request.RequestUri!.AbsolutePath == "/" + protocol.Path(), "Wrong tool endpoint.");
                     var body = await request.Content!.ReadAsStringAsync();
                     using var json = JsonDocument.Parse(body);
+                    AttachmentChecks.AssertRequest(protocol, json.RootElement);
                     var defs = json.RootElement.GetProperty("tools");
                     Require(defs.GetArrayLength() == (configured && protocol == ChatProtocol.Responses ? 2 : 1)
                         && defs[0].GetRawText().Contains(Chart), "Wrong declarations.");
@@ -80,6 +82,8 @@ internal static class LocalToolChecks
                 {
                     var body = await request.Content!.ReadAsStringAsync();
                     Require(!body.Contains("call_123") && !body.Contains(Chart) && !body.Contains("winui-chart"), "Disabled plugin was still declared or replayed.");
+                    using var json = JsonDocument.Parse(body);
+                    AttachmentChecks.AssertRequest(protocol, json.RootElement);
                     return Sse(Final(protocol));
                 });
                 await Run(disabled, saved, protocol, model, [], toolContext);

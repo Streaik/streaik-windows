@@ -17,6 +17,7 @@ public sealed class Preferences
     public ChatTarget Target { get; set; } = ChatTarget.Gateway;
     public ChatProtocol GatewayProtocol { get; set; } = ChatProtocol.ApiChat;
     public ChatProtocol AgentProtocol { get; set; } = ChatProtocol.ApiChat;
+    public bool ConvertAttachmentsToText { get; set; }
     public bool Dictate { get; set; } = true;
     public bool ShowContextSize { get; set; } = true;
     public bool ShowMessageTokens { get; set; } = true;

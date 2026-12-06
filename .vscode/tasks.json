@@ -5,32 +5,62 @@
       "label": "Build Cloud BYOK sample",
       "type": "process",
       "command": "dotnet",
-      "args": ["build", "samples/Streaik.Windows.CloudByok/Streaik.Windows.CloudByok.csproj", "--configuration", "Debug",
-        "-p:StreaikGatewayUrl=${input:cloudGatewayUrl}", "-p:StreaikAgentBackendUrl=${input:cloudAgentBackendUrl}",
-        "-p:StreaikAppAgentsConfig=${workspaceFolder}/samples/shared/app-agents.json"],
-      "options": { "cwd": "${workspaceFolder}" },
+      "args": [
+        "build",
+        "samples/Streaik.Windows.CloudByok/Streaik.Windows.CloudByok.csproj",
+        "--configuration",
+        "Debug",
+        "-p:StreaikGatewayUrl=${input:cloudGatewayUrl}",
+        "-p:StreaikAgentBackendUrl=${input:cloudAgentBackendUrl}",
+        "-p:StreaikAppAgentsConfig=${workspaceFolder}/samples/shared/app-agents.json"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "problemMatcher": "$msCompile"
     },
     {
       "label": "Build and stage Bundled BYOK sample",
       "type": "process",
       "command": "powershell.exe",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Prepare-BundledByok.ps1",
-        "-p:StreaikAppAgentsConfig=${workspaceFolder}/samples/shared/app-agents.json"],
-      "options": { "cwd": "${workspaceFolder}" },
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/samples/Prepare-BundledByok.ps1"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "problemMatcher": "$msCompile"
     },
     {
       "label": "Build Azure Auth sample",
       "type": "process",
       "command": "dotnet",
-      "args": ["build", "samples/Streaik.Windows.AzureAuth/Streaik.Windows.AzureAuth.csproj", "--configuration", "Debug"],
-      "options": { "cwd": "${workspaceFolder}" },
+      "args": [
+        "build",
+        "samples/Streaik.Windows.AzureAuth/Streaik.Windows.AzureAuth.csproj",
+        "--configuration",
+        "Debug"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "problemMatcher": "$msCompile"
     }
   ],
   "inputs": [
-    { "id": "cloudGatewayUrl", "type": "promptString", "description": "Cloud BYOK Gateway base URL (required)" },
-    { "id": "cloudAgentBackendUrl", "type": "promptString", "description": "Cloud BYOK agent backend base URL (optional; leave blank to disable hosted agents)" }
+    {
+      "id": "cloudGatewayUrl",
+      "type": "promptString",
+      "description": "Cloud BYOK Gateway base URL (required)"
+    },
+    {
+      "id": "cloudAgentBackendUrl",
+      "type": "promptString",
+      "description": "Cloud BYOK agent backend base URL (optional; leave blank to disable hosted agents)"
+    }
   ]
 }

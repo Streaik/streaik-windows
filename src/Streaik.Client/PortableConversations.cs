@@ -85,12 +85,11 @@ public sealed class Conversation
         else hints[key] = JsonSerializer.SerializeToElement(value);
         Set(WindowsHints, hints.Count == 0 ? null : hints);
     }
-    [JsonIgnore] public string OpeningText => string.Join(' ', string.Join(' ', (Messages.FirstOrDefault(m => m.Role == Role.user)?.Parts ?? [])
-        .Where(p => p.Type == "text").Select(p => PortableConversations.String(PortableConversations.Element(p), "text")))
-        .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    [JsonIgnore] public string OpeningText => Messages.FirstOrDefault(m => m.Role == Role.user) is { } message
+        ? string.Join(' ', PortableConversations.Text(message).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : "";
     [JsonIgnore] public string Title => string.Concat(((string.IsNullOrWhiteSpace(Name) ? OpeningText : Name.Trim()) is { Length: > 0 } name
-        ? name : Messages.FirstOrDefault(m => m.Role == Role.user)?.Parts.Where(p => p.Type == "file")
-            .Select(p => PortableConversations.String(PortableConversations.Element(p), "filename")).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "New chat")
+        ? name : Messages.FirstOrDefault(m => m.Role == Role.user)?.Parts.Select(ChatAttachments.DisplayName)
+            .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "New chat")
         .EnumerateRunes().Take(60).Select(r => r.ToString()));
 
     private T? Get<T>(string key)
@@ -145,10 +144,14 @@ public static class PortableConversations
     public static string Timestamp(DateTimeOffset date) => date.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
     public static UIMessage TextMessage(Role role, string text, string? id = null, DateTimeOffset? timestamp = null)
-        => new() { Id = id ?? Guid.NewGuid().ToString(), Role = role, Parts = [new TextUIPart { Text = text }],
+        => Message(role, [new TextUIPart { Text = text }], id, timestamp);
+
+    public static UIMessage Message(Role role, List<UIMessagePart> parts, string? id = null, DateTimeOffset? timestamp = null)
+        => new() { Id = id ?? Guid.NewGuid().ToString(), Role = role, Parts = parts,
             Metadata = timestamp is { } time ? new() { ["timestamp"] = Timestamp(time) } : null };
 
-    public static string Text(UIMessage message) => string.Join("\n\n", message.Parts.Where(p => p.Type == "text").Select(p => String(Element(p), "text") ?? ""));
+    public static string Text(UIMessage message) => string.Join("\n\n", message.Parts.Where(p => p.Type == "text"
+        && (message.Role != Role.user || ChatAttachments.ConvertedName(p) is null)).Select(p => String(Element(p), "text") ?? ""));
     public static string? PartState(UIMessagePart part) => String(Element(part), "state");
     public static bool WasInterrupted(UIMessage message) => message.Parts.Any(p => PartState(p) == "streaming")
         || message.Metadata?.GetValueOrDefault("streaikWindows") is JsonElement hints && Value(hints, "partial").ValueKind == JsonValueKind.True;

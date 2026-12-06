@@ -203,6 +203,7 @@ foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
     Check(await TextAsync(Api(http), protocol, model, chat, token, context, toolChoice) == "Hi", $"{protocol} failed to stream for {target}.");
 }
 Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn.Role != Role.system), "Request context was added to saved history.");
+await AttachmentChecks.RunAsync(token);
 await LocalToolChecks.RunAsync();
 await ChatProviderChecks.RunAsync();
 await ChatActivityChecks.RunAsync(model, token);

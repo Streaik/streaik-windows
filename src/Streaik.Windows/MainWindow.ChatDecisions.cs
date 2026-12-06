@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
+using UIMessage = Streaik.Vercel.Models.UIMessage;
 using UIMessagePart = Streaik.Vercel.Models.UIMessagePart;
 
 namespace Streaik.Windows;
@@ -64,7 +65,7 @@ public sealed partial class MainWindow
     }
 
     private async Task<ChatRun> ResolveChatRunAsync(AgentChatRoute route, CatalogItem[] models, CatalogItem[] agents, string profile,
-        Conversation conversation, List<UIMessagePart> activity, bool hasTools, Action<string> progress, CancellationToken token)
+        IEnumerable<UIMessage> history, List<UIMessagePart> activity, bool hasTools, Action<string> progress, CancellationToken token)
     {
         var source = _edition.Gateway;
         var endpoint = _preferences.DecisionEndpoint;
@@ -85,7 +86,7 @@ public sealed partial class MainWindow
                 var definitions = await Task.WhenAll(agents.Select(item => ReadChatAgentAsync(item.Id, token)));
                 var request = new DecisionRequest(endpoint, selector.Model, selector.Instructions,
                     agents.Select((item, i) => ChatDecisions.AgentOption(item, definitions[i])).ToArray(),
-                    ChatDecisions.ConversationInput(conversation.Messages));
+                    ChatDecisions.ConversationInput(history));
                 var result = await DecideAsync(DecisionKind.Agent, request);
                 var index = Array.FindIndex(agents, item => item.Id == result!.Choice);
                 choice = agents[index];
@@ -153,7 +154,7 @@ public sealed partial class MainWindow
         if (hosted is not null && settings is null)
             settings = hosted.Candidates.Select(item => ModelChatOptions(profile, route, item.Id, false)).FirstOrDefault(options => options is not null);
         if (routeSelector is not null && ChatDecisions.RouteRequest(endpoint, routeSelector.Model, routeSelector.Instructions,
-            route.Protocol, selected.Id, conversation.Messages, settings, hasTools) is { } routeRequest)
+            route.Protocol, selected.Id, history, settings, hasTools) is { } routeRequest)
         {
             progress("Choosing a route…");
             var result = await DecideAsync(DecisionKind.Route, routeRequest, allowFallback: true);
@@ -165,7 +166,7 @@ public sealed partial class MainWindow
         return new(route, originalProtocol, selected, agentKey, instructions, inline, settings, hosted);
 
         DecisionRequest ModelRequest(Selector selector, CatalogItem[] candidates, AppAgentDefinition? context = null) => new(endpoint,
-            selector.Model, selector.Instructions, candidates.Select(ChatDecisions.ModelOption).ToArray(), ChatDecisions.ConversationInput(conversation.Messages, context), context);
+            selector.Model, selector.Instructions, candidates.Select(ChatDecisions.ModelOption).ToArray(), ChatDecisions.ConversationInput(history, context), context);
 
         async Task<DecisionResult?> DecideAsync(DecisionKind kind, DecisionRequest request, bool allowFallback = false)
         {

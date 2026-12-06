@@ -55,6 +55,7 @@ internal static class ChatWire
         }
         if (protocol == ChatProtocol.ApiChat)
         {
+            ChatAttachmentWire.Validate(protocol, conversation.Messages);
             var messages = new List<UIMessage>();
             if (blocks.Count > 0)
                 messages.Add(new() { Id = "streaik-request-context", Role = Role.system,
@@ -74,25 +75,25 @@ internal static class ChatWire
             return LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
                 (part, message) => ReplayPart(part, protocol, message, model, localTools, replayTools), toolOutput);
 
-        var turns = conversation.Messages.Select(message => (message.Role, Text: string.Join("\n\n", message.Parts
-            .Where(p => ReplayPart(p, protocol, message, model, localTools, replayTools)).Select(p => PortableConversations.String(PortableConversations.Element(p), "text")))))
-            .Where(turn => turn.Text.Length > 0).ToArray();
-        var withContext = blocks.Select(block => (Role: Role.system, Text: block)).Concat(turns);
+        var turns = conversation.Messages.Select(message => (message.Role, Content: ChatAttachmentWire.NativeContent.From(message.Parts
+            .Where(p => ReplayPart(p, protocol, message, model, localTools, replayTools)))))
+            .Where(turn => turn.Content.HasContent).ToArray();
+        var withContext = blocks.Select(block => (Role: Role.system, Content: new ChatAttachmentWire.NativeContent(block, []))).Concat(turns);
         return protocol switch
         {
             ChatProtocol.Responses => new ResponseRequest { Model = model, Stream = true, Store = false, ToolChoice = choice,
                 Input = new ResponseInput(withContext.Select(turn => new ResponseInputMessage
-                    { Role = Enum.Parse<ResponseRole>(turn.Role.ToString(), ignoreCase: true), Content = new(turn.Text) })) },
+                    { Role = Enum.Parse<ResponseRole>(turn.Role.ToString(), ignoreCase: true), Content = turn.Content.ForResponses() })) },
             ChatProtocol.Messages => new MessagesRequest { Model = model, Stream = true, MaxTokens = 4096,
                 ToolChoice = choice is null ? null : new MessageToolChoice { Type = choice },
                 Messages = turns.Where(turn => turn.Role != Role.system).Select(turn => new MessageParam
-                    { Role = turn.Role.ToString(), Content = new MessagesContent(turn.Text) }).ToList(),
+                    { Role = turn.Role.ToString(), Content = turn.Content.ForMessages() }).ToList(),
                 System = withContext.Where(turn => turn.Role == Role.system).Select(turn => new MessageContentBlock
-                    { Type = "text", Text = turn.Text }).ToList() is { Count: > 0 } system ? new MessagesContent(system) : null },
+                    { Type = "text", Text = turn.Content.Text }).ToList() is { Count: > 0 } system ? new MessagesContent(system) : null },
             ChatProtocol.ChatCompletions => new ChatCompletionOptions { Model = model, Stream = true, ToolChoice = choice,
                 Store = blocks.Count > 0 ? false : null,
                 StreamOptions = conversation.Target == ChatTarget.Gateway ? new() { IncludeUsage = true } : null,
-                Messages = withContext.Select(turn => new ChatMessage { Role = turn.Role.ToString(), Content = turn.Text }) },
+                Messages = withContext.Select(turn => new ChatMessage { Role = turn.Role.ToString(), Content = turn.Content.ForCompletions() }) },
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))
         };
     }
@@ -100,14 +101,10 @@ internal static class ChatWire
     private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol, UIMessage message, string model, IReadOnlyList<LocalTool> tools, bool replayTools)
     {
         if (part.Type == "text") return true;
-        if (part.Type == "file" && protocol == ChatProtocol.ApiChat
-            && PortableConversations.String(PortableConversations.Element(part), "url")?.StartsWith("data:", StringComparison.OrdinalIgnoreCase) == true)
-            return true;
+        if (part.Type == "file") return message.Role == Role.user;
         if (LocalToolWire.IsInvocation(part))
             return replayTools && ChatDecisions.ActivityLabel(PortableConversations.Element(part)) is null
                 && LocalToolWire.Invocation(part) is { } invocation && LocalToolWire.Replay(protocol, message, invocation, model, tools);
-        if (part.Type == "file")
-            throw new ClientFailure("This chat contains file history this route cannot continue on Windows. You can still view or export it, or start a new chat.");
         return protocol == ChatProtocol.ApiChat && part.Type is "reasoning" or "source-url" or "source-document" or "step-start";
     }
 

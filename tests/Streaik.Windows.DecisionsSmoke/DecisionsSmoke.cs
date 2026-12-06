@@ -7,7 +7,9 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Media;
 using Streaik.Client;
+using Windows.Storage;
 
 namespace Streaik.Windows;
 
@@ -30,7 +32,7 @@ public partial class App : Application
             window.Activate();
             await window.RunDecisionsSmokeAsync();
             window.Close();
-            File.WriteAllText(result, "Grouped model picking, Decisions settings, composer badges and progress, and image decision/generation fixtures passed.");
+            File.WriteAllText(result, "Model picking, Decisions, chat attachments and progress, and image fixtures passed.");
             Environment.Exit(0);
         }
         catch (Exception error)
@@ -192,7 +194,8 @@ public sealed partial class MainWindow
         Check(_chatSpinner.IsActive && _chatProgressText.Text == "Choosing a model…"
             && _chatProgress.HorizontalAlignment == HorizontalAlignment.Center
             && _dock.Children.IndexOf(_chatProgress) + 1 == _dock.Children.IndexOf(_composerMeta)
-            && _dock.Children.IndexOf(_composerMeta) + 1 == _dock.Children.IndexOf(_prompt), "Centered progress and metadata should be above the prompt.");
+            && _dock.Children.IndexOf(_composerMeta) + 1 == _dock.Children.IndexOf(_attachmentStrip)
+            && _dock.Children.IndexOf(_attachmentStrip) + 1 == _dock.Children.IndexOf(_prompt), "Progress, metadata and attachments should be above the prompt.");
         var gate = _edition.HoldFirstDecision!;
         _edition.HoldFirstDecision = null;
         var heldReply = _edition.HoldReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -237,6 +240,72 @@ public sealed partial class MainWindow
         Check(_edition.Calls.Count == 8 && !_chatSpinner.IsActive && _chatProgress.Visibility == Visibility.Collapsed && _status == "Reply stopped.",
             "Stop must cancel the decision before dispatch and clear the progress row.");
         await CheckImagesAsync();
+        await CheckChatAttachmentsAsync();
+    }
+
+    private async Task CheckChatAttachmentsAsync()
+    {
+        StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
+        _preferences.DecisionEndpoint = DecisionEndpoint.Off;
+        _preferences.GatewayProtocol = ChatProtocol.ChatCompletions;
+        RefreshChatControls();
+        Check(_attachmentMenu is { IsEnabled: true, Flyout: MenuFlyout menu }
+            && menu.Items.OfType<MenuFlyoutItem>().Select(item => item.Text).SequenceEqual(new[] { "Add file…", "Add link…" })
+            && _dock.AllowDrop && _attachmentStrip.Visibility == Visibility.Collapsed, "The attachment menu or drop target is missing.");
+
+        var addLink = AddChatLinkAsync();
+        await WaitFor(() => _settingsDialog is { IsLoaded: true } dialog && PrimaryButton(dialog) is not null);
+        var linkDialog = _settingsDialog!;
+        var input = (TextBox)((StackPanel)linkDialog.Content).Children[0];
+        input.Text = "file:///C:/temp/example.html";
+        Invoke(PrimaryButton(linkDialog)!);
+        await WaitFor(() => ((StackPanel)linkDialog.Content).Children[1].Visibility == Visibility.Visible);
+        input.Text = "https://example.com/reference";
+        Invoke(PrimaryButton(linkDialog)!);
+        await addLink.WaitAsync(TimeSpan.FromSeconds(10));
+        Check(_attachmentStrip.Visibility == Visibility.Visible && _send.IsEnabled && _prompt.Text.Length == 0, "A link alone must enable send.");
+        Invoke((Button)_attachmentBadges.Children.Single());
+        await WaitFor(() => _attachmentStrip.Visibility == Visibility.Collapsed);
+        Check(!_send.IsEnabled, "Removing the only attachment should disable send.");
+
+        var directory = Directory.CreateTempSubdirectory("streaik-chat-drop-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "draft.html");
+            await File.WriteAllTextAsync(path, "<p>Document from Windows</p>");
+            var file = await StorageFile.GetFileFromPathAsync(path);
+            await LoadChatFilesAsync<StorageFile>(() => Task.FromResult<IReadOnlyList<StorageFile>>(new[] { file }));
+            Check(_send.IsEnabled && _attachmentBadges.Children.Count == 1, "A Windows StorageFile did not become a draft badge.");
+            var calls = _edition.Calls.Count;
+            await SendAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Check(_conversation.Messages.Count == 0 && _send.IsEnabled && _attachmentBadges.Children.Count == 1
+                && _edition.Calls.Count == calls && _status.Contains("does not support", StringComparison.Ordinal),
+                "An incompatible file should leave the draft intact without dispatching a request.");
+
+            var settings = BuildChatAttachmentSettings();
+            var toggle = settings.Children.OfType<ToggleSwitch>().Single();
+            Check(!toggle.IsOn, "Document conversion must be off by default.");
+            toggle.IsOn = true;
+            await WaitFor(() => _state.ReadPreferences().ConvertAttachmentsToText);
+            _preferences.GatewayProtocol = ChatProtocol.Responses;
+            await SendAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            var user = _conversation.Messages[0];
+            Check(_edition.Calls.Count == calls + 1 && _attachmentStrip.Visibility == Visibility.Collapsed
+                && ChatAttachments.ConvertedName(user.Parts.Single()) == "draft.html" && PortableConversations.Text(user).Length == 0,
+                "The attachment-only send did not convert the document, clear the draft, and dispatch a reply.");
+            await LoadChatFilesAsync<StorageFile>(() => Task.FromResult<IReadOnlyList<StorageFile>>(new[] { file }));
+            ResetConversation();
+            Check(_attachmentStrip.Visibility == Visibility.Collapsed && !_send.IsEnabled, "A draft attachment leaked into a new conversation.");
+        }
+        finally { directory.Delete(recursive: true); }
+
+        static Button? PrimaryButton(DependencyObject root)
+        {
+            if (root is Button { Name: "PrimaryButton" } primary) return primary;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+                if (PrimaryButton(VisualTreeHelper.GetChild(root, i)) is { } match) return match;
+            return null;
+        }
     }
 
     private async Task CheckImagesAsync()

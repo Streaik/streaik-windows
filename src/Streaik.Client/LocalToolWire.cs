@@ -50,7 +50,8 @@ internal static class LocalToolWire
         {
             var parts = message.Parts.Where(part => replay(part, message))
                 .Select(part => toolOutput is not null && IsInvocation(part) ? FilterPart(part, toolOutput) : part).ToArray();
-            var text = string.Join("\n\n", parts.Where(part => part.Type == "text").Select(PartText));
+            var content = ChatAttachmentWire.NativeContent.From(parts);
+            var text = content.Text;
             var calls = Invocations(parts).ToArray();
             var role = message.Role.ToString();
             if (message.Role == Role.system && protocol == ChatProtocol.Messages)
@@ -60,7 +61,7 @@ internal static class LocalToolWire
             }
             if (calls.Length == 0)
             {
-                if (text.Length != 0) messages.Add(TextMessage(role, text));
+                if (content.HasContent) messages.Add(new { role, content = content.ForProtocol(protocol) });
                 continue;
             }
             switch (protocol)

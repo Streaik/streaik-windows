@@ -359,6 +359,7 @@ public sealed partial class MainWindow : Window
                     ResetWelcome();
                     _conversation = entry;
                     RestoreChatMode(entry);
+                    ClearChatAttachments();
                     _prompt.Text = "";
                     RenderTurns();
                     ShowPage("chat");

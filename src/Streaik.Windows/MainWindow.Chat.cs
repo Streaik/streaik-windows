@@ -45,7 +45,7 @@ public sealed partial class MainWindow
 
     private static string? PartSummary(UIMessage message)
     {
-        var parts = message.Parts.Where(p => p.Type is not ("text" or "step-start") && (message.Role != Role.assistant
+        var parts = message.Parts.Where(p => p.Type is not ("text" or "step-start") && !(message.Role == Role.user && p.Type == "file") && (message.Role != Role.assistant
             || (p.Type is not ("reasoning" or "dynamic-tool") && !p.Type.StartsWith("tool-", StringComparison.Ordinal)))).ToArray();
         if (parts.Length == 0) return null;
         var types = parts.Select(p => p.Type == "file" ? "file" : p.Type.StartsWith("tool-", StringComparison.Ordinal) || p.Type == "dynamic-tool"
@@ -117,6 +117,7 @@ public sealed partial class MainWindow
         _dock.Children.Add(_notice);
         _dock.Children.Add(BuildChatProgress());
         _dock.Children.Add(BuildComposerMetadata());
+        _dock.Children.Add(BuildChatAttachmentStrip());
         _prompt = new TextBox { PlaceholderText = "Ask anything", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 170 };
         AutomationProperties.SetName(_prompt, "Ask anything");
         AutomationProperties.SetHelpText(_prompt, "Enter sends the message. Shift+Enter starts a new line.");
@@ -129,9 +130,7 @@ public sealed partial class MainWindow
 
         var toolbar = new Grid();
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        var attach = IconButton("Attachments are not available yet", Icon.Add);
-        attach.IsEnabled = false;
-        left.Children.Add(attach);
+        left.Children.Add(BuildChatAttachmentMenu());
         left.Children.Add(IconButton("Chat settings", Icon.Settings, async (_, _) => await ShowChatSettingsAsync()));
         toolbar.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
@@ -143,6 +142,7 @@ public sealed partial class MainWindow
         right.Children.Add(_stop);
         toolbar.Children.Add(right);
         _dock.Children.Add(toolbar);
+        EnableChatFileDrop(_dock);
         _chatBody.Children.Add(_dock);
 
         var disclaimer = new TextBlock { Text = $"{App.DisplayName} can make mistakes. Check important information.", TextWrapping = TextWrapping.Wrap,
@@ -168,8 +168,9 @@ public sealed partial class MainWindow
         AutomationProperties.SetHelpText(_model, caption);
         ToolTipService.SetToolTip(_model, $"{caption}\nGateway · /{_preferences.GatewayProtocol.Path()}");
         RefreshAgentChatControls(route, selected);
-        _send.IsEnabled = CanChangeConnection && ChatApi(route?.Target) is not null && (selected is not null || _agentMode && AgentChoices().Length > 1)
-            && !string.IsNullOrWhiteSpace(_prompt.Text);
+        RefreshChatAttachmentControls();
+        _send.IsEnabled = CanEditChatAttachments && ChatApi(route?.Target) is not null && (selected is not null || _agentMode && AgentChoices().Length > 1)
+            && (!string.IsNullOrWhiteSpace(_prompt.Text) || _chatAttachments.Count != 0);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
         RefreshComposerMetadata(route);
@@ -200,6 +201,7 @@ public sealed partial class MainWindow
         _chatAgentSelection = null;
         _selectedModelId = null;
         _conversation = new();
+        ClearChatAttachments();
         _prompt.Text = "";
         RenderTurns();
         RefreshChatControls();
@@ -245,9 +247,18 @@ public sealed partial class MainWindow
             SetMessageTime(label, timestamp);
             bubble.Children.Add(label);
         }
-        var text = BodyText(PortableConversations.Text(message));
-        text.IsTextSelectionEnabled = true;
-        bubble.Children.Add(new Border { Style = (Style)Application.Current.Resources["UserChatBubbleStyle"], Child = text });
+        if (PortableConversations.Text(message) is { Length: > 0 } prompt)
+        {
+            var text = BodyText(prompt);
+            text.IsTextSelectionEnabled = true;
+            bubble.Children.Add(new Border { Style = (Style)Application.Current.Resources["UserChatBubbleStyle"], Child = text });
+        }
+        foreach (var part in message.Parts)
+        {
+            if (ChatAttachments.DisplayName(part) is not { } name) continue;
+            bubble.Children.Add(new Border { Style = (Style)Application.Current.Resources["ChatBadgeStyle"],
+                HorizontalAlignment = HorizontalAlignment.Right, Child = AttachmentBadgeContent(name, Icon.Attach) });
+        }
         if (PartSummary(message) is { } other) bubble.Children.Add(BodyText(other));
         row.Children.Add(bubble);
         _turns.Children.Add(row);
@@ -282,7 +293,9 @@ public sealed partial class MainWindow
     {
         if (!CanChangeConnection || !_send.IsEnabled || ActiveChatRoute is not { } route || _edition.Profile is not { } profile) return;
         var input = _prompt.Text.Trim();
-        if (input.Length == 0) return;
+        var attachments = _chatAttachments.ToArray();
+        if (input.Length == 0 && attachments.Length == 0) return;
+        var convert = _preferences.ConvertAttachmentsToText;
 
         var conversation = _conversation;
         var modelChoices = ModelChoices();
@@ -300,12 +313,8 @@ public sealed partial class MainWindow
         ReplyView? output = null;
         var completed = false;
         var runningLocalTool = false;
-        var messageSent = PortableConversations.TextMessage(Role.user, input, timestamp: sentAt);
-        conversation.Messages.Add(messageSent);
-        _prompt.Text = "";
-        AppendUserTurn(messageSent);
-        PlaceComposer();
-        FollowTranscript();
+        var committed = false;
+        _prompt.IsReadOnly = true;
         SetStatus("");
         RefreshChatControls();
         _refreshSettingsConnectionActions?.Invoke();
@@ -314,9 +323,25 @@ public sealed partial class MainWindow
         var renderQueued = false;
         try
         {
-            run = await ResolveChatRunAsync(route, modelChoices, agentChoices, profile, conversation, decisions,
+            if (attachments.Length != 0) SetChatProgress("Preparing attachments…");
+            List<UIMessagePart> parts = attachments.Length == 0 ? [new TextUIPart { Text = input }] : await Task.Run(
+                () => ChatAttachments.PrepareAsync(input, attachments, convert, token.Token), token.Token);
+            var messageSent = PortableConversations.Message(Role.user, parts, timestamp: sentAt);
+            var history = conversation.Messages.Append(messageSent);
+            run = await ResolveChatRunAsync(route, modelChoices, agentChoices, profile, history, decisions,
                 _preferences.ToolChoice != ChatToolChoice.None && tools.Count > 0, SetChatProgress, token.Token);
             if (ChatApi(run.Route.Target) is not { } api) throw new ClientFailure("The selected chat route is unavailable.");
+            ChatAttachments.ValidateForRoute(run.Route.Protocol, history);
+            token.Token.ThrowIfCancellationRequested();
+            conversation.Messages.Add(messageSent);
+            committed = true;
+            ClearChatAttachments();
+            _prompt.Text = "";
+            _prompt.IsReadOnly = false;
+            AppendUserTurn(messageSent);
+            displayedMessages = conversation.Messages.Count;
+            PlaceComposer();
+            FollowTranscript();
             var context = _activeRequestContext = CaptureContext(run.Route.Target);
             answer = run.Hosted is null ? run.Model : null;
             assembler = new(answer, run.Route.Target, sentAt);
@@ -338,32 +363,31 @@ public sealed partial class MainWindow
         catch (Exception) when (_closed) { }
         finally
         {
-            if (assembler is null && decisions.Count != 0)
-            {
-                assembler = new(null, conversation.Target, sentAt);
-                for (var i = decisions.Count - 1; i >= 0; i--) assembler.PrependDecision(decisions[i]);
-            }
-            if (run?.Hosted is { } selection && answer is null && !token.IsCancellationRequested)
+            if (committed && run?.Hosted is { } selection && answer is null && !token.IsCancellationRequested)
                 assembler?.PrependDecision(ChatDecisions.Activity(DecisionKind.Model, selection.Request, null));
-            var message = assembler?.Snapshot(completed);
+            var message = committed ? assembler?.Snapshot(completed) : null;
             var following = !_closed && IsFollowingTranscript();
             if (!_closed && output is not null) ShowFinishedRounds();
-            if (answer is null && firstTurn) conversation.RememberChatCandidates(modelIds, agentKeys);
-            if (message is { Parts.Count: > 0 }) conversation.Messages.Add(message);
-            conversation.Updated = DateTimeOffset.UtcNow;
             var saved = false;
-            try { _state.Save(profile, conversation); saved = true; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            { if (!_closed) SetStatus("Windows could not save this conversation."); }
+            if (committed)
+            {
+                if (answer is null && firstTurn) conversation.RememberChatCandidates(modelIds, agentKeys);
+                if (message is { Parts.Count: > 0 }) conversation.Messages.Add(message);
+                conversation.Updated = DateTimeOffset.UtcNow;
+                try { _state.Save(profile, conversation); saved = true; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                { if (!_closed) SetStatus("Windows could not save this conversation."); }
+            }
             token.Dispose();
             _turn = null;
             _activeRequestContext = null;
             _liveComposerReply = null;
             if (!_closed)
             {
+                _prompt.IsReadOnly = false;
                 SetChatProgress(null);
                 _refreshImagePage?.Invoke();
-                if (message is not { Parts.Count: > 0 })
+                if (committed && message is not { Parts.Count: > 0 })
                 {
                     if (output is not null)
                     {
@@ -376,7 +400,7 @@ public sealed partial class MainWindow
                         UpdateReply(last, previous, live: false, foldTrailing: true);
                     else if (completed) SetStatus("The service finished without a reply.");
                 }
-                else UpdateReply(output ?? AppendReply(conversation.Target, null, null), message, live: false, foldTrailing: true);
+                else if (message is { Parts.Count: > 0 }) UpdateReply(output ?? AppendReply(conversation.Target, null, null), message, live: false, foldTrailing: true);
                 if (following) FollowTranscript();
                 RefreshHistory();
                 RefreshChatControls();
