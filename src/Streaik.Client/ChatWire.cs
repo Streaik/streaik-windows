@@ -21,22 +21,36 @@ internal static class ChatWire
         "headers", "openai", "providerMetadata"
     };
 
+    private static readonly HashSet<string> OwnedMessagesFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "model", "messages", "system", "stream", "tools", "tool_choice", "authorization", "api_key", "apikey", "x-api-key",
+        "headers", "anthropic-version", "anthropic-beta", "anthropic", "providerMetadata", "additionalProperties"
+    };
+
     public static object WithProviderSettings(object payload, ChatProtocol protocol, ChatProviderRequest provider)
     {
         if (payload is ChatRequest chat)
         {
-            chat.ProviderMetadata = new() { [provider.Provider] = provider.Options };
+            chat.ProviderMetadata ??= new();
+            chat.ProviderMetadata[provider.Provider] = provider.Options;
             return chat;
         }
-        if (protocol != ChatProtocol.Responses) return payload;
+        if (protocol is not (ChatProtocol.Responses or ChatProtocol.Messages)) return payload;
 
         var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
+        var messages = protocol == ChatProtocol.Messages;
+        var owned = messages ? OwnedMessagesFields : OwnedResponsesFields;
         foreach (var property in provider.Options.EnumerateObject())
-            if (!OwnedResponsesFields.Contains(property.Name)) body[property.Name] = JsonNode.Parse(property.Value.GetRawText());
-        if (provider.Options.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array)
+            if (!owned.Contains(property.Name)) body[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        var toolsDisabled = messages && body["tool_choice"] is JsonObject choice && (string?)choice["type"] == "none";
+        if (!toolsDisabled && provider.Options.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array
+            && tools.GetArrayLength() > 0)
         {
             if (body["tools"] is not JsonArray existing) body["tools"] = existing = new();
-            foreach (var tool in tools.EnumerateArray()) existing.Add(JsonNode.Parse(tool.GetRawText()));
+            var names = messages ? existing.OfType<JsonObject>().Select(tool => (string?)tool["name"]).OfType<string>().ToHashSet(StringComparer.Ordinal) : null;
+            foreach (var tool in tools.EnumerateArray())
+                if (names is null || tool.ValueKind != JsonValueKind.Object || PortableConversations.String(tool, "name") is not { } name
+                    || !names.Contains(name)) existing.Add(JsonNode.Parse(tool.GetRawText()));
         }
         return body;
     }

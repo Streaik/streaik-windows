@@ -106,7 +106,8 @@ public sealed partial class MainWindow
                 SetStatusText(status, null);
                 try
                 {
-                    var updated = new SkillDraft(name.Text, description.Text, instructions.Text, license.Text, compatibility.Text, tools.Text, files);
+                    var updated = new SkillDraft(name.Text, description.Text, instructions.Text, license.Text, compatibility.Text, tools.Text, files)
+                        { Metadata = draft?.Metadata };
                     await change(skills => LocalSkills.SaveVersion(skills, updated, skill?.Id));
                     saved = true;
                 }
@@ -154,22 +155,22 @@ public sealed partial class MainWindow
 
     private Task ShowLocalSkillDetailsAsync(LocalSkill initial, ChangeSkills change)
     {
+        if (!CanShowSettings) return Task.CompletedTask;
         var skill = initial;
-        var general = new StackPanel { Spacing = 10 };
-        var markdown = new StackPanel { Spacing = 8 };
-        var resources = new StackPanel { Spacing = 8 };
-        var versions = new StackPanel { Spacing = 10 };
-        var select = new ComboBox { Header = "Version", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var general = SettingsPanel("General");
+        var versions = SettingsPanel("Versions");
+        var manifest = SettingsPanel("SKILL.md");
+        var select = SkillVersionSelector();
         var versionInfo = BodyText("");
-        var setDefault = new Button { Content = "Make default" };
+        var setDefault = new Button { Content = "Set as default" };
         var status = SkillsStatus();
+        ContentDialog? dialog = null;
         var busy = false;
 
         versions.Children.Add(select);
         versions.Children.Add(versionInfo);
         versions.Children.Add(setDefault);
-        var tabs = TopSections("Local skill details",
-            [("General", general), ("SKILL.md", markdown), ("Files", resources), ("Versions", versions)]);
+        var tabs = SkillDetailSections(general, versions, manifest);
         select.SelectionChanged += (_, _) => { SetStatusText(status, null); RenderSelected(); };
         Populate(skill.DefaultVersion);
 
@@ -191,8 +192,11 @@ public sealed partial class MainWindow
             finally { busy = false; select.IsEnabled = true; RenderSelected(); }
         };
 
-        return ShowSettingsDialogAsync(initial.Current.Draft.Name, SkillDialogBody(status, tabs), 660, 430,
-            modal => modal.Closing += (_, args) => args.Cancel = busy);
+        return ShowSettingsDialogAsync(initial.Current.Draft.Name, SkillDialogBody(status, tabs), 720, 460, modal =>
+        {
+            dialog = modal;
+            modal.Closing += (_, args) => args.Cancel = busy;
+        });
 
         void Populate(int selected)
         {
@@ -209,20 +213,16 @@ public sealed partial class MainWindow
         {
             if (select.SelectedItem is not ComboBoxItem { Tag: SkillVersion version }) return;
             var draft = version.Draft;
-            general.Children.Clear(); markdown.Children.Clear(); resources.Children.Clear();
-            Detail(general, "Name", draft.Name);
-            Detail(general, "Description", draft.Description);
-            Detail(general, "License", draft.License);
-            Detail(general, "Compatibility", draft.Compatibility);
-            Detail(general, "Allowed tools", draft.AllowedTools);
-            Detail(markdown, "Markdown instructions", draft.Instructions.Length == 0 ? "No instructions." : draft.Instructions);
-            foreach (var file in draft.Files.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase))
-            {
-                var text = BodyText(FileLabel(file));
-                text.IsTextSelectionEnabled = true;
-                resources.Children.Add(text);
-            }
-            if (draft.Files.Length == 0) resources.Children.Add(BodyText("No resource files in this version."));
+            if (dialog is not null) dialog.Title = draft.Name;
+            general.Children.Clear();
+            SkillDetailField(general, "Description", draft.Description);
+            SkillDetailField(general, "License", draft.License);
+            SkillDetailField(general, "Compatibility", draft.Compatibility);
+            SkillDetailField(general, "Allowed tools", draft.AllowedTools);
+            if (draft.Metadata is { Count: > 0 } metadata)
+                SkillDetailField(general, "Metadata", string.Join('\n', metadata.Select(field => $"{field.Key}: {field.Value}")));
+            manifest.Children.Clear();
+            AddManifestPreview(manifest, draft);
             versionInfo.Text = $"Saved {version.Created.ToLocalTime():g}";
             setDefault.IsEnabled = !busy && version.Number != skill.DefaultVersion;
         }
@@ -278,14 +278,5 @@ public sealed partial class MainWindow
         return body;
     }
 
-    private static void Detail(Panel panel, string label, string value)
-    {
-        if (value.Length == 0) return;
-        var text = BodyText(value);
-        text.IsTextSelectionEnabled = true;
-        panel.Children.Add(Section(label));
-        panel.Children.Add(text);
-    }
-
-    private static string FileLabel(SkillResource file) => $"{file.Path} · {file.Data.Length:N0} bytes";
+    private static string FileLabel(SkillResource file) => $"{file.Path} ({file.Data.Length:N0} bytes)";
 }

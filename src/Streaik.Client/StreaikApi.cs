@@ -38,7 +38,7 @@ public sealed class ClientFailure(string message) : Exception(message);
 public sealed record CentralSkill(string Id, string Name, string Description, string? DefaultVersion, string? LatestVersion);
 public sealed record CentralSkillPage(IReadOnlyList<CentralSkill> Skills, string? NextCursor);
 
-public sealed class StreaikApi(HttpClient http, Uri root,
+public sealed partial class StreaikApi(HttpClient http, Uri root,
     Func<HttpRequestMessage, ApiAccess, CancellationToken, ValueTask> authenticate)
 {
     public async Task<IReadOnlyList<CatalogItem>> CatalogAsync(CancellationToken cancellationToken)
@@ -131,21 +131,8 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
         var token = deadline.Token;
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, $"v1/skills/{provider}/{Uri.EscapeDataString(skill)}/content"));
-        request.Headers.Accept.ParseAdd("application/zip");
-        using var response = await SendAsync(request, new(ApiOperation.Skill, Provider: provider), token);
-        if (response.Content.Headers.ContentType?.MediaType != "application/zip" || response.Content.Headers.ContentLength > LocalSkills.BundleLimit)
-            throw new ClientFailure("The gateway did not return a supported skill ZIP.");
         using var archive = new MemoryStream();
-        using var stream = await response.Content.ReadAsStreamAsync(token);
-        var buffer = new byte[64 * 1024];
-        int count;
-        while ((count = await stream.ReadAsync(buffer.AsMemory(), token)) > 0)
-        {
-            if (archive.Length + count > LocalSkills.BundleLimit) throw new ClientFailure("The skill ZIP exceeds 16 MiB.");
-            archive.Write(buffer, 0, count);
-        }
-        archive.Position = 0;
+        await DownloadSkillArchiveAsync(entry.Id, null, archive, token);
         return await OpenAIShellSkills.InlineCentralAsync(archive, token);
     }
 
@@ -182,12 +169,13 @@ public sealed class StreaikApi(HttpClient http, Uri root,
             var hosted = round == 0 ? hostedSelection : null;
             CatalogItem? winner = null;
             var requestOptions = provider;
-            if (hosted is not null && protocol == ChatProtocol.ApiChat && requestOptions is null)
-                requestOptions = candidateOptions!.Values.FirstOrDefault(options => options is not null);
             if (hosted is not null && protocol == ChatProtocol.Responses && hosted.Candidates.Any(candidate =>
                 ChatProviderSettings.ProviderId(candidate.Id) != ChatProviderSettings.ProviderId(model.Id))) requestOptions = null;
+            var offeredOptions = hosted is not null && protocol == ChatProtocol.ApiChat
+                ? candidateOptions!.Values.OfType<ChatProviderRequest>().DistinctBy(options => options.Provider).ToArray()
+                : requestOptions is null ? [] : new[] { requestOptions };
             await foreach (var delta in StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress,
-                inlineAgent, requestOptions, hosted, ReportWinner))
+                inlineAgent, offeredOptions, hosted, ReportWinner))
                 yield return delta;
 
             if (hosted is not null && winner is null)
@@ -241,11 +229,11 @@ public sealed class StreaikApi(HttpClient http, Uri root,
     private async IAsyncEnumerable<string> StreamRoundAsync(ChatProtocol protocol, CatalogItem model, Conversation conversation,
         [EnumeratorCancellation] CancellationToken token, RequestContext? context, ReplyAccumulator? reply, string? instructions,
         ChatToolChoice toolChoice, IReadOnlyList<LocalTool> tools, NativeToolCalls? native, ToolOutputPreferences? toolOutput, Action? onProgress,
-        AppAgentDefinition? inlineAgent, ChatProviderRequest? provider, HostedModelSelection? hosted,
+        AppAgentDefinition? inlineAgent, IReadOnlyList<ChatProviderRequest> providers, HostedModelSelection? hosted,
         Action<CatalogItem> onModelSelected)
     {
         var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput, replayTools: hosted is null);
-        if (provider is not null) payload = ChatWire.WithProviderSettings(payload, protocol, provider);
+        foreach (var provider in providers) payload = ChatWire.WithProviderSettings(payload, protocol, provider);
         if (hosted is not null) payload = hosted.AddTo(payload, protocol);
         if (inlineAgent is not null)
         {
@@ -259,8 +247,9 @@ public sealed class StreaikApi(HttpClient http, Uri root,
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)
         };
         request.Headers.Accept.ParseAdd("text/event-stream");
-        if (provider?.Headers is { } headers)
-            foreach (var (name, value) in headers) request.Headers.Add(name, value);
+        foreach (var provider in providers)
+            if (provider.Headers is { } headers)
+                foreach (var (name, value) in headers) request.Headers.Add(name, value);
         var access = hosted is null ? new ApiAccess(ApiOperation.Chat, model)
             : new(ApiOperation.Decision, Provider: ChatDecisions.QualifiedProvider(hosted.Request.Model), CandidateProviders: hosted.Candidates
                 .Select(candidate => ChatDecisions.QualifiedProvider(candidate.Id)!).Distinct(StringComparer.Ordinal).ToArray());
@@ -338,6 +327,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         throw new ClientFailure(status switch
         {
             401 or 403 => "The service refused access. Check the selected provider key or Microsoft account.",
+            404 or 405 or 501 when access.Operation == ApiOperation.Skill => "The skill or this operation is unavailable on this provider.",
             404 or 405 or 501 => "The selected model or route is unavailable on this service.",
             400 or 422 when access.Operation == ApiOperation.Image => $"The service rejected the image request (HTTP {status}). Check the selected route, model, and image settings.",
             413 when access.Operation == ApiOperation.Image => "The service rejected the attachment size. Try smaller reference images.",

@@ -105,9 +105,140 @@ internal static class ChatProviderChecks
             }
 
             Require(JsonNode.DeepEquals(untouched, options), "Persistence or request preparation mutated the draft.");
+            await CheckAnthropicAsync(state);
             await CheckSkillsAsync();
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    private static async Task CheckAnthropicAsync(LocalState state)
+    {
+        const string profile = "anthropic-profile";
+        var model = new CatalogItem("anthropic/test", "Fixture", null, ["anthropic"], "language");
+        var options = JsonNode.Parse("""
+            {
+              "Anthropic-Version":" 2023-06-01 ", "ANTHROPIC-BETA":"manual-beta, advisor-tool-2026-03-01, manual-beta",
+              "max_tokens":6144, "cache_control":{"type":"ephemeral","ttl":"1h"},
+              "thinking":{"type":"adaptive","block_binding":{"prefix_mismatch_behavior":"drop_block"}},
+              "output_config":{"task_budget":{"type":"tokens","total":5000},"format":null},
+              "budget":{"type":"limit","max_list_cost":{"amount":"125","currency":"USD"}},
+              "container":{"skills":[{"type":"anthropic","skill_id":"pdf","version":"latest"}]},
+              "context_management":{"edits":[{"type":"clear_tool_uses_20250919","clear_tool_inputs":false}]},
+              "future_option":{"MixedCase":[null,0,false,{}]},
+              "MODEL":"not-selected", "stream":false, "messages":[], "system":[], "tool_choice":{"type":"any"}, "headers":{},
+              "tools":[
+                {"type":"custom","name":"local_chart_instructions","input_schema":{"type":"object"}},
+                {"type":"web_fetch_20260318","name":"web_fetch","citations":{"enabled":false}},
+                {"type":"advisor_20260301","name":"advisor","model":"claude-sonnet-5-5"}
+              ]
+            }
+            """)!.AsObject();
+        state.SaveChatProviderSettings(profile, new() { ["anthropic"] = options });
+        var saved = state.ReadChatProviderSettings(profile);
+        Require(JsonNode.DeepEquals(options, saved["anthropic"]) && state.ReadChatProviderSettings("profile-one").ContainsKey("openai"),
+            "Anthropic preferences did not round-trip as native JSON or changed another profile.");
+        var fresh = state.ReadChatProviderSettings("unconfigured");
+        Require(fresh.Count == 0, "Anthropic defaults should not be persisted.");
+
+        foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.Messages })
+        {
+            await Send(protocol, ChatTarget.Gateway, model, null, async request =>
+            {
+                var body = await Body(request);
+                var native = protocol == ChatProtocol.ApiChat ? body["providerMetadata"]?["anthropic"]?.AsObject() : body;
+                Require(request.Headers.GetValues("anthropic-version").Single() == "2026-10-21"
+                    && !request.Headers.Contains("anthropic-beta") && (int?)native?["max_tokens"] == 128000,
+                    "A fresh Anthropic request must carry the two Web defaults.");
+                var optionNames = protocol == ChatProtocol.ApiChat ? native!.Select(entry => entry.Key)
+                    : native!.Select(entry => entry.Key).Except(["model", "messages", "system", "stream"]);
+                Require(optionNames.SequenceEqual(["max_tokens"]), "Unexpected defaults on a fresh Anthropic request.");
+            });
+
+            await Send(protocol, ChatTarget.Gateway, model, saved, async request =>
+            {
+                Require(request.Headers.GetValues("anthropic-version").Single() == "2023-06-01"
+                    && request.Headers.GetValues("anthropic-beta").Single() == "manual-beta,advisor-tool-2026-03-01,context-management-2025-06-27",
+                    "Saved and feature-required Anthropic headers were not combined correctly.");
+                var body = await Body(request);
+                var native = protocol == ChatProtocol.ApiChat ? body["providerMetadata"]!["anthropic"]!.AsObject() : body;
+                Require(!native.Any(entry => entry.Key.StartsWith("anthropic-", StringComparison.OrdinalIgnoreCase)), "HTTP headers escaped into the native body.");
+                foreach (var field in new[] { "max_tokens", "cache_control", "thinking", "output_config", "budget", "container", "context_management", "future_option" })
+                    Require(JsonNode.DeepEquals(options[field], native[field]), "Changed Anthropic field: " + field);
+                Require((string?)body["model"] == model.Id && body["messages"]!.AsArray().Count > 0, "Provider settings changed routing or replaced the conversation.");
+                if (protocol == ChatProtocol.Messages)
+                {
+                    var tools = body["tools"]!.AsArray();
+                    Require((bool?)body["stream"] == true && !body.ContainsKey("MODEL") && !body.ContainsKey("headers")
+                        && body["tool_choice"] is null && body["providerMetadata"] is null && body["system"]!.AsArray().Count > 0,
+                        "Native Messages settings replaced application-owned fields.");
+                    Require(tools.Count == 3 && tools[0]?["input_schema"] is not null && JsonNode.DeepEquals(tools[2], options["tools"]![2]),
+                        "Native tools did not merge behind existing local definitions.");
+                }
+                else Require(JsonNode.DeepEquals(native["tools"], options["tools"]), "The API Chat envelope lost native tool options.");
+            }, localTools: true);
+        }
+
+        await Send(ChatProtocol.Messages, ChatTarget.Gateway, model, saved, async request =>
+        {
+            var body = await Body(request);
+            Require(body["tools"] is null && (string?)body["tool_choice"]?["type"] == "none", "The provider form bypassed tool choice.");
+        }, toolChoice: ChatToolChoice.None);
+
+        var compaction = new JsonObject { ["compaction"] = new JsonObject { ["type"] = "summarize" } };
+        await Send(ChatProtocol.ApiChat, ChatTarget.Gateway, model, new Dictionary<string, JsonObject> { ["anthropic"] = compaction }, request =>
+        {
+            Require(request.Headers.GetValues("anthropic-beta").Single() == "compact-2026-09-04", "Compaction beta was not derived.");
+            return Task.CompletedTask;
+        });
+
+        foreach (var (target, protocol, selected) in new[]
+        {
+            (ChatTarget.Gateway, ChatProtocol.ApiChat, model with { Id = "other/test" }),
+            (ChatTarget.Agents, ChatProtocol.ApiChat, model),
+            (ChatTarget.Gateway, ChatProtocol.Responses, model),
+            (ChatTarget.Gateway, ChatProtocol.ChatCompletions, model)
+        })
+            await Send(protocol, target, selected, saved, async request =>
+            {
+                var body = await Body(request);
+                Require(!request.Headers.Contains("anthropic-version") && !request.Headers.Contains("anthropic-beta")
+                    && body["providerMetadata"] is null && body["cache_control"] is null, "Anthropic settings leaked outside supported Gateway routes.");
+            });
+
+        var routes = ChatDecisions.RouteRequest(DecisionEndpoint.V1, "fixture/router", "Choose", ChatProtocol.ApiChat,
+            model.Id, [], saved, localTools: false);
+        Require(routes?.Choices.Select(choice => choice.Value).SequenceEqual(["/api/chat", "/v1/messages"]) == true,
+            "The route picker could discard saved Anthropic settings.");
+
+        Require(JsonNode.DeepEquals(options, saved["anthropic"]), "Request assembly mutated saved Anthropic options.");
+        state.SaveChatProviderSettings(profile, []);
+        var reset = state.ReadChatProviderSettings(profile);
+        Require(reset.Count == 0, "Reset saved default Anthropic overrides.");
+        await Send(ChatProtocol.ApiChat, ChatTarget.Gateway, model, reset, async request =>
+        {
+            var body = await Body(request);
+            Require((int?)body["providerMetadata"]?["anthropic"]?["max_tokens"] == 128000
+                && request.Headers.GetValues("anthropic-version").Single() == "2026-10-21" && !request.Headers.Contains("anthropic-beta"),
+                "Reset did not restore the two request defaults.");
+        });
+
+        static async Task<JsonObject> Body(HttpRequestMessage request) => JsonNode.Parse(await request.Content!.ReadAsStringAsync())!.AsObject();
+
+        async Task Send(ChatProtocol protocol, ChatTarget target, CatalogItem selected, IReadOnlyDictionary<string, JsonObject>? settings,
+            Func<HttpRequestMessage, Task> inspect, bool localTools = false, ChatToolChoice toolChoice = ChatToolChoice.Automatic)
+        {
+            var conversation = new Conversation { Target = target, Messages = [PortableConversations.TextMessage(Role.user, "test")] };
+            using var http = new HttpClient(new Handler(async (request, _) =>
+            {
+                Require(request.RequestUri!.AbsolutePath == "/" + protocol.Path(), "Anthropic options changed the route.");
+                await inspect(request);
+                return Sse(protocol);
+            }));
+            var api = new StreaikApi(http, new Uri("https://fixture.invalid/"), (_, _, _) => ValueTask.CompletedTask);
+            await foreach (var _ in api.StreamChatAsync(protocol, selected, conversation, default, instructions: "test instructions",
+                toolChoice: toolChoice, providerSettings: settings, tools: localTools ? LocalPlugins.Enabled(["local-charts"]) : null,
+                toolContext: localTools ? new([selected], state, profile, conversation.Id, (_, _) => Task.FromResult(false)) : null)) { }
+        }
     }
 
     private static async Task CheckSkillsAsync()

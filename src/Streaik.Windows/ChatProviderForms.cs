@@ -22,7 +22,8 @@ internal static class ChatProviderForms
 {
     private static readonly Dictionary<string, ChatProviderFormRegistration> Forms = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["openai"] = new("OpenAI", context => new OpenAIChatSettingsForm(context))
+        ["openai"] = new("OpenAI", context => new OpenAIChatSettingsForm(context)),
+        ["anthropic"] = new("Anthropic", context => new AnthropicChatSettingsForm(context))
     };
 
     public static ChatProviderFormRegistration? Find(string provider) => Forms.GetValueOrDefault(provider);

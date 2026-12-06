@@ -212,6 +212,7 @@ ComposerChecks.Run();
 await ImageChecks.RunAsync(token);
 await AgentChatChecks.RunAsync(token);
 await DecisionChecks.RunAsync(token);
+await SkillImportChecks.RunAsync(token);
 
 using (var http = new HttpClient(new FakeHandler((request, _) =>
 {

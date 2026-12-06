@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.IO.Hashing" Version="10.0.12" />
+    <PackageReference Include="YamlDotNet" Version="18.1.0" />
     <ProjectReference Include="../../../streaik-chat-completions/src/Streaik.ChatCompletions/Streaik.ChatCompletions.csproj" />
     <ProjectReference Include="../../../streaik-decoders/src/Streaik.Decoders/Streaik.Decoders.csproj" />
     <ProjectReference Include="../../../streaik-messages/src/Streaik.Messages/Streaik.Messages.csproj" />

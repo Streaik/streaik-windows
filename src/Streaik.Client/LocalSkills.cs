@@ -1,13 +1,17 @@
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using YamlDotNet.Core;
+using YamlDotNet.Serialization;
 
 namespace Streaik.Client;
 
 public sealed record SkillResource(string Path, byte[] Data);
 public sealed record SkillDraft(string Name, string Description, string Instructions, string License, string Compatibility,
-    string AllowedTools, SkillResource[] Files);
+    string AllowedTools, SkillResource[] Files)
+{
+    public Dictionary<string, string>? Metadata { get; init; }
+}
 public sealed record SkillVersion(int Number, DateTimeOffset Created, SkillDraft Draft);
 public sealed record LocalSkill(Guid Id, int DefaultVersion, SkillVersion[] Versions)
 {
@@ -19,14 +23,18 @@ public static partial class LocalSkills
 {
     public const int ManifestLimit = 256 * 1024;
     public const int BundleLimit = 16 * 1024 * 1024;
+    private static readonly ISerializer ManifestYaml = new SerializerBuilder().DisableAliases()
+        .WithDefaultScalarStyle(ScalarStyle.DoubleQuoted).Build();
 
     [GeneratedRegex("\\A[a-z0-9]+(?:-[a-z0-9]+)*\\z", RegexOptions.CultureInvariant)]
     private static partial Regex SkillName();
 
+    internal static bool IsName(string name) => name.Length <= 64 && SkillName().IsMatch(name);
+
     public static SkillDraft Validate(SkillDraft draft)
     {
         var name = draft.Name.Trim();
-        if (name.Length > 64 || !SkillName().IsMatch(name))
+        if (!IsName(name))
             throw new ClientFailure("Use a name of 1–64 lowercase letters, numbers, and single hyphens.");
         var description = draft.Description.Trim();
         if (description.Length == 0 || description.EnumerateRunes().Count() > 1024)
@@ -34,6 +42,8 @@ public static partial class LocalSkills
         var compatibility = draft.Compatibility.Trim();
         if (compatibility.EnumerateRunes().Count() > 500)
             throw new ClientFailure("Compatibility must be at most 500 characters.");
+        if (draft.Metadata?.Values.Any(value => value is null) == true)
+            throw new ClientFailure("Metadata must map text keys to text values.");
         var result = draft with { Name = name, Description = description, Instructions = draft.Instructions.Trim(),
             License = draft.License.Trim(), Compatibility = compatibility, AllowedTools = draft.AllowedTools.Trim() };
 
@@ -43,32 +53,30 @@ public static partial class LocalSkills
         return result;
     }
 
-    internal static string Manifest(SkillDraft draft)
+    public static string Manifest(SkillDraft draft)
     {
-        // JSON-quoted scalars are valid YAML.
-        var manifest = new StringBuilder("---\n");
-        void Field(string key, string value) => manifest.Append(key).Append(": ").Append(JsonSerializer.Serialize(value)).Append('\n');
-        Field("name", draft.Name);
-        Field("description", draft.Description);
-        if (draft.License.Length > 0) Field("license", draft.License);
-        if (draft.Compatibility.Length > 0) Field("compatibility", draft.Compatibility);
-        if (draft.AllowedTools.Length > 0) Field("allowed-tools", draft.AllowedTools);
-        manifest.Append("---\n");
-        if (draft.Instructions.Length > 0) manifest.Append('\n').Append(draft.Instructions).Append('\n');
-        return manifest.ToString();
+        var fields = new Dictionary<string, object> { ["name"] = draft.Name, ["description"] = draft.Description };
+        if (draft.License.Length > 0) fields["license"] = draft.License;
+        if (draft.Compatibility.Length > 0) fields["compatibility"] = draft.Compatibility;
+        if (draft.Metadata is not null) fields["metadata"] = draft.Metadata;
+        if (draft.AllowedTools.Length > 0) fields["allowed-tools"] = draft.AllowedTools;
+        var frontmatter = ManifestYaml.Serialize(fields).ReplaceLineEndings("\n");
+        return $"---\n{frontmatter}---\n" + (draft.Instructions.Length > 0 ? $"\n{draft.Instructions}\n" : "");
     }
 
     public static string ResourcePath(string path)
     {
         path = path.Trim();
-        var segments = path.Split('/');
-        if (path.Length > 512 || path.Any(c => char.IsControl(c) || c is '\\' or ':' or '<' or '>' or '"' or '|' or '?' or '*')
-            || segments.Any(segment => string.IsNullOrWhiteSpace(segment) || segment.EndsWith('.') || segment.EndsWith(' ')))
+        if (!IsSafePath(path))
             throw new ClientFailure("Use a safe path relative to the skill folder, such as references/guide.md.");
-        if (segments[^1].Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
+        if (path.Split('/')[^1].Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
             throw new ClientFailure("Edit the manifest in the SKILL.md tab.");
         return path;
     }
+
+    internal static bool IsSafePath(string path) => path.Length <= 512 && path == path.Trim()
+        && !path.Any(c => char.IsControl(c) || c is '\\' or ':' or '<' or '>' or '"' or '|' or '?' or '*')
+        && path.Split('/').All(segment => !string.IsNullOrWhiteSpace(segment) && !segment.EndsWith('.') && !segment.EndsWith(' '));
 
     public static void ValidateResources(IReadOnlyList<SkillResource> files, long manifestSize = 0)
     {
@@ -97,6 +105,20 @@ public static partial class LocalSkills
         var number = checked(skill.Versions.Max(v => v.Number) + 1);
         return skills.Select(item => item.Id == id ? item with { DefaultVersion = number,
             Versions = [.. item.Versions, new(number, now, draft)] } : item).ToArray();
+    }
+
+    public static LocalSkill[] Import(IReadOnlyList<LocalSkill> skills, IReadOnlyList<SkillDraft> drafts)
+    {
+        var names = skills.Select(skill => skill.Current.Draft.Name).ToHashSet(StringComparer.Ordinal);
+        var added = new List<LocalSkill>();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var input in drafts)
+        {
+            var draft = Validate(input);
+            if (!names.Add(draft.Name)) throw new ClientFailure($"The name “{draft.Name}” is already in the library or repeated in this import.");
+            added.Add(new(Guid.NewGuid(), 1, [new(1, now, draft)]));
+        }
+        return [.. skills, .. added];
     }
 
     public static LocalSkill[] SetDefault(IReadOnlyList<LocalSkill> skills, Guid id, int number)

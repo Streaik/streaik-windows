@@ -7,12 +7,15 @@ namespace Streaik.Client;
 public static class ChatProviderSettings
 {
     private sealed record Adapter(ChatProtocol[] Routes, Func<JsonObject, JsonObject> Persist,
-        Func<JsonObject, JsonObject> Request, Func<JsonObject, IReadOnlyDictionary<string, string>?> Headers);
+        Func<JsonObject, JsonObject> Request, Func<JsonObject, JsonObject, IReadOnlyDictionary<string, string>?> Headers,
+        bool ApplyWhenUnset = false);
 
     private static readonly Dictionary<string, Adapter> Adapters = new(StringComparer.OrdinalIgnoreCase)
     {
         ["openai"] = new([ChatProtocol.ApiChat, ChatProtocol.Responses], OpenAIChatOptions.Persistent,
-            OpenAIChatOptions.ForChat, OpenAIChatOptions.Headers)
+            OpenAIChatOptions.ForChat, (_, body) => OpenAIChatOptions.Headers(body)),
+        ["anthropic"] = new([ChatProtocol.ApiChat, ChatProtocol.Messages], options => (JsonObject)options.DeepClone(),
+            AnthropicChatOptions.ForChat, AnthropicChatOptions.Headers, ApplyWhenUnset: true)
     };
 
     public static string? ProviderId(string? modelId)
@@ -24,6 +27,10 @@ public static class ChatProviderSettings
 
     public static bool Supports(string provider, ChatProtocol protocol) =>
         Adapters.TryGetValue(provider, out var adapter) && adapter.Routes.Contains(protocol);
+
+    internal static bool HasConfiguredOptions(string modelId, IReadOnlyDictionary<string, JsonObject>? settings) =>
+        ProviderId(modelId) is { } provider && settings?.GetValueOrDefault(provider) is { Count: > 0 }
+        && Prepare(ChatTarget.Gateway, ChatProtocol.ApiChat, modelId, settings) is not null;
 
     public static IReadOnlyDictionary<string, JsonObject>? AgentOptions(AppAgentDefinition? agent, string modelId)
     {
@@ -47,11 +54,13 @@ public static class ChatProviderSettings
     internal static ChatProviderRequest? Prepare(ChatTarget target, ChatProtocol protocol, string modelId,
         IReadOnlyDictionary<string, JsonObject>? settings)
     {
-        if (target != ChatTarget.Gateway || settings is null || ProviderId(modelId) is not { } provider
-            || !Adapters.TryGetValue(provider, out var adapter) || !adapter.Routes.Contains(protocol)
-            || !settings.TryGetValue(provider, out var saved) || saved is null) return null;
+        if (target != ChatTarget.Gateway || ProviderId(modelId) is not { } provider
+            || !Adapters.TryGetValue(provider, out var adapter) || !adapter.Routes.Contains(protocol)) return null;
+        var saved = settings?.GetValueOrDefault(provider);
+        if (saved is null && !adapter.ApplyWhenUnset) return null;
+        saved ??= new();
         var options = adapter.Request(saved);
-        return options.Count == 0 ? null : new(provider, JsonSerializer.SerializeToElement(options), adapter.Headers(options));
+        return options.Count == 0 ? null : new(provider, JsonSerializer.SerializeToElement(options), adapter.Headers(saved, options));
     }
 }
 

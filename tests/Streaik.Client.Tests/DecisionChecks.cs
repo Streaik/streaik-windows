@@ -150,6 +150,14 @@ internal static class DecisionChecks
                     : offeredTool.GetProperty("models");
                 Check(body.GetProperty("model").ValueEquals(Selector) && models.EnumerateArray().Select(value => value.GetString()).SequenceEqual([First.Id, Second.Id]),
                     "Hosted mode must submit both candidates and the selector model.");
+                if (protocol == ChatProtocol.ApiChat)
+                {
+                    var metadata = body.GetProperty("providerMetadata");
+                    Check(metadata.GetProperty("openai").GetProperty("service_tier").ValueEquals("flex")
+                        && metadata.GetProperty("anthropic").GetProperty("max_tokens").GetInt32() == 128000
+                        && message.Headers.GetValues("anthropic-version").Single() == "2026-10-21",
+                        "Hosted API Chat must carry separate native options for both candidate providers.");
+                }
                 var id = invalid ? "openai/unoffered" : Second.Id;
                 if (protocol == ChatProtocol.Responses)
                     return Stream($$$"""{"type":"response.completed","response":{"id":"response","status":"completed","object":"response","model":"{{{id}}}","created_at":0,"output":[]}}""");
@@ -160,6 +168,9 @@ internal static class DecisionChecks
             Check(body.GetProperty("model").ValueEquals(Second.Id) && offeredTool.ValueKind == JsonValueKind.Undefined
                 && body.GetRawText().Contains("output-available") && body.GetRawText().Contains("winui-chart") && !body.GetRawText().Contains("streaik_decision_"),
                 "Hosted continuation must use the reported winner, omit the selector and keep the local tool result.");
+            var chosen = body.GetProperty("providerMetadata");
+            Check(chosen.GetProperty("anthropic").GetProperty("max_tokens").GetInt32() == 128000 && !chosen.TryGetProperty("openai", out _),
+                "The continuation must send only the selected provider's options.");
             return Stream("""{"type":"finish"}""");
         }));
         var api = new StreaikApi(client, new Uri("https://fixture.invalid/"), (_, access, _) => { auth.Add(access); return ValueTask.CompletedTask; });
@@ -178,8 +189,9 @@ internal static class DecisionChecks
 
         async Task Send()
         {
+            var settings = new Dictionary<string, System.Text.Json.Nodes.JsonObject> { ["openai"] = new() { ["service_tier"] = "flex" } };
             await foreach (var _ in api.StreamChatAsync(protocol, First, conversation, token, reply: reply,
-                tools: tools, toolContext: context, hostedSelection: hosted, onModelSelected: model =>
+                tools: tools, toolContext: context, providerSettings: settings, hostedSelection: hosted, onModelSelected: model =>
                 { reported++; reply.PrependDecision(ChatDecisions.Activity(DecisionKind.Model, request, model.Id)); })) { }
         }
     }

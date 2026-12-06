@@ -190,12 +190,13 @@ internal sealed class ChatProviderFields(StackPanel panel, Action<Action> edit)
     public void Choice(string label, NativeField field, params string[] choices) =>
         Choice(label, () => field.Text, value => field.Write(value), choices.Select(value => (value, value)).ToArray());
 
-    public void Choice(string label, Func<string?> read, Action<string?> write, (string Value, string Label)[] choices, bool optional = true)
+    public void Choice(string label, Func<string?> read, Action<string?> write, (string Value, string Label)[] choices,
+        bool optional = true, string defaultLabel = "Provider default")
     {
         var box = new ComboBox { Header = label, HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
         AutomationProperties.SetName(box, label);
         panel.Children.Add(box);
-        if (optional) box.Items.Add(new ComboBoxItem { Content = "Provider default", Tag = "" });
+        if (optional) box.Items.Add(new ComboBoxItem { Content = defaultLabel, Tag = "" });
         foreach (var (value, text) in choices) box.Items.Add(new ComboBoxItem { Content = text, Tag = value });
         bool updating = false;
         void Update()
@@ -223,13 +224,32 @@ internal sealed class ChatProviderFields(StackPanel panel, Action<Action> edit)
     public void Text(string label, NativeField field, bool multiline = false) =>
         Input(label, field.Text ?? "", multiline, text => edit(() => field.Write(text.Length == 0 ? null : JsonValue.Create(text))));
 
-    public void List(string label, NativeField field, bool keepEmpty = false) =>
-        Input(label, string.Join('\n', field.Array?.OfType<JsonValue>().Select(value => value.TryGetValue<string>(out var text) ? text : null)
-            .OfType<string>() ?? []), true, text =>
+    public void List(string label, NativeField field, bool keepEmpty = false, bool sync = false)
+    {
+        string Display() => string.Join('\n', field.Array?.OfType<JsonValue>()
+            .Select(value => value.TryGetValue<string>(out var text) ? text : null).OfType<string>() ?? []);
+        var last = Display();
+        var input = Input(label, last, true);
+        bool updating = false;
+        input.TextChanged += (_, _) =>
         {
-            var values = text.Split(['\n', ','], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToArray();
-            edit(() => field.Write(values.Length == 0 && !keepEmpty ? null : new JsonArray(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray())));
+            if (updating) return;
+            var values = input.Text.Split(['\r', '\n', ','], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToArray();
+            edit(() =>
+            {
+                field.Write(values.Length == 0 && !keepEmpty ? null : new JsonArray(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()));
+                last = Display();
+            });
+        };
+        if (sync) _refresh.Add(() =>
+        {
+            var next = Display();
+            if (next == last) return;
+            updating = true;
+            input.Text = last = next;
+            updating = false;
         });
+    }
 
     public void Password(string label, NativeField field)
     {
@@ -239,9 +259,10 @@ internal sealed class ChatProviderFields(StackPanel panel, Action<Action> edit)
         box.PasswordChanged += (_, _) => edit(() => field.Write(box.Password.Length == 0 ? null : JsonValue.Create(box.Password)));
     }
 
-    public void Integer(string label, NativeField field, long min, long max = 9_007_199_254_740_991, bool required = false)
+    public void Integer(string label, NativeField field, long min, long max = 9_007_199_254_740_991, bool required = false, string? placeholder = null)
     {
         var input = Input(label, field.Read() is JsonValue number && number.GetValueKind() == JsonValueKind.Number ? number.ToJsonString() : "", false);
+        if (placeholder is not null) input.PlaceholderText = placeholder;
         input.InputScope = new Microsoft.UI.Xaml.Input.InputScope { Names = { new() { NameValue = Microsoft.UI.Xaml.Input.InputScopeNameValue.Number } } };
         var warning = Note(max == 9_007_199_254_740_991 ? $"Enter a whole number of at least {min}." : $"Enter a whole number from {min} to {max}.");
         warning.Visibility = Visibility.Collapsed;
@@ -254,23 +275,29 @@ internal sealed class ChatProviderFields(StackPanel panel, Action<Action> edit)
         };
     }
 
-    public void JsonObjectInput(string label, NativeField field)
+    public void JsonObjectInput(string label, NativeField field) => JsonInput(label, field, allowClear: false);
+
+    public void JsonInput(string label, NativeField field, bool array = false, bool allowClear = true)
     {
-        var input = Input(label, (field.Object ?? new()).ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default) { WriteIndented = true }), true);
+        JsonNode? initial = array ? field.Array : field.Object;
+        var input = Input(label, initial?.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default) { WriteIndented = true })
+            ?? (allowClear ? "" : "{}"), true);
         input.MinHeight = 110;
-        var note = Note("Enter a valid JSON object. Invalid schema changes will not be saved.");
+        var note = Note($"Enter a valid JSON {(array ? "array" : "object")}. Invalid changes will not be saved.");
         note.Visibility = Visibility.Collapsed;
         input.TextChanged += (_, _) =>
         {
-            JsonObject? value = null;
-            try { value = JsonNode.Parse(input.Text) as JsonObject; }
+            JsonNode? value = null;
+            try { value = JsonNode.Parse(input.Text); }
             catch (JsonException) { }
-            note.Visibility = value is null ? Visibility.Visible : Visibility.Collapsed;
-            if (value is not null) edit(() => field.Write(value));
+            var valid = array ? value is JsonArray : value is JsonObject;
+            var clear = allowClear && string.IsNullOrWhiteSpace(input.Text);
+            note.Visibility = valid || clear ? Visibility.Collapsed : Visibility.Visible;
+            if (valid || clear) edit(() => field.Write(valid ? value : null));
         };
     }
 
-    private TextBox Input(string label, string text, bool multiline, Action<string>? write = null)
+    public TextBox Input(string label, string text, bool multiline, Action<string>? write = null)
     {
         var box = new TextBox { Header = label, Text = text, AcceptsReturn = multiline, TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap };
         if (multiline) { box.MinHeight = 74; box.MaxHeight = 220; }

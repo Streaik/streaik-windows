@@ -81,7 +81,7 @@ public static class ChatDecisions
     {
         if (endpoint == DecisionEndpoint.Off || IsManagedAgent(model) || model is "copilot/copilot" or InteractiveModel) return null;
         var provider = QualifiedProvider(model);
-        var hasProviderOptions = ChatProviderSettings.Prepare(ChatTarget.Gateway, ChatProtocol.ApiChat, model, settings) is not null;
+        var hasProviderOptions = ChatProviderSettings.HasConfiguredOptions(model, settings);
         // Windows local-tool definitions have neither namespaces nor caller/defer options, and Windows has no separate hosted MCP selection.
         var choices = Routes.Where(route => !hasProviderOptions || provider is not null && ChatProviderSettings.Supports(provider, route.Protocol))
             .Select(route => new DecisionOption("/" + route.Protocol.Path(), route.Description)).ToArray();
