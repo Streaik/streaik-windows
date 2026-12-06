@@ -8,7 +8,7 @@ public sealed partial class MainWindow
 {
     private RequestContext? _activeRequestContext;
 
-    private RequestContext? CaptureContext(ChatTarget target) => target == ChatTarget.Gateway
+    private RequestContext? CaptureContext(ChatTarget target) => target is ChatTarget.Gateway or ChatTarget.Direct
         ? RequestContext.Capture(App.DisplayName, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName,
             Shell.ActualTheme == ElementTheme.Dark, _edition.UserIdentity, DateTimeOffset.UtcNow,
             TimeZoneInfo.Local, RegionInfo.CurrentRegion.TwoLetterISORegionName)

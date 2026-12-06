@@ -45,7 +45,8 @@ public sealed partial class MainWindow
     {
         if (_chatAgentSelection is { } active && active.Chat == _conversation && active.Model == selected.Id) return active.Instructions;
         if (_selectedModelId is not null || ResolveAppAgent(AppAgentRole.Chat) is not { } entry
-            || FindAgentModel(entry, AppAgentRole.Chat)?.Id != selected.Id) return null;
+            || (ModelChatRoute.Target == ChatTarget.Direct ? DirectAppAgentModel(entry, ModelChatRoute.Protocol)
+                : FindAgentModel(entry, AppAgentRole.Chat))?.Id != selected.Id) return null;
         _chatAgentSelection = (_conversation, selected.Id, entry.Definition.Instructions);
         return entry.Definition.Instructions;
     }
@@ -71,8 +72,7 @@ public sealed partial class MainWindow
         if (_closed || _connecting || _page != "chat" || _welcome is null || _welcomeAttempt == conversation) return;
         ResetWelcome();
         if (conversation.Messages.Count != 0 || _agentMode || _edition.Profile is not { } profile
-            || _edition.Gateway is not { } api || ResolveAppAgent(AppAgentRole.Welcome) is not { } entry
-            || FindAgentModel(entry, AppAgentRole.Welcome) is not { } model || CaptureContext(ChatTarget.Gateway) is not { } context) return;
+            || PrepareAppAgentText(AppAgentRole.Welcome, ModelChatRoute, "Welcome the user to the app.") is not { } run) return;
         _welcomeAttempt = conversation;
         var request = _welcomeRequest = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _ = RunAsync();
@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         {
             try
             {
-                var result = await AppAgentText.RunAsync(AppAgentRole.Welcome, entry, api, model, context, "Welcome the user to the app.", request.Token);
+                var result = await run(request.Token);
                 if (result is not null && !request.IsCancellationRequested && !_closed && _welcomeRequest == request
                     && _edition.Profile == profile && _conversation == conversation && !_agentMode && conversation.Messages.Count == 0)
                     _welcome.Text = result;
@@ -94,9 +94,9 @@ public sealed partial class MainWindow
     {
         var id = conversation.Id;
         var input = conversation.OpeningText;
+        var route = new AgentChatRoute(conversation.Target, conversation.DirectProtocol ?? ChatProtocol.ApiChat);
         if (_closed || _edition.Profile != profile || conversation.Name is not null || input.Length == 0
-            || _edition.Gateway is not { } api || ResolveAppAgent(AppAgentRole.ConversationName) is not { } entry
-            || FindAgentModel(entry, AppAgentRole.ConversationName) is not { } model || CaptureContext(ChatTarget.Gateway) is not { } context) return;
+            || PrepareAppAgentText(AppAgentRole.ConversationName, route, input) is not { } run) return;
         var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _nameRequests.Add(id, request);
         _ = RunAsync();
@@ -105,7 +105,7 @@ public sealed partial class MainWindow
         {
             try
             {
-                var name = await AppAgentText.RunAsync(AppAgentRole.ConversationName, entry, api, model, context, input, request.Token);
+                var name = await run(request.Token);
                 if (name is null || request.IsCancellationRequested || _closed || _edition.Profile != profile
                     || _state.Find(profile, id) is not { Name: null } latest) return;
                 latest.Name = name;
@@ -120,6 +120,19 @@ public sealed partial class MainWindow
                 request.Dispose();
             }
         }
+    }
+
+    private CatalogItem? DirectAppAgentModel(AppAgentEntry entry, ChatProtocol protocol) => Direct is { } direct
+        ? AppAgentCatalog.PickModel(entry, _directModels.Where(model => direct.Supports(model, protocol))) : null;
+
+    private Func<CancellationToken, Task<string?>>? PrepareAppAgentText(string role, AgentChatRoute route, string input)
+    {
+        if (ResolveAppAgent(role) is not { } entry || CaptureContext(route.Target) is not { } context) return null;
+        if (route.Target == ChatTarget.Direct)
+            return Direct is { } direct && DirectAppAgentModel(entry, route.Protocol) is { } model
+                ? token => AppAgentText.RunDirectAsync(role, entry, direct, route.Protocol, model, context, input, token) : null;
+        return route.Target == ChatTarget.Gateway && _edition.Gateway is { } api && FindAgentModel(entry, role) is { } gatewayModel
+            ? token => AppAgentText.RunAsync(role, entry, api, gatewayModel, context, input, token) : null;
     }
 
     private FrameworkElement BuildAgentsPage(TextBlock heading)

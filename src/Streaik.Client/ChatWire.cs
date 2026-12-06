@@ -27,7 +27,12 @@ internal static class ChatWire
         "headers", "anthropic-version", "anthropic-beta", "anthropic", "providerMetadata", "additionalProperties"
     };
 
-    public static object WithProviderSettings(object payload, ChatProtocol protocol, ChatProviderRequest provider)
+    // Native options are not a way to change the transport or opt into Gateway execution.
+    private static readonly HashSet<string> DirectReservedFields = new(OwnedResponsesFields.Concat(OwnedMessagesFields)
+        .Concat(["gateway", "agent", "environment", "decisions", "hosted", "provider_settings", "providerOptions", "url", "base_url", "endpoint", "apiBaseUrl"]),
+        StringComparer.OrdinalIgnoreCase);
+
+    public static object WithProviderSettings(object payload, ChatProtocol protocol, ChatProviderRequest provider, bool direct = false)
     {
         if (payload is ChatRequest chat)
         {
@@ -35,14 +40,16 @@ internal static class ChatWire
             chat.ProviderMetadata[provider.Provider] = provider.Options;
             return chat;
         }
-        if (protocol is not (ChatProtocol.Responses or ChatProtocol.Messages)) return payload;
+        if (!direct && protocol is not (ChatProtocol.Responses or ChatProtocol.Messages)) return payload;
 
         var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
         var messages = protocol == ChatProtocol.Messages;
         var owned = messages ? OwnedMessagesFields : OwnedResponsesFields;
         foreach (var property in provider.Options.EnumerateObject())
-            if (!owned.Contains(property.Name)) body[property.Name] = JsonNode.Parse(property.Value.GetRawText());
-        var toolsDisabled = messages && body["tool_choice"] is JsonObject choice && (string?)choice["type"] == "none";
+            if (!owned.Contains(property.Name) && (!direct || !DirectReservedFields.Contains(property.Name)))
+                body[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        var toolsDisabled = messages && body["tool_choice"] is JsonObject choice && (string?)choice["type"] == "none"
+            || direct && body["tool_choice"] is JsonValue value && value.TryGetValue<string>(out var toolChoice) && toolChoice == "none";
         if (!toolsDisabled && provider.Options.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array
             && tools.GetArrayLength() > 0)
         {
@@ -62,7 +69,7 @@ internal static class ChatWire
         var blocks = new List<string>();
         var choice = ChatRoutes.SupportsToolChoice(conversation.Target) && toolChoice == ChatToolChoice.None ? "none" : null;
         // Hosted agents own their instructions and must never receive the local request context.
-        if (conversation.Target == ChatTarget.Gateway)
+        if (conversation.Target is ChatTarget.Gateway or ChatTarget.Direct)
         {
             if (!string.IsNullOrWhiteSpace(instructions)) blocks.Add(instructions);
             if (context is not null) { blocks.Add(context.SystemText()); blocks.Add(context.UserText()); }
@@ -105,7 +112,7 @@ internal static class ChatWire
                 System = withContext.Where(turn => turn.Role == Role.system).Select(turn => new MessageContentBlock
                     { Type = "text", Text = turn.Content.Text }).ToList() is { Count: > 0 } system ? new MessagesContent(system) : null },
             ChatProtocol.ChatCompletions => new ChatCompletionOptions { Model = model, Stream = true, ToolChoice = choice,
-                Store = blocks.Count > 0 ? false : null,
+                Store = conversation.Target != ChatTarget.Direct && blocks.Count > 0 ? false : null,
                 StreamOptions = conversation.Target == ChatTarget.Gateway ? new() { IncludeUsage = true } : null,
                 Messages = withContext.Select(turn => new ChatMessage { Role = turn.Role.ToString(), Content = turn.Content.ForCompletions() }) },
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))
@@ -122,10 +129,10 @@ internal static class ChatWire
         return protocol == ChatProtocol.ApiChat && part.Type is "reasoning" or "source-url" or "source-document" or "step-start";
     }
 
-    public static (string? Text, bool Terminal) Receive(ChatProtocol protocol, JsonElement item, ReplyAccumulator? reply)
+    public static (string? Text, bool Terminal) Receive(ChatProtocol protocol, JsonElement item, ReplyAccumulator? reply, bool direct = false)
     {
         var type = PortableConversations.String(item, "type");
-        if (protocol != ChatProtocol.ApiChat && reply is not null)
+        if (!direct && protocol != ChatProtocol.ApiChat && reply is not null)
         {
             // Responses nests metadata in response; Messages can use message or the frame itself.
             // Chat Completions can report metrics again in a usage frame after finish_reason.

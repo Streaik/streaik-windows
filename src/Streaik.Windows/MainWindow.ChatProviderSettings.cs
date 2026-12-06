@@ -19,8 +19,8 @@ public sealed partial class MainWindow
 
     private IReadOnlyDictionary<string, JsonObject>? ModelChatOptions(string profile, AgentChatRoute route, string modelId, bool forRouteDecision)
     {
-        if (_agentMode || route.Target != ChatTarget.Gateway || ChatProviderSettings.ProviderId(modelId) is not { } provider
-            || !ChatProviderSettings.Supports(provider, forRouteDecision ? ChatProtocol.ApiChat : route.Protocol)) return null;
+        if (_agentMode || route.Target == ChatTarget.Agents || ChatProviderSettings.ProviderId(modelId) is not { } provider
+            || route.Target == ChatTarget.Gateway && !ChatProviderSettings.Supports(provider, forRouteDecision ? ChatProtocol.ApiChat : route.Protocol)) return null;
         LoadChatProviderSettings(profile);
         return _chatProviderOptions;
     }
@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         var sections = new List<(string Label, FrameworkElement Panel)> { ("General", general), ("Tools", tools),
             ("Attachments", BuildChatAttachmentSettings()) };
         var route = ActiveChatRoute;
-        var model = !_agentMode && route?.Target == ChatTarget.Gateway ? SelectedChatItem(route) : null;
+        var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
         if (model is null || profile is null || ChatProviderSettings.ProviderId(model.Id) is not { } provider
             || ChatProviderForms.Find(provider) is not { } registration)
@@ -64,7 +64,7 @@ public sealed partial class MainWindow
         sections.Add((registration.Label, panel));
 
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        var gateway = _edition.Gateway;
+        var gateway = route?.Target == ChatTarget.Gateway ? _edition.Gateway : null;
         var catalog = new ChatProviderSkillCatalog(
             token => Task.Run(() => _state.ReadSkills(profile), token),
             gateway is null ? null : gateway.ListSkillsAsync,

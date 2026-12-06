@@ -9,6 +9,7 @@ internal interface IEditionSession : IDisposable
     RequestUserIdentity? UserIdentity { get; }
     StreaikApi? Gateway { get; }
     StreaikApi? Agents { get; }
+    DirectChatClient? Direct => null;
     Task StartAsync(CancellationToken cancellationToken);
     static HttpClient CreateRemoteClient() => new(new SocketsHttpHandler
     {

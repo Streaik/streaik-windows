@@ -40,11 +40,13 @@ internal sealed class Edition : IEditionSession
     public RequestUserIdentity? UserIdentity => null;
     public StreaikApi? Gateway { get; private set; }
     public StreaikApi? Agents { get; private set; }
+    public DirectChatClient Direct { get; }
     public IEnumerable<string> KeyProviders => _keys.Providers;
 
     public Edition(string dataDirectory, Preferences preferences)
     {
         _keys = new(dataDirectory);
+        Direct = new(provider => _keys.TryGet(provider, out var key) ? key : null);
 #if STREAIK_BUNDLED
         _preferences = preferences;
 #endif
@@ -98,6 +100,7 @@ internal sealed class Edition : IEditionSession
 
     public void Dispose()
     {
+        Direct.Dispose();
 #if STREAIK_BUNDLED
         _runtimes.Dispose();
 #endif

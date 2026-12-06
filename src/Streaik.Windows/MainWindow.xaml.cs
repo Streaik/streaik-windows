@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentIcons.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -43,6 +44,7 @@ public sealed partial class MainWindow : Window
         catch (IOException) { _preferences = new(); _status = "Windows could not read the local settings."; }
         _preferences.PinnedPages ??= [];
         if (!Enum.IsDefined(_preferences.GatewayProtocol)) _preferences.GatewayProtocol = ChatProtocol.ApiChat;
+        if (_preferences.DirectProtocol is not (ChatProtocol.Responses or ChatProtocol.Messages or ChatProtocol.ChatCompletions)) _preferences.DirectProtocol = null;
         if (!Enum.IsDefined(_preferences.AgentProtocol)) _preferences.AgentProtocol = ChatProtocol.ApiChat;
         _edition = new(directory, _preferences);
         LoadImagePreferences();
@@ -83,7 +85,9 @@ public sealed partial class MainWindow : Window
         var previousProfile = _edition.Profile;
         SetStatus("Connecting…");
         _refreshSettingsConnectionActions?.Invoke();
-        _models = _agents = [];
+        _models = _agents = _directModels = [];
+        // Discovery doesn't depend on starting or successfully connecting to Gateway/Agents.
+        var directTask = LoadDirectAsync();
         try
         {
             await (action is null ? _edition.StartAsync(_lifetime.Token) : action(_lifetime.Token));
@@ -94,15 +98,11 @@ public sealed partial class MainWindow : Window
                 _agentCatalogReady = true;
             }));
 #if STREAIK_BYOK
-            SetStatus(!_edition.OffersGateway && !_edition.OffersAgents
-#if STREAIK_BUNDLED
-                ? "Gateway and Agents are off. Choose a runtime source in Settings. Direct inference is not available yet."
-#else
-                ? "No Gateway or agent backend is configured. Direct inference is not available yet."
-#endif
-                : !_edition.KeyProviders.Any() ? "Add a provider key in Settings → API keys to start chatting."
+            var directError = await directTask;
+            SetStatus(!_edition.KeyProviders.Any() ? "Add a provider key in Settings → API keys to start chatting."
+                : ActiveChatRoute?.Target == ChatTarget.Direct && _directModels.Count == 0 ? directError ?? "No Direct models found for the configured provider keys."
                 : _edition.OffersGateway && _models.Count == 0 ? "The Gateway returned no models. Check your provider keys."
-                : !_edition.OffersGateway && !_agentMode ? "No Gateway is configured. Select an agent to chat through the agent backend." : "");
+                : "");
 #else
             SetStatus(_edition.Profile is null ? "Sign in with Microsoft to start chatting."
                 : _models.Count == 0 ? "The remote Gateway returned no models." : "");
@@ -112,6 +112,7 @@ public sealed partial class MainWindow : Window
         catch (Exception) when (_closed) { }
         finally
         {
+            await directTask;
             _connecting = false;
             if (!_closed)
             {
@@ -138,6 +139,18 @@ public sealed partial class MainWindow : Window
         async Task LoadCatalogAsync(StreaikApi? api, Action<IReadOnlyList<CatalogItem>> update)
         {
             if (api is not null) update(await api.CatalogAsync(_lifetime.Token));
+        }
+
+        async Task<string?> LoadDirectAsync()
+        {
+#if STREAIK_BYOK
+            try { if (Direct is { } direct) _directModels = await direct.CatalogAsync(_edition.KeyProviders, _lifetime.Token); }
+            catch (Exception error) when (error is ClientFailure or HttpRequestException or IOException or UnauthorizedAccessException or JsonException or OperationCanceledException)
+            { return Problem(error); }
+#else
+            await Task.CompletedTask;
+#endif
+            return null;
         }
     }
 
@@ -223,10 +236,8 @@ public sealed partial class MainWindow : Window
             menu.IsEnabled = CanChangeConnection;
             if (_edition.OffersGateway) AddRouteGroup(ChatTarget.Gateway);
             if (CanUseHostedRoute) AddRouteGroup(ChatTarget.Agents);
-#if STREAIK_BYOK
-            menu.Items.Add(new MenuFlyoutSubItem { Text = "Direct (not available yet)", IsEnabled = false });
-#endif
-            if (_edition.Gateway is not null && (ActiveChatRoute?.Target == ChatTarget.Gateway || _agentMode))
+            if (Direct is not null) AddRouteGroup(ChatTarget.Direct, _agentMode ? DirectRoutesForAgent(SelectedAgentDefinition) : DirectRoutesForModels());
+            if (_edition.Gateway is not null && (ActiveChatRoute?.Target == ChatTarget.Gateway || _agentMode && ActiveChatRoute?.Target != ChatTarget.Direct))
                 AddDecisions();
         }
         else if (_page == "images")
@@ -271,10 +282,11 @@ public sealed partial class MainWindow : Window
             menu.Items.Add(decisions);
         }
 
-        void AddRouteGroup(ChatTarget target)
+        void AddRouteGroup(ChatTarget target, ChatProtocol[]? available = null)
         {
-            var group = new MenuFlyoutSubItem { Text = target.ToString(), IsEnabled = target == ChatTarget.Gateway ? _edition.Gateway is not null : _edition.Agents is not null };
-            foreach (var route in Enum.GetValues<ChatProtocol>())
+            var routes = available ?? Enum.GetValues<ChatProtocol>();
+            var group = new MenuFlyoutSubItem { Text = target.ToString(), IsEnabled = CanChatOn(target) && routes.Length > 0 };
+            foreach (var route in routes)
             {
                 var item = new RadioMenuFlyoutItem
                 {
@@ -292,12 +304,17 @@ public sealed partial class MainWindow : Window
 
     private void SelectRoute(ChatTarget target, ChatProtocol route)
     {
-        if (!CanChangeConnection || ChatApi(target) is null || target == ChatTarget.Agents && !CanUseHostedRoute) return;
+        if (!CanChangeConnection || !CanChatOn(target) || target == ChatTarget.Agents && !CanUseHostedRoute) return;
+        if (target == ChatTarget.Direct && !(_agentMode ? DirectRoutesForAgent(SelectedAgentDefinition) : DirectRoutesForModels()).Contains(route)) return;
         if (_agentMode) _requestedAgentRoute = new(target, route);
         else
         {
-            _preferences.GatewayProtocol = route;
+            _restoredModelRoute = new(target, route);
+            _preferences.DirectProtocol = target == ChatTarget.Direct ? route : null;
+            if (target == ChatTarget.Gateway) _preferences.GatewayProtocol = route;
             SavePreferences();
+            ResetWelcome();
+            QueueWelcome();
         }
         RefreshChatControls();
     }

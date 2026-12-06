@@ -30,6 +30,7 @@ public sealed class Preferences
     public HashSet<string> PinnedPages { get; set; } = [];
     public ChatTarget Target { get; set; } = ChatTarget.Gateway;
     public ChatProtocol GatewayProtocol { get; set; } = ChatProtocol.ApiChat;
+    public ChatProtocol? DirectProtocol { get; set; }
     public ChatProtocol AgentProtocol { get; set; } = ChatProtocol.ApiChat;
     public bool ConvertAttachmentsToText { get; set; }
     public bool Dictate { get; set; } = true;

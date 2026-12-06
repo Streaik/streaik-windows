@@ -21,7 +21,7 @@ internal static class LocalToolChecks
             Require(LocalPlugins.Enabled(new Preferences().LocalPlugins).Count == 0, "Local tools must be opt-in.");
             Require(LocalPlugins.Enabled(LocalPlugins.All.Select(plugin => plugin.Id)).Count == 10, "Expected all ten tools.");
 
-            foreach (var target in Enum.GetValues<ChatTarget>())
+            foreach (var target in new[] { ChatTarget.Gateway, ChatTarget.Agents })
             foreach (var protocol in Enum.GetValues<ChatProtocol>())
             {
                 var conversation = Chat(target, "Show a chart");

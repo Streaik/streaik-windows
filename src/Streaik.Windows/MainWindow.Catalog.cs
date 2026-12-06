@@ -13,6 +13,7 @@ public sealed partial class MainWindow
     private FrameworkElement BuildCardCatalog(string id, TextBlock heading)
     {
         var providers = id == "providers";
+        var catalog = _models.Concat(_directModels).DistinctBy(model => (model.Id, ModelCapabilities.Type(model))).ToArray();
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
         for (var i = 0; i < (providers ? 2 : 3); i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
@@ -27,7 +28,7 @@ public sealed partial class MainWindow
         results.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         Place(results, summary, 0);
         Place(results, scroll, 1);
-        var capabilities = providers ? [] : ModelCapabilities.Tabs(_models).ToArray();
+        var capabilities = providers ? [] : ModelCapabilities.Tabs(catalog).ToArray();
         var tabs = providers ? null : FilterTabs("Model capabilities", capabilities);
         if (tabs is not null)
         {
@@ -52,7 +53,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                var matches = _models.Where(model => model.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                var matches = catalog.Where(model => model.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || model.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
                 var selected = SelectedFilter(tabs);
                 var visible = matches.Where(model => ModelCapabilities.Matches(model, selected)).ToArray();
@@ -66,7 +67,7 @@ public sealed partial class MainWindow
                 }
                 cards.ItemsSource = visible.Select(ModelCard).ToArray();
                 summary.Text = visible.Length > 0 ? "" : _connecting ? "Loading models…"
-                    : _models.Count == 0 ? "No models discovered. Check your connection, account, or provider keys."
+                    : catalog.Length == 0 ? "No models discovered. Check your connection, account, or provider keys."
                     : "No models match these filters.";
             }
             summary.Visibility = summary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -122,9 +123,11 @@ public sealed partial class MainWindow
             model.MaxTokens is int limit ? $"{limit:N0} output" : null,
             tags
         }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        var direct = _directModels.Any(item => item.Id == model.Id) && (ModelChatRoute.Target == ChatTarget.Direct
+            || !GatewayChatModels.Any(item => item.Id == model.Id));
         return new(model.Name, model.Id, provider, model.Description, kind, tags, brand,
             async () => await ShowCatalogDetailsAsync(model.Name, model.Id, model.Description, kind, provider, capabilities),
-            ChatOptionsForGateway(model) ? () => StartCatalogChat(ChatTarget.Gateway, model) : null,
+            ChatOptionsForGateway(model) ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
             ModelLimits: new(model.ContextWindow, model.MaxTokens));
     }
 

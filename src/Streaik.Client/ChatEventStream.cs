@@ -1,0 +1,51 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+
+namespace Streaik.Client;
+
+internal static class ChatEventStream
+{
+    internal static async IAsyncEnumerable<string> ReadAsync(HttpResponseMessage response, ChatProtocol protocol,
+        ReplyAccumulator? reply, Action<JsonElement>? observe, Action? progress, [EnumeratorCancellation] CancellationToken token,
+        bool direct = false)
+    {
+        if (!string.Equals(response.Content.Headers.ContentType?.MediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase))
+            throw new ClientFailure("The service did not return a chat stream.");
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(token));
+        var frame = new StringBuilder();
+        var terminal = false;
+        while (await reader.ReadLineAsync(token) is { } line)
+        {
+            if (line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                if (frame.Length != 0) frame.Append('\n');
+                var data = line.AsSpan(5);
+                frame.Append(data.StartsWith(" ") ? data[1..] : data);
+                if (frame.Length > 16 * 1024 * 1024) throw new ClientFailure("A chat event exceeded the supported size.");
+            }
+            else if (line.Length == 0 && frame.Length != 0)
+            {
+                var data = frame.ToString();
+                frame.Clear();
+                if (data == "[DONE]")
+                {
+                    terminal |= protocol == ChatProtocol.ChatCompletions;
+                    break;
+                }
+                using var json = JsonDocument.Parse(data);
+                var item = json.RootElement;
+                var type = PortableConversations.String(item, "type");
+                if (type is "error" or "abort" or "response.failed" or "response.incomplete"
+                    || PortableConversations.Value(item, "error").ValueKind == JsonValueKind.Object)
+                    throw new ClientFailure("The service could not finish the reply. Check the model, credentials, or selected route.");
+                observe?.Invoke(item);
+                var (delta, finished) = ChatWire.Receive(protocol, item, reply, direct);
+                terminal |= finished;
+                progress?.Invoke();
+                if (!string.IsNullOrEmpty(delta)) yield return delta;
+            }
+        }
+        if (!terminal) throw new ClientFailure("The chat stream ended before the service finished its reply.");
+    }
+}

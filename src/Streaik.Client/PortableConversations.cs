@@ -27,11 +27,12 @@ public sealed class Conversation
 
     [JsonIgnore] public ChatTarget Target
     {
-        get => Hint("target") == "agents" ? ChatTarget.Agents : ChatTarget.Gateway;
-        set => SetHint("target", value == ChatTarget.Agents ? "agents" : null);
+        get => Hint("target") switch { "agents" => ChatTarget.Agents, "direct" => ChatTarget.Direct, _ => ChatTarget.Gateway };
+        set => SetHint("target", value switch { ChatTarget.Agents => "agents", ChatTarget.Direct => "direct", _ => null });
     }
     [JsonIgnore] public string? AgentKey => Hint("agentKey") ?? (Target == ChatTarget.Agents && Model is { } id ? $"remote:{id}" : null);
     [JsonIgnore] public ChatProtocol? AgentProtocol => AgentChatRoute.ParseTransport(Hint("agentProtocol"));
+    [JsonIgnore] public ChatProtocol? DirectProtocol => AgentChatRoute.ParseTransport(Hint("directProtocol"));
     [JsonIgnore] public AgentChatRoute? RequestedAgentRoute => PortableConversations.Value(WindowsMetadata, "agentRouteDefault").ValueKind == JsonValueKind.True
         ? null : AgentProtocol is { } protocol ? new(Target, protocol) : null;
     [JsonIgnore] public string[]? ModelCandidates => CandidateHint("modelCandidates");
@@ -39,7 +40,7 @@ public sealed class Conversation
 
     public ChatTarget TargetFor(UIMessage message) => PortableConversations.MetadataString(message, ReplyTarget) switch
     {
-        "agents" => ChatTarget.Agents, "gateway" => ChatTarget.Gateway, _ => Target
+        "agents" => ChatTarget.Agents, "gateway" => ChatTarget.Gateway, "direct" => ChatTarget.Direct, _ => Target
     };
 
     public void SetChatSelection(AgentChatRoute route, string? agentKey, string model, string[]? modelCandidates = null,
@@ -48,7 +49,7 @@ public sealed class Conversation
         if (Target != route.Target)
         {
             // Older turns inherit the conversation's route until it changes.
-            var prior = Target == ChatTarget.Agents ? "agents" : "gateway";
+            var prior = Target switch { ChatTarget.Agents => "agents", ChatTarget.Direct => "direct", _ => "gateway" };
             for (var i = 0; i < Messages.Count; i++)
             {
                 var turn = Messages[i];
@@ -58,6 +59,7 @@ public sealed class Conversation
             }
         }
         Target = route.Target;
+        SetHint("directProtocol", route.Target == ChatTarget.Direct ? route.Protocol.Path() : null);
         SetHint("agentKey", agentKey);
         SetHint("agentProtocol", agentKey is null ? null : (originalProtocol ?? route.Protocol).Path());
         SetHint<bool?>("agentRouteDefault", agentKey is not null && agentRouteDefault ? true : null);

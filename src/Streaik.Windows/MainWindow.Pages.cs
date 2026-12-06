@@ -58,7 +58,15 @@ public sealed partial class MainWindow
             _requestedAgentRoute = new(ChatTarget.Agents, ChatProtocol.ApiChat);
         }
         ResetConversation();
-        if (!hosted) _selectedModelId = item.Id;
+        if (!hosted)
+        {
+            _selectedModelId = item.Id;
+            _restoredModelRoute = target == ChatTarget.Direct && Direct is { } direct
+                && direct.Routes(new[] { item }) is [var first, ..]
+                ? new(ChatTarget.Direct, direct.Supports(item, ModelChatRoute.Protocol) ? ModelChatRoute.Protocol : first)
+                : new(ChatTarget.Gateway, _preferences.GatewayProtocol);
+            ResetWelcome();
+        }
         LoadChatAgentDetails();
         ShowPage("chat");
         _prompt.Focus(FocusState.Programmatic);

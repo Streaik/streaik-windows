@@ -32,9 +32,9 @@ public static class ChatProviderSettings
         ProviderId(modelId) is { } provider && settings?.GetValueOrDefault(provider) is { Count: > 0 }
         && Prepare(ChatTarget.Gateway, ChatProtocol.ApiChat, modelId, settings) is not null;
 
-    public static IReadOnlyDictionary<string, JsonObject>? AgentOptions(AppAgentDefinition? agent, string modelId)
+    public static IReadOnlyDictionary<string, JsonObject>? AgentOptions(AppAgentDefinition? agent, string modelId, bool direct = false)
     {
-        if (ProviderId(modelId) is not { } provider || !Adapters.ContainsKey(provider)) return null;
+        if (ProviderId(modelId) is not { } provider || !direct && !Adapters.ContainsKey(provider)) return null;
         var model = agent?.ConfiguredModels.FirstOrDefault(model => model.Id == modelId && model.Type is null or "language");
         return model?.Extra?.GetValueOrDefault("providerMetadata") is { ValueKind: JsonValueKind.Object } options
             ? new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase) { [provider] = JsonNode.Parse(options.GetRawText())!.AsObject() } : null;
@@ -54,9 +54,12 @@ public static class ChatProviderSettings
     internal static ChatProviderRequest? Prepare(ChatTarget target, ChatProtocol protocol, string modelId,
         IReadOnlyDictionary<string, JsonObject>? settings)
     {
-        if (target != ChatTarget.Gateway || ProviderId(modelId) is not { } provider
-            || !Adapters.TryGetValue(provider, out var adapter) || !adapter.Routes.Contains(protocol)) return null;
+        if (target is not (ChatTarget.Gateway or ChatTarget.Direct) || ProviderId(modelId) is not { } provider) return null;
         var saved = settings?.GetValueOrDefault(provider);
+        if (!Adapters.TryGetValue(provider, out var adapter))
+            return target == ChatTarget.Direct && saved is { Count: > 0 }
+                ? new(provider, JsonSerializer.SerializeToElement(saved), null) : null;
+        if (!adapter.Routes.Contains(protocol)) return null;
         if (saved is null && !adapter.ApplyWhenUnset) return null;
         saved ??= new();
         var options = adapter.Request(saved);

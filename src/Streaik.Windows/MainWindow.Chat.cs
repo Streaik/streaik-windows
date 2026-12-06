@@ -57,7 +57,9 @@ public sealed partial class MainWindow
     {
         ChatTarget.Gateway => _edition.Gateway, ChatTarget.Agents => _edition.Agents, _ => null
     };
-    private IEnumerable<CatalogItem> ChatModels => _models.Where(ChatOptionsForGateway);
+    private IEnumerable<CatalogItem> GatewayChatModels => _models.Where(ChatOptionsForGateway);
+    private IEnumerable<CatalogItem> ChatModels => ModelChatRoute.Target == ChatTarget.Direct ? _directModels : GatewayChatModels;
+    private bool CanChooseMultipleModels => ModelChatRoute.Target == ChatTarget.Gateway && SelectorFor(AppAgentRole.SelectModel) is not null;
 
     private void BuildChat()
     {
@@ -69,13 +71,14 @@ public sealed partial class MainWindow
         _modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         _model = new DropDownButton { MaxWidth = 310, Content = _modelCaption };
         AutomationProperties.SetName(_model, "Select model");
-        _model.Flyout = ChatPicker("Search models", () => ChatModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
+        _model.Flyout = ChatPicker("Search models", () => ChatModels, () => CanChooseMultipleModels,
             () => _modelCandidates.ToArray(), (removed, added, multiple) =>
         {
             if (!CanChangeConnection) return;
             _chatAgentSelection = null;
             ChangeCandidates(_modelCandidates, _modelCandidates.ToArray(), removed, added, multiple);
             _modelSelectionCleared = _modelCandidates.Count == 0;
+            UpdateDirectProtocolForModel();
             RefreshChatControls();
         }, groupModels: true);
         _clearModel = IconButton("Clear model selection", Icon.Dismiss, (_, _) =>
@@ -162,14 +165,14 @@ public sealed partial class MainWindow
         var selectedModels = _agentMode ? [] : ModelChoices();
         var caption = selectedModels.Length == 0 ? "Select model" : string.Join(", ", selectedModels.Select(ModelPickerPresentation.Label));
         _modelCaption.Text = caption;
-        _model.IsEnabled = CanChangeConnection && _edition.Gateway is not null && ChatModels.Any();
+        _model.IsEnabled = CanChangeConnection && CanChatOn(ModelChatRoute.Target) && ChatModels.Any();
         _clearModel.Visibility = !_agentMode && (selectedModels.Length != 0 || _modelCandidates.Count != 0) ? Visibility.Visible : Visibility.Collapsed;
         _clearModel.IsEnabled = CanChangeConnection;
         AutomationProperties.SetHelpText(_model, caption);
-        ToolTipService.SetToolTip(_model, $"{caption}\nGateway · /{_preferences.GatewayProtocol.Path()}");
+        ToolTipService.SetToolTip(_model, $"{caption}\n{ModelChatRoute.Target} · /{ModelChatRoute.Protocol.Path()}");
         RefreshAgentChatControls(route, selected);
         RefreshChatAttachmentControls();
-        _send.IsEnabled = CanEditChatAttachments && ChatApi(route?.Target) is not null && (selected is not null || _agentMode && AgentChoices().Length > 1)
+        _send.IsEnabled = CanEditChatAttachments && CanChatOn(route?.Target) && (selected is not null || _agentMode && AgentChoices().Length > 1)
             && (!string.IsNullOrWhiteSpace(_prompt.Text) || _chatAttachments.Count != 0);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
@@ -179,8 +182,13 @@ public sealed partial class MainWindow
     private CatalogItem[] ModelChoices()
     {
         if (_modelSelectionCleared && !_agentMode) return [];
-        if (_modelCandidates.Count != 0) return PickedItems(ChatModels, _modelCandidates, SelectorFor(AppAgentRole.SelectModel) is not null);
-        return (AssignedChatModel() ?? ChatModels.FirstOrDefault()) is { } fallback ? [fallback] : [];
+        if (_modelCandidates.Count != 0) return PickedItems(ChatModels, _modelCandidates, CanChooseMultipleModels);
+        if (ModelChatRoute is { Target: ChatTarget.Direct } route && Direct is { } direct)
+        {
+            var compatible = _directModels.Where(model => direct.Supports(model, route.Protocol));
+            return (AppAgentCatalog.PickModel(ResolveAppAgent(AppAgentRole.Chat), compatible) ?? compatible.FirstOrDefault()) is { } model ? [model] : [];
+        }
+        return (AssignedChatModel() ?? GatewayChatModels.FirstOrDefault()) is { } fallback ? [fallback] : [];
     }
 
     private CatalogItem? SelectedModelChatItem() => ModelChoices().FirstOrDefault();
@@ -200,6 +208,7 @@ public sealed partial class MainWindow
         ResetWelcome();
         _chatAgentSelection = null;
         _selectedModelId = null;
+        _restoredModelRoute = null;
         _conversation = new();
         ClearChatAttachments();
         _prompt.Text = "";
@@ -330,7 +339,7 @@ public sealed partial class MainWindow
             var history = conversation.Messages.Append(messageSent);
             run = await ResolveChatRunAsync(route, modelChoices, agentChoices, profile, history, decisions,
                 _preferences.ToolChoice != ChatToolChoice.None && tools.Count > 0, SetChatProgress, token.Token);
-            if (ChatApi(run.Route.Target) is not { } api) throw new ClientFailure("The selected chat route is unavailable.");
+            if (!CanChatOn(run.Route.Target)) throw new ClientFailure("The selected chat route is unavailable.");
             ChatAttachments.ValidateForRoute(run.Route.Protocol, history);
             token.Token.ThrowIfCancellationRequested();
             conversation.Messages.Add(messageSent);
@@ -351,11 +360,19 @@ public sealed partial class MainWindow
             SetMessageTime(output.Timestamp, sentAt);
             UpdateReply(output, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
             if (run.Hosted is null) SetChatProgress(Responding);
-            var toolChoice = run.Route.Target == ChatTarget.Gateway ? _preferences.ToolChoice : ChatToolChoice.Automatic;
-            var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
-            await foreach (var _ in api.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
-                assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
-                run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity)) { }
+            var toolChoice = ChatRoutes.SupportsToolChoice(run.Route.Target) ? _preferences.ToolChoice : ChatToolChoice.Automatic;
+            if (run.Route.Target == ChatTarget.Direct)
+            {
+                await foreach (var _ in Direct!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
+                    assembler, run.Instructions, toolChoice, run.ProviderSettings, QueueRender)) { }
+            }
+            else
+            {
+                var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
+                await foreach (var _ in ChatApi(run.Route.Target)!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
+                    assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
+                    run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity)) { }
+            }
             completed = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus("Reply stopped."); }
@@ -405,7 +422,7 @@ public sealed partial class MainWindow
                 RefreshHistory();
                 RefreshChatControls();
                 _refreshSettingsConnectionActions?.Invoke();
-                if (saved && firstTurn && answer is not null && conversation.Target == ChatTarget.Gateway) QueueConversationName(profile, conversation);
+                if (saved && firstTurn && answer is not null && conversation.Target != ChatTarget.Agents) QueueConversationName(profile, conversation);
             }
         }
 

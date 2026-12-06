@@ -148,7 +148,7 @@ var fixture = new Dictionary<ChatProtocol, (string Delta, string Finish)>
 };
 
 foreach (var (protocol, frames) in fixture)
-foreach (var target in Enum.GetValues<ChatTarget>())
+foreach (var target in new[] { ChatTarget.Gateway, ChatTarget.Agents })
 foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
 {
     var chat = new Conversation { Id = conversation.Id, Model = model.Id, Target = target, Messages = conversation.Messages };
@@ -207,6 +207,7 @@ Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn
 await AttachmentChecks.RunAsync(token);
 await LocalToolChecks.RunAsync();
 await ChatProviderChecks.RunAsync();
+await DirectChatChecks.RunAsync(token);
 await ChatActivityChecks.RunAsync(model, token);
 ComposerChecks.Run();
 await ImageChecks.RunAsync(token);

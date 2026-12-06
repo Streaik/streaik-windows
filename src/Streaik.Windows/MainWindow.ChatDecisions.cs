@@ -67,6 +67,19 @@ public sealed partial class MainWindow
     private async Task<ChatRun> ResolveChatRunAsync(AgentChatRoute route, CatalogItem[] models, CatalogItem[] agents, string profile,
         IEnumerable<UIMessage> history, List<UIMessagePart> activity, bool hasTools, Action<string> progress, CancellationToken token)
     {
+        if (route.Target == ChatTarget.Direct)
+        {
+            var definition = _agentMode ? SelectedAgentDefinition : null;
+            var model = (_agentMode ? DirectAgentModel(definition, route.Protocol) : models.FirstOrDefault())
+                ?? throw new ClientFailure("No compatible model is available on the selected Direct route.");
+            if (Direct?.Supports(model, route.Protocol) != true)
+                throw new ClientFailure("This model does not support the selected Direct route.");
+            var options = _agentMode ? ChatProviderSettings.AgentOptions(definition, model.Id, direct: true)
+                : ModelChatOptions(profile, route, model.Id, false);
+            token.ThrowIfCancellationRequested();
+            return new(route, route.Protocol, model, _agentMode ? _selectedAgentKey : null,
+                _agentMode ? definition?.Instructions : ActiveChatInstructions(model), null, options, null);
+        }
         var source = _edition.Gateway;
         var endpoint = _preferences.DecisionEndpoint;
         var execution = _preferences.DecisionExecution;
@@ -104,7 +117,7 @@ public sealed partial class MainWindow
             if (route.Target == ChatTarget.Gateway)
             {
                 if (agent is null) throw new ClientFailure("This agent has no readable definition. Choose the Agents route to run it.");
-                agentModels = AgentChatRoute.GatewayModels(agent, ChatModels, models.FirstOrDefault());
+                agentModels = AgentChatRoute.GatewayModels(agent, GatewayChatModels, models.FirstOrDefault());
                 instructions = agent.Instructions;
                 selected = agentModels.FirstOrDefault();
             }

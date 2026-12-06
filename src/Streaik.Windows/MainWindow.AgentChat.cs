@@ -37,8 +37,9 @@ public sealed partial class MainWindow
         && (LocalChatAgent is not null || RemoteChatAgent is not null);
 
     private AgentChatRoute? ActiveChatRoute => _agentMode
-        ? AgentChatRoute.Resolve(_requestedAgentRoute, _edition.Gateway is not null, CanUseHostedRoute, SelectedAgentDefinition?.Transport)
-        : new AgentChatRoute(ChatTarget.Gateway, _preferences.GatewayProtocol);
+        ? AgentChatRoute.Resolve(_requestedAgentRoute, _edition.Gateway is not null, CanUseHostedRoute, SelectedAgentDefinition?.Transport,
+            Direct is null ? null : DirectRoutesForAgent(SelectedAgentDefinition))
+        : ModelChatRoute;
 
     private FrameworkElement BuildChatPickerBar()
     {
@@ -55,7 +56,7 @@ public sealed partial class MainWindow
         clear.Click += (_, _) => { SelectChatAgent(null); _agentPicker.Flyout.Hide(); };
         _agentPicker = new DropDownButton { MaxWidth = 310 };
         AutomationProperties.SetName(_agentPicker, "Select agent");
-        _agentPicker.Flyout = ChatPicker("Search agents", ChatAgentOptions, () => SelectorFor(AppAgentRole.SelectAgent) is not null,
+        _agentPicker.Flyout = ChatPicker("Search agents", ChatAgentOptions, () => ActiveChatRoute?.Target != ChatTarget.Direct && SelectorFor(AppAgentRole.SelectAgent) is not null,
             () => AgentChoices().Select(agent => agent.Id).ToArray(), (removed, added, multiple) =>
             {
                 if (!CanChangeConnection) return;
@@ -97,7 +98,8 @@ public sealed partial class MainWindow
         .Concat(_agents.Select(agent => agent with { Id = RemoteAgentPrefix + agent.Id }))
         .OrderBy(agent => agent.Name, StringComparer.CurrentCultureIgnoreCase);
 
-    private CatalogItem[] AgentChoices() => PickedItems(ChatAgentOptions(), _agentCandidates, SelectorFor(AppAgentRole.SelectAgent) is not null);
+    private CatalogItem[] AgentChoices() => PickedItems(ChatAgentOptions(), _agentCandidates,
+        ActiveChatRoute?.Target != ChatTarget.Direct && SelectorFor(AppAgentRole.SelectAgent) is not null);
 
     private void SelectChatAgent(string? key)
     {
@@ -112,10 +114,15 @@ public sealed partial class MainWindow
         _selectedAgentKey = conversation.AgentKey;
         _agentMode = _selectedAgentKey is not null || conversation.Target == ChatTarget.Agents || conversation.AgentCandidates is { Length: > 0 };
         _selectedModelId = _agentMode ? null : conversation.Model;
+        _restoredModelRoute = !_agentMode && Direct is not null && conversation.Target == ChatTarget.Direct
+            && conversation.DirectProtocol is { } direct ? new(ChatTarget.Direct, direct)
+            : !_agentMode && conversation.Messages.Count > 0 ? new(ChatTarget.Gateway, _preferences.GatewayProtocol) : null;
         if (conversation.AgentCandidates is { Length: > 0 } agentKeys) { _agentCandidates.Clear(); _agentCandidates.AddRange(agentKeys); }
         if (conversation.ModelCandidates is { Length: > 0 } modelIds) { _modelCandidates.Clear(); _modelCandidates.AddRange(modelIds); }
-        _requestedAgentRoute = !_agentMode ? null : conversation.RequestedAgentRoute
-            ?? (conversation.AgentProtocol is null && conversation.Target == ChatTarget.Agents ? new(ChatTarget.Agents, _preferences.AgentProtocol) : null);
+        _requestedAgentRoute = !_agentMode ? null
+            : Direct is not null && conversation.Target == ChatTarget.Direct && conversation.DirectProtocol is { } protocol
+                ? new(ChatTarget.Direct, protocol) : conversation.RequestedAgentRoute
+                    ?? (conversation.AgentProtocol is null && conversation.Target == ChatTarget.Agents ? new(ChatTarget.Agents, _preferences.AgentProtocol) : null);
         LoadChatAgentDetails();
     }
 
@@ -140,15 +147,21 @@ public sealed partial class MainWindow
             : route.Value.Target == ChatTarget.Agents ? "This agent needs a compatible model."
             : _agentDetailsRequest is not null ? "Loading agent…"
             : SelectedAgentDefinition is null ? "This agent has no readable definition. Choose the Agents route to run it."
+            : route.Value.Target == ChatTarget.Direct ? "No compatible Direct model is available for this agent."
             : "No compatible Gateway model is available for this agent.";
         _agentChatHint.Visibility = _agentChatHint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private CatalogItem? SelectedChatItem(AgentChatRoute? route)
     {
-        if (!_agentMode) return SelectedModelChatItem();
+        if (!_agentMode)
+        {
+            var selected = SelectedModelChatItem();
+            return route?.Target != ChatTarget.Direct || selected is not null && Direct?.Supports(selected, route.Value.Protocol) == true ? selected : null;
+        }
         if (route?.Target == ChatTarget.Gateway)
-            return AgentChatRoute.GatewayModel(SelectedAgentDefinition, ChatModels, SelectedModelChatItem());
+            return AgentChatRoute.GatewayModel(SelectedAgentDefinition, GatewayChatModels, SelectedModelChatItem());
+        if (route?.Target == ChatTarget.Direct) return DirectAgentModel(SelectedAgentDefinition, route.Value.Protocol);
         if (route?.Target != ChatTarget.Agents) return null;
         if (RemoteChatAgent is { } hosted) return hosted;
         return InlineChatItem(InlineChatAgent(LocalChatAgent));
@@ -191,7 +204,7 @@ public sealed partial class MainWindow
                 if (!_closed && _agentDetailsRequest == request) _remoteAgentDefinition = definition;
             }
             catch (Exception error) when (error is ClientFailure or HttpRequestException or IOException or JsonException or OperationCanceledException)
-            { /* Definition availability affects Gateway only. Hosted agents can still run by ID. */ }
+            { /* Definition availability affects client-run routes. Hosted agents can still run by ID. */ }
             finally
             {
                 if (_agentDetailsRequest == request)

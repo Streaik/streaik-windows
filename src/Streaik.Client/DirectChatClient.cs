@@ -1,0 +1,193 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Streaik.Client;
+
+/// <summary>Native provider transport; it never sends Streaik service credentials or uses a Gateway route.</summary>
+public sealed class DirectChatClient : IDisposable
+{
+    private static readonly ChatProtocol[] Protocols = [ChatProtocol.Responses, ChatProtocol.Messages, ChatProtocol.ChatCompletions];
+    private readonly HttpClient _http;
+    private readonly Func<string, string?> _getKey;
+    private readonly Dictionary<string, Destination> _destinations;
+    private sealed record Destination(ProviderProfile Profile, Uri Base, ChatProtocol[] Routes);
+
+    public DirectChatClient(Func<string, string?> getKey)
+        : this(getKey, ProviderDirectory.All, new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false,
+            ConnectTimeout = TimeSpan.FromSeconds(10), PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { }
+
+    internal DirectChatClient(Func<string, string?> getKey, IEnumerable<ProviderProfile> providers, HttpMessageHandler handler)
+    {
+        _getKey = getKey;
+        _http = new(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        _destinations = providers.Select(CreateDestination).OfType<Destination>()
+            .ToDictionary(entry => entry.Profile.Id, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static Destination? CreateDestination(ProviderProfile profile)
+    {
+        if (!Uri.TryCreate(profile.ApiBaseUrl, UriKind.Absolute, out var root) || root.Scheme != Uri.UriSchemeHttps
+            || root.UserInfo.Length != 0 || root.Query.Length != 0 || root.Fragment.Length != 0 || root.Host.Length == 0) return null;
+        var endpoints = profile.Endpoints?.GetValueOrDefault("language") ?? profile.ChatEndpoints ?? [];
+        var routes = Protocols.Where(protocol => endpoints.Contains("/" + protocol.Path(), StringComparer.Ordinal)).ToArray();
+        return routes.Length == 0 ? null : new(profile, new Uri(root.AbsoluteUri.TrimEnd('/') + "/"), routes);
+    }
+
+    public bool Supports(CatalogItem model, ChatProtocol protocol) => Resolve(model, protocol) is not null;
+
+    public ChatProtocol[] Routes(IEnumerable<CatalogItem> models, bool requireAll = false)
+    {
+        var candidates = models.ToArray();
+        return candidates.Length == 0 ? [] : Protocols.Where(route => requireAll
+            ? candidates.All(model => Supports(model, route)) : candidates.Any(model => Supports(model, route))).ToArray();
+    }
+
+    private Destination? Resolve(CatalogItem model, ChatProtocol protocol)
+    {
+        var provider = ChatProviderSettings.ProviderId(model.Id);
+        return model.Type is null or "language" && provider is not null && _destinations.TryGetValue(provider, out var target)
+            && target.Routes.Contains(protocol) && IsLanguage(target.Profile.Id, model.Id[(provider.Length + 1)..], model.Type)
+            ? target : null;
+    }
+
+    public async Task<IReadOnlyList<CatalogItem>> CatalogAsync(IEnumerable<string> keyedProviders, CancellationToken cancellationToken)
+    {
+        var candidates = keyedProviders.Distinct(StringComparer.OrdinalIgnoreCase).Select(id => _destinations.GetValueOrDefault(id)).OfType<Destination>();
+        var results = await Task.WhenAll(candidates.Select(async target =>
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(TimeSpan.FromSeconds(30));
+            try { return (Models: await ListAsync(target, limit.Token), Error: (string?)null); }
+            catch (Exception error) when (error is ClientFailure or HttpRequestException or IOException or JsonException or OperationCanceledException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return (Models: Array.Empty<CatalogItem>(), Error: $"Could not load Direct models for {target.Profile.Name}.");
+            }
+        }));
+        cancellationToken.ThrowIfCancellationRequested();
+        var models = results.SelectMany(result => result.Models).DistinctBy(model => model.Id, StringComparer.Ordinal).ToArray();
+        if (models.Length == 0 && results.FirstOrDefault(result => result.Error is not null).Error is { } error) throw new ClientFailure(error);
+        return models;
+    }
+
+    private async Task<CatalogItem[]> ListAsync(Destination target, CancellationToken token)
+    {
+        var provider = target.Profile.Id;
+        var models = new List<CatalogItem>();
+        var cursors = new HashSet<string>(StringComparer.Ordinal);
+        string? after = null;
+        do
+        {
+            var path = "v1/models" + (after is null ? "" : "?after_id=" + Uri.EscapeDataString(after));
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(target.Base, path));
+            AddAuth(request, provider);
+            using var response = await SendAsync(request, token);
+            await response.Content.LoadIntoBufferAsync(16 * 1024 * 1024, token);
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token), cancellationToken: token);
+            if (Value(json.RootElement, "data") is not { ValueKind: JsonValueKind.Array } data)
+                throw new ClientFailure("The provider returned an invalid model list.");
+            foreach (var model in data.EnumerateArray())
+            {
+                var native = Text(model, "id");
+                if (native is null) continue;
+                var outputs = Value(Value(model, "architecture"), "output_modalities");
+                var type = outputs.ValueKind == JsonValueKind.Array
+                    ? outputs.EnumerateArray().Any(value => value.ValueKind == JsonValueKind.String && value.GetString() == "text") ? "language" : "non-text"
+                    : Text(model, "type");
+                if (!IsLanguage(provider, native, type)) continue;
+                var id = provider + "/" + native;
+                models.Add(new(id, Text(model, "display_name") ?? Text(model, "name") ?? native, Text(model, "description"), [provider], "language")
+                {
+                    ContextWindow = TokenLimit(model, "context_window") ?? TokenLimit(model, "context_length"),
+                    MaxTokens = TokenLimit(model, "max_tokens"), Pricing = target.Profile.TokenPricing?.GetValueOrDefault(id)
+                });
+            }
+            after = null;
+            if (provider == "anthropic" && Value(json.RootElement, "has_more").ValueKind == JsonValueKind.True)
+            {
+                after = Text(json.RootElement, "last_id");
+                if (string.IsNullOrWhiteSpace(after) || after.Length > 512 || cursors.Count >= 100 || !cursors.Add(after))
+                    throw new ClientFailure("The provider returned an invalid model-list cursor.");
+            }
+        } while (after is not null);
+        return models.ToArray();
+    }
+
+    private static bool IsLanguage(string provider, string id, string? type)
+    {
+        if (id.Length is 0 or > 512 || id.Trim() != id || id.Any(char.IsControl)) return false;
+        if (type is not (null or "model" or "language")) return false;
+        if (provider == "openai" && id == "chat-latest") return type == "language";
+        if (provider == "openai" && Regex.IsMatch(id, @"(?:^|[-_.])(audio|realtime|tts|transcribe|transcription|image|video|vision|search|embedding|chat|moderation)(?:[-_.]|$)", RegexOptions.IgnoreCase)) return false;
+        if (type == "language") return true;
+        return provider switch
+        {
+            "openai" => Regex.IsMatch(id, @"^(gpt-(4\.1|4o|[56](?:\.\d+)?)|o[134])(?:$|-)", RegexOptions.IgnoreCase),
+            "anthropic" => id.StartsWith("claude-", StringComparison.OrdinalIgnoreCase),
+            _ => !Regex.IsMatch(id, @"(?:^|[-_./])(embed|embeddings?|rerank(?:er)?|realtime|transcribe|transcription|tts|stt|moderation)(?:[-_./]|$)", RegexOptions.IgnoreCase)
+        };
+    }
+
+    public async IAsyncEnumerable<string> StreamChatAsync(ChatProtocol protocol, CatalogItem model, Conversation conversation,
+        [EnumeratorCancellation] CancellationToken cancellationToken, RequestContext? context = null, ReplyAccumulator? reply = null,
+        string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic,
+        IReadOnlyDictionary<string, JsonObject>? providerSettings = null, Action? onProgress = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (conversation.Target != ChatTarget.Direct || Resolve(model, protocol) is not { } target)
+            throw new ClientFailure("This model does not support the selected Direct route.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromMinutes(10));
+        var token = deadline.Token;
+        var nativeModel = model.Id[(model.Id.IndexOf('/') + 1)..];
+        var options = ChatProviderSettings.Prepare(ChatTarget.Direct, protocol, model.Id, providerSettings);
+        var payload = ChatWire.Request(protocol, nativeModel, conversation, context, instructions, toolChoice, replayTools: false);
+        if (options is not null) payload = ChatWire.WithProviderSettings(payload, protocol, options, direct: true);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(target.Base, protocol.Path()))
+        { Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json) };
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        AddAuth(request, target.Profile.Id, protocol, options?.Headers);
+        using var response = await SendAsync(request, token);
+        await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply, null, onProgress, token, direct: true))
+            yield return delta;
+    }
+
+    private void AddAuth(HttpRequestMessage request, string provider, ChatProtocol? protocol = null, IReadOnlyDictionary<string, string>? settings = null)
+    {
+        if (_getKey(provider) is not { Length: > 0 } key) throw new ClientFailure("Add the selected provider’s key in Settings → API keys.");
+        if (provider == "anthropic") request.Headers.Add("x-api-key", key);
+        else request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        if (provider == "anthropic" || protocol == ChatProtocol.Messages)
+        {
+            var version = settings?.GetValueOrDefault(AnthropicChatOptions.VersionHeader) ?? "2023-06-01";
+            request.Headers.Add(AnthropicChatOptions.VersionHeader, version);
+            if (provider == "anthropic" && settings?.GetValueOrDefault(AnthropicChatOptions.BetaHeader) is { } beta)
+                request.Headers.Add(AnthropicChatOptions.BetaHeader, beta);
+        }
+        if (provider == "openai" && protocol == ChatProtocol.Responses && settings?.GetValueOrDefault("OpenAI-Beta") is { } openAiBeta)
+            request.Headers.Add("OpenAI-Beta", openAiBeta);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+        if (response.IsSuccessStatusCode) return response;
+        var code = response.StatusCode;
+        response.Dispose();
+        throw new ClientFailure(code is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+            ? "The provider rejected this key or does not grant access to the selected model."
+            : $"The Direct provider request failed (HTTP {(int)code}).");
+    }
+
+    private static JsonElement Value(JsonElement value, string field) => PortableConversations.Value(value, field);
+    private static string? Text(JsonElement value, string field) => PortableConversations.String(value, field);
+    private static int? TokenLimit(JsonElement value, string field) => Value(value, field) is { ValueKind: JsonValueKind.Number } number
+        && number.TryGetInt32(out var limit) && limit > 0 ? limit : null;
+
+    public void Dispose() => _http.Dispose();
+}

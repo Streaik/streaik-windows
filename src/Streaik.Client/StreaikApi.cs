@@ -1,6 +1,5 @@
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Streaik.Vercel.Models;
@@ -8,13 +7,13 @@ using Streaik.Vercel.Models;
 namespace Streaik.Client;
 
 public enum ChatProtocol { ApiChat, Responses, Messages, ChatCompletions }
-public enum ChatTarget { Gateway, Agents }
+public enum ChatTarget { Gateway, Agents, Direct }
 public enum ChatToolChoice { Automatic, None }
 public enum ApiOperation { Catalog, Chat, Image, Skill, Decision }
 
 public static class ChatRoutes
 {
-    public static bool SupportsToolChoice(ChatTarget target) => target == ChatTarget.Gateway;
+    public static bool SupportsToolChoice(ChatTarget target) => target is ChatTarget.Gateway or ChatTarget.Direct;
 
     public static string Path(this ChatProtocol route) => route switch
     {
@@ -144,6 +143,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, HostedModelSelection? hostedSelection = null,
         Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null)
     {
+        if (conversation.Target == ChatTarget.Direct) throw new ClientFailure("A Direct request cannot use the Streaik service client.");
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
             throw new ArgumentException("Inline agents require the Agents route.", nameof(inlineAgent));
         if (hostedSelection is not null && (conversation.Target != ChatTarget.Gateway || !HostedModelSelection.Supports(protocol, hostedSelection.Candidates)
@@ -254,44 +254,11 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             : new(ApiOperation.Decision, Provider: ChatDecisions.QualifiedProvider(hosted.Request.Model), CandidateProviders: hosted.Candidates
                 .Select(candidate => ChatDecisions.QualifiedProvider(candidate.Id)!).Distinct(StringComparer.Ordinal).ToArray());
         using var response = await SendAsync(request, access, token);
-        if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
-            throw new ClientFailure("The service did not return a chat stream.");
-
-        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(token));
-        var frame = new StringBuilder();
-        var terminal = false;
-        while (await reader.ReadLineAsync(token) is { } line)
+        await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply, item =>
         {
-            if (line.StartsWith("data:", StringComparison.Ordinal))
-            {
-                if (frame.Length != 0) frame.Append('\n');
-                var data = line.AsSpan(5);
-                frame.Append(data.StartsWith(" ") ? data[1..] : data);
-                if (frame.Length > 16 * 1024 * 1024) throw new ClientFailure("A chat event exceeded the supported size.");
-            }
-            else if (line.Length == 0 && frame.Length != 0)
-            {
-                var data = frame.ToString();
-                frame.Clear();
-                if (data == "[DONE]")
-                {
-                    terminal |= protocol == ChatProtocol.ChatCompletions;
-                    break;
-                }
-                using var json = JsonDocument.Parse(data);
-                var item = json.RootElement;
-                var type = Text(item, "type");
-                if (type is "error" or "abort" or "response.failed" or "response.incomplete" || Property(item, "error").ValueKind == JsonValueKind.Object)
-                    throw new ClientFailure("The service could not finish the reply. Check the model, credentials, or selected route.");
-                if (hosted?.ReportedWinner(protocol, item) is { } winner) onModelSelected(winner);
-                native?.Apply(item);
-                var (delta, finished) = ChatWire.Receive(protocol, item, reply);
-                terminal |= finished;
-                onProgress?.Invoke();
-                if (!string.IsNullOrEmpty(delta)) yield return delta;
-            }
-        }
-        if (!terminal) throw new ClientFailure("The chat stream ended before the service finished its reply.");
+            if (hosted?.ReportedWinner(protocol, item) is { } winner) onModelSelected(winner);
+            native?.Apply(item);
+        }, onProgress, token)) yield return delta;
     }
 
     public async Task<ImageBatch> GenerateImagesAsync(ImageRoute route, CatalogItem model, ImageDraft draft,

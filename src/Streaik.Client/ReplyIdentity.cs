@@ -5,7 +5,7 @@ public static class ReplyIdentity
     public static string? ProviderId(ChatTarget target, CatalogItem selected)
     {
         var slash = selected.Id.IndexOf('/');
-        if (target == ChatTarget.Gateway && slash > 0 && ProviderDirectory.Find(selected.Id[..slash]) is { } owner)
+        if (target is ChatTarget.Gateway or ChatTarget.Direct && slash > 0 && ProviderDirectory.Find(selected.Id[..slash]) is { } owner)
             return owner.Id;
 
         // Agent IDs can contain slashes without identifying the underlying provider.
@@ -16,7 +16,7 @@ public static class ReplyIdentity
     public static string? DisplayModelId(ChatTarget target, string? modelId, string? providerId, bool logoVisible)
     {
         if (string.IsNullOrWhiteSpace(modelId)) return null;
-        if (target != ChatTarget.Gateway || !logoVisible || string.IsNullOrWhiteSpace(providerId)) return modelId;
+        if (target == ChatTarget.Agents || !logoVisible || string.IsNullOrWhiteSpace(providerId)) return modelId;
         var prefix = providerId + "/";
         return modelId.Length > prefix.Length && modelId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             ? modelId[prefix.Length..] : modelId;

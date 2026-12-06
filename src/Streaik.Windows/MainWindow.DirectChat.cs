@@ -1,0 +1,67 @@
+using Streaik.Client;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow
+{
+    private DirectChatClient? Direct => ((IEditionSession)_edition).Direct;
+    private IReadOnlyList<CatalogItem> _directModels = [];
+    private AgentChatRoute? _restoredModelRoute;
+
+    private AgentChatRoute ModelChatRoute
+    {
+        get
+        {
+            if (_restoredModelRoute is { } restored) return restored;
+            if (Direct is not { } direct) return new(ChatTarget.Gateway, _preferences.GatewayProtocol);
+            if (_preferences.DirectProtocol is { } preferred) return new(ChatTarget.Direct, preferred);
+            if (_edition.Gateway is not null || _edition.OffersGateway && _directModels.Count == 0)
+                return new(ChatTarget.Gateway, _preferences.GatewayProtocol);
+            return new(ChatTarget.Direct, direct.Routes(_directModels).FirstOrDefault(ChatProtocol.Responses));
+        }
+    }
+
+    private ChatProtocol[] DirectRoutesForModels()
+    {
+        if (Direct is not { } direct) return [];
+        // A Gateway alias must also be independently discoverable on Direct.
+        var selected = _modelCandidates.Count > 0
+            ? _modelCandidates.Select(id => _directModels.FirstOrDefault(model => model.Id == id)).ToArray()
+            : _modelSelectionCleared ? [] : ModelChoices().Cast<CatalogItem?>().ToArray();
+        if (selected.Length == 0) return direct.Routes(_directModels);
+        var discovered = _directModels.ToDictionary(model => model.Id, StringComparer.Ordinal);
+        if (selected.Any(model => model is null || !discovered.ContainsKey(model.Id))) return [];
+        return direct.Routes(selected.Select(model => discovered[model!.Id]), requireAll: true);
+    }
+
+    private ChatProtocol[] DirectRoutesForAgent(AppAgentDefinition? agent)
+    {
+        if (Direct is not { } direct || agent is null) return [];
+        if (!agent.ConfiguredModels.Any())
+        {
+            var model = SelectedModelChatItem();
+            return model is not null && _directModels.FirstOrDefault(candidate => candidate.Id == model.Id) is { } preferred
+                ? direct.Routes(new[] { preferred }) : direct.Routes(_directModels);
+        }
+        return direct.Routes(AgentChatRoute.GatewayModels(agent, _directModels, null));
+    }
+
+    private CatalogItem? DirectAgentModel(AppAgentDefinition? agent, ChatProtocol protocol) =>
+        Direct is { } direct ? AgentChatRoute.DirectModel(agent, _directModels.Where(model => direct.Supports(model, protocol)), SelectedModelChatItem()) : null;
+
+    private bool CanChatOn(ChatTarget? target) => target == ChatTarget.Direct ? Direct is not null : ChatApi(target) is not null;
+
+    private void UpdateDirectProtocolForModel()
+    {
+        if (ModelChatRoute is not { Target: ChatTarget.Direct } route || Direct is not { } direct
+            || _selectedModelId is not { } id || _directModels.FirstOrDefault(model => model.Id == id) is not { } model
+            || direct.Supports(model, route.Protocol)) return;
+        if (direct.Routes(new[] { model }) is [var first, ..])
+        {
+            _restoredModelRoute = new(ChatTarget.Direct, first);
+            if (_preferences.DirectProtocol is not null) { _preferences.DirectProtocol = first; SavePreferences(); }
+            ResetWelcome();
+            QueueWelcome();
+        }
+    }
+}

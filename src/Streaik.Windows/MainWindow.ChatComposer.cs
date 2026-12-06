@@ -104,7 +104,8 @@ public sealed partial class MainWindow
     private void RefreshComposerMetadata(AgentChatRoute? route)
     {
         if (_composerMeta is null) return;
-        var usePlugins = route is { } current && (current.Target != ChatTarget.Gateway || _preferences.ToolChoice != ChatToolChoice.None);
+        var usePlugins = route is { } current && current.Target != ChatTarget.Direct
+            && (current.Target != ChatTarget.Gateway || _preferences.ToolChoice != ChatToolChoice.None);
         foreach (var (id, badge) in _pluginBadges)
         {
             badge.Visibility = usePlugins && _preferences.LocalPlugins?.Contains(id) == true ? Visibility.Visible : Visibility.Collapsed;
