@@ -100,6 +100,22 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
                 _nativeGateway[field] = value.Clone();
     }
 
+    internal void RecordDirectMetrics(long? input, long? output, long? total, double? cost, double? ttft, double? tps)
+    {
+        Record(_nativeUsage, "promptTokens", input);
+        Record(_nativeUsage, "completionTokens", output);
+        Record(_nativeUsage, "totalTokens", total);
+        Record(_nativeGateway, "cost", cost);
+        Record(_nativeGateway, "ttft", ttft);
+        Record(_nativeGateway, "tps", tps);
+        if (_nativeGateway.Count != 0) _nativeGateway["source"] = JsonSerializer.SerializeToElement("direct");
+
+        static void Record<T>(Dictionary<string, JsonElement> fields, string key, T? value) where T : struct
+        {
+            if (value is { } number) fields[key] = JsonSerializer.SerializeToElement(number);
+        }
+    }
+
     private PartState TextPart(string type, string id)
     {
         if (_live.TryGetValue((type, id), out var part)) return part;

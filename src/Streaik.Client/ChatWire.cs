@@ -153,15 +153,17 @@ internal static class ChatWire
                 reply?.Apply(item);
                 return (null, type == "finish");
             case ChatProtocol.Responses:
-                var response = item.Deserialize<ResponseStreamPart>(Json);
+                // Only the Direct observer consumes usage. An invalid optional counter shouldn't break content streaming.
+                var response = !direct || type == "response.output_text.delta" ? item.Deserialize<ResponseStreamPart>(Json) : null;
+                var completed = type == "response.completed";
                 if (reply is not null)
                 {
                     if (type is "response.output_item.added" or "response.output_item.done")
                         ObserveMcpCall(reply, PortableConversations.Value(item, "item"), type == "response.output_item.done");
-                    if (response is ResponseCompleted)
+                    if (completed)
                     {
                         var result = PortableConversations.Value(item, "response");
-                        reply.RecordNativeUsage(PortableConversations.Value(result, "usage"), "input_tokens", "output_tokens");
+                        if (!direct) reply.RecordNativeUsage(PortableConversations.Value(result, "usage"), "input_tokens", "output_tokens");
                         if (PortableConversations.Value(result, "output") is { ValueKind: JsonValueKind.Array } parts)
                             foreach (var part in parts.EnumerateArray()) ObserveMcpCall(reply, part, finished: true);
                     }
@@ -173,8 +175,9 @@ internal static class ChatWire
                 }
                 if (type is "response.reasoning_summary_text.delta" or "response.reasoning_text.delta")
                     reply?.Append("reasoning", PortableConversations.String(item, "item_id") ?? "0", PortableConversations.String(item, "delta"));
-                return (null, response is ResponseCompleted);
+                return (null, completed);
             case ChatProtocol.Messages:
+                if (direct && type is "message_start" or "message_delta" or "message_stop") return (null, type == "message_stop");
                 var message = item.Deserialize<MessageStreamPart>(Json)!;
                 if (message.Type == "message_start") reply?.RecordNativeUsage(PortableConversations.Value(PortableConversations.Value(item, "message"), "usage"), "input_tokens", "output_tokens");
                 if (message.Type == "message_delta") reply?.RecordNativeUsage(PortableConversations.Value(item, "usage"), "input_tokens", "output_tokens");
@@ -198,21 +201,20 @@ internal static class ChatWire
                 }
                 return (null, message.Type == "message_stop");
             case ChatProtocol.ChatCompletions:
-                var choice = item.Deserialize<ChatCompletionUpdate>(Json)?.Choices?.FirstOrDefault();
+                if (!direct) reply?.RecordNativeUsage(PortableConversations.Value(item, "usage"), "prompt_tokens", "completion_tokens");
+                if (PortableConversations.Value(item, "choices") is not { ValueKind: JsonValueKind.Array } choices || choices.GetArrayLength() == 0)
+                    return (null, false);
+                var choice = choices[0];
+                var chatDelta = PortableConversations.Value(choice, "delta");
                 if (reply is not null)
                 {
-                    reply.RecordNativeUsage(PortableConversations.Value(item, "usage"), "prompt_tokens", "completion_tokens");
-                    if (PortableConversations.Value(item, "choices") is { ValueKind: JsonValueKind.Array } choices && choices.GetArrayLength() != 0)
-                    {
-                        var delta = PortableConversations.Value(choices[0], "delta");
-                        var reasoning = PortableConversations.String(delta, "reasoning_content");
-                        if (string.IsNullOrEmpty(reasoning)) reasoning = PortableConversations.String(delta, "reasoning");
-                        reply.Append("reasoning", "0", reasoning);
-                    }
+                    var reasoning = PortableConversations.String(chatDelta, "reasoning_content");
+                    if (string.IsNullOrEmpty(reasoning)) reasoning = PortableConversations.String(chatDelta, "reasoning");
+                    reply.Append("reasoning", "0", reasoning);
                 }
-                var content = choice?.Delta?.Content;
+                var content = PortableConversations.String(chatDelta, "content");
                 if (content is not null) reply?.Append("text", "0", content);
-                return (content, !string.IsNullOrEmpty(choice?.FinishReason));
+                return (content, !string.IsNullOrEmpty(PortableConversations.String(choice, "finish_reason")));
             default: throw new ArgumentOutOfRangeException(nameof(protocol));
         }
     }

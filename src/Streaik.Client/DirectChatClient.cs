@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Streaik.ChatCompletions.Models;
 
 namespace Streaik.Client;
 
@@ -15,15 +16,18 @@ public sealed class DirectChatClient : IDisposable
     private readonly HttpClient _http;
     private readonly Func<string, string?> _getKey;
     private readonly Dictionary<string, Destination> _destinations;
+    private readonly TimeProvider _clock;
     private sealed record Destination(ProviderProfile Profile, Uri Base, ChatProtocol[] Routes);
 
     public DirectChatClient(Func<string, string?> getKey)
         : this(getKey, ProviderDirectory.All, new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false,
             ConnectTimeout = TimeSpan.FromSeconds(10), PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { }
 
-    internal DirectChatClient(Func<string, string?> getKey, IEnumerable<ProviderProfile> providers, HttpMessageHandler handler)
+    internal DirectChatClient(Func<string, string?> getKey, IEnumerable<ProviderProfile> providers, HttpMessageHandler handler,
+        TimeProvider? clock = null)
     {
         _getKey = getKey;
+        _clock = clock ?? TimeProvider.System;
         _http = new(handler) { Timeout = Timeout.InfiniteTimeSpan };
         _destinations = providers.Select(CreateDestination).OfType<Destination>()
             .ToDictionary(entry => entry.Profile.Id, StringComparer.OrdinalIgnoreCase);
@@ -147,14 +151,21 @@ public sealed class DirectChatClient : IDisposable
         var nativeModel = model.Id[(model.Id.IndexOf('/') + 1)..];
         var options = ChatProviderSettings.Prepare(ChatTarget.Direct, protocol, model.Id, providerSettings);
         var payload = ChatWire.Request(protocol, nativeModel, conversation, context, instructions, toolChoice, replayTools: false);
+        // Don't assume every OpenAI-compatible endpoint accepts stream_options.
+        if (payload is ChatCompletionOptions completion && target.Profile.Id is "openai" or "openrouter")
+            completion.StreamOptions = new() { IncludeUsage = true };
         if (options is not null) payload = ChatWire.WithProviderSettings(payload, protocol, options, direct: true);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(target.Base, protocol.Path()))
         { Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json) };
         request.Headers.Accept.ParseAdd("text/event-stream");
         AddAuth(request, target.Profile.Id, protocol, options?.Headers);
+        var metrics = reply is null ? null : new DirectChatMetrics(protocol, target.Profile, model.Id, _clock);
         using var response = await SendAsync(request, token);
-        await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply, null, onProgress, token, direct: true))
+        await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply,
+            metrics is null ? null : metrics.Observe, onProgress, token, direct: true))
             yield return delta;
+        token.ThrowIfCancellationRequested();
+        if (reply is not null) metrics!.Complete(reply);
     }
 
     private void AddAuth(HttpRequestMessage request, string provider, ChatProtocol? protocol = null, IReadOnlyDictionary<string, string>? settings = null)

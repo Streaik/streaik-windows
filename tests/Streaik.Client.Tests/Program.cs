@@ -11,8 +11,10 @@ if (args is ["--verify-exchange", var inputPath, var outputPath, var newOutputPa
 {
     var imported = PortableConversations.Parse(File.ReadAllText(inputPath));
     File.WriteAllText(outputPath, PortableConversations.Write(imported));
-    var created = new Conversation { Name = "Windows example", Pinned = true, Model = "echo/test", Updated = DateTimeOffset.UtcNow,
-        Messages = [PortableConversations.TextMessage(Role.user, "Windows → web", timestamp: DateTimeOffset.UtcNow)] };
+    var created = await DirectMetricsChecks.ResponsesAsync(CancellationToken.None);
+    created.Name = "Windows example";
+    created.Pinned = true;
+    created.Updated = DateTimeOffset.UtcNow;
     File.WriteAllText(newOutputPath, PortableConversations.Write(created));
     return;
 }
@@ -208,6 +210,7 @@ await AttachmentChecks.RunAsync(token);
 await LocalToolChecks.RunAsync();
 await ChatProviderChecks.RunAsync();
 await DirectChatChecks.RunAsync(token);
+await DirectMetricsChecks.RunAsync(token);
 await ChatActivityChecks.RunAsync(model, token);
 ComposerChecks.Run();
 await ImageChecks.RunAsync(token);
