@@ -216,6 +216,7 @@ await DirectMetricsChecks.RunAsync(token);
 await ChatActivityChecks.RunAsync(model, token);
 ComposerChecks.Run();
 await ImageChecks.RunAsync(token);
+await VideoChecks.RunAsync(token);
 await AgentChatChecks.RunAsync(token);
 await DecisionChecks.RunAsync(token);
 await SkillImportChecks.RunAsync(token);
@@ -290,7 +291,8 @@ using (var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Sse(s
 
 using var sampleStream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "app-agents.json"));
 var samples = AppAgentCatalog.Read(sampleStream);
-Check(samples.Defaults.Length == 13 && samples.Roles.Count(role => role.RunsOnWindows) == 7
+Check(samples.Defaults.Length == 13 && samples.Roles.Count(role => role.RunsOnWindows) == 8
+    && samples.Roles.Single(role => role.Id == AppAgentRole.Video).RunsOnWindows
     && samples.Resolve(AppAgentRole.Welcome, new Dictionary<string, AppAgentChoice>())?.Definition.Name == "WelcomeMessageAgent"
     && samples.Defaults.Single(a => a.Id == "chat").Definition.Extra!.ContainsKey("speech"), "The Windows sample catalog lost web defaults or extension fields.");
 using var customStream = new MemoryStream(Encoding.UTF8.GetBytes("""

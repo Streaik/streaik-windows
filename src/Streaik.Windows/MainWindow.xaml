@@ -11,6 +11,9 @@
             <DataTemplate x:Key="ImageGalleryTileTemplate">
                 <local:ImageGalleryTile />
             </DataTemplate>
+            <DataTemplate x:Key="VideoTileTemplate">
+                <local:VideoTile />
+            </DataTemplate>
             <ItemsPanelTemplate x:Key="ImageGalleryPanel">
                 <ItemsWrapGrid Orientation="Horizontal" />
             </ItemsPanelTemplate>

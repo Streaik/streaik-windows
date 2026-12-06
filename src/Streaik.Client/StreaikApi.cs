@@ -10,7 +10,7 @@ public enum ChatProtocol { ApiChat, Responses, Messages, ChatCompletions }
 public enum ChatTarget { Gateway, Agents, Direct }
 public enum ChatToolChoice { Automatic, None }
 public enum ChatReasoningLevel { Default, Low, Medium, High }
-public enum ApiOperation { Catalog, Chat, Image, Skill, Decision }
+public enum ApiOperation { Catalog, Chat, Image, Skill, Decision, Video }
 
 public static class ChatRoutes
 {
@@ -35,13 +35,18 @@ public sealed record CatalogItem(string Id, string Name, string? Description, st
     public JsonElement? Pricing { get; init; }
 }
 public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null, string? Provider = null, IReadOnlyList<string>? CandidateProviders = null);
-public sealed class ClientFailure(string message) : Exception(message);
+public sealed class ClientFailure(string message, System.Net.HttpStatusCode? statusCode = null) : Exception(message)
+{
+    public System.Net.HttpStatusCode? StatusCode { get; } = statusCode;
+}
 public sealed record CentralSkill(string Id, string Name, string Description, string? DefaultVersion, string? LatestVersion);
 public sealed record CentralSkillPage(IReadOnlyList<CentralSkill> Skills, string? NextCursor);
 
 public sealed partial class StreaikApi(HttpClient http, Uri root,
-    Func<HttpRequestMessage, ApiAccess, CancellationToken, ValueTask> authenticate)
+    Func<HttpRequestMessage, ApiAccess, CancellationToken, ValueTask> authenticate, string? videoGatewayScope = null)
 {
+    public string VideoGatewayScope { get; } = videoGatewayScope ?? root.AbsoluteUri;
+
     public async Task<IReadOnlyList<CatalogItem>> CatalogAsync(CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -349,7 +354,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         await authenticate(request, access, token);
         var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         if (response.IsSuccessStatusCode) return response;
-        var status = (int)response.StatusCode;
+        var code = response.StatusCode;
+        var status = (int)code;
         response.Dispose();
         throw new ClientFailure(status switch
         {
@@ -358,9 +364,11 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             404 or 405 or 501 => "The selected model or route is unavailable on this service.",
             400 or 422 when access.Operation == ApiOperation.Image => $"The service rejected the image request (HTTP {status}). Check the selected route, model, and image settings.",
             413 when access.Operation == ApiOperation.Image => "The service rejected the attachment size. Try smaller reference images.",
+            400 or 422 when access.Operation == ApiOperation.Video => "The gateway rejected the video request. Check the selected model, settings, and attachments.",
+            413 when access.Operation == ApiOperation.Video => "The gateway rejected the attachment size. Try smaller video references.",
             429 => "The service is rate-limited. Wait and try again.",
             _ => $"The service returned HTTP {status}."
-        });
+        }, code);
     }
 
     private static JsonElement Property(JsonElement value, string name) =>

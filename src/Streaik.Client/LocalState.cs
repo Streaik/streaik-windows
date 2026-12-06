@@ -67,6 +67,10 @@ public sealed class LocalState(string editionDirectory)
     }
     public void SaveImagePreferences(string profile, ImagePreferences preferences) => Write(ImagePreferencesPath(profile), preferences);
     private string ImagePreferencesPath(string profile) => Path.Combine(editionDirectory, "images", Key(profile) + ".json");
+    public VideoSettings ReadVideoSettings(string profile) => (Read<VideoSettings>(VideoSettingsPath(profile)) ?? new()).Normalized();
+    public void SaveVideoSettings(string profile, VideoSettings settings) => Write(VideoSettingsPath(profile), settings.Normalized());
+    private string VideoSettingsPath(string profile) => Path.Combine(editionDirectory, "video-settings", Key(profile) + ".json");
+    public VideoLibrary VideoLibrary(string profile, string gatewayScope) => new(Path.Combine(editionDirectory, "videos", Key(profile), Key(gatewayScope)));
     public Dictionary<string, JsonObject> ReadChatProviderSettings(string profile) =>
         ChatProviderSettings.Persistent(Read<Dictionary<string, JsonObject>>(ChatProviderSettingsPath(profile)));
     public void SaveChatProviderSettings(string profile, Dictionary<string, JsonObject> options) =>

@@ -322,6 +322,7 @@ public sealed partial class MainWindow
                 if (role.Id == AppAgentRole.Chat) { _chatAgentSelection = null; RefreshChatControls(); }
                 if (role.Id is AppAgentRole.SelectAgent or AppAgentRole.SelectModel) RefreshChatControls();
                 if (role.Id == AppAgentRole.Image && _page == "images") ShowPage("images");
+                if (role.Id is AppAgentRole.Video or AppAgentRole.SelectModel) _refreshVideoPage?.Invoke();
                 if (role.Id == AppAgentRole.ConversationName)
                 {
                     foreach (var pending in _nameRequests.Values) pending.Cancel();

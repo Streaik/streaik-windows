@@ -29,6 +29,7 @@ public sealed partial class MainWindow
         if (id == "agents") return BuildAgentsPage(heading);
         if (id == "skills") return BuildSkillsPage(heading);
         if (id == "images") return BuildImagesPage(heading);
+        if (id == "videos") return BuildVideosPage(heading);
 
         var panel = new StackPanel { Padding = new(22, 16, 22, 22), Spacing = 14 };
         panel.Children.Add(heading);

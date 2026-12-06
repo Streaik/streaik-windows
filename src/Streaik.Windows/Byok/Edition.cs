@@ -53,7 +53,7 @@ internal sealed class Edition : IEditionSession
         if (source == BundleRuntimeSource.Local)
         {
             var (gateway, agents) = await _runtimes.StartAsync(token);
-            Gateway = CreateApi(_runtimes.Client, gateway, false);
+            Gateway = CreateApi(_runtimes.Client, gateway, false, videoGatewayScope: "bundled");
             Agents = CreateApi(_runtimes.Client, agents, true);
         }
         else
@@ -82,8 +82,8 @@ internal sealed class Edition : IEditionSession
     private static Uri? ReadEndpoint(string key) => typeof(Edition).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
         .FirstOrDefault(attribute => attribute.Key == key)?.Value is { } value ? new Uri(value, UriKind.Absolute) : null;
 
-    private StreaikApi CreateApi(HttpClient http, Uri endpoint, bool agents) =>
-        new(http, endpoint, (request, access, _) => AddKeys(request, access, agents));
+    private StreaikApi CreateApi(HttpClient http, Uri endpoint, bool agents, string? videoGatewayScope = null) =>
+        new(http, endpoint, (request, access, _) => AddKeys(request, access, agents), videoGatewayScope);
 
     public void Dispose()
     {
@@ -99,7 +99,7 @@ internal sealed class Edition : IEditionSession
     private ValueTask AddKeys(HttpRequestMessage request, ApiAccess access, bool agents)
     {
         var ids = access.Operation == ApiOperation.Catalog ? _keys.Providers.ToArray()
-            : access.Operation is ApiOperation.Skill or ApiOperation.Decision && access.Provider is { } providerId ? [providerId]
+            : access.Operation is ApiOperation.Skill or ApiOperation.Decision or ApiOperation.Video && access.Provider is { } providerId ? [providerId]
             : agents ? access.Item?.Providers ?? []
             : access.Item?.Id.Split('/', 2) is { Length: 2 } model ? [model[0]] : [];
         if (agents && access.Operation == ApiOperation.Catalog)

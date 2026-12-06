@@ -62,6 +62,7 @@ public sealed partial class MainWindow : Window
             _closed = true;
             _messageTimeTimer.Stop();
             _lifetime.Cancel();
+            _videoSession?.Lifetime.Dispose();
             _edition.Dispose();
         };
     }
@@ -78,6 +79,7 @@ public sealed partial class MainWindow : Window
         _connecting = true;
         _refreshSkillsConnection?.Invoke();
         _refreshImagePage?.Invoke();
+        _refreshVideoPage?.Invoke();
         CancelAppAgentRequests();
         _agentCatalogReady = false;
         ClearChatAgentDetails();
@@ -125,6 +127,7 @@ public sealed partial class MainWindow : Window
                     ResetConversation();
                     ResetImagesForProfile();
                 }
+                SyncVideoSession();
                 LoadChatAgentDetails();
                 RenderAccount();
                 RefreshHistory();
@@ -276,6 +279,7 @@ public sealed partial class MainWindow : Window
                     SavePreferences();
                     RefreshChatControls();
                     _refreshImagePage?.Invoke();
+                    _refreshVideoPage?.Invoke();
                 };
                 decisions.Items.Add(item);
             }
@@ -328,6 +332,7 @@ public sealed partial class MainWindow : Window
             RenderRail();
         }
         _refreshImagePage = _refreshImageReferences = null;
+        _refreshVideoPage = _refreshVideoReferences = null;
         _leaveSkillsPage?.Invoke();
         _leaveSkillsPage = _refreshSkillsConnection = null;
         PageHost.Children.Clear();

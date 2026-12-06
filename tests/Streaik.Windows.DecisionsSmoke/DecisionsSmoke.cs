@@ -32,7 +32,7 @@ public partial class App : Application
             window.Activate();
             await window.RunDecisionsSmokeAsync();
             window.Close();
-            File.WriteAllText(result, "Model picking, Decisions, chat reasoning, attachments, progress, images, and tool approvals passed.");
+            File.WriteAllText(result, "Model picking, Decisions, chat reasoning, attachments, progress, images, videos, and tool approvals passed.");
             Environment.Exit(0);
         }
         catch (Exception error)
@@ -49,9 +49,12 @@ internal sealed class Edition : IEditionSession
     internal static readonly string Id = "decisions-smoke-" + Guid.NewGuid().ToString("N");
     internal const string Luna = "openai/gpt-6-luna", Terra = "openai/gpt-6.1-terra";
     internal const string ImageWinner = "openai/gpt-image-2.6-sunburst", ImageOther = "google/imagen-fixture";
+    internal const string VideoWinner = "google/veo-fixture", VideoOther = "openai/video-fixture";
     private readonly HttpClient _http;
     internal readonly List<string> Calls = [];
     internal readonly List<string> ImageCalls = [];
+    internal readonly List<string> VideoCalls = [];
+    internal TaskCompletionSource FinishVideo { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal readonly List<JsonElement> ApprovalRequests = [];
     internal string? LastReplyEffort { get; private set; }
     internal TaskCompletionSource? HoldFirstDecision { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -90,8 +93,10 @@ internal sealed class Edition : IEditionSession
                 {"data":[{"id":"openai/gpt-6-luna","name":"Luna","type":"language","context_window":100},
                 {"id":"openai/gpt-6.1-terra","name":"Terra","type":"language","context_window":6,"max_tokens":3},
                 {"id":"fireworks/accounts/team/model","type":"language"},
-                {"id":"openai/gpt-image-2.6-sunburst","name":"Sunburst Image","type":"image"},
-                {"id":"google/imagen-fixture","type":"image"},
+                 {"id":"openai/gpt-image-2.6-sunburst","name":"Sunburst Image","type":"image"},
+                 {"id":"google/imagen-fixture","type":"image"},
+                 {"id":"google/veo-fixture","name":"Veo Fixture","type":"video"},
+                 {"id":"openai/video-fixture","name":"Other Video","type":"video"},
                 {"id":"openai/gpt-6-luna","name":"Decision model","type":"decision"}]}
                 """);
             if (path == "/agents/v1/models") return Response("""
@@ -106,6 +111,12 @@ internal sealed class Edition : IEditionSession
                     models = new[] { new { id = Luna, type = "decision" }, new { id = Luna, type = "language" }, new { id = Terra, type = "language" } }
                 } }));
             }
+            if (path == "/gateway/api/videos/google/Fixture_1" && request.Method == HttpMethod.Get)
+            {
+                fixture.VideoCalls.Add("poll");
+                await fixture.FinishVideo.Task.WaitAsync(token);
+                return Response("""{"status":"completed","videos":[{"type":"binary","mediaType":"video/mp4","data":"AQID"}]}""");
+            }
             using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
             var body = document.RootElement;
             if (path == "/gateway/v1/decisions")
@@ -114,8 +125,10 @@ internal sealed class Edition : IEditionSession
                 var question = body.GetProperty("questions")[0];
                 var choices = question.GetProperty("choices").EnumerateArray().Select(choice => choice.GetProperty("value").GetString()).ToArray();
                 var image = choices.Contains(ImageWinner) && choices.Contains(ImageOther);
-                var winner = image ? ImageWinner : choices.Contains("remote:beta") ? "remote:beta" : choices.Contains("/v1/responses") ? "/v1/responses" : Terra;
+                var video = choices.Contains(VideoWinner) && choices.Contains(VideoOther);
+                var winner = image ? ImageWinner : video ? VideoWinner : choices.Contains("remote:beta") ? "remote:beta" : choices.Contains("/v1/responses") ? "/v1/responses" : Terra;
                 if (image) fixture.ImageCalls.Add("decision");
+                else if (video) fixture.VideoCalls.Add("decision");
                 else fixture.Calls.Add(winner);
                 if (fixture.HoldFirstDecision is { } gate) await gate.Task.WaitAsync(token);
                 if (winner == "/v1/responses")
@@ -161,6 +174,14 @@ internal sealed class Edition : IEditionSession
                 const string png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJwAAAABJRU5ErkJggg==";
                 return Response(JsonSerializer.Serialize(new { images = new[] { png }, warnings = Array.Empty<string>(),
                     response = new { modelId = model, timestamp = "2026-12-05T17:21:00Z" } }));
+            }
+            if (path == "/gateway/api/videos" && request.Method == HttpMethod.Post)
+            {
+                var model = body.GetProperty("model").GetString()!;
+                fixture.VideoCalls.Add(model);
+                return fixture.VideoCalls.Count(call => call == VideoWinner) == 1
+                    ? Response("""{"operation":"google/Fixture_1"}""")
+                    : new(HttpStatusCode.TooManyRequests);
             }
             throw new InvalidOperationException("Unexpected request: " + path);
         }
@@ -271,6 +292,7 @@ public sealed partial class MainWindow
         SelectRoute(ChatTarget.Agents, ChatProtocol.ApiChat);
         Check(_reasoning.Visibility == Visibility.Collapsed, "Hosted Agents should not display the reasoning picker.");
         await CheckImagesAsync();
+        await CheckVideosAsync();
         await CheckChatAttachmentsAsync();
         await CheckToolApprovalAsync();
     }
@@ -439,6 +461,63 @@ public sealed partial class MainWindow
         Check(!list.IsMultiSelectCheckBoxEnabled && label.Text == "imagen-fixture", "Decisions Off must return to single selection.");
         Invoke(flyoutPanel.Children.OfType<Button>().Single(item => Equals(item.Content, "Use app default")));
         await WaitFor(() => label.Text == "Sunburst Image" && !flyout.IsOpen);
+    }
+
+    private async Task CheckVideosAsync()
+    {
+        _preferences.DecisionEndpoint = DecisionEndpoint.V1;
+        ShowPage("videos");
+        await WaitFor(() => _videoSession is not null && !_loadingVideos);
+        var pickerBar = (StackPanel)((Grid)PageHost.Children[0]).Children[0];
+        var picker = (DropDownButton)pickerBar.Children[0];
+        Check(RouteMenu() is null, "Videos should not display a route menu.");
+        Invoke((Button)pickerBar.Children[1]);
+        await WaitFor(() => VideoModelChoices().Length == 0);
+        await PickAsync(picker, "Other Video", [Edition.VideoOther, Edition.VideoWinner]);
+        Check(VideoModelChoices().Select(model => model.Id).SequenceEqual(new[] { Edition.VideoOther, Edition.VideoWinner }), "Video picker keeps ordered decision candidates.");
+
+        var settings = ShowVideoSettingsAsync();
+        if (_settingsDialog?.Content is not Grid body || body.Children[0] is not ContentControl { Content: Grid sections }
+            || sections.Children[0] is not NavigationView tabs
+            || !tabs.MenuItems.OfType<NavigationViewItem>().Select(item => item.Content).SequenceEqual(new[] { "General", "Frames" }))
+            throw new InvalidOperationException("Video settings must use the native General and Frames tabs.");
+        _settingsDialog.Hide();
+        await settings.WaitAsync(TimeSpan.FromSeconds(10));
+
+        _videoPrompt = "Video fixture";
+        _videoSettings = new() { Count = 2, MaxVideosPerCall = 1 };
+        _edition.HoldFirstDecision = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var submission = SubmitVideoAsync();
+        await WaitFor(() => _edition.VideoCalls.Count == 1);
+        Check(_videoGallery.Single().PendingMessage == ChoosingModel && !picker.IsEnabled, "Submission inserts a pending shimmer before model selection resolves.");
+        _edition.HoldFirstDecision.SetResult();
+        await submission.WaitAsync(TimeSpan.FromSeconds(10));
+        await WaitFor(() => _edition.VideoCalls.Contains("poll"));
+        Check(_edition.VideoCalls.Count(call => call == "decision") == 1 && _edition.VideoCalls.Count(call => call == Edition.VideoWinner) == 2
+            && _videoGallery.Single().Job.Operation == "google/Fixture_1" && _videoPrompt == "Video fixture"
+            && _videoError?.Contains("Started 1 of 2 video jobs", StringComparison.Ordinal) == true,
+            "One winner is reused across batches; partial failure must retain the accepted job and draft.");
+        _edition.HoldFirstDecision = null;
+
+        ShowPage("chat");
+        _edition.FinishVideo.SetResult();
+        await WaitFor(() => _videoGallery.Single().Job.Videos is { Count: 1 });
+        Check(_page == "chat" && (await _videoSession!.Library.ListAsync(_lifetime.Token)).Single().Videos is { Count: 1 },
+            "Video polling and persistence must finish off page.");
+        ShowPage("videos");
+        await WaitFor(() => VideoVisuals<MediaPlayerElement>(PageHost).Any());
+        var player = VideoVisuals<MediaPlayerElement>(PageHost).Single();
+        Check(!player.AutoPlay && player.AreTransportControlsEnabled && player.MediaPlayer is null,
+            "Completed video exposes native playback and does not start until requested.");
+        ShowPage("chat");
+        await WaitFor(() => !player.IsLoaded && player.MediaPlayer is null);
+    }
+
+    private static IEnumerable<T> VideoVisuals<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match) yield return match;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            foreach (var child in VideoVisuals<T>(VisualTreeHelper.GetChild(root, i))) yield return child;
     }
 
     private static void Invoke(Button button) => ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
