@@ -77,30 +77,39 @@ public sealed partial class MainWindow
             ? ContentAlignment.Vertical : ContentAlignment.Right;
         general.Children.Add(colorMode);
 #if STREAIK_CLOUD
-        var agentBackend = Edition.CloudAgentBackend is { } agents ? agents.AbsoluteUri : "Not configured";
-        var retry = new Button { Content = "Refresh connection", HorizontalAlignment = HorizontalAlignment.Left };
-        retry.Click += async (_, _) => await ConnectAsync();
-        general.Children.Add(SettingsGroup("Connection", $"Configured at build time.\nGateway: {Edition.CloudGateway.AbsoluteUri}\nAgent backend: {agentBackend}", retry));
-        refreshActions.Add(() => retry.IsEnabled = CanChangeConnection);
-#elif STREAIK_BYOK
-        var bundled = new ToggleSwitch { Header = "Use bundled Gateway and Agents", IsOn = _preferences.UseBundledRuntimes };
-        var retry = new Button { Content = "Restart connection", HorizontalAlignment = HorizontalAlignment.Left };
-        bundled.Toggled += async (_, _) =>
+        if (Edition.HasHostedEndpoints)
         {
-            if (!CanChangeConnection) return;
-            _preferences.UseBundledRuntimes = bundled.IsOn;
+            var retry = new Button { Content = "Refresh connection", HorizontalAlignment = HorizontalAlignment.Left };
+            retry.Click += async (_, _) => await ConnectAsync();
+            general.Children.Add(SettingsGroup("Connection", $"Configured at build time.\nGateway: {Edition.HostedGateway?.AbsoluteUri ?? "Not configured"}\nAgent backend: {Edition.HostedAgentBackend?.AbsoluteUri ?? "Not configured"}", retry));
+            refreshActions.Add(() => retry.IsEnabled = CanChangeConnection);
+        }
+#elif STREAIK_BUNDLED
+        BundleRuntimeSource[] sources = Edition.HasHostedEndpoints
+            ? [BundleRuntimeSource.Local, BundleRuntimeSource.Hosted, BundleRuntimeSource.Off]
+            : [BundleRuntimeSource.Local, BundleRuntimeSource.Off];
+        var source = new ComboBox { Header = "Runtime source", ItemsSource = sources, SelectedItem = _edition.RuntimeSource };
+        var retry = new Button { Content = "Restart connection", HorizontalAlignment = HorizontalAlignment.Left };
+        source.SelectionChanged += async (_, _) =>
+        {
+            if (!CanChangeConnection || source.SelectedItem is not BundleRuntimeSource selected || selected == _edition.RuntimeSource) return;
+            _preferences.BundleRuntime = selected;
+            _preferences.UseBundledRuntimes = selected == BundleRuntimeSource.Local;
             SavePreferences();
             await ConnectAsync();
         };
         retry.Click += async (_, _) => await ConnectAsync();
         var connection = new StackPanel { Spacing = 10 };
-        connection.Children.Add(bundled);
+        connection.Children.Add(source);
         connection.Children.Add(retry);
-        general.Children.Add(SettingsGroup("Connection", "Runs both services on this PC. Turning them off does not switch to a hosted service.", connection));
+        var description = Edition.HasHostedEndpoints
+            ? $"Local runs both services on this PC. Hosted sends requests and applicable provider keys to the configured services, with no local fallback.\nHosted Gateway: {Edition.HostedGateway?.AbsoluteUri ?? "Not configured"}\nHosted agent backend: {Edition.HostedAgentBackend?.AbsoluteUri ?? "Not configured"}"
+            : "Local runs both services on this PC. No hosted endpoints were configured for this build.";
+        general.Children.Add(SettingsGroup("Connection", description, connection));
         refreshActions.Add(() =>
         {
-            bundled.IsEnabled = CanChangeConnection;
-            retry.IsEnabled = CanChangeConnection && bundled.IsOn;
+            source.IsEnabled = CanChangeConnection;
+            retry.IsEnabled = CanChangeConnection && _edition.RuntimeSource != BundleRuntimeSource.Off;
         });
 #endif
         return general;

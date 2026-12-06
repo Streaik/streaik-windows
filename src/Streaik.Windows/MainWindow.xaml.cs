@@ -83,22 +83,26 @@ public sealed partial class MainWindow : Window
         var previousProfile = _edition.Profile;
         SetStatus("Connecting…");
         _refreshSettingsConnectionActions?.Invoke();
+        _models = _agents = [];
         try
         {
             await (action is null ? _edition.StartAsync(_lifetime.Token) : action(_lifetime.Token));
             if (_closed) return;
-            _models = _agents = [];
             await Task.WhenAll(LoadCatalogAsync(_edition.Gateway, items => _models = items), LoadCatalogAsync(_edition.Agents, items =>
             {
                 _agents = items;
                 _agentCatalogReady = true;
             }));
-#if STREAIK_CLOUD
-            SetStatus(_edition.Gateway is null ? "Add a provider key in Settings → API keys to start chatting through the Gateway."
-                : _models.Count == 0 ? "The Gateway returned no models. Check your provider keys." : "");
-#elif STREAIK_BYOK
-            SetStatus(!_preferences.UseBundledRuntimes ? "Bundled runtimes are off. Re-enable them in Settings to chat in this version."
-                : _models.Count == 0 ? "Add a provider key in Settings → API keys to start chatting." : "");
+#if STREAIK_BYOK
+            SetStatus(!_edition.OffersGateway && !_edition.OffersAgents
+#if STREAIK_BUNDLED
+                ? "Gateway and Agents are off. Choose a runtime source in Settings. Direct inference is not available yet."
+#else
+                ? "No Gateway or agent backend is configured. Direct inference is not available yet."
+#endif
+                : !_edition.KeyProviders.Any() ? "Add a provider key in Settings → API keys to start chatting."
+                : _edition.OffersGateway && _models.Count == 0 ? "The Gateway returned no models. Check your provider keys."
+                : !_edition.OffersGateway && !_agentMode ? "No Gateway is configured. Select an agent to chat through the agent backend." : "");
 #else
             SetStatus(_edition.Profile is null ? "Sign in with Microsoft to start chatting."
                 : _models.Count == 0 ? "The remote Gateway returned no models." : "");
@@ -217,7 +221,7 @@ public sealed partial class MainWindow : Window
         if (_page == "chat")
         {
             menu.IsEnabled = CanChangeConnection;
-            AddRouteGroup(ChatTarget.Gateway);
+            if (_edition.OffersGateway) AddRouteGroup(ChatTarget.Gateway);
             if (CanUseHostedRoute) AddRouteGroup(ChatTarget.Agents);
 #if STREAIK_BYOK
             menu.Items.Add(new MenuFlyoutSubItem { Text = "Direct (not available yet)", IsEnabled = false });
@@ -227,6 +231,7 @@ public sealed partial class MainWindow : Window
         }
         else if (_page == "images")
         {
+            if (!_edition.OffersGateway) return null;
             menu.IsEnabled = CanChangeConnection && _edition.Gateway is not null;
             foreach (var route in Enum.GetValues<ImageRoute>())
             {
@@ -238,6 +243,7 @@ public sealed partial class MainWindow : Window
         }
         else if (_page is "speech" or "transcriptions")
         {
+            if (!_edition.OffersGateway) return null;
             var routes = _page == "speech" ? new[] { "/api/speech", "/api/speech/stream", "/v1/audio/speech" }
                 : ["/api/transcriptions", "/v1/audio/transcriptions", "/api/transcriptions/stream"];
             foreach (var path in routes) menu.Items.Add(new MenuFlyoutItem { Text = path + " (not available yet)", IsEnabled = false });

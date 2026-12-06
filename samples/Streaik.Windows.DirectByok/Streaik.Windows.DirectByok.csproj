@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <StreaikEdition>DirectByok</StreaikEdition>
+  </PropertyGroup>
+  <Import Project="../../src/Streaik.Windows/WinUI.Shared.props" />
+</Project>

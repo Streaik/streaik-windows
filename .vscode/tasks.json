@@ -2,20 +2,28 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Build Direct BYOK sample",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Build-Sample.ps1", "-Sample", "DirectByok"],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": { "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}" }
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
       "label": "Build Cloud BYOK sample",
       "type": "process",
-      "command": "dotnet",
-      "args": [
-        "build",
-        "samples/Streaik.Windows.CloudByok/Streaik.Windows.CloudByok.csproj",
-        "--configuration",
-        "Debug",
-        "-p:StreaikGatewayUrl=${input:cloudGatewayUrl}",
-        "-p:StreaikAgentBackendUrl=${input:cloudAgentBackendUrl}",
-        "-p:StreaikAppAgentsConfig=${workspaceFolder}/samples/shared/app-agents.json"
-      ],
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Build-Sample.ps1", "-Sample", "CloudByok"],
       "options": {
-        "cwd": "${workspaceFolder}"
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "STREAIK_SAMPLE_GATEWAY_URL": "${input:cloudGatewayUrl}",
+          "STREAIK_SAMPLE_AGENT_BACKEND_URL": "${input:cloudAgentBackendUrl}",
+          "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}"
+        }
       },
       "problemMatcher": "$msCompile"
     },
@@ -31,22 +39,23 @@
         "${workspaceFolder}/samples/Prepare-BundledByok.ps1"
       ],
       "options": {
-        "cwd": "${workspaceFolder}"
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "STREAIK_SAMPLE_GATEWAY_URL": "${input:bundleGatewayUrl}",
+          "STREAIK_SAMPLE_AGENT_BACKEND_URL": "${input:bundleAgentBackendUrl}",
+          "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}"
+        }
       },
       "problemMatcher": "$msCompile"
     },
     {
       "label": "Build Azure Auth sample",
       "type": "process",
-      "command": "dotnet",
-      "args": [
-        "build",
-        "samples/Streaik.Windows.AzureAuth/Streaik.Windows.AzureAuth.csproj",
-        "--configuration",
-        "Debug"
-      ],
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/samples/Build-Sample.ps1", "-Sample", "AzureAuth"],
       "options": {
-        "cwd": "${workspaceFolder}"
+        "cwd": "${workspaceFolder}",
+        "env": { "STREAIK_SAMPLE_APP_AGENTS_CONFIG": "${input:appAgentsConfig}" }
       },
       "problemMatcher": "$msCompile"
     }
@@ -55,12 +64,27 @@
     {
       "id": "cloudGatewayUrl",
       "type": "promptString",
-      "description": "Cloud BYOK Gateway base URL (required)"
+      "description": "Streaik Light Gateway base URL (optional)"
     },
     {
       "id": "cloudAgentBackendUrl",
       "type": "promptString",
-      "description": "Cloud BYOK agent backend base URL (optional; leave blank to disable hosted agents)"
+      "description": "Streaik Light agent backend base URL (optional)"
+    },
+    {
+      "id": "bundleGatewayUrl",
+      "type": "promptString",
+      "description": "Streaik Bundle hosted Gateway base URL (optional)"
+    },
+    {
+      "id": "bundleAgentBackendUrl",
+      "type": "promptString",
+      "description": "Streaik Bundle hosted agent backend base URL (optional)"
+    },
+    {
+      "id": "appAgentsConfig",
+      "type": "promptString",
+      "description": "App-agents JSON path (absolute or relative to the Windows repo; leave blank for the shared defaults)"
     }
   ]
 }

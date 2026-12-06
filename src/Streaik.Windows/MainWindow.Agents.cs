@@ -171,19 +171,22 @@ public sealed partial class MainWindow
             localSection.Visibility = source == "central" ? Visibility.Collapsed : Visibility.Visible;
             centralSection.Visibility = source == "local" ? Visibility.Collapsed : Visibility.Visible;
             centralStatus.Text = _connecting ? "Loading central agents…" : _edition.Agents is null
-#if STREAIK_CLOUD
-                ? "Add a provider key in Settings → API keys to browse hosted agents."
+#if STREAIK_BYOK
+                ? "Add a provider key in Settings → API keys to browse agents."
 #else
                 ? "Connect to an agent backend to browse central agents."
 #endif
                 : _agents.Count == 0 ? "No central agents found." : "";
-#if STREAIK_CLOUD
-            if (Edition.CloudAgentBackend is null)
+            if (!_edition.OffersAgents)
             {
                 centralSection.Visibility = source == "central" ? Visibility.Visible : Visibility.Collapsed;
-                centralStatus.Text = "No agent backend was configured for this build.";
-            }
+#if !STREAIK_BYOK
+                centralStatus.Text = _edition.Profile is null ? "Sign in with Microsoft to browse hosted agents."
+                    : "No agent backend is configured for the current connection.";
+#else
+                centralStatus.Text = "No agent backend is configured for the current connection.";
 #endif
+            }
             centralStatus.Visibility = centralStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             var query = search.Text.Trim();
             bool Match(string? text) => text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;

@@ -1,0 +1,48 @@
+using System.Text.Json.Nodes;
+using Streaik.Client;
+using Streaik.Windows;
+
+internal static class EntraConfigurationChecks
+{
+    public static void Run()
+    {
+        var deployment = new JsonObject
+        {
+            ["tenantId"] = "11111111-1111-1111-1111-111111111111",
+            ["clientId"] = "22222222-2222-2222-2222-222222222222",
+            ["gatewayBase"] = "https://gateway.example.test/prefix",
+            ["gatewayScope"] = "api://gateway/access_as_user"
+        };
+
+        var gatewayOnly = EntraSettings.Parse(deployment.ToJsonString());
+        if (gatewayOnly.AgentBackend is not null || gatewayOnly.Gateway.AbsoluteUri != "https://gateway.example.test/prefix/")
+            throw new InvalidOperationException("Gateway-only Entra configuration did not load correctly.");
+
+        deployment["agentsBase"] = "https://agents.example.test";
+        Rejects(deployment, "agent base without scope");
+        deployment["agentsScope"] = "api://gateway/access_as_user";
+        Rejects(deployment, "shared Gateway and Agents scopes");
+        deployment["agentsScope"] = "api://agents/access_as_user";
+        var both = EntraSettings.Parse(deployment.ToJsonString());
+        if (both.AgentBackend is not { Scope: "api://agents/access_as_user", BaseUrl.AbsoluteUri: "https://agents.example.test/" })
+            throw new InvalidOperationException("Entra did not load the configured agent backend.");
+
+        deployment.Remove("agentsBase");
+        Rejects(deployment, "agent scope without base");
+        deployment.Remove("agentsScope");
+        deployment["gatewayBase"] = "http://localhost:5000";
+        Rejects(deployment, "loopback Gateway");
+        deployment.Remove("gatewayBase");
+        Rejects(deployment, "missing Gateway URL");
+        deployment["gatewayBase"] = "https://gateway.example.test/";
+        deployment.Remove("gatewayScope");
+        Rejects(deployment, "missing Gateway scope");
+    }
+
+    private static void Rejects(JsonObject deployment, string scenario)
+    {
+        try { EntraSettings.Parse(deployment.ToJsonString()); }
+        catch (ClientFailure) { return; }
+        throw new InvalidOperationException($"Entra accepted {scenario}.");
+    }
+}

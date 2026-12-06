@@ -10,15 +10,29 @@ namespace Streaik.Windows;
 [SupportedOSPlatform("windows")]
 internal sealed class Edition : IEditionSession
 {
-    internal const string Id = "byok";
-#if STREAIK_CLOUD
-    internal static Uri CloudGateway { get; } = ReadEndpoint("StreaikGatewayUrl")
-        ?? throw new InvalidOperationException("The Cloud BYOK build is missing its Gateway URL.");
-    internal static Uri? CloudAgentBackend { get; } = ReadEndpoint("StreaikAgentBackendUrl");
-    private readonly HttpClient _http = IEditionSession.CreateRemoteClient();
+#if STREAIK_DIRECT
+    internal const string Id = "direct-byok";
 #else
+    internal const string Id = "byok";
+#endif
+#if STREAIK_BUNDLED || STREAIK_CLOUD
+    internal static Uri? HostedGateway { get; } = ReadEndpoint("StreaikGatewayUrl");
+    internal static Uri? HostedAgentBackend { get; } = ReadEndpoint("StreaikAgentBackendUrl");
+    internal static bool HasHostedEndpoints => HostedGateway is not null || HostedAgentBackend is not null;
+    private readonly HttpClient _http = IEditionSession.CreateRemoteClient();
+#endif
+#if STREAIK_BUNDLED
     private readonly RuntimePair _runtimes = new();
     private readonly Preferences _preferences;
+    internal BundleRuntimeSource RuntimeSource => _preferences.ResolveBundleRuntime(HasHostedEndpoints);
+    internal bool OffersGateway => RuntimeSource == BundleRuntimeSource.Local || RuntimeSource == BundleRuntimeSource.Hosted && HostedGateway is not null;
+    internal bool OffersAgents => RuntimeSource == BundleRuntimeSource.Local || RuntimeSource == BundleRuntimeSource.Hosted && HostedAgentBackend is not null;
+#elif STREAIK_CLOUD
+    internal bool OffersGateway => HostedGateway is not null;
+    internal bool OffersAgents => HostedAgentBackend is not null;
+#else
+    internal bool OffersGateway => false;
+    internal bool OffersAgents => false;
 #endif
     private readonly ProviderKeys _keys;
     public string Profile => Id;
@@ -31,48 +45,70 @@ internal sealed class Edition : IEditionSession
     public Edition(string dataDirectory, Preferences preferences)
     {
         _keys = new(dataDirectory);
-#if !STREAIK_CLOUD
+#if STREAIK_BUNDLED
         _preferences = preferences;
 #endif
     }
 
-#if STREAIK_CLOUD
-    public Task StartAsync(CancellationToken token)
+#if STREAIK_BUNDLED
+    public async Task StartAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         Gateway = Agents = null;
-        if (_keys.Providers.Any())
+        // Resolve the connection source once. Never start a local service to fill a gap in Hosted.
+        var source = RuntimeSource;
+        if (source == BundleRuntimeSource.Local)
         {
-            Gateway = new(_http, CloudGateway, (request, access, _) => AddKeys(request, access, false));
-            if (CloudAgentBackend is { } agents)
-                Agents = new(_http, agents, (request, access, _) => AddKeys(request, access, true));
+            var (gateway, agents) = await _runtimes.StartAsync(token);
+            Gateway = CreateApi(_runtimes.Client, gateway, false);
+            Agents = CreateApi(_runtimes.Client, agents, true);
         }
+        else
+        {
+            _runtimes.Stop();
+            if (source == BundleRuntimeSource.Hosted) ConnectHosted();
+        }
+    }
+#else
+    public Task StartAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+#if STREAIK_CLOUD
+        Gateway = Agents = null;
+        ConnectHosted();
+#endif
         return Task.CompletedTask;
+    }
+#endif
+
+#if STREAIK_BUNDLED || STREAIK_CLOUD
+    private void ConnectHosted()
+    {
+        if (!HasHostedEndpoints || !_keys.Providers.Any()) return;
+        if (HostedGateway is { } gateway) Gateway = CreateApi(_http, gateway, false);
+        if (HostedAgentBackend is { } agents) Agents = CreateApi(_http, agents, true);
     }
 
     private static Uri? ReadEndpoint(string key) => typeof(Edition).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
         .FirstOrDefault(attribute => attribute.Key == key)?.Value is { } value ? new Uri(value, UriKind.Absolute) : null;
 
-    public void Dispose() => _http.Dispose();
-#else
-    public async Task StartAsync(CancellationToken token)
-    {
-        Gateway = Agents = null;
-        if (!_preferences.UseBundledRuntimes)
-        {
-            _runtimes.Stop();
-            return;
-        }
-        var (gateway, agents) = await _runtimes.StartAsync(token);
-        Gateway = new(_runtimes.Client, gateway, (request, access, _) => AddKeys(request, access, false));
-        Agents = new(_runtimes.Client, agents, (request, access, _) => AddKeys(request, access, true));
-    }
-
-    public void Dispose() => _runtimes.Dispose();
+    private StreaikApi CreateApi(HttpClient http, Uri endpoint, bool agents) =>
+        new(http, endpoint, (request, access, _) => AddKeys(request, access, agents));
 #endif
+
+    public void Dispose()
+    {
+#if STREAIK_BUNDLED
+        _runtimes.Dispose();
+#endif
+#if STREAIK_BUNDLED || STREAIK_CLOUD
+        _http.Dispose();
+#endif
+    }
 
     public void SetKey(string provider, string? secret) => _keys.Set(provider, secret);
 
+#if STREAIK_BUNDLED || STREAIK_CLOUD
     private ValueTask AddKeys(HttpRequestMessage request, ApiAccess access, bool agents)
     {
         var ids = access.Operation == ApiOperation.Catalog ? _keys.Providers.ToArray()
@@ -101,6 +137,7 @@ internal sealed class Edition : IEditionSession
             throw new ClientFailure("Add a provider key in Settings → API keys for the selected model or agent.");
         return ValueTask.CompletedTask;
     }
+#endif
 }
 
 [SupportedOSPlatform("windows")]

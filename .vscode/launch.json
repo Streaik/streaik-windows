@@ -2,6 +2,15 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Streaik Direct",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Build Direct BYOK sample",
+      "program": "${workspaceFolder}/samples/Streaik.Windows.DirectByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64/Streaik.Windows.DirectByok.exe",
+      "cwd": "${workspaceFolder}/samples/Streaik.Windows.DirectByok/bin/Debug/net11.0-windows10.0.26100.0/win-x64",
+      "console": "internalConsole"
+    },
+    {
       "name": "Streaik Light",
       "type": "coreclr",
       "request": "launch",

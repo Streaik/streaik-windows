@@ -4,6 +4,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);STREAIK_BUNDLED</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <None Include="../../samples/shared/app-agents.json" Link="app-agents.json" CopyToOutputDirectory="PreserveNewest" />
@@ -12,6 +13,8 @@
     <Compile Include="../../src/Streaik.Windows/Byok/RuntimePair.cs" Link="RuntimePair.cs" />
     <Compile Include="../../src/Streaik.Windows/Byok/Edition.cs" Link="ByokEdition.cs" />
     <Compile Include="../../src/Streaik.Windows/EditionSession.cs" Link="EditionSession.cs" />
+    <Compile Include="../../src/Streaik.Windows/Entra/EntraSettings.cs" Link="EntraSettings.cs" />
+    <AssemblyMetadata Include="StreaikAgentBackendUrl" Value="https://agents.example.test/" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
 </Project>

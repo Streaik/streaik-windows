@@ -2,7 +2,10 @@
 param(
     [string]$GatewayRuntime,
     [string]$AgentsRuntime,
-    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug'
+    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
+    [string]$GatewayUrl = $env:STREAIK_SAMPLE_GATEWAY_URL,
+    [string]$AgentBackendUrl = $env:STREAIK_SAMPLE_AGENT_BACKEND_URL,
+    [string]$AppAgentsConfig = $env:STREAIK_SAMPLE_APP_AGENTS_CONFIG
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,10 +34,10 @@ function Publish-Runtime([string]$RepoName, [string]$ProjectName, [string]$Desti
     } finally { Pop-Location }
 }
 
+& (Join-Path $PSScriptRoot 'Build-Sample.ps1') -Sample BundledByok -Configuration $Configuration `
+    -GatewayUrl $GatewayUrl -AgentBackendUrl $AgentBackendUrl -AppAgentsConfig $AppAgentsConfig
 Push-Location $repo
 try {
-    dotnet build $project -c $Configuration
-    if ($LASTEXITCODE -ne 0) { throw 'Bundled sample build failed.' }
     $target = dotnet msbuild $project "-p:Configuration=$Configuration" -getProperty:TargetDir
     if ($LASTEXITCODE -ne 0 -or !$target -or !(Test-Path -LiteralPath $target -PathType Container)) { throw 'Could not find the sample output.' }
     $target = (Resolve-Path -LiteralPath $target).Path

@@ -1,15 +1,29 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
 using Streaik.Vercel.Models;
 
 namespace Streaik.Client;
 
+[JsonConverter(typeof(JsonStringEnumConverter<BundleRuntimeSource>))]
+public enum BundleRuntimeSource { Off, Local, Hosted }
+
 public sealed class Preferences
 {
     public string Theme { get; set; } = "System";
+    // Use the legacy switch only until a source is selected explicitly.
     public bool UseBundledRuntimes { get; set; } = true;
+    public BundleRuntimeSource? BundleRuntime { get; set; }
+    public BundleRuntimeSource ResolveBundleRuntime(bool hasHostedEndpoints) => BundleRuntime switch
+    {
+        BundleRuntimeSource.Local => BundleRuntimeSource.Local,
+        BundleRuntimeSource.Hosted when hasHostedEndpoints => BundleRuntimeSource.Hosted,
+        null when UseBundledRuntimes => BundleRuntimeSource.Local,
+        _ => BundleRuntimeSource.Off
+    };
+
     public bool ShowHistory { get; set; }
     public ChatToolChoice ToolChoice { get; set; }
     public HashSet<string> LocalPlugins { get; set; } = [];

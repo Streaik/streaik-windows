@@ -19,6 +19,7 @@ if (args is ["--verify-exchange", var inputPath, var outputPath, var newOutputPa
 
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 var token = deadline.Token;
+EntraConfigurationChecks.Run();
 var model = new CatalogItem("echo/test", "Fixture", null, ["echo"], "language");
 var firstReply = Reply("**Hello** from the previous model", "openai/previous", "openai", "done");
 var secondReply = Reply("Stopped partway", "anthropic/new", "anthropic", "streaming");
@@ -405,9 +406,26 @@ try
         Check(!File.ReadAllText(Path.Combine(directory.FullName, "provider-keys.dpapi")).Contains(secret!), "Credential stored as plaintext.");
         keys.Set("echo", null);
         Check(!keys.TryGet("echo", out _), "Protected key deletion failed.");
-        using var off = new Edition(directory.FullName, preferences);
-        await off.StartAsync(token);
-        Check(off.Gateway is null && off.Agents is null, "Runtime opt-out did not disable both clients.");
+        using var edition = new Edition(directory.FullName, preferences);
+        Check(new Preferences().ResolveBundleRuntime(true) == BundleRuntimeSource.Local, "Bundle must default to Local even when a hosted endpoint exists.");
+        await edition.StartAsync(token);
+        Check(edition.RuntimeSource == BundleRuntimeSource.Off && edition.Gateway is null && edition.Agents is null,
+            "Legacy runtime opt-out must not start hosted clients.");
+
+        preferences.BundleRuntime = BundleRuntimeSource.Hosted;
+        state.Save(preferences);
+        var saved = state.ReadPreferences();
+        Check(saved.ResolveBundleRuntime(true) == BundleRuntimeSource.Hosted && saved.ResolveBundleRuntime(false) == BundleRuntimeSource.Off,
+            "Hosted must persist and must not fall back to Local when hosted endpoints are removed.");
+        await edition.StartAsync(token);
+        Check(edition.OffersAgents && edition.Agents is null, "Hosted connections must wait for a provider key.");
+        edition.SetKey("echo", "fake-test-credential");
+        await edition.StartAsync(token);
+        Check(!edition.OffersGateway && edition.Gateway is null && edition.Agents is not null,
+            "An agent-only Hosted configuration must not fall back to a local Gateway.");
+        preferences.BundleRuntime = BundleRuntimeSource.Off;
+        await edition.StartAsync(token);
+        Check(edition.Gateway is null && edition.Agents is null, "Switching to Off must clear the hosted clients.");
     }
 }
 finally { directory.Delete(recursive: true); }

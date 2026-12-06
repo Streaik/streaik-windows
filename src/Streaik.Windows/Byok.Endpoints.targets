@@ -1,5 +1,5 @@
 <Project>
-  <UsingTask TaskName="ValidateStreaikCloudEndpoints" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+  <UsingTask TaskName="ValidateStreaikHostedEndpoints" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <GatewayUrl ParameterType="System.String" />
       <AgentBackendUrl ParameterType="System.String" />
@@ -20,13 +20,9 @@
                 && (original.Length == localhost.Length || original[localhost.Length] == ':' || original[localhost.Length] == '/');
         }
 
-        string Normalize(string value, string property, bool required)
+        string Normalize(string value, string property)
         {
-            if (string.IsNullOrEmpty(value))
-            {
-                if (required) Log.LogError("Cloud BYOK requires an explicit {0}. Set -p:{0}=<base URL>.", property);
-                return null;
-            }
+            if (string.IsNullOrWhiteSpace(value)) return null;
 
             if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || !uri.IsWellFormedOriginalString()
                 || uri.Host.Length == 0 || uri.UserInfo.Length != 0 || uri.GetLeftPart(UriPartial.Authority).Contains("@")
@@ -40,20 +36,20 @@
             return uri.AbsoluteUri.EndsWith("/", StringComparison.Ordinal) ? uri.AbsoluteUri : uri.AbsoluteUri + "/";
         }
 
-        GatewayBase = Normalize(GatewayUrl, "StreaikGatewayUrl", required: true);
-        AgentBackendBase = Normalize(AgentBackendUrl, "StreaikAgentBackendUrl", required: false);
+        GatewayBase = Normalize(GatewayUrl, "StreaikGatewayUrl");
+        AgentBackendBase = Normalize(AgentBackendUrl, "StreaikAgentBackendUrl");
         Success = !Log.HasLoggedErrors;
       ]]></Code>
     </Task>
   </UsingTask>
 
-  <Target Name="ConfigureStreaikCloudEndpoints" BeforeTargets="PrepareForBuild;GetAssemblyAttributes" Condition="'$(DesignTimeBuild)' != 'true'">
-    <ValidateStreaikCloudEndpoints GatewayUrl="$(StreaikGatewayUrl)" AgentBackendUrl="$(StreaikAgentBackendUrl)">
+  <Target Name="ConfigureStreaikHostedEndpoints" BeforeTargets="PrepareForBuild;GetAssemblyAttributes" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ValidateStreaikHostedEndpoints GatewayUrl="$(StreaikGatewayUrl)" AgentBackendUrl="$(StreaikAgentBackendUrl)">
       <Output TaskParameter="GatewayBase" PropertyName="_StreaikGatewayBase" />
       <Output TaskParameter="AgentBackendBase" PropertyName="_StreaikAgentBackendBase" />
-    </ValidateStreaikCloudEndpoints>
+    </ValidateStreaikHostedEndpoints>
     <ItemGroup>
-      <AssemblyMetadata Include="StreaikGatewayUrl" Value="$(_StreaikGatewayBase)" />
+      <AssemblyMetadata Include="StreaikGatewayUrl" Value="$(_StreaikGatewayBase)" Condition="'$(_StreaikGatewayBase)' != ''" />
       <AssemblyMetadata Include="StreaikAgentBackendUrl" Value="$(_StreaikAgentBackendBase)" Condition="'$(_StreaikAgentBackendBase)' != ''" />
     </ItemGroup>
   </Target>

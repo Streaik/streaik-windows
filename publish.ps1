@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Byok','CloudByok','Entra')][string]$Edition,
+    [Parameter(Mandatory)][ValidateSet('Byok','CloudByok','DirectByok','Entra')][string]$Edition,
     [Parameter(Mandatory)][string]$Output,
     [string]$GatewayZip, [string]$GatewaySha256,
     [string]$AgentsZip, [string]$AgentsSha256,
@@ -12,23 +12,39 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'tools/BuildProperties.ps1')
 $Output = [IO.Path]::GetFullPath($Output)
 $Zip = "$Output.zip"
-if ($AppAgentsConfig) { $AppAgentsConfig = (Resolve-Path -LiteralPath $AppAgentsConfig).Path }
 if ((Test-Path -LiteralPath $Output) -or (Test-Path -LiteralPath $Zip)) { throw 'Output must be a new path.' }
 if ($Edition -ne 'Entra' -and $EntraConfig) { throw 'Do not supply Entra configuration to a BYOK build.' }
 if ($Edition -ne 'Byok' -and ($GatewayZip -or $GatewaySha256 -or $AgentsZip -or $AgentsSha256)) {
     throw "$Edition cannot include bundled runtimes."
 }
-if ($Edition -eq 'CloudByok') {
-    if ([string]::IsNullOrWhiteSpace($GatewayUrl)) { throw 'Cloud BYOK requires -GatewayUrl.' }
-} elseif ($PSBoundParameters.ContainsKey('GatewayUrl') -or $PSBoundParameters.ContainsKey('AgentBackendUrl')) {
-    throw '-GatewayUrl and -AgentBackendUrl apply only to Cloud BYOK.'
+if ($Edition -notin 'CloudByok', 'Byok' -and ($PSBoundParameters.ContainsKey('GatewayUrl') -or $PSBoundParameters.ContainsKey('AgentBackendUrl'))) {
+    throw '-GatewayUrl and -AgentBackendUrl apply only to CloudByok and Byok. Entra endpoints belong in -EntraConfig.'
 }
 
-function ConvertTo-MSBuildPropertyValue([string]$Value) {
-    # Keep URL escapes and MSBuild's command-line property separators literal.
-    $Value.Replace('%', '%25').Replace(';', '%3B').Replace(',', '%2C')
+$build = @('-p:StreaikEdition=' + $Edition)
+$build += @(Get-StreaikBuildProperties $GatewayUrl $AgentBackendUrl $AppAgentsConfig)
+if ($ExecutableName) { $build += '-p:StreaikExeName=' + $ExecutableName }
+if ($DisplayName) { $build += '-p:StreaikDisplayName=' + $DisplayName }
+elseif ($ExecutableName) { $build += '-p:StreaikDisplayName=' + $ExecutableName }
+
+if ($Edition -eq 'Entra') {
+    if (!$EntraConfig) { throw 'Supply an Entra deployment configuration.' }
+    $config = Get-Content -Raw -LiteralPath $EntraConfig | ConvertFrom-Json
+    $entraSettings = [ordered]@{}
+    foreach ($name in 'tenantId','clientId','gatewayBase','gatewayScope') {
+        if ([string]::IsNullOrWhiteSpace($config.$name)) { throw "Missing Entra configuration: $name." }
+        $entraSettings[$name] = $config.$name
+    }
+    $hasAgentBase = ![string]::IsNullOrWhiteSpace($config.agentsBase)
+    $hasAgentScope = ![string]::IsNullOrWhiteSpace($config.agentsScope)
+    if ($hasAgentBase -ne $hasAgentScope) { throw 'Configure both agentsBase and agentsScope, or omit both.' }
+    if ($hasAgentBase) {
+        $entraSettings['agentsBase'] = $config.agentsBase
+        $entraSettings['agentsScope'] = $config.agentsScope
+    }
 }
 
 function Copy-Runtime([string]$Archive, [string]$Digest, [string]$Destination, [string]$Executable) {
@@ -47,15 +63,6 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 try {
     Push-Location $PSScriptRoot
     try {
-        $build = @('-p:StreaikEdition=' + $Edition)
-        if ($Edition -eq 'CloudByok') {
-            $build += '-p:StreaikGatewayUrl=' + (ConvertTo-MSBuildPropertyValue $GatewayUrl)
-            $build += '-p:StreaikAgentBackendUrl=' + (ConvertTo-MSBuildPropertyValue $AgentBackendUrl)
-        }
-        if ($AppAgentsConfig) { $build += '-p:StreaikAppAgentsConfig=' + $AppAgentsConfig }
-        if ($ExecutableName) { $build += '-p:StreaikExeName=' + $ExecutableName }
-        if ($DisplayName) { $build += '-p:StreaikDisplayName=' + $DisplayName }
-        elseif ($ExecutableName) { $build += '-p:StreaikDisplayName=' + $ExecutableName }
         dotnet publish src/Streaik.Windows/Streaik.Windows.csproj -c Release @build -o $package
         if ($LASTEXITCODE -ne 0) { throw 'WinUI publish failed.' }
     } finally { Pop-Location }
@@ -66,14 +73,7 @@ try {
         Copy-Runtime $AgentsZip $AgentsSha256 (Join-Path $package 'runtimes/Agents') 'Streaik.Agents.Windows.exe'
         Set-Content -LiteralPath (Join-Path $gateway 'desktop-empty-headers.json') -Value '{}' -Encoding Ascii
     } elseif ($Edition -eq 'Entra') {
-        if (!$EntraConfig) { throw 'Supply an Entra deployment configuration.' }
-        $config = Get-Content -Raw -LiteralPath $EntraConfig | ConvertFrom-Json
-        $settings = [ordered]@{}
-        foreach ($name in 'tenantId','clientId','gatewayBase','agentsBase','gatewayScope','agentsScope') {
-            if ([string]::IsNullOrWhiteSpace($config.$name)) { throw "Missing Entra configuration: $name." }
-            $settings[$name] = $config.$name
-        }
-        $settings | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $package 'entra.json') -Encoding Ascii
+        $entraSettings | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $package 'entra.json') -Encoding Ascii
     }
     if ($Edition -ne 'Byok' -and ((Test-Path (Join-Path $package 'runtimes/Gateway')) -or (Test-Path (Join-Path $package 'runtimes/Agents')))) {
         throw "$Edition output unexpectedly contains a bundled runtime."
