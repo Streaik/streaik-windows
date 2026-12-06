@@ -125,7 +125,7 @@ public sealed record ReplyUsage(double? Input, double? Output, double? Total, do
         return new(input, output, total, cost, Number(Value(metrics, "ttft")), Number(Value(metrics, "tps")));
     }
 
-    private static double? Number(JsonElement value)
+    internal static double? Number(JsonElement value)
     {
         double amount = 0;
         return (value.ValueKind switch

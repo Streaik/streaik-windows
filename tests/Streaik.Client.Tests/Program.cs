@@ -206,6 +206,7 @@ Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn
 await LocalToolChecks.RunAsync();
 await ChatProviderChecks.RunAsync();
 await ChatActivityChecks.RunAsync(model, token);
+ComposerChecks.Run();
 await ImageChecks.RunAsync(token);
 await AgentChatChecks.RunAsync(token);
 await DecisionChecks.RunAsync(token);

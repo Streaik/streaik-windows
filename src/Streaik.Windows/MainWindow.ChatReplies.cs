@@ -232,26 +232,7 @@ public sealed partial class MainWindow
             view.Usage = null; // Rebuild the badges with the new visibility settings.
             if (view.Message is { } message) UpdateReply(view, message, view.Live, view.FoldTrailing);
         }
-        RefreshContextSize();
+        RefreshComposerUsage();
         if (follow) FollowTranscript();
-    }
-
-    private void RefreshContextSize()
-    {
-        if (_contextSize is null) return;
-        _contextSize.Visibility = Visibility.Collapsed;
-        if (!_preferences.ShowContextSize) return;
-        for (var i = _conversation.Messages.Count - 1; i >= 0; i--)
-        {
-            var turn = _conversation.Messages[i];
-            if (turn.Role != Role.assistant || ReplyUsage.From(turn).Total is not { } used) continue;
-            var id = PortableConversations.MetadataString(turn, "model");
-            if (_models.FirstOrDefault(model => model.Id == id)?.ContextWindow is > 0 and var window)
-            {
-                _contextSize.Text = $"Context: {used:N0} / {window:N0} tokens";
-                _contextSize.Visibility = Visibility.Visible;
-            }
-            break;
-        }
     }
 }

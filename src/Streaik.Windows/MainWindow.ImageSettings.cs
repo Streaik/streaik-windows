@@ -17,14 +17,12 @@ public sealed partial class MainWindow
         public List<Func<string?>> ReadFields { get; } = [];
     }
 
-    private sealed record ImageProviderForm(string Provider, string Label, Action<StackPanel> Render);
-
     private async Task ShowImageSettingsAsync()
     {
         if (!CanEditImageDraft || !CanShowSettings) return;
         var profile = _edition.Profile;
         var route = _imagePreferences.Route;
-        var model = _imageModel?.Id;
+        var models = ImageModelChoices().Select(model => model.Id).ToArray();
         var edit = new ImageSettingsEdit(_imagePreferences.Settings, _imageMask, _imageMarkup);
         var body = new Grid();
         body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
@@ -84,17 +82,16 @@ public sealed partial class MainWindow
             if (route == ImageRoute.ApiImages)
             {
                 AddVercelImageFields(general, draft);
-                // Register independent provider sections here. Native routes use OpenAI in General.
-                ImageProviderForm[] providerForms = [new("openai", "OpenAI", panel => AddOpenAIImageFields(panel, draft, route, model, Report))];
-                if (model is not null)
-                    foreach (var form in providerForms.Where(form => form.Provider == ImageRoutes.Provider(model)))
-                    {
-                        var panel = new StackPanel { Spacing = 10 };
-                        form.Render(panel);
-                        tabs.Add((form.Label, panel));
-                    }
+                // Provider forms cover all matching candidates. Native routes use OpenAI in General.
+                var openAI = models.Where(model => ImageRoutes.Provider(model) == "openai").ToArray();
+                if (openAI.Length > 0)
+                {
+                    var panel = new StackPanel { Spacing = 10 };
+                    AddOpenAIImageFields(panel, draft, route, openAI, Report);
+                    tabs.Add(("OpenAI", panel));
+                }
             }
-            else AddOpenAIImageFields(general, draft, route, model, Report);
+            else AddOpenAIImageFields(general, draft, route, models, Report);
 
             if (route != ImageRoute.Generations || draft.Mask is not null)
                 general.Children.Add(ImageFileField("Edit mask", () => draft.Mask, next => draft.Mask = next, Report,
@@ -122,7 +119,7 @@ public sealed partial class MainWindow
         panel.Children.Add(ImageNumberField(draft, "Seed", value.Seed, int.MinValue, int.MaxValue, seed => Set(s => s with { Seed = seed })));
     }
 
-    private void AddOpenAIImageFields(StackPanel panel, ImageSettingsEdit draft, ImageRoute route, string? model, Action<string> report)
+    private void AddOpenAIImageFields(StackPanel panel, ImageSettingsEdit draft, ImageRoute route, string[] models, Action<string> report)
     {
         var value = draft.Settings.OpenAI;
         if (route != ImageRoute.ApiImages)
@@ -138,16 +135,17 @@ public sealed partial class MainWindow
         void Choice(string label, string? initial, string[] choices, Func<OpenAIImageSettings, string?, OpenAIImageSettings> change) =>
             panel.Children.Add(ImageChoiceField(draft, label, initial, choices, next => Set(s => change(s, next))));
 
-        if (model is not null && ImageRoutes.IsDallE(model))
+        var generalModels = models.Where(model => !ImageRoutes.IsDallE(model)).ToArray();
+        if (models.Contains("openai/dall-e-3", StringComparer.Ordinal) && route != ImageRoute.Edits)
         {
-            if (model == "openai/dall-e-3" && route != ImageRoute.Edits)
-            {
-                Choice("Quality", value.DallEQuality, ["standard", "hd"], (s, next) => s with { DallEQuality = next });
-                Choice("Style", value.DallEStyle, ["vivid", "natural"], (s, next) => s with { DallEStyle = next });
-            }
-            else if (route == ImageRoute.ApiImages) panel.Children.Add(Caption("This model uses the General image settings."));
-            return;
+            var shared = generalModels.Length > 0;
+            Choice(shared ? "DALL·E 3 quality" : "Quality", value.DallEQuality, ["standard", "hd"], (s, next) => s with { DallEQuality = next });
+            Choice(shared ? "DALL·E 3 style" : "Style", value.DallEStyle, ["vivid", "natural"], (s, next) => s with { DallEStyle = next });
         }
+        else if (route == ImageRoute.ApiImages && generalModels.Length == 0)
+            panel.Children.Add(Caption("The selected OpenAI models use the General image settings."));
+        if (models.Length != 0 && generalModels.Length == 0)
+            return;
 
         var format = ImageChoiceField(draft, "Output format", value.Format, ["png", "jpeg", "webp", "gif", "svg"], next => Set(s => s with { Format = next }));
         panel.Children.Add(format);
@@ -159,8 +157,9 @@ public sealed partial class MainWindow
         Choice("Complexity", value.Complexity, ["low", "medium", "high"], (s, next) => s with { Complexity = next });
         var compression = ImageNumberField(draft, "Output compression", value.Compression, 0, 100, next => Set(s => s with { Compression = next }), active: Compressible);
         panel.Children.Add(compression);
-        var editing = route == ImageRoute.Edits || (route == ImageRoute.ApiImages && model is not null && ImageRoutes.CanEdit(route, model));
-        var fidelities = model is null ? new[] { "low", "high" } : ImageRoutes.Fidelities(model);
+        var editing = route == ImageRoute.Edits || generalModels.Any(model => ImageRoutes.CanEdit(route, model));
+        var fidelities = models.Length == 0 ? ["low", "high"] : generalModels.Where(model => ImageRoutes.CanEdit(route, model))
+            .SelectMany(ImageRoutes.Fidelities).Distinct(StringComparer.Ordinal).ToArray();
         if (editing && fidelities.Length > 0)
             Choice("Input fidelity", value.Fidelity, fidelities, (s, next) => s with { Fidelity = next });
 
@@ -179,7 +178,7 @@ public sealed partial class MainWindow
         format.SelectionChanged += (_, _) => ShowFormatFields();
         ShowFormatFields();
 
-        if (editing && (model is null || ImageRoutes.CanUseMarkup(route, model)))
+        if (editing && (models.Length == 0 || generalModels.Any(model => ImageRoutes.CanUseMarkup(route, model))))
             panel.Children.Add(ImageFileField("Markup image", () => draft.Markup, next => draft.Markup = next, report));
 
         void ShowFormatFields()

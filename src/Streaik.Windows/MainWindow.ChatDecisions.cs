@@ -20,15 +20,20 @@ public sealed partial class MainWindow
     private Grid _chatProgress = null!;
     private ProgressRing _chatSpinner = null!;
     private TextBlock _chatProgressText = null!;
+    private const string ChoosingModel = "Choosing a model…";
+    private const string Responding = "Assistant is responding…";
+    private const string RunningTool = "Running tool…";
 
     private FrameworkElement BuildChatProgress()
     {
-        _chatProgress = new Grid { ColumnSpacing = 8, Visibility = Visibility.Collapsed };
+        _chatProgress = new Grid { Name = "ChatProgress", HorizontalAlignment = HorizontalAlignment.Center,
+            ColumnSpacing = 8, Visibility = Visibility.Collapsed };
         _chatProgress.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        _chatProgress.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        _chatProgress.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         _chatSpinner = new ProgressRing { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(_chatSpinner, AccessibilityView.Raw);
         _chatProgressText = Caption("");
+        _chatProgressText.Name = "ChatProgressText";
         _chatProgressText.VerticalAlignment = VerticalAlignment.Center;
         _chatProgressText.TextWrapping = TextWrapping.Wrap;
         Grid.SetColumn(_chatProgressText, 1);
@@ -59,7 +64,7 @@ public sealed partial class MainWindow
     }
 
     private async Task<ChatRun> ResolveChatRunAsync(AgentChatRoute route, CatalogItem[] models, CatalogItem[] agents, string profile,
-        Conversation conversation, List<UIMessagePart> activity, bool hasTools, Action<string, string?> progress, CancellationToken token)
+        Conversation conversation, List<UIMessagePart> activity, bool hasTools, Action<string> progress, CancellationToken token)
     {
         var source = _edition.Gateway;
         var endpoint = _preferences.DecisionEndpoint;
@@ -76,7 +81,7 @@ public sealed partial class MainWindow
             var choice = agents.FirstOrDefault() ?? throw new ClientFailure("Select an available agent.");
             if (agents.Length > 1 && SelectorFor(AppAgentRole.SelectAgent) is { } selector)
             {
-                progress("Choosing an agent…", null);
+                progress("Choosing an agent…");
                 var definitions = await Task.WhenAll(agents.Select(item => ReadChatAgentAsync(item.Id, token)));
                 var request = new DecisionRequest(endpoint, selector.Model, selector.Instructions,
                     agents.Select((item, i) => ChatDecisions.AgentOption(item, definitions[i])).ToArray(),
@@ -86,7 +91,6 @@ public sealed partial class MainWindow
                 choice = agents[index];
                 agent = definitions[index];
                 activity.Add(ChatDecisions.Activity(DecisionKind.Agent, request, choice.Name, result));
-                progress("Preparing the reply…", $"Agent: {choice.Name}");
             }
             else if (route.Target == ChatTarget.Gateway || !choice.Id.StartsWith(RemoteAgentPrefix, StringComparison.Ordinal))
                 agent = await ReadChatAgentAsync(choice.Id, token);
@@ -122,7 +126,7 @@ public sealed partial class MainWindow
         if (route.Target == ChatTarget.Gateway && !_agentMode && models.Length > 1 && SelectorFor(AppAgentRole.SelectModel) is { } modelSelector)
         {
             var request = ModelRequest(modelSelector, models);
-            progress("Choosing a model…", null);
+            progress(ChoosingModel);
             if (execution == DecisionExecution.Hosted && HostedModelSelection.Supports(route.Protocol, models))
                 hosted = new(request, models);
             else
@@ -130,18 +134,16 @@ public sealed partial class MainWindow
                 var result = await DecideAsync(DecisionKind.Model, request);
                 selected = models.First(item => item.Id == result!.Choice);
                 activity.Add(ChatDecisions.Activity(DecisionKind.Model, request, selected.Id, result));
-                progress("Preparing the reply…", $"Model: {selected.Name}");
             }
         }
         else if (endpoint != DecisionEndpoint.Off && agent is not null && agentModels.Length > 1
             && AgentChatRoute.GatewayRouter(agent, _models) is { } agentRouter)
         {
-            progress("Choosing a model…", null);
+            progress(ChoosingModel);
             var request = ModelRequest(new(agentRouter, ChatDecisions.AgentModelInstructions), agentModels, agent);
             var result = await DecideAsync(DecisionKind.Model, request, allowFallback: true);
             if (result is not null) selected = agentModels.First(item => item.Id == result.Choice);
             activity.Add(ChatDecisions.Activity(DecisionKind.Model, request, selected.Id, result, fallback: result is null));
-            progress("Preparing the reply…", $"Model: {selected.Name}");
         }
 
         var routeSelector = route.Target == ChatTarget.Gateway && execution == DecisionExecution.Client && _preferences.RouteDecision
@@ -153,11 +155,10 @@ public sealed partial class MainWindow
         if (routeSelector is not null && ChatDecisions.RouteRequest(endpoint, routeSelector.Model, routeSelector.Instructions,
             route.Protocol, selected.Id, conversation.Messages, settings, hasTools) is { } routeRequest)
         {
-            progress("Choosing a route…", null);
+            progress("Choosing a route…");
             var result = await DecideAsync(DecisionKind.Route, routeRequest, allowFallback: true);
             route = route with { Protocol = AgentChatRoute.ParseTransport(result?.Choice) ?? originalProtocol };
             activity.Add(ChatDecisions.Activity(DecisionKind.Route, routeRequest, "/" + route.Protocol.Path(), result, fallback: result is null));
-            progress("Preparing the reply…", $"Route: /{route.Protocol.Path()}");
         }
 
         token.ThrowIfCancellationRequested();

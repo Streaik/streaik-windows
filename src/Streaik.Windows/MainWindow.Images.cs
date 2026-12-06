@@ -19,8 +19,8 @@ public sealed partial class MainWindow
     private const int MaxImageReferences = 16;
     private ImagePreferences _imagePreferences = new();
     private string _imagePrompt = "";
-    private CatalogItem? _imageModel;
-    private string? _imageModelOverride;
+    // Null inherits the app default; an explicit empty selection stays empty.
+    private List<string>? _imageModelSelection;
     private readonly List<ImageReference> _imageReferences = [];
     private ImageFile? _imageMask;
     private ImageFile? _imageMarkup;
@@ -56,8 +56,7 @@ public sealed partial class MainWindow
 
     private void ResetImagesForProfile()
     {
-        _imageModel = null;
-        _imageModelOverride = null;
+        _imageModelSelection = null;
         _imagePrompt = "";
         _imageReferences.Clear();
         _imageMask = _imageMarkup = null;
@@ -82,23 +81,33 @@ public sealed partial class MainWindow
     private ImageDraft CurrentImageDraft(string? prompt = null) => new(prompt ?? _imagePrompt, _imageReferences.ToArray(), _imageMask, _imageMarkup);
     private bool CanEditImageDraft => !_closed && _page == "images" && !_connecting && !_generating;
     private bool CanAddImageReferences => CanEditImageDraft && _imagePreferences.Route != ImageRoute.Generations && _imageReferences.Count < MaxImageReferences;
+    private IEnumerable<CatalogItem> ImageModels => _models.Where(model => model.Type == "image");
+
+    private CatalogItem[] ImageModelChoices()
+    {
+        var multiple = SelectorFor(AppAgentRole.SelectModel) is not null;
+        if (_imageModelSelection is { } selected) return PickedItems(ImageModels, selected, multiple);
+        var defaults = ResolveAppAgent(AppAgentRole.Image)?.Definition.ConfiguredModels
+            .Where(model => model.Type != "decision").Select(model => model.Id).Distinct(StringComparer.Ordinal).ToArray() ?? [];
+        var choices = PickedItems(ImageModels, defaults, multiple);
+        return choices.Length != 0 ? choices : ImageModels.FirstOrDefault() is { } fallback ? [fallback] : [];
+    }
 
     private Grid BuildImagesPage(TextBlock heading)
     {
-        var options = _models.Where(model => model.Type == "image").ToArray();
-        var assigned = ResolveAppAgent(AppAgentRole.Image);
-        var defaultModel = AppAgentCatalog.PickModel(assigned, options);
-        var manualModel = options.FirstOrDefault(model => model.Id == _imageModelOverride);
-        _imageModelOverride = manualModel?.Id;
-        _imageModel = manualModel ?? defaultModel ?? options.FirstOrDefault();
-
         var page = new Grid();
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        var model = new DropDownButton { Margin = new(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Left };
+        var pickerBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 8, 12, 8), Spacing = 4 };
+        var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        var model = new DropDownButton { MaxWidth = 310, Content = modelCaption };
         AutomationProperties.SetName(model, "Select image model");
         var resetModel = new Button { Content = "Use app default" };
-        Place(page, model, 0);
+        var clearModel = IconButton("Clear image model selection", Icon.Dismiss);
+        clearModel.VerticalAlignment = VerticalAlignment.Center;
+        pickerBar.Children.Add(model);
+        pickerBar.Children.Add(clearModel);
+        Place(page, pickerBar, 0);
 
         var panel = new StackPanel { Padding = new(0, 16, 0, 12), Spacing = 12 };
         panel.Children.Add(heading);
@@ -130,7 +139,7 @@ public sealed partial class MainWindow
         var settings = IconButton("Image settings", Icon.Settings, async (_, _) => await ShowImageSettingsAsync());
         left.Children.Add(settings);
         toolbar.Children.Add(left);
-        var send = IconButton("Generate images", Icon.Send, async (_, _) => await SendAsync());
+        var send = IconButton("Generate images", Icon.Send, async (_, _) => await GenerateImagesAsync());
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         send.HorizontalAlignment = HorizontalAlignment.Right;
         var stop = IconButton("Stop image generation", Icon.Stop);
@@ -142,7 +151,7 @@ public sealed partial class MainWindow
         {
             if (args.Key != VirtualKey.Enter || composing || InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down)) return;
             args.Handled = true;
-            if (send.IsEnabled) await SendAsync();
+            if (send.IsEnabled) await GenerateImagesAsync();
         };
 
         var notice = new InfoBar { IsClosable = false };
@@ -192,8 +201,18 @@ public sealed partial class MainWindow
             if (args.ClickedItem is ImageGalleryItem { Pending: false } item) await PreviewImageAsync(item);
         };
         Place(page, CenterColumn(gallery, 940), 1);
-        resetModel.Click += (_, _) => SelectModel(null);
-        model.Flyout = CatalogPicker("Search image models", () => options, SelectModel, resetModel);
+        clearModel.Click += (_, _) => SetSelection([]);
+        resetModel.Click += (_, _) => SetSelection(null);
+        model.Flyout = ChatPicker("Search image models", () => ImageModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
+            () => ImageModelChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
+            {
+                if (!CanChangeConnection || _page != "images") return;
+                var previous = ImageModelChoices().Select(item => item.Id).ToArray();
+                _imageModelSelection ??= [];
+                ChangeCandidates(_imageModelSelection, previous, removed, added, multiple);
+                _imageError = _imageStatus = null;
+                Update();
+            }, resetModel, groupModels: true);
         prompt.TextChanged += (_, _) =>
         {
             if (_generating) return;
@@ -212,24 +231,31 @@ public sealed partial class MainWindow
         RenderAttachments();
         return page;
 
-        void SelectModel(CatalogItem? selection)
+        void SetSelection(List<string>? selection)
         {
             if (!CanChangeConnection || _page != "images") return;
-            _imageModelOverride = selection?.Id;
-            _imageModel = selection ?? defaultModel ?? options.FirstOrDefault();
+            if (model.Flyout.IsOpen) model.Flyout.Hide();
+            _imageModelSelection = selection;
             _imageError = _imageStatus = null;
+            model.Focus(FocusState.Programmatic);
             Update();
         }
 
         void Update()
         {
             var route = _imagePreferences.Route;
-            var issue = ImageRoutes.Issue(route, _imageModel?.Id, CurrentImageDraft(), _imagePreferences.Settings);
+            var choices = ImageModelChoices();
+            var (candidates, issue) = ImageModelSelection.Eligible(choices, route, CurrentImageDraft(), _imagePreferences.Settings);
+            var hasModels = ImageModels.Any();
             var available = _edition.Gateway is not null && !_connecting;
-            model.Content = _imageModel?.Name ?? "Select image model";
-            ToolTipService.SetToolTip(model, $"/{route.Path()} · Change in Account → Route");
-            model.IsEnabled = CanChangeConnection && available && options.Length > 0;
-            resetModel.IsEnabled = model.IsEnabled && _imageModelOverride is not null;
+            var caption = choices.Length == 0 ? "Select image model" : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
+            modelCaption.Text = caption;
+            AutomationProperties.SetHelpText(model, caption);
+            ToolTipService.SetToolTip(model, $"{caption}\n/{route.Path()} · Change in Account → Route");
+            model.IsEnabled = CanChangeConnection && available && hasModels;
+            clearModel.Visibility = choices.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            clearModel.IsEnabled = model.IsEnabled;
+            resetModel.IsEnabled = model.IsEnabled && _imageModelSelection is not null;
             foreach (var remove in removeButtons) remove.IsEnabled = CanEditImageDraft;
             prompt.IsReadOnly = !CanEditImageDraft;
             // Synchronize the active textbox after success, including after a rebuild.
@@ -237,7 +263,7 @@ public sealed partial class MainWindow
             add.IsEnabled = CanAddImageReferences;
             settings.IsEnabled = CanEditImageDraft;
             send.IsEnabled = CanChangeConnection && available && _imageLibrary is not null && !_loadingImageLibrary
-                && _imageModel is not null && issue is null && !string.IsNullOrWhiteSpace(_imagePrompt);
+                && candidates.Length > 0 && !string.IsNullOrWhiteSpace(_imagePrompt);
             send.Visibility = _generating ? Visibility.Collapsed : Visibility.Visible;
             stop.Visibility = _generating ? Visibility.Visible : Visibility.Collapsed;
             stop.IsEnabled = _imageRun?.IsCancellationRequested != true;
@@ -248,7 +274,7 @@ public sealed partial class MainWindow
                 : "Generated images are saved here automatically.";
             empty.Visibility = _imageGallery.Count == 0 && _imageLibraryError is null ? Visibility.Visible : Visibility.Collapsed;
             var message = _imageError ?? (_connecting ? "Connecting to the Gateway…" : !available ? "Connect to a Gateway to generate images."
-                : _imageModel is null ? "No image models are available. Connect an image-capable provider." : issue);
+                : !hasModels ? "No image models are available. Connect an image-capable provider." : issue);
             notice.Message = message ?? "";
             notice.Severity = _imageError is null ? InfoBarSeverity.Informational : InfoBarSeverity.Error;
             notice.IsOpen = message is not null;
@@ -289,33 +315,45 @@ public sealed partial class MainWindow
             }
             Update();
         }
-
-        async Task SendAsync()
-        {
-            var instructions = _imageModelOverride is null && _imageModel?.Id == defaultModel?.Id ? assigned?.Definition.Instructions : null;
-            await GenerateImagesAsync(instructions);
-        }
     }
 
-    private async Task GenerateImagesAsync(string? instructions)
+    private async Task GenerateImagesAsync()
     {
-        if (!CanChangeConnection || !CanEditImageDraft || _edition.Gateway is not { } gateway || _imageModel is not { } model
+        if (!CanChangeConnection || !CanEditImageDraft || _edition.Gateway is not { } gateway
             || _imageLibrary is not { } library || _loadingImageLibrary || string.IsNullOrWhiteSpace(_imagePrompt)) return;
         var (route, settings) = (_imagePreferences.Route, _imagePreferences.Settings);
-        var draft = CurrentImageDraft(string.IsNullOrWhiteSpace(instructions) ? _imagePrompt.Trim() : $"{instructions}\n\n{_imagePrompt.Trim()}");
-        if (ImageRoutes.Issue(route, model.Id, draft, settings) is not null) return;
+        var draft = CurrentImageDraft(_imagePrompt.Trim());
+        var (candidates, _) = ImageModelSelection.Eligible(ImageModelChoices(), route, draft, settings);
+        if (candidates.Length == 0) return;
+        var selector = candidates.Length > 1 ? SelectorFor(AppAgentRole.SelectModel) : null;
+        var endpoint = _preferences.DecisionEndpoint;
+        var appDefault = _imageModelSelection is null ? ResolveAppAgent(AppAgentRole.Image)?.Definition : null;
 
         using var run = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _imageRun = run;
         _imageError = null;
         _imageWarnings.Clear();
         var count = settings.Count(route);
-        _imageStatus = count == 1 ? "Generating image…" : "Generating images…";
-        _pendingImageCount = count;
-        for (var i = 0; i < count; i++) _imageGallery.Insert(0, new());
+        _imageStatus = selector is not null ? ChoosingModel : null;
         RefreshImageRun();
         try
         {
+            var model = candidates[0];
+            if (selector is not null)
+            {
+                var decision = ImageModelSelection.Request(endpoint, selector.Model, selector.Instructions, candidates, route, draft, settings);
+                var answer = await gateway.DecideAsync(decision, run.Token);
+                model = candidates.First(candidate => candidate.Id == answer.Choice);
+            }
+            run.Token.ThrowIfCancellationRequested();
+            if (appDefault is { Instructions: var instructions } && !string.IsNullOrWhiteSpace(instructions)
+                && appDefault.ConfiguredModels.Any(item => item.Type != "decision" && item.Id == model.Id))
+                draft = draft with { Prompt = $"{instructions}\n\n{draft.Prompt}" };
+
+            _imageStatus = count == 1 ? "Generating image…" : "Generating images…";
+            _pendingImageCount = count;
+            for (var i = 0; i < count; i++) _imageGallery.Insert(0, new());
+            RefreshImageRun();
             foreach (var batch in ImageRoutes.Batches(route, model.Id, settings))
             {
                 run.Token.ThrowIfCancellationRequested();

@@ -155,7 +155,7 @@ public sealed class StreaikApi(HttpClient http, Uri root,
         IReadOnlyList<LocalTool>? tools = null, LocalToolContext? toolContext = null,
         ToolOutputPreferences? toolOutput = null, Action? onProgress = null, AppAgentDefinition? inlineAgent = null,
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, HostedModelSelection? hostedSelection = null,
-        Action<CatalogItem>? onModelSelected = null)
+        Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null)
     {
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
             throw new ArgumentException("Inline agents require the Agents route.", nameof(inlineAgent));
@@ -211,12 +211,17 @@ public sealed class StreaikApi(HttpClient http, Uri root,
                     || protocol == ChatProtocol.ApiChat && (call.State != "approval-requested" || call.Approval?.Id is not { Length: > 0 }))
                     throw new ClientFailure("The service did not return a valid request for an enabled local tool.");
             }
-            foreach (var call in calls)
+            onLocalToolActivity?.Invoke(true);
+            try
             {
-                var (output, error) = await LocalPlugins.ExecuteAsync(definitions[LocalToolWire.Name(call)], (JsonElement)call.Input!, toolContext!, token);
-                reply.SetLocalToolResult(call.ToolCallId, output, error, protocol);
-                onProgress?.Invoke();
+                foreach (var call in calls)
+                {
+                    var (output, error) = await LocalPlugins.ExecuteAsync(definitions[LocalToolWire.Name(call)], (JsonElement)call.Input!, toolContext!, token);
+                    reply.SetLocalToolResult(call.ToolCallId, output, error, protocol);
+                    onProgress?.Invoke();
+                }
             }
+            finally { onLocalToolActivity?.Invoke(false); }
             conversation.Messages.Add(reply.Snapshot(true));
             reply.Reset();
             onProgress?.Invoke();

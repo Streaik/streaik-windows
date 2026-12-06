@@ -223,23 +223,7 @@ public sealed partial class MainWindow : Window
             menu.Items.Add(new MenuFlyoutSubItem { Text = "Direct (not available yet)", IsEnabled = false });
 #endif
             if (_edition.Gateway is not null && (ActiveChatRoute?.Target == ChatTarget.Gateway || _agentMode))
-            {
-                var decisions = new MenuFlyoutSubItem { Text = "Decisions" };
-                foreach (var endpoint in new[] { DecisionEndpoint.Off, DecisionEndpoint.V1, DecisionEndpoint.Api })
-                {
-                    var item = new RadioMenuFlyoutItem { Text = endpoint == DecisionEndpoint.Off ? "Off" : endpoint.Path(),
-                        GroupName = "Decisions endpoint", IsChecked = _preferences.DecisionEndpoint == endpoint };
-                    item.Click += (_, _) =>
-                    {
-                        if (!CanChangeConnection) return;
-                        _preferences.DecisionEndpoint = endpoint;
-                        SavePreferences();
-                        RefreshChatControls();
-                    };
-                    decisions.Items.Add(item);
-                }
-                menu.Items.Add(decisions);
-            }
+                AddDecisions();
         }
         else if (_page == "images")
         {
@@ -250,6 +234,7 @@ public sealed partial class MainWindow : Window
                 item.Click += (_, _) => SelectImageRoute(route);
                 menu.Items.Add(item);
             }
+            if (_edition.Gateway is not null) AddDecisions();
         }
         else if (_page is "speech" or "transcriptions")
         {
@@ -259,6 +244,26 @@ public sealed partial class MainWindow : Window
         }
         else return null;
         return menu;
+
+        void AddDecisions()
+        {
+            var decisions = new MenuFlyoutSubItem { Text = "Decisions" };
+            foreach (var endpoint in new[] { DecisionEndpoint.Off, DecisionEndpoint.V1, DecisionEndpoint.Api })
+            {
+                var item = new RadioMenuFlyoutItem { Text = endpoint == DecisionEndpoint.Off ? "Off" : endpoint.Path(),
+                    GroupName = "Decisions endpoint", IsChecked = _preferences.DecisionEndpoint == endpoint };
+                item.Click += (_, _) =>
+                {
+                    if (!CanChangeConnection) return;
+                    _preferences.DecisionEndpoint = endpoint;
+                    SavePreferences();
+                    RefreshChatControls();
+                    _refreshImagePage?.Invoke();
+                };
+                decisions.Items.Add(item);
+            }
+            menu.Items.Add(decisions);
+        }
 
         void AddRouteGroup(ChatTarget target)
         {

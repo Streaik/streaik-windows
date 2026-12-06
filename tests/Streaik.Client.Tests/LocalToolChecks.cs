@@ -27,6 +27,7 @@ internal static class LocalToolChecks
                 var conversation = Chat(target, "Show a chart");
                 var toolContext = new LocalToolContext([model], state, "profile", conversation.Id, (_, _) => Task.FromResult(false));
                 var parts = new ReplyAccumulator(model, target, DateTimeOffset.UtcNow);
+                var toolActivity = new List<bool>();
                 var count = 0;
                 var local = LocalPlugins.Enabled(["local-charts"]);
                 var providerSettings = new Dictionary<string, JsonObject> { ["openai"] = JsonNode.Parse("""
@@ -51,6 +52,7 @@ internal static class LocalToolChecks
                         providerSettings["openai"].Clear(); // A turn must have captured the options before its first request.
                     }
                     if (++count == 1) return Sse(Call(protocol, Chart, "{}"));
+                    Require(toolActivity.SequenceEqual([true, false]), "The local tool phase should end before the next request.");
                     var resultType = protocol switch
                     {
                         ChatProtocol.ApiChat => "output-available", ChatProtocol.Responses => "function_call_output",
@@ -65,7 +67,8 @@ internal static class LocalToolChecks
                     }
                     return Sse(Final(protocol));
                 });
-                Require(await Run(http, conversation, protocol, model, local, toolContext, parts, settings: providerSettings) == "Here is the answer.",
+                Require(await Run(http, conversation, protocol, model, local, toolContext, parts, settings: providerSettings,
+                    onLocalToolActivity: toolActivity.Add) == "Here is the answer.",
                     $"{target}/{protocol}: final streamed reply lost.");
                 Require(count == 2 && conversation.Messages.Count == 2 && PortableConversations.PartState(conversation.Messages[1].Parts.Single()) == "output-available",
                     $"{target}/{protocol} did not settle the tool call.");
@@ -163,11 +166,13 @@ internal static class LocalToolChecks
     };
 
     private static async Task<string> Run(HttpClient http, Conversation chat, ChatProtocol protocol, CatalogItem model, IReadOnlyList<LocalTool> tools,
-        LocalToolContext context, ReplyAccumulator? reply = null, CancellationToken token = default, IReadOnlyDictionary<string, JsonObject>? settings = null)
+        LocalToolContext context, ReplyAccumulator? reply = null, CancellationToken token = default, IReadOnlyDictionary<string, JsonObject>? settings = null,
+        Action<bool>? onLocalToolActivity = null)
     {
         var api = new StreaikApi(http, new Uri("https://test.invalid"), (_, _, _) => ValueTask.CompletedTask);
         var text = new StringBuilder();
-        await foreach (var delta in api.StreamChatAsync(protocol, model, chat, token, reply: reply, tools: tools, toolContext: context, providerSettings: settings)) text.Append(delta);
+        await foreach (var delta in api.StreamChatAsync(protocol, model, chat, token, reply: reply, tools: tools, toolContext: context,
+            providerSettings: settings, onLocalToolActivity: onLocalToolActivity)) text.Append(delta);
         return text.ToString();
     }
 

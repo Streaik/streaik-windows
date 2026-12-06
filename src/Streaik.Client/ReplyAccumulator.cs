@@ -17,6 +17,10 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
     private string _id = Guid.NewGuid().ToString();
     private CatalogItem? _model = model;
     public string? FinishReason { get; private set; }
+    public bool IsCallingTool => _live.Any(entry => entry.Key.Type == "tool" &&
+        (entry.Value.Value["state"]?.GetValue<string>() == "input-streaming" ||
+            entry.Value.Value["state"]?.GetValue<string>() == "input-available" &&
+            entry.Value.Value["providerExecuted"] is JsonValue provider && provider.TryGetValue<bool>(out var executed) && executed));
 
     internal void SetAnswerModel(CatalogItem selected) => _model = selected;
 

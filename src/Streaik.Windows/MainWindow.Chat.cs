@@ -40,7 +40,6 @@ public sealed partial class MainWindow
     private Button _send = null!;
     private Button _stop = null!;
     private InfoBar _notice = null!;
-    private TextBlock _contextSize = null!;
     private readonly List<ReplyView> _replyViews = [];
     private bool _composingPrompt;
 
@@ -117,6 +116,7 @@ public sealed partial class MainWindow
         _notice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Informational };
         _dock.Children.Add(_notice);
         _dock.Children.Add(BuildChatProgress());
+        _dock.Children.Add(BuildComposerMetadata());
         _prompt = new TextBox { PlaceholderText = "Ask anything", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 170 };
         AutomationProperties.SetName(_prompt, "Ask anything");
         AutomationProperties.SetHelpText(_prompt, "Enter sends the message. Shift+Enter starts a new line.");
@@ -143,9 +143,6 @@ public sealed partial class MainWindow
         right.Children.Add(_stop);
         toolbar.Children.Add(right);
         _dock.Children.Add(toolbar);
-        _contextSize = Caption("");
-        _contextSize.Visibility = Visibility.Collapsed;
-        _dock.Children.Add(_contextSize);
         _chatBody.Children.Add(_dock);
 
         var disclaimer = new TextBlock { Text = $"{App.DisplayName} can make mistakes. Check important information.", TextWrapping = TextWrapping.Wrap,
@@ -175,7 +172,7 @@ public sealed partial class MainWindow
             && !string.IsNullOrWhiteSpace(_prompt.Text);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
-        RefreshContextSize();
+        RefreshComposerMetadata(route);
     }
 
     private CatalogItem[] ModelChoices()
@@ -211,6 +208,9 @@ public sealed partial class MainWindow
 
     private void RenderTurns()
     {
+        _savedComposerUsage = default;
+        _summarizedChatMessages = 0;
+        _liveComposerReply = null;
         _turns.Children.Clear();
         _replyViews.Clear();
         _messageTimes.Clear();
@@ -227,6 +227,7 @@ public sealed partial class MainWindow
             }
         }
         PlaceComposer();
+        RefreshComposerMetadata(ActiveChatRoute);
         FollowTranscript();
     }
 
@@ -293,12 +294,12 @@ public sealed partial class MainWindow
         var firstTurn = conversation.Messages.Count == 0;
         var sentAt = DateTimeOffset.UtcNow;
         var decisions = new List<UIMessagePart>();
-        var choicesMade = new List<string>();
         ChatRun? run = null;
         CatalogItem? answer = null;
         ReplyAccumulator? assembler = null;
         ReplyView? output = null;
         var completed = false;
+        var runningLocalTool = false;
         var messageSent = PortableConversations.TextMessage(Role.user, input, timestamp: sentAt);
         conversation.Messages.Add(messageSent);
         _prompt.Text = "";
@@ -306,7 +307,6 @@ public sealed partial class MainWindow
         PlaceComposer();
         FollowTranscript();
         SetStatus("");
-        Progress("Assistant is responding…", null);
         RefreshChatControls();
         _refreshSettingsConnectionActions?.Invoke();
         var tools = LocalPlugins.Enabled(_preferences.LocalPlugins);
@@ -315,7 +315,7 @@ public sealed partial class MainWindow
         try
         {
             run = await ResolveChatRunAsync(route, modelChoices, agentChoices, profile, conversation, decisions,
-                _preferences.ToolChoice != ChatToolChoice.None && tools.Count > 0, Progress, token.Token);
+                _preferences.ToolChoice != ChatToolChoice.None && tools.Count > 0, SetChatProgress, token.Token);
             if (ChatApi(run.Route.Target) is not { } api) throw new ClientFailure("The selected chat route is unavailable.");
             var context = _activeRequestContext = CaptureContext(run.Route.Target);
             answer = run.Hosted is null ? run.Model : null;
@@ -325,12 +325,12 @@ public sealed partial class MainWindow
             output = AppendReply(run.Route.Target, answer?.Id, answer is null ? null : ReplyIdentity.ProviderId(run.Route.Target, answer));
             SetMessageTime(output.Timestamp, sentAt);
             UpdateReply(output, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
-            if (run.Hosted is null) Progress("Assistant is responding…", null);
+            if (run.Hosted is null) SetChatProgress(Responding);
             var toolChoice = run.Route.Target == ChatTarget.Gateway ? _preferences.ToolChoice : ChatToolChoice.Automatic;
             var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
             await foreach (var _ in api.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                 assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
-                run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected)) { }
+                run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity)) { }
             completed = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus("Reply stopped."); }
@@ -358,6 +358,7 @@ public sealed partial class MainWindow
             token.Dispose();
             _turn = null;
             _activeRequestContext = null;
+            _liveComposerReply = null;
             if (!_closed)
             {
                 SetChatProgress(null);
@@ -384,12 +385,6 @@ public sealed partial class MainWindow
             }
         }
 
-        void Progress(string phase, string? choice)
-        {
-            if (choice is not null) choicesMade.Add(choice);
-            SetChatProgress(choicesMade.Count == 0 ? phase : $"{phase}  {string.Join(" · ", choicesMade)}");
-        }
-
         void RememberAnswer(CatalogItem model)
         {
             if (!_agentMode && _modelCandidates.Count == 0) _selectedModelId = model.Id;
@@ -406,7 +401,13 @@ public sealed partial class MainWindow
             output.Provider = ReplyIdentity.ProviderId(run.Route.Target, selected);
             output.ProviderLogo = null;
             UpdateReplyHeader(output);
-            Progress("Assistant is responding…", $"Model: {selected.Name}");
+            SetChatProgress(Responding);
+        }
+
+        void OnLocalToolActivity(bool active)
+        {
+            runningLocalTool = active;
+            SetChatProgress(active ? RunningTool : Responding);
         }
 
         void QueueRender()
@@ -421,7 +422,11 @@ public sealed partial class MainWindow
             if (_closed || _turn != token || output is null || assembler is null) return;
             var following = IsFollowingTranscript();
             ShowFinishedRounds();
-            UpdateReply(output!, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
+            if (run?.Hosted is null || answer is not null)
+                SetChatProgress(runningLocalTool || assembler.IsCallingTool ? RunningTool : Responding);
+            var snapshot = _liveComposerReply = assembler.Snapshot(completed: false);
+            UpdateReply(output!, snapshot, live: true, foldTrailing: false);
+            RefreshComposerUsage();
             if (following) FollowTranscript();
         }
 
@@ -452,36 +457,4 @@ public sealed partial class MainWindow
     }
 
     private bool IsFollowingTranscript() => _transcript.ScrollableHeight - _transcript.VerticalOffset < 100;
-
-    private Flyout CatalogPicker(string label, Func<IEnumerable<CatalogItem>> entries, Action<CatalogItem> select, Button? footer = null)
-    {
-        var filter = new TextBox { PlaceholderText = label };
-        AutomationProperties.SetName(filter, label);
-        var list = new ListView { IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None, MaxHeight = 360 };
-        var panel = new StackPanel { Width = 280, Spacing = 8 };
-        var summary = BodyText("");
-        panel.Children.Add(filter);
-        panel.Children.Add(list);
-        panel.Children.Add(summary);
-        if (footer is not null) panel.Children.Add(footer);
-        var flyout = new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        list.DisplayMemberPath = nameof(CatalogItem.Name);
-        list.ItemClick += (_, args) =>
-        {
-            if (args.ClickedItem is CatalogItem entry) select(entry);
-            flyout.Hide();
-        };
-        filter.TextChanged += (_, _) => Update();
-        flyout.Opened += (_, _) => { filter.Text = ""; Update(); filter.Focus(FocusState.Programmatic); };
-        return flyout;
-
-        void Update()
-        {
-            var term = filter.Text.Trim();
-            var results = entries().Where(c => c.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || c.Id.Contains(term, StringComparison.OrdinalIgnoreCase)).Take(51).ToArray();
-            list.ItemsSource = results.Take(50).ToArray();
-            summary.Text = results.Length switch { 0 => "No matching entries", 51 => "Showing the first 50. Search to narrow the list.", _ => "" };
-        }
-    }
 }

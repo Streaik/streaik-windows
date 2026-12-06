@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -29,7 +30,7 @@ public partial class App : Application
             window.Activate();
             await window.RunDecisionsSmokeAsync();
             window.Close();
-            File.WriteAllText(result, "Grouped model picking and clearing, Decisions settings, live progress, model/agent/route ordering, and reply badges passed.");
+            File.WriteAllText(result, "Grouped model picking, Decisions settings, composer badges and progress, and image decision/generation fixtures passed.");
             Environment.Exit(0);
         }
         catch (Exception error)
@@ -45,9 +46,12 @@ internal sealed class Edition : IEditionSession
 {
     internal static readonly string Id = "decisions-smoke-" + Guid.NewGuid().ToString("N");
     internal const string Luna = "openai/gpt-6-luna", Terra = "openai/gpt-6.1-terra";
+    internal const string ImageWinner = "openai/gpt-image-2.6-sunburst", ImageOther = "google/imagen-fixture";
     private readonly HttpClient _http;
     internal readonly List<string> Calls = [];
+    internal readonly List<string> ImageCalls = [];
     internal TaskCompletionSource? HoldFirstDecision { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal TaskCompletionSource? HoldReply { get; set; }
     public string Profile => "fixture";
     public string AccountLabel => "Fixture";
     public RequestUserIdentity? UserIdentity => null;
@@ -77,8 +81,11 @@ internal sealed class Edition : IEditionSession
         {
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/gateway/v1/models") return Response("""
-                {"data":[{"id":"openai/gpt-6-luna","name":"Luna","type":"language"},{"id":"openai/gpt-6.1-terra","name":"Terra","type":"language"},
+                {"data":[{"id":"openai/gpt-6-luna","name":"Luna","type":"language","context_window":100},
+                {"id":"openai/gpt-6.1-terra","name":"Terra","type":"language","context_window":6,"max_tokens":3},
                 {"id":"fireworks/accounts/team/model","type":"language"},
+                {"id":"openai/gpt-image-2.6-sunburst","name":"Sunburst Image","type":"image"},
+                {"id":"google/imagen-fixture","type":"image"},
                 {"id":"openai/gpt-6-luna","name":"Decision model","type":"decision"}]}
                 """);
             if (path == "/agents/v1/models") return Response("""
@@ -99,8 +106,10 @@ internal sealed class Edition : IEditionSession
             {
                 var question = body.GetProperty("questions")[0];
                 var choices = question.GetProperty("choices").EnumerateArray().Select(choice => choice.GetProperty("value").GetString()).ToArray();
-                var winner = choices.Contains("remote:beta") ? "remote:beta" : choices.Contains("/v1/responses") ? "/v1/responses" : Terra;
-                fixture.Calls.Add(winner);
+                var image = choices.Contains(ImageWinner) && choices.Contains(ImageOther);
+                var winner = image ? ImageWinner : choices.Contains("remote:beta") ? "remote:beta" : choices.Contains("/v1/responses") ? "/v1/responses" : Terra;
+                if (image) fixture.ImageCalls.Add("decision");
+                else fixture.Calls.Add(winner);
                 if (fixture.HoldFirstDecision is { } gate) await gate.Task.WaitAsync(token);
                 if (winner == "/v1/responses")
                 {
@@ -112,6 +121,7 @@ internal sealed class Edition : IEditionSession
             if (path == "/gateway/v1/responses" && body.GetProperty("model").ValueEquals(Terra))
             {
                 fixture.Calls.Add("reply");
+                if (fixture.HoldReply is { } gate) await gate.Task.WaitAsync(token);
                 var text = body.GetRawText().Contains("Use beta instructions.") ? "Beta reply" : "Terra reply";
                 const string complete = """{"type":"response.completed","response":{"usage":{"input_tokens":5,"output_tokens":2},"metadata":{"gateway":{"cost":0,"ttft":0.25,"tps":8}}}}""";
                 return Response($$"""
@@ -122,6 +132,14 @@ internal sealed class Edition : IEditionSession
                     [DONE]
                     
                     """, "text/event-stream");
+            }
+            if (path == "/gateway/api/images")
+            {
+                var model = body.GetProperty("model").GetString()!;
+                fixture.ImageCalls.Add(model);
+                const string png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJwAAAABJRU5ErkJggg==";
+                return Response(JsonSerializer.Serialize(new { images = new[] { png }, warnings = Array.Empty<string>(),
+                    response = new { modelId = model, timestamp = "2026-12-05T17:21:00Z" } }));
             }
             throw new InvalidOperationException("Unexpected request: " + path);
         }
@@ -139,7 +157,22 @@ public sealed partial class MainWindow
         _appAgentChoices[AppAgentRole.Welcome] = new(false);
         _appAgentChoices[AppAgentRole.ConversationName] = new(false);
         _preferences.ShowMetrics = true;
+        _preferences.ShowContextSize = true;
         await CheckModelPickerAsync();
+        _preferences.LocalPlugins.Add("local-charts");
+        RefreshChatControls();
+        var toolBadge = _pluginBadges["local-charts"];
+        Check(toolBadge.Visibility == Visibility.Visible && _composerMeta.Visibility == Visibility.Visible,
+            "An enabled local plugin should be visible above the prompt.");
+        _preferences.ToolChoice = ChatToolChoice.None;
+        RefreshChatControls();
+        Check(toolBadge.Visibility == Visibility.Collapsed, "Do not show plugins suppressed by tool choice.");
+        _preferences.ToolChoice = ChatToolChoice.Automatic;
+        RefreshChatControls();
+        Invoke(toolBadge);
+        await WaitFor(() => toolBadge.Visibility == Visibility.Collapsed);
+        Check(!_preferences.LocalPlugins.Contains("local-charts") && _composerMeta.Visibility == Visibility.Collapsed,
+            "Removing the last badge should disable the plugin and hide the empty row.");
         var settings = (StackPanel)BuildDecisionSettings([]);
         var execution = (ComboBox)settings.Children[0];
         var route = (ToggleSwitch)settings.Children[1];
@@ -157,15 +190,25 @@ public sealed partial class MainWindow
         var turn = SendAsync();
         await WaitFor(() => _edition.Calls.Count == 1);
         Check(_chatSpinner.IsActive && _chatProgressText.Text == "Choosing a model…"
-            && _dock.Children.IndexOf(_chatProgress) + 1 == _dock.Children.IndexOf(_prompt), "Model decision progress is not above the composer.");
+            && _chatProgress.HorizontalAlignment == HorizontalAlignment.Center
+            && _dock.Children.IndexOf(_chatProgress) + 1 == _dock.Children.IndexOf(_composerMeta)
+            && _dock.Children.IndexOf(_composerMeta) + 1 == _dock.Children.IndexOf(_prompt), "Centered progress and metadata should be above the prompt.");
         var gate = _edition.HoldFirstDecision!;
         _edition.HoldFirstDecision = null;
+        var heldReply = _edition.HoldReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
         gate.SetResult();
+        await WaitFor(() => _edition.Calls.Count == 3 && _chatProgressText.Text == "Assistant is responding…");
+        _edition.HoldReply = null;
+        heldReply.SetResult();
         await turn.WaitAsync(TimeSpan.FromSeconds(10));
         Check(_edition.Calls.SequenceEqual(new[] { Edition.Terra, "/v1/responses", "reply" }) && !_chatSpinner.IsActive
             && _preferences.GatewayProtocol == ChatProtocol.ApiChat && _modelCandidates.SequenceEqual(new[] { Edition.Luna, Edition.Terra }),
             "The model winner should route the reply, not change the candidate list or manual protocol.");
         CheckReply("Terra reply", ["Decision", "Route decision"]);
+        Check(_contextBar.Visibility == Visibility.Visible && _contextBar.Maximum == 6 && _contextBar.Value == 6
+            && _contextMeter.Visibility == Visibility.Visible && AutomationProperties.GetHelpText(_contextBar).StartsWith("Tokens used: 7 of 6")
+            && _conversationCost.Visibility == Visibility.Collapsed,
+            "Use the routed reply model's window, clamp the progress bar, and hide a single price.");
 
         _agentMode = true;
         RefreshChatControls();
@@ -175,6 +218,11 @@ public sealed partial class MainWindow
         await SendAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Check(_edition.Calls.Skip(3).SequenceEqual(new[] { "remote:beta", Edition.Terra, "/v1/responses", "reply" }), "Agent/model/route decisions ran out of order.");
         CheckReply("Beta reply", ["Decision", "Decision", "Route decision"]);
+        Check(_conversationCost.Visibility == Visibility.Visible, "Two zero-priced replies must reveal the conversation total.");
+        _preferences.ShowContextSize = false;
+        RefreshChatPresentation();
+        Check(_contextMeter.Visibility == Visibility.Collapsed && _conversationCost.Visibility == Visibility.Visible,
+            "Show context size should not toggle pricing.");
         _preferences.ShowDecisions = true;
         RefreshChatPresentation();
         Check(_replyViews.Last().Activities.Count > 0, "Show decisions did not reveal the recorded activity.");
@@ -188,7 +236,63 @@ public sealed partial class MainWindow
         await stoppedTurn.WaitAsync(TimeSpan.FromSeconds(10));
         Check(_edition.Calls.Count == 8 && !_chatSpinner.IsActive && _chatProgress.Visibility == Visibility.Collapsed && _status == "Reply stopped.",
             "Stop must cancel the decision before dispatch and clear the progress row.");
+        await CheckImagesAsync();
     }
+
+    private async Task CheckImagesAsync()
+    {
+        ShowPage("images");
+        await WaitFor(() => _imageLibrary is not null && !_loadingImageLibrary);
+        var pickerBar = (StackPanel)((Grid)PageHost.Children[0]).Children[0];
+        var button = (DropDownButton)pickerBar.Children[0];
+        var label = (TextBlock)button.Content;
+        var flyout = (Flyout)button.Flyout;
+        var flyoutPanel = (StackPanel)flyout.Content;
+        var list = (ListView)flyoutPanel.Children[1];
+        Check(label.Text == "Sunburst Image", "Use the app-assigned image model and its display name by default.");
+        Invoke((Button)pickerBar.Children[1]);
+        await WaitFor(() => label.Text == "Select image model");
+        await PickAsync(button, "imagen-fixture", [Edition.ImageOther, Edition.ImageWinner]);
+        Check(label.Text == "imagen-fixture, Sunburst Image" && list.ItemsSource is ICollectionView,
+            "Image picker should group models and preserve the display labels and candidate order across searches.");
+
+        var settings = ShowImageSettingsAsync();
+        if (_settingsDialog?.Content is not Grid settingsBody || settingsBody.Children[0] is not ContentControl { Content: Grid sections }
+            || sections.Children[0] is not NavigationView tabs || !tabs.MenuItems.OfType<NavigationViewItem>().Any(item => Equals(item.Content, "OpenAI")))
+            throw new InvalidOperationException("Image settings must include the provider tab for the second selected model.");
+        _settingsDialog.Hide();
+        await settings.WaitAsync(TimeSpan.FromSeconds(10));
+
+        _imagePrompt = "Image fixture";
+        var cancelled = GenerateImagesAsync();
+        await WaitFor(() => _edition.ImageCalls.Count == 1);
+        Check(_imageStatus == "Choosing a model…" && _pendingImageCount == 0 && !button.IsEnabled,
+            "Image model selection should be busy and cancellable without pending gallery tiles.");
+        _imageRun!.Cancel();
+        await cancelled.WaitAsync(TimeSpan.FromSeconds(10));
+        Check(_edition.ImageCalls.SequenceEqual(new[] { "decision" }) && _imageStatus == "Image generation stopped." && _imagePrompt == "Image fixture",
+            "Stopping a decision should preserve the image draft and not send generation.");
+        _edition.HoldFirstDecision = null;
+        await GenerateImagesAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Check(_edition.ImageCalls.SequenceEqual(new[] { "decision", "decision", Edition.ImageWinner })
+            && _imageGallery.Count == 1 && _imageGallery[0].Saved is not null && label.Text == "imagen-fixture, Sunburst Image",
+            "Dispatch only the winner and save it without changing the model picker.");
+
+        _imagePrompt = "Edit fixture";
+        _imageReferences.Add(new ImageLink(new("https://fixture.invalid/reference.png")));
+        await GenerateImagesAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Check(_edition.ImageCalls.Skip(3).SequenceEqual(new[] { Edition.ImageWinner }) && _imageGallery.Count == 2,
+            "Skip Decisions when editing leaves a single eligible candidate.");
+
+        _preferences.DecisionEndpoint = DecisionEndpoint.Off;
+        _refreshImagePage?.Invoke();
+        await OpenPickerAsync(flyout, button);
+        Check(!list.IsMultiSelectCheckBoxEnabled && label.Text == "imagen-fixture", "Decisions Off must return to single selection.");
+        Invoke(flyoutPanel.Children.OfType<Button>().Single(item => Equals(item.Content, "Use app default")));
+        await WaitFor(() => label.Text == "Sunburst Image" && !flyout.IsOpen);
+    }
+
+    private static void Invoke(Button button) => ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
 
     private async Task CheckModelPickerAsync()
     {

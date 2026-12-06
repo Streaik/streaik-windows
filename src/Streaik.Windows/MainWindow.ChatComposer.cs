@@ -1,0 +1,166 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Streaik.Client;
+using Streaik.Vercel.Models;
+using Icon = FluentIcons.Common.Icon;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow
+{
+    private Grid _composerMeta = null!;
+    private StackPanel _contextBadges = null!;
+    private StackPanel _composerUsage = null!;
+    private StackPanel _contextMeter = null!;
+    private ProgressBar _contextBar = null!;
+    private TextBlock _contextCount = null!;
+    private Border _conversationCost = null!;
+    private TextBlock _costCaption = null!;
+    private readonly Dictionary<string, Button> _pluginBadges = new(StringComparer.Ordinal);
+    private ComposerUsage _savedComposerUsage;
+    private int _summarizedChatMessages;
+    private UIMessage? _liveComposerReply;
+
+    private FrameworkElement BuildComposerMetadata()
+    {
+        _composerMeta = new Grid { Name = "ComposerMetadata", ColumnSpacing = 8, Visibility = Visibility.Collapsed };
+        _composerMeta.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        _composerMeta.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        _composerMeta.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        _composerMeta.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        _contextBadges = new StackPanel { Name = "ChatContextBadges", Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(_contextBadges, "Active chat context");
+        foreach (var plugin in LocalPlugins.All)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            content.Children.Add(MetaIcon(Icon.Wrench));
+            content.Children.Add(Caption(plugin.Label));
+            content.Children.Add(MetaIcon(Icon.Dismiss));
+            var badge = new Button { Content = content, CornerRadius = new(12), Padding = new(7, 3, 7, 3), HorizontalAlignment = HorizontalAlignment.Left };
+            var remove = $"Remove {plugin.Label} from chat context";
+            AutomationProperties.SetName(badge, remove);
+            ToolTipService.SetToolTip(badge, remove);
+            badge.Click += (_, _) =>
+            {
+                if (!CanChangeConnection || _preferences.LocalPlugins?.Remove(plugin.Id) != true) return;
+                SavePreferences();
+                RefreshChatControls();
+                var next = _pluginBadges.Values.FirstOrDefault(item => item.Visibility == Visibility.Visible);
+                if (next is not null) next.Focus(FocusState.Programmatic);
+                else _prompt.Focus(FocusState.Programmatic);
+            };
+            _pluginBadges.Add(plugin.Id, badge);
+            _contextBadges.Children.Add(badge);
+        }
+        _composerMeta.Children.Add(_contextBadges);
+
+        _composerUsage = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        _contextMeter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        _contextBar = new ProgressBar { Width = 60, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(_contextBar, "Context window");
+        _contextCount = Caption("");
+        AutomationProperties.SetAccessibilityView(_contextCount, AccessibilityView.Raw);
+        _contextMeter.Children.Add(_contextBar);
+        _contextMeter.Children.Add(_contextCount);
+        _composerUsage.Children.Add(_contextMeter);
+
+        var cost = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        cost.Children.Add(MetaIcon(Icon.Money));
+        _costCaption = Caption("");
+        cost.Children.Add(_costCaption);
+        _conversationCost = new Border { Name = "ConversationCost", Child = cost, VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)Application.Current.Resources["ChatBadgeStyle"] };
+        ToolTipService.SetToolTip(_conversationCost, "Conversation cost · estimated from reported prices");
+        _composerUsage.Children.Add(_conversationCost);
+        Grid.SetColumn(_composerUsage, 1);
+        _composerMeta.Children.Add(_composerUsage);
+        _composerMeta.SizeChanged += (_, args) => ArrangeComposerMetadata(args.NewSize.Width);
+        return _composerMeta;
+
+        static FrameworkElement MetaIcon(Icon icon)
+        {
+            var element = FluentIconOf(icon);
+            element.FontSize = 14;
+            element.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetAccessibilityView(element, AccessibilityView.Raw);
+            return element;
+        }
+    }
+
+    private void ArrangeComposerMetadata(double width)
+    {
+        var compact = width < 600;
+        Grid.SetColumn(_composerUsage, compact ? 0 : 1);
+        Grid.SetColumnSpan(_composerUsage, compact ? 2 : 1);
+        Grid.SetRow(_composerUsage, compact ? 1 : 0);
+        Grid.SetColumnSpan(_contextBadges, compact ? 2 : 1);
+        _contextBadges.Orientation = width < 350 ? Orientation.Vertical : Orientation.Horizontal;
+        _composerUsage.Margin = compact && _contextBadges.Visibility == Visibility.Visible ? new(0, 4, 0, 0) : new(0);
+    }
+
+    private void RefreshComposerMetadata(AgentChatRoute? route)
+    {
+        if (_composerMeta is null) return;
+        var usePlugins = route is { } current && (current.Target != ChatTarget.Gateway || _preferences.ToolChoice != ChatToolChoice.None);
+        foreach (var (id, badge) in _pluginBadges)
+        {
+            badge.Visibility = usePlugins && _preferences.LocalPlugins?.Contains(id) == true ? Visibility.Visible : Visibility.Collapsed;
+            badge.IsEnabled = CanChangeConnection;
+        }
+        _contextBadges.Visibility = _pluginBadges.Values.Any(badge => badge.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+        RefreshComposerUsage();
+        ArrangeComposerMetadata(_composerMeta.ActualWidth);
+    }
+
+    private void RefreshComposerUsage()
+    {
+        if (_composerMeta is null) return;
+        var messages = _conversation.Messages;
+        for (; _summarizedChatMessages < messages.Count; _summarizedChatMessages++)
+            _savedComposerUsage = _savedComposerUsage.Include(messages[_summarizedChatMessages]);
+        var usage = _liveComposerReply is { } live ? _savedComposerUsage.Include(live) : _savedComposerUsage;
+        var model = _preferences.ShowContextSize && usage.ModelId is { } id && usage.TokensUsed is not null
+            ? _models.FirstOrDefault(item => item.Id == id && item.Type != "decision" && item.ContextWindow > 0) : null;
+        if (model?.ContextWindow is { } window && usage.TokensUsed is { } used)
+        {
+            var details = $"Tokens used: {used:N0} of {window:N0}";
+            if (model.MaxTokens is > 0 and var output)
+                details += $" · Tokens available for output: {output:N0} · Available space: {Math.Max(0, window - used - output):N0}";
+            var value = Math.Min(used, window);
+            if (_contextBar.Maximum != window || _contextBar.Value != value || AutomationProperties.GetHelpText(_contextBar) != details)
+            {
+                _contextBar.Maximum = window;
+                _contextBar.Value = value;
+                _contextCount.Text = $"{Compact(used)}/{Compact(window)}";
+                AutomationProperties.SetHelpText(_contextBar, details);
+                ToolTipService.SetToolTip(_contextMeter, details);
+            }
+            _contextMeter.Visibility = Visibility.Visible;
+        }
+        else _contextMeter.Visibility = Visibility.Collapsed;
+
+        if (usage.Cost is { } cost)
+        {
+            _costCaption.Text = $"{cost:0.00######}";
+            AutomationProperties.SetName(_costCaption, $"Conversation cost: {_costCaption.Text}");
+            _conversationCost.Visibility = Visibility.Visible;
+        }
+        else _conversationCost.Visibility = Visibility.Collapsed;
+
+        _composerUsage.Visibility = _contextMeter.Visibility == Visibility.Visible || _conversationCost.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+        _composerMeta.Visibility = _composerUsage.Visibility == Visibility.Visible || _contextBadges.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+
+        static string Compact(double value) => value switch
+        {
+            >= 1_000_000_000 => $"{value / 1_000_000_000:0.#}B",
+            >= 1_000_000 => $"{value / 1_000_000:0.#}M",
+            >= 1_000 => $"{value / 1_000:0.#}K",
+            _ => $"{value:N0}"
+        };
+    }
+}

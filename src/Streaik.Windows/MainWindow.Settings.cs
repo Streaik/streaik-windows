@@ -230,6 +230,7 @@ public sealed partial class MainWindow
                 if (toggle.IsOn) _preferences.LocalPlugins.Add(plugin.Id);
                 else _preferences.LocalPlugins.Remove(plugin.Id);
                 SavePreferences();
+                RefreshChatControls();
             };
             switches.Add(toggle);
         }
@@ -246,6 +247,7 @@ public sealed partial class MainWindow
             if (!supported || _turn is not null || choices.SelectedIndex < 0) return;
             _preferences.ToolChoice = choices.SelectedIndex == 1 ? ChatToolChoice.None : ChatToolChoice.Automatic;
             SavePreferences();
+            RefreshChatControls();
         };
         if (supported)
         {

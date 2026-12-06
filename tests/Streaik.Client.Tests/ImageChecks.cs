@@ -21,6 +21,20 @@ internal static class ImageChecks
             OpenAI = new() { Quality = "high", Format = "webp", Compression = 80, Fidelity = "high", FrameCount = 3, DallEQuality = "hd", DallEStyle = "natural" }
         };
         var edit = new ImageDraft("Lighten it", [File, Link], File);
+        var (editable, editIssue) = ImageModelSelection.Eligible([DallE, OpenAI, Other], ImageRoute.ApiImages, edit, settings);
+        Check(editIssue is null && editable.SequenceEqual([OpenAI, Other]), "Offer only image models that can satisfy the selected route and draft.");
+        var (blocked, issue) = ImageModelSelection.Eligible([DallE], ImageRoute.ApiImages, edit, settings);
+        Check(blocked.Length == 0 && issue?.Contains("does not support image editing") == true, "Explain why no candidate is eligible.");
+        var decision = ImageModelSelection.Request(DecisionEndpoint.V1, "echo/selector", "Choose an image model", editable, ImageRoute.ApiImages, edit, settings);
+        using (var evidence = JsonDocument.Parse(decision.Input))
+        {
+            var input = evidence.RootElement;
+            Check(decision.Choices.Select(choice => choice.Value).SequenceEqual([OpenAI.Id, Other.Id])
+                && input.GetProperty("operation").ValueEquals("edit") && input.GetProperty("references").GetInt32() == 2
+                && input.GetProperty("mask").GetBoolean() && input.GetProperty("prompt").ValueEquals("Lighten it")
+                && !decision.Input.Contains(Link.Url.AbsoluteUri) && !decision.Input.Contains(File.Name) && !decision.Input.Contains(Png),
+                "Image Decisions must use the prompt and request shape without transmitting attachments to the selector.");
+        }
 
         var vercel = await Send(ImageRoute.ApiImages, OpenAI, edit, settings, 2, async request =>
         {
