@@ -40,7 +40,8 @@ internal static class LocalToolWire
             || protocol == ChatProtocol.ApiChat && part.State == "approval-responded" && part.Approval?.Approved == false);
 
     internal static object NativeRequest(ChatProtocol protocol, string model, Conversation conversation, List<string> context,
-        IReadOnlyList<LocalTool> tools, Func<UIMessagePart, UIMessage, bool> replay, ToolOutputPreferences? toolOutput = null)
+        IReadOnlyList<LocalTool> tools, Func<UIMessagePart, UIMessage, bool> replay, ToolOutputPreferences? toolOutput = null,
+        IReadOnlyList<string>? deferredToolNames = null)
     {
         var messages = new List<object>();
         var system = context.ToList();
@@ -79,7 +80,7 @@ internal static class LocalToolWire
                         : new { type = "text", text = PartText(part) }).ToArray();
                     messages.Add(new { role, content = blocks });
                     messages.Add(new { role = "user", content = calls.Select(call => new
-                    { type = "tool_result", tool_use_id = call.ToolCallId, content = Result(call), is_error = call.State == "output-error" }) });
+                    { type = "tool_result", tool_use_id = call.ToolCallId, content = AnthropicResult(call, deferredToolNames), is_error = call.State == "output-error" }) });
                     break;
                 case ChatProtocol.ChatCompletions:
                     messages.Add(new { role, content = text.Length == 0 ? null : text, tool_calls = calls.Select(call => new
@@ -104,6 +105,18 @@ internal static class LocalToolWire
     }
 
     private static string Args(ToolInvocationPart call) => ((JsonElement)call.Input!).GetRawText();
+    private static object AnthropicResult(ToolInvocationPart call, IReadOnlyList<string>? deferredNames)
+    {
+        if (deferredNames is { Count: > 0 } && call.State == "output-available" && Name(call) == ChatMcpTurn.ToolSearchName && call.Output is JsonElement value &&
+            PortableConversations.Value(PortableConversations.Value(value, "structuredContent"), "selectedTools") is { ValueKind: JsonValueKind.Array } tools)
+        {
+            var selected = tools.EnumerateArray().Select(tool => PortableConversations.String(tool, "name")).OfType<string>()
+                .Where(name => deferredNames.Contains(name, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal).Take(10)
+                .Select(name => new { type = "tool_reference", tool_name = name }).ToArray();
+            if (selected.Length != 0) return selected;
+        }
+        return Result(call);
+    }
     private static string? PartText(UIMessagePart part) => PortableConversations.String(PortableConversations.Element(part), "text");
     private static string Result(ToolInvocationPart call) => call.ErrorText is { } error
         ? JsonSerializer.Serialize(new { isError = true, content = new[] { new { type = "text", text = error } } }, ChatWire.Json)

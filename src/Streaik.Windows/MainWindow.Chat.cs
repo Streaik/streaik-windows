@@ -189,7 +189,7 @@ public sealed partial class MainWindow
         RefreshChatAttachmentControls();
         _reasoning.Visibility = route is { } current && ChatRoutes.SupportsReasoning(current.Target) ? Visibility.Visible : Visibility.Collapsed;
         _reasoning.IsEnabled = CanEditChatAttachments;
-        _send.IsEnabled = CanEditChatAttachments && CanChatOn(route?.Target) && (selected is not null || _agentMode && AgentChoices().Length > 1)
+        _send.IsEnabled = CanEditChatAttachments && !ChatMcpPending && CanChatOn(route?.Target) && (selected is not null || _agentMode && AgentChoices().Length > 1)
             && (!string.IsNullOrWhiteSpace(_prompt.Text) || _chatAttachments.Count != 0);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
@@ -365,7 +365,7 @@ public sealed partial class MainWindow
             var history = conversation.Messages.Append(messageSent);
             var skills = _preferences.ToolChoice == ChatToolChoice.None ? null : await CaptureChatSkillsAsync(route, profile, token.Token);
             run = await ResolveChatRunAsync(route, modelChoices, agentChoices, profile, history, decisions,
-                _preferences.ToolChoice != ChatToolChoice.None && (tools.Count > 0 || skills is not null), SetChatProgress, token.Token);
+                _preferences.ToolChoice != ChatToolChoice.None && (tools.Count > 0 || skills is not null || CaptureChatMcp(route)?.HasTools == true), SetChatProgress, token.Token);
             if (!CanChatOn(run.Route.Target)) throw new ClientFailure("The selected chat route is unavailable.");
             ChatAttachments.ValidateForRoute(run.Route.Protocol, history);
             token.Token.ThrowIfCancellationRequested();
@@ -378,7 +378,9 @@ public sealed partial class MainWindow
             displayedMessages = conversation.Messages.Count;
             PlaceComposer();
             FollowTranscript();
-            var context = _activeRequestContext = CaptureContext(run.Route.Target);
+            var mcp = _activeMcpTurn = CaptureChatMcp(run.Route);
+            var context = CaptureContext(run.Route.Target);
+            _activeRequestContext = mcp is null ? context : mcp.Apply(context);
             answer = run.Hosted is null ? run.Model : null;
             assembler = new(answer, run.Route.Target, sentAt);
             for (var i = decisions.Count - 1; i >= 0; i--) assembler.PrependDecision(decisions[i]);
@@ -388,18 +390,19 @@ public sealed partial class MainWindow
             UpdateReply(output, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
             if (run.Hosted is null) SetChatProgress(Responding);
             var toolChoice = ChatRoutes.SupportsToolChoice(run.Route.Target) ? _preferences.ToolChoice : ChatToolChoice.Automatic;
+            var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
             if (run.Route.Target == ChatTarget.Direct)
             {
                 await foreach (var _ in Direct!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
-                    assembler, run.Instructions, toolChoice, run.ProviderSettings, QueueRender, reasoning: reasoning, approveTool: ReviewToolAsync)) { }
+                    assembler, run.Instructions, toolChoice, run.ProviderSettings, QueueRender, reasoning: reasoning, approveTool: ReviewToolAsync,
+                    modelContext: mcp, toolContext: localContext, toolOutput: _preferences.ToolOutput with { }, onLocalToolActivity: OnLocalToolActivity)) { }
             }
             else
             {
-                var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
                 await foreach (var _ in ChatApi(run.Route.Target)!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                     assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
                     run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity, reasoning: reasoning, approveTool: ReviewToolAsync,
-                    skills: skills)) { }
+                    skills: skills, modelContext: mcp)) { }
             }
             completed = true;
         }
@@ -426,6 +429,7 @@ public sealed partial class MainWindow
             token.Dispose();
             _turn = null;
             _activeRequestContext = null;
+            _activeMcpTurn = null;
             _liveComposerReply = null;
             if (!_closed)
             {

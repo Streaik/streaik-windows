@@ -26,6 +26,24 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
 
     internal void SetMetadata(string key, object value) => _metadata[key] = value;
 
+    internal void ObserveHostedTool(JsonElement item)
+    {
+        if (PortableConversations.String(item, "type") != Streaik.Tools.HostedToolActivity.ResponsesEvent) return;
+        var activity = PortableConversations.Value(item, "activity");
+        if (PortableConversations.String(activity, "name") is not { Length: > 0 and <= 256 } name ||
+            PortableConversations.String(activity, "callId") is not { Length: > 0 and <= 256 } id) return;
+        var toolCallId = "windows-hosted-" + id;
+        var input = PortableConversations.Value(activity, "input");
+        var output = PortableConversations.Value(activity, "output");
+        var errorText = PortableConversations.String(activity, "error");
+        if (!_live.ContainsKey(("tool", toolCallId)) && input.ValueKind != JsonValueKind.Undefined)
+            Apply(JsonSerializer.SerializeToElement(new { type = "tool-input-available", toolCallId, toolName = name, input, providerExecuted = true }));
+        if (errorText is not null)
+            Apply(JsonSerializer.SerializeToElement(new { type = "tool-output-error", toolCallId, errorText, providerExecuted = true }));
+        else if (output.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            Apply(JsonSerializer.SerializeToElement(new { type = "tool-output-available", toolCallId, output, providerExecuted = true }));
+    }
+
     public void PrependDecision(UIMessagePart part) => _parts.Insert(0, new(Node(PortableConversations.Element(part))));
 
     internal void Reset()

@@ -1,0 +1,238 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Streaik.Client;
+using Streaik.Vercel.Models;
+
+internal static class ChatMcpChecks
+{
+    private const string Endpoint = "https://mcp.example.test/tools";
+    private static readonly CatalogItem Model = new("openai/gpt-5", "Fixture", null, ["openai"], "language");
+
+    internal static async Task RunAsync(CancellationToken token)
+    {
+        var server = new McpServer(Guid.NewGuid(), "Fixture", new(Endpoint, []), null, [], [new("X-Fixture", "private-fixture")], false);
+        int calls = 0, reads = 0, legacyClosed = 0;
+        using var http = new HttpClient(new Handler(async (request, ct) =>
+        {
+            Check(request.RequestUri?.AbsoluteUri == Endpoint, "calls stay on the installed endpoint");
+            Check(request.Headers.GetValues("X-Fixture").Single() == "private-fixture", "credentials reach MCP only");
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            var json = body.RootElement;
+            var method = json.GetProperty("method").GetString();
+            var parameters = PortableConversations.Value(json, "params");
+            Check(request.Headers.GetValues("Mcp-Method").Single() == method, "stateless method header");
+            var result = method switch
+            {
+                "server/discover" => """{"capabilities":{"tools":{},"resources":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"fixture","version":"1"}}}""",
+                "tools/list" => """{"tools":[{"name":"preview","description":"Preview a report","annotations":{"readOnlyHint":true},"inputSchema":{"type":"object"}},{"name":"change","annotations":{"destructiveHint":true},"inputSchema":{"type":"object"}}]}""",
+                "resources/list" => """{"resources":[{"uri":"fixture://report","name":"Monthly report"},{"uri":"fixture://hidden","name":"User only","annotations":{"audience":["user"]}}]}""",
+                "resources/templates/list" => """{"resourceTemplates":[{"uriTemplate":"fixture://reports/{id}","name":"Report template"}]}""",
+                "tools/call" => Call(),
+                "resources/read" => Read(),
+                _ => throw new InvalidOperationException(method)
+            };
+            var envelope = $$"""{"jsonrpc":"2.0","id":{{json.GetProperty("id").GetInt32()}},"result":{{result}}}""";
+            return method == "tools/list" ? Sse(envelope) : Json(envelope);
+
+            string Call()
+            {
+                calls++;
+                Check(request.Headers.GetValues("Mcp-Name").Single() == "preview" && parameters.GetProperty("name").GetString() == "preview", "call resolves the real tool name");
+                return """{"content":[{"type":"text","text":"Fixture result"}],"_meta":{"private":"not forwarded"}}""";
+            }
+            string Read()
+            {
+                reads++;
+                Check(parameters.GetProperty("uri").GetString() == "fixture://report" && parameters.GetProperty("_meta").GetProperty("limit").GetInt32() == 7,
+                    "read uses opaque URI and paging arguments");
+                return """{"contents":[{"uri":"fixture://report","text":"Report body"}],"_meta":{"nextCursor":"p2"}}""";
+            }
+        }));
+        var connection = new McpChatConnection(http, server);
+        var discovery = await connection.DiscoverAsync(token);
+        Check(discovery.Tools.Length == 2 && discovery.Resources.Length == 2 && discovery.Templates.Length == 1 && calls == 0 && reads == 0,
+            "discovery loads capabilities without invoking tools or reading resources");
+        var selected = new ChatMcpServer(server, discovery, connection, _ => Task.FromResult<IReadOnlyDictionary<string, string>>(McpCatalog.ResolveHeaders(server)));
+        var settings = new ChatMcpSettings { Policy = new(ReadOnly: true) };
+        var context = RequestContext.Capture("Fixture", "en", false, null, DateTimeOffset.UtcNow, TimeZoneInfo.Utc);
+        var conversation = Chat(ChatTarget.Gateway);
+        var state = new LocalState(Path.GetTempPath());
+        var local = new LocalToolContext([Model], state, "fixture", conversation.Id, (_, _) => Task.FromResult(false));
+        var client = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings, [selected]);
+        var resource = client.Apply(context)!.McpCatalogText()!;
+        Check(client.Tools.Count == 2 && client.Tools.Any(tool => tool.DisplayName == "preview") && !client.Tools.Any(tool => tool.DisplayName == "change"), "policy filters exposed tools");
+        Check(resource.Contains("mcpResourceCatalog") && resource.Contains("fixture://report") && !resource.Contains("fixture://hidden") && !resource.Contains("Report body"),
+            "system context contains assistant-visible metadata only");
+        var resourceRead = client.Tools.Single(tool => tool.Name == "read_resource");
+        var input = JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://report", limit = 7 });
+        var (output, error) = await LocalPlugins.ExecuteAsync(resourceRead, input, local, token);
+        Check(output?.GetProperty("nextCursor").GetString() == "p2" && error is null && reads == 1, "read result preserves pagination");
+        var hidden = JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://hidden" });
+        Check((await LocalPlugins.ExecuteAsync(resourceRead, hidden, local, token)).Error is not null && reads == 1, "never read user-only resources via chat");
+        var searched = new ChatMcpTurn(ChatTarget.Direct, ChatProtocol.Responses, settings with { ResourceSearch = new(true), ToolSearch = new(true) }, [selected]);
+        Check(searched.ResourceCatalog is null && searched.ResourceInstructions?.Contains("client_resource_search") == true &&
+            searched.ResourceInstructions?.Contains("fixture://report") == false, "deferred mode sends instructions instead of the resource catalog");
+        var searchTool = searched.Tools.Single(tool => tool.Name == "client_resource_search");
+        var matches = await LocalPlugins.ExecuteAsync(searchTool, JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), query = "monthly" }), local, token);
+        Check(matches.Output?.GetRawText().Contains("Monthly report") == true && matches.Output?.GetRawText().Contains("User only") == false, "resource search returns matching visible records");
+        var toolMatches = await LocalPlugins.ExecuteAsync(searched.Tools.Single(tool => tool.Name == "client_tool_search"),
+            JsonSerializer.SerializeToElement(new { goal = "preview report" }), local, token);
+        Check(toolMatches.Output?.GetProperty("structuredContent").GetProperty("selectedTools").GetArrayLength() == 1, "tool search only returns matching allowed definitions");
+
+        foreach (var protocol in Enum.GetValues<ChatProtocol>())
+        {
+            var hosted = new ChatMcpTurn(ChatTarget.Gateway, protocol, new() { Execution = McpExecution.Hosted,
+                ToolSearch = new(true, true, "anthropic/search"), ResourceSearch = new(true, true),
+                Servers = new() { [Endpoint] = new(["preview"], true, "always", ["direct"]) } }, [selected]);
+            Check(hosted.Tools.Count == 0 && hosted.ResourceCatalog is null && hosted.HostedPreview.Length == 3 &&
+                hosted.SearchProviders.SequenceEqual(["anthropic"]) && !JsonSerializer.Serialize(hosted.HostedPreview).Contains("private-fixture"), "Hosted preview is safe and separate from Client definitions");
+            var wire = (JsonObject)await hosted.AddHostedAsync(new JsonObject(), protocol, conversation.Id, token);
+            var declaration = wire["tools"]![0]!;
+            var options = protocol switch
+            {
+                ChatProtocol.ApiChat => declaration["inputSchema"]!["mcp"]!, ChatProtocol.Messages => declaration["input_schema"]!["mcp"]!,
+                ChatProtocol.ChatCompletions => declaration["function"]!["parameters"]!["mcp"]!, _ => declaration
+            };
+            Check(options["headers"]!["X-Fixture"]!.GetValue<string>() == "private-fixture" && options["execution"] is null &&
+                options["allowed_tools"]!["tool_names"]![0]!.GetValue<string>() == "preview" && options["defer_loading"]!.GetValue<bool>(), "route-specific Hosted wire contract");
+        }
+
+        var provider = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.Responses, new() { Execution = McpExecution.Provider,
+            ResourceSearch = new(true, true) }, [selected with { Discovery = null }]);
+        Check(provider.HostedPreview.Length == 1 && provider.HostedPreview[0].GetProperty("options").GetProperty("execution").GetString() == "server",
+            "Provider mode accepts a descriptor-only selection and excludes Hosted search");
+        Check(!new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.Messages, new() { Execution = McpExecution.Provider }, [selected with { Discovery = null }]).HasTools,
+            "Provider descriptors are not sent on Messages");
+
+        await CheckContinuation(ChatTarget.Gateway);
+        await CheckContinuation(ChatTarget.Direct);
+        Check(calls == 2, "one actual call per completed client tool round");
+        await CheckHostedActivity();
+        await CheckDeniedMutation();
+
+        using var legacy = new HttpClient(new Handler(async (request, ct) =>
+        {
+            if (request.Method == HttpMethod.Delete) { legacyClosed++; return new(HttpStatusCode.NoContent); }
+            using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            var json = document.RootElement;
+            var method = json.GetProperty("method").GetString();
+            if (method == "server/discover") return new(HttpStatusCode.BadRequest);
+            if (method == "notifications/initialized")
+            {
+                Check(!json.TryGetProperty("id", out _) && request.Headers.GetValues("Mcp-Session-Id").Single() == "session", "legacy initialized notification carries the session");
+                return new(HttpStatusCode.Accepted);
+            }
+            var result = method == "initialize" ? """{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"fixture"}}""" : """{"tools":[]}""";
+            var response = Json($$"""{"jsonrpc":"2.0","id":{{json.GetProperty("id").GetInt32()}},"result":{{result}}}""");
+            if (method == "initialize") response.Headers.Add("Mcp-Session-Id", "session");
+            else Check(request.Headers.GetValues("Mcp-Session-Id").Single() == "session", "legacy discovery uses the negotiated session");
+            return response;
+        }));
+        await new McpChatConnection(legacy, server).DiscoverAsync(token);
+        Check(legacyClosed == 1, "legacy session cleaned up");
+
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var blocked = new HttpClient(new Handler(async (_, ct) =>
+        {
+            cancellation.Cancel();
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            throw new InvalidOperationException("Cancelled discovery returned a result.");
+        }));
+        try { await new McpChatConnection(blocked, server).DiscoverAsync(cancellation.Token); throw new InvalidOperationException("Expected cancellation."); }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+
+        async Task CheckHostedActivity()
+        {
+            var chat = Chat(ChatTarget.Gateway);
+            var hosted = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.Responses, new() { Execution = McpExecution.Hosted }, [selected]);
+            var reply = new ReplyAccumulator(Model, ChatTarget.Gateway, DateTimeOffset.UtcNow);
+            using var gateway = new HttpClient(new Handler(async (request, ct) =>
+            {
+                var payload = await request.Content!.ReadAsStringAsync(ct);
+                Check(request.Headers.Contains(Streaik.Tools.HostedToolActivity.ResponsesHeader), "request opts into display-only activity");
+                Check(payload.Contains("private-fixture") && !payload.Contains("mcpResourceCatalog"), "Hosted round sends descriptors but not client resource metadata");
+                return new(HttpStatusCode.OK) { Content = new StringContent("""
+                    data: {"type":"streaik.hosted_tool_activity","activity":{"name":"preview","callId":"hosted_1","input":{}}}
+
+                    data: {"type":"streaik.hosted_tool_activity","activity":{"name":"preview","callId":"hosted_1","input":{},"output":{"text":"Hosted result"}}}
+
+                    data: {"type":"response.completed","response":{"status":"completed","output":[]}}
+
+
+                    """, Encoding.UTF8, "text/event-stream") };
+            }));
+            var api = new StreaikApi(gateway, new Uri("https://gateway.example.test"), (_, _, _) => ValueTask.CompletedTask);
+            await foreach (var _ in api.StreamChatAsync(ChatProtocol.Responses, Model, chat, token, reply: reply, modelContext: hosted)) { }
+            var part = LocalToolWire.Invocations(reply.Snapshot(true).Parts).Single();
+            Check(part.ProviderExecuted == true && part.State == "output-available" && calls == 2, "hosted activity is displayed but never executed locally");
+        }
+
+        async Task CheckDeniedMutation()
+        {
+            var chat = Chat(ChatTarget.Gateway);
+            var config = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.Responses, new(), [selected]);
+            var tool = config.Tools.Single(tool => tool.DisplayName == "change");
+            int round = 0, approvals = 0;
+            using var gateway = new HttpClient(new Handler(async (request, ct) =>
+            {
+                var payload = await request.Content!.ReadAsStringAsync(ct);
+                if (++round == 1) return Sse($$$"""{"type":"response.completed","response":{"output":[{"type":"function_call","id":"mutation_item","call_id":"mutation_call","name":"{{{tool.Name}}}","arguments":"{}"}]}}""");
+                Check(payload.Contains("declined") && payload.Contains("function_call_output"), "declined mutation resumes with an error result");
+                return Sse("""{"type":"response.completed","response":{"output":[]}}""");
+            }));
+            var api = new StreaikApi(gateway, new Uri("https://gateway.example.test"), (_, _, _) => ValueTask.CompletedTask);
+            await foreach (var _ in api.StreamChatAsync(ChatProtocol.Responses, Model, chat, token,
+                modelContext: config, toolContext: local with { ActiveConversation = chat.Id }, approveTool: (review, _) =>
+                {
+                    Check(review.Name == "change" && review.Server == "Fixture" && review.Input.GetRawText() == "{}", "approval shows remote server and tool");
+                    approvals++;
+                    return Task.FromResult(false);
+                })) { }
+            Check(approvals == 1 && round == 2 && calls == 2, "declined mutation is not sent to the MCP server");
+        }
+
+        async Task CheckContinuation(ChatTarget target)
+        {
+            var chat = Chat(target);
+            var config = new ChatMcpTurn(target, ChatProtocol.Responses, settings, [selected]);
+            var name = config.Tools.Single(tool => tool.DisplayName == "preview").Name;
+            int round = 0;
+            var handler = new Handler(async (request, ct) =>
+            {
+                var payload = await request.Content!.ReadAsStringAsync(ct);
+                Check(payload.Contains(name) && payload.Contains("mcpResourceCatalog") && !payload.Contains("private-fixture") && !payload.Contains("fixture://hidden"), "request matches Context and contains no credential or hidden resource");
+                if (++round == 1) return Sse($$$"""{"type":"response.completed","response":{"status":"completed","output":[{"type":"function_call","id":"item_preview","call_id":"call_preview","name":"{{{name}}}","arguments":"{}"}]}}""");
+                Check(payload.Contains("function_call_output") && payload.Contains("Fixture result") && !payload.Contains("not forwarded"), "completed call includes the result in the next request");
+                return Sse("""{"type":"response.completed","response":{"status":"completed","output":[]}}""");
+            });
+            var toolContext = local with { ActiveConversation = chat.Id };
+            if (target == ChatTarget.Direct)
+            {
+                var profile = ProviderDirectory.All.Single(profile => profile.Id == "openai");
+                using var direct = new DirectChatClient(_ => "inference-fixture", [profile], handler);
+                await foreach (var _ in direct.StreamChatAsync(ChatProtocol.Responses, Model, chat, token, context,
+                    modelContext: config, toolContext: toolContext)) { }
+            }
+            else
+            {
+                using var gateway = new HttpClient(handler);
+                var api = new StreaikApi(gateway, new Uri("https://gateway.example.test"), (_, _, _) => ValueTask.CompletedTask);
+                await foreach (var _ in api.StreamChatAsync(ChatProtocol.Responses, Model, chat, token, context,
+                    modelContext: config, toolContext: toolContext)) { }
+            }
+            Check(round == 2, "client result continued exactly once");
+        }
+    }
+
+    private static Conversation Chat(ChatTarget target) => new() { Id = Guid.NewGuid().ToString("N"), Target = target,
+        Messages = [PortableConversations.TextMessage(Role.user, "Preview the report", "input")] };
+    private static HttpResponseMessage Json(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
+    private static HttpResponseMessage Sse(string text) => new(HttpStatusCode.OK) { Content = new StringContent($"data: {text}\n\n", Encoding.UTF8, "text/event-stream") };
+    private static void Check(bool condition, string expected) { if (!condition) throw new InvalidOperationException("Chat MCP: " + expected); }
+    private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request, cancellationToken);
+    }
+}

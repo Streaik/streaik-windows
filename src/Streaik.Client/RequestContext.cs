@@ -35,6 +35,10 @@ public sealed record RequestContext(SystemRequestContext System, UserRequestCont
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
     private static readonly JsonSerializerOptions Indented = new(Compact) { WriteIndented = true };
+    public JsonElement? McpResourceCatalog { get; init; }
+    public string? McpResourceInstructions { get; init; }
+    public string? McpCatalogText(bool indented = false) => McpResourceCatalog is { } catalog
+        ? JsonSerializer.Serialize(catalog, indented ? Indented : Compact) : null;
 
     public static RequestContext Capture(string appName, string preferredLanguage, bool darkMode, RequestUserIdentity? identity,
         DateTimeOffset now, TimeZoneInfo zone, string? region = null)

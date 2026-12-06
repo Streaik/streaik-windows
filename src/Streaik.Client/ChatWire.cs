@@ -110,7 +110,8 @@ internal static class ChatWire
 
     public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions,
         ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null, ToolOutputPreferences? toolOutput = null, bool replayTools = true,
-        string? apiMcpScope = null, UIMessage? approvalFrontier = null, string? skillCatalogText = null)
+        string? apiMcpScope = null, UIMessage? approvalFrontier = null, string? skillCatalogText = null, string? replayModel = null,
+        IReadOnlyList<string>? deferredToolNames = null)
     {
         localTools ??= [];
         var blocks = new List<string>();
@@ -121,7 +122,12 @@ internal static class ChatWire
             var hasSkillCatalog = conversation.Target == ChatTarget.Gateway && skillCatalogText is not null;
             if (hasSkillCatalog) blocks.Add(skillCatalogText!);
             else if (!string.IsNullOrWhiteSpace(instructions)) blocks.Add(instructions);
-            if (context is not null) { blocks.Add(context.SystemText()); blocks.Add(context.UserText()); }
+            if (context is not null)
+            {
+                if (context.McpCatalogText() is { } catalog) blocks.Add(catalog);
+                if (context.McpResourceInstructions is { } search) blocks.Add(search);
+                blocks.Add(context.SystemText()); blocks.Add(context.UserText());
+            }
             if (hasSkillCatalog && !string.IsNullOrWhiteSpace(instructions)) blocks.Add(instructions);
         }
         if (protocol == ChatProtocol.ApiChat)
@@ -150,7 +156,7 @@ internal static class ChatWire
 
         if (localTools.Count != 0)
             return LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
-                (part, message) => ReplayPart(part, protocol, message, model, localTools, replayTools), toolOutput);
+                (part, message) => ReplayPart(part, protocol, message, replayModel ?? model, localTools, replayTools), toolOutput, deferredToolNames);
 
         var turns = conversation.Messages.Select(message => (message.Role, Content: ChatAttachmentWire.NativeContent.From(message.Parts
             .Where(p => ReplayPart(p, protocol, message, model, localTools, replayTools)))))
@@ -176,6 +182,33 @@ internal static class ChatWire
     }
 
     // Hosted descriptors are consumed by the Streaik Gateway, not forwarded as client functions.
+    internal static void AddAnthropicSearchHeader(HttpRequestMessage request)
+    {
+        const string header = "anthropic-beta", search = "advanced-tool-use-2025-11-20";
+        var values = request.Headers.TryGetValues(header, out var existing) ? existing.SelectMany(value => value.Split(',')).Select(value => value.Trim()) : [];
+        var combined = string.Join(",", values.Append(search).Distinct(StringComparer.OrdinalIgnoreCase));
+        request.Headers.Remove(header);
+        request.Headers.TryAddWithoutValidation(header, combined);
+    }
+
+    internal static JsonObject HostedDescriptor(ChatProtocol protocol, string name, JsonObject options)
+    {
+        if (protocol == ChatProtocol.Responses)
+        {
+            options["type"] = name;
+            options["name"] = name;
+            return options;
+        }
+        var schema = new JsonObject { ["type"] = "object", [name] = options };
+        return protocol switch
+        {
+            ChatProtocol.ApiChat => new() { ["name"] = name, ["inputSchema"] = schema },
+            ChatProtocol.Messages => new() { ["name"] = name, ["input_schema"] = schema },
+            ChatProtocol.ChatCompletions => new() { ["type"] = "function", ["function"] = new JsonObject { ["name"] = name, ["parameters"] = schema } },
+            _ => throw new ArgumentOutOfRangeException(nameof(protocol))
+        };
+    }
+
     internal static object WithHostedSkills(object payload, ChatProtocol protocol, JsonArray skills)
     {
         if (skills.Count == 0) return payload;

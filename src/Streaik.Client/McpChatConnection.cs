@@ -1,0 +1,269 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using static Streaik.Client.McpCatalog;
+
+namespace Streaik.Client;
+
+public sealed record McpChatTool(string Name, string? Title, string? Description, JsonElement Schema, JsonElement Annotations, JsonElement? OutputSchema = null);
+public sealed record McpChatDiscovery(McpChatTool[] Tools, JsonElement[] Resources, JsonElement[] Templates, bool HasResources, bool Anonymous);
+
+/// <summary>Streamable HTTP MCP. A session is scoped to discovery or one operation, never to a saved chat.</summary>
+public sealed class McpChatConnection(HttpClient http, McpServer server, Func<CancellationToken, Task<string>>? acquireBearer = null)
+{
+    private const string Revision = "2026-07-28";
+    private const int Limit = 256 * 1024;
+    private static readonly Regex NamePattern = new(@"\A[A-Za-z0-9_-]{1,256}\z");
+    private static readonly Regex UriPattern = new(@"\A[A-Za-z][A-Za-z0-9+.-]*:[^\s\x00-\x1f\x7f]*\z");
+    private static readonly object Client = new { name = "Streaik Windows", version = "1.0.0" };
+    public static bool ResourceUri(string? value) => value is { Length: <= 8192 } && UriPattern.IsMatch(value);
+
+    public Task<McpChatDiscovery> DiscoverAsync(CancellationToken token) => RunAsync(25, async (session, ct) =>
+    {
+        var tools = await List("tools/list", "tools", "name", entry => String(entry, "name", 256) is { } name && NamePattern.IsMatch(name)
+            && Get(entry, "inputSchema").ValueKind == JsonValueKind.Object, session.Tools, optional: session.Resources);
+        var resources = await List("resources/list", "resources", "uri", entry => ResourceUri(String(entry, "uri", 8192)), session.Resources, optional: true);
+        var templates = await List("resources/templates/list", "resourceTemplates", "uriTemplate", entry => ResourceUri(String(entry, "uriTemplate", 8192)), session.Resources, optional: true);
+        return new McpChatDiscovery(tools.Select(tool => new McpChatTool(String(tool, "name", 256)!, String(tool, "title", 160),
+            String(tool, "description", 4096), Get(tool, "inputSchema"), Get(tool, "annotations"),
+            Get(tool, "outputSchema") is { ValueKind: JsonValueKind.Object } output ? output : null)).ToArray(), resources, templates,
+            session.Resources, session.Anonymous);
+
+        async Task<JsonElement[]> List(string method, string field, string key, Func<JsonElement, bool> accept, bool enabled, bool optional = false)
+        {
+            if (!enabled) return [];
+            var entries = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            var cursors = new HashSet<string>(StringComparer.Ordinal);
+            string? cursor = null;
+            for (var i = 0; i < 4 && entries.Count < 64; i++)
+            {
+                JsonElement page;
+                try { page = await session.SendAsync(method, cursor is null ? null : new() { ["cursor"] = cursor }, null, ct); }
+                catch (ClientFailure) when (optional) { break; }
+                foreach (var entry in Array(page, field))
+                {
+                    if (accept(entry) && String(entry, key, 8192) is { } id) entries.TryAdd(id, entry);
+                    if (entries.Count == 64) break;
+                }
+                cursor = String(page, "nextCursor", 2048);
+                if (string.IsNullOrEmpty(cursor) || !cursors.Add(cursor)) break;
+            }
+            return entries.Values.ToArray();
+        }
+    }, token);
+
+    public Task<JsonElement> CallAsync(string name, JsonElement input, CancellationToken token) => RunAsync(60, async (session, ct) =>
+    {
+        if (!session.Tools || !NamePattern.IsMatch(name) || input.ValueKind != JsonValueKind.Object) throw new ClientFailure("Invalid MCP tool call.");
+        var result = await session.SendAsync("tools/call", new() { ["name"] = name, ["arguments"] = JsonNode.Parse(input.GetRawText()) }, name, ct);
+        return Project(result, "content", "structuredContent", "isError");
+    }, token);
+
+    public Task<JsonElement> ReadAsync(string uri, string? cursor, int? limit, CancellationToken token) => RunAsync(45, async (session, ct) =>
+    {
+        if (!session.Resources || !ResourceUri(uri)) throw new ClientFailure("Invalid MCP resource URI.");
+        var parameters = new JsonObject { ["uri"] = uri };
+        if (cursor is not null || limit is not null)
+        {
+            var meta = new JsonObject();
+            if (cursor is not null) meta["cursor"] = cursor;
+            if (limit is not null) meta["limit"] = limit.Value;
+            parameters["_meta"] = meta;
+        }
+        var result = await session.SendAsync("resources/read", parameters, uri, ct);
+        var contents = Array(result, "contents").Select(entry => Project(entry, "uri", "mimeType", "text", "blob")).ToArray();
+        var next = String(Get(result, "_meta"), "nextCursor", 4096) ?? Array(result, "contents")
+            .Select(entry => String(Get(entry, "_meta"), "nextCursor", 4096)).FirstOrDefault(value => value is not null);
+        return next is null ? JsonSerializer.SerializeToElement(new { contents }) : JsonSerializer.SerializeToElement(new { contents, nextCursor = next });
+    }, token);
+
+    private static JsonElement Project(JsonElement value, params string[] fields) => JsonSerializer.SerializeToElement(fields
+        .Select(field => (field, value: Get(value, field))).Where(pair => pair.value.ValueKind != JsonValueKind.Undefined)
+        .ToDictionary(pair => pair.field, pair => pair.value));
+
+    private async Task<T> RunAsync<T>(int seconds, Func<Session, CancellationToken, Task<T>> operation, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
+        var session = new Session(http, server, acquireBearer);
+        try
+        {
+            await session.OpenAsync(deadline.Token);
+            return await operation(session, deadline.Token);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new ClientFailure("The MCP request timed out."); }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException) { throw new ClientFailure("The MCP request failed."); }
+        finally { await session.CloseAsync(token); }
+    }
+
+    private sealed class Session(HttpClient http, McpServer server, Func<CancellationToken, Task<string>>? acquire)
+    {
+        private readonly Uri _endpoint = Endpoint(server.Remote.Endpoint) ?? throw new ClientFailure("Invalid MCP server URL.");
+        private Dictionary<string, string> _headers = [];
+        private string? _session, _bearer, _version;
+        private int _id;
+        public bool Tools { get; private set; }
+        public bool Resources { get; private set; }
+        public bool Anonymous => _headers.Count == 0 && _bearer is null;
+
+        public async Task OpenAsync(CancellationToken token)
+        {
+            var managed = server.UseAppAccount && acquire is not null && server.Values.Count == 0 && server.ExtraHeaders.Length == 0
+                && AcceptsManagedBearer(server.Remote.Headers);
+            if (server.Remote.RequiresEntra && !managed) throw new ClientFailure("Microsoft sign-in or MCP configuration is required.");
+            if (!managed) _headers = ResolveHeaders(server);
+            _version = Revision;
+            var response = await DiscoverAsync();
+            if (response.StatusCode == HttpStatusCode.Unauthorized && managed && response.Headers.WwwAuthenticate
+                .Any(challenge => challenge.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase)))
+            {
+                response.Dispose();
+                _bearer = await acquire!(token);
+                response = await DiscoverAsync();
+            }
+            JsonElement result = default;
+            using (response)
+            {
+                if (response.StatusCode != HttpStatusCode.BadRequest)
+                {
+                    var body = await ReceiveAsync(response, _id, token);
+                    var code = Get(Get(body, "error"), "code");
+                    if (code.ValueKind != JsonValueKind.Number || !code.TryGetInt32(out var n) || n is not (-32600 or -32601)) result = Result(body);
+                }
+            }
+            bool legacy = result.ValueKind == JsonValueKind.Undefined;
+            if (legacy)
+            {
+                _version = null;
+                using var initial = await SendHttpAsync("initialize", JsonSerializer.SerializeToNode(new
+                { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = Client })!.AsObject(), null, ++_id, token);
+                if (initial.StatusCode == HttpStatusCode.Unauthorized && managed && _bearer is null && initial.Headers.WwwAuthenticate
+                    .Any(challenge => challenge.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase)))
+                {
+                    initial.Dispose();
+                    _bearer = await acquire!(token);
+                    using var retry = await SendHttpAsync("initialize", JsonSerializer.SerializeToNode(new
+                        { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = Client })!.AsObject(), null, ++_id, token);
+                    result = await LegacyResultAsync(retry);
+                }
+                else result = await LegacyResultAsync(initial);
+            }
+            var caps = Get(result, "capabilities");
+            var info = legacy ? Get(result, "serverInfo") : Get(Get(result, "_meta"), "io.modelcontextprotocol/serverInfo");
+            if (caps.ValueKind != JsonValueKind.Object || info.ValueKind != JsonValueKind.Object) throw new ClientFailure("Invalid MCP initialization response.");
+            Tools = Get(caps, "tools").ValueKind == JsonValueKind.Object;
+            Resources = Get(caps, "resources").ValueKind == JsonValueKind.Object;
+            if (legacy)
+            {
+                using var ready = await SendHttpAsync("notifications/initialized", null, null, null, token);
+                if (!ready.IsSuccessStatusCode) throw new ClientFailure("Could not initialize the MCP session.");
+            }
+
+            Task<HttpResponseMessage> DiscoverAsync() => SendHttpAsync("server/discover", null, null, ++_id, token);
+            async Task<JsonElement> LegacyResultAsync(HttpResponseMessage message)
+            {
+                var handshake = Result(await ReceiveAsync(message, _id, token));
+                _version = String(handshake, "protocolVersion", 32);
+                if (_version is not ("2025-11-25" or "2025-06-18" or "2025-03-26")) throw new ClientFailure("Unsupported MCP protocol revision.");
+                if (message.Headers.TryGetValues("Mcp-Session-Id", out var ids))
+                {
+                    if (ids.Take(2).ToArray() is not [var id] || id.Length is < 1 or > 1024 || id.Any(c => c is < '!' or > '~'))
+                        throw new ClientFailure("Invalid MCP session identifier.");
+                    _session = id;
+                }
+                return handshake;
+            }
+        }
+
+        public async Task<JsonElement> SendAsync(string method, JsonObject? parameters, string? name, CancellationToken token)
+        {
+            var id = ++_id;
+            using var response = await SendHttpAsync(method, parameters, name, id, token);
+            return Result(await ReceiveAsync(response, id, token));
+        }
+
+        private async Task<HttpResponseMessage> SendHttpAsync(string method, JsonObject? parameters, string? name, int? id, CancellationToken token)
+        {
+            using var request = Request(HttpMethod.Post);
+            request.Headers.Accept.ParseAdd("application/json, text/event-stream");
+            if (_version == Revision)
+            {
+                request.Headers.Add("Mcp-Method", method);
+                if (name is not null) request.Headers.TryAddWithoutValidation("Mcp-Name", name);
+                parameters ??= new();
+                var meta = parameters["_meta"] as JsonObject ?? new();
+                meta["io.modelcontextprotocol/protocolVersion"] = Revision;
+                meta["io.modelcontextprotocol/clientCapabilities"] = new JsonObject();
+                meta["io.modelcontextprotocol/clientInfo"] = JsonSerializer.SerializeToNode(Client);
+                if (meta.Parent is null) parameters["_meta"] = meta;
+            }
+            var body = new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method };
+            if (id.HasValue) body["id"] = id.Value;
+            if (parameters is not null) body["params"] = parameters;
+            request.Content = JsonContent.Create(body);
+            return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+        }
+
+        private HttpRequestMessage Request(HttpMethod method)
+        {
+            var request = new HttpRequestMessage(method, _endpoint);
+            foreach (var (name, value) in _headers) request.Headers.TryAddWithoutValidation(name, value);
+            if (_bearer is not null) request.Headers.Authorization = new("Bearer", _bearer);
+            if (_version is not null) request.Headers.Add("Mcp-Protocol-Version", _version);
+            if (_session is not null) request.Headers.Add("Mcp-Session-Id", _session);
+            return request;
+        }
+
+        public async Task CloseAsync(CancellationToken token)
+        {
+            if (_session is null) return;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = Request(HttpMethod.Delete);
+            try { using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token); }
+            catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException) { }
+        }
+
+        private async Task<JsonElement> ReceiveAsync(HttpResponseMessage response, int id, CancellationToken token)
+        {
+            if (!response.IsSuccessStatusCode) throw new ClientFailure($"The MCP server rejected the request (HTTP {(int)response.StatusCode}).");
+            if (_version == Revision && response.Headers.Contains("Mcp-Session-Id")) throw new ClientFailure("Unexpected MCP session identifier.");
+            if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
+            {
+                using var document = await ReadJsonAsync(response.Content, Limit, token);
+                if (Matches(document.RootElement, id)) return document.RootElement.Clone();
+            }
+            else
+            {
+                using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(token));
+                var line = new StringBuilder(); var data = new StringBuilder();
+                var buffer = new char[4096]; int total = 0; bool cr = false;
+                while (await reader.ReadAsync(buffer, token) is var count && count > 0 && (total += count) <= Limit)
+                    for (int i = 0; i < count; i++)
+                    {
+                        var c = buffer[i]; bool skip = c == '\n' && cr; cr = c == '\r';
+                        if (skip) continue;
+                        if (c is not ('\n' or '\r')) { line.Append(c); continue; }
+                        if (line.Length == 0 && data.Length != 0)
+                        {
+                            using var document = JsonDocument.Parse(data.ToString());
+                            if (Matches(document.RootElement, id)) return document.RootElement.Clone();
+                            data.Clear();
+                        }
+                        else if (line.ToString() is var field && field.StartsWith("data:", StringComparison.Ordinal)) data.AppendLine(field[5..].TrimStart(' '));
+                        line.Clear();
+                    }
+            }
+            throw new ClientFailure("Invalid or oversized MCP response.");
+        }
+
+        private static bool Matches(JsonElement body, int expected) => String(body, "jsonrpc") == "2.0" &&
+            Get(body, "id") is { ValueKind: JsonValueKind.Number } id && id.TryGetInt32(out var number) && number == expected;
+
+        private static JsonElement Result(JsonElement body) => Get(body, "error").ValueKind == JsonValueKind.Undefined &&
+            Get(body, "result") is { ValueKind: JsonValueKind.Object } result ? result : throw new ClientFailure("The MCP server could not complete the request.");
+    }
+}

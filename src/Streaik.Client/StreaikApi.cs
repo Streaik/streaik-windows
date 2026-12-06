@@ -35,7 +35,7 @@ public sealed record CatalogItem(string Id, string Name, string? Description, st
     public JsonElement? Pricing { get; init; }
 }
 public sealed record ApiAccess(ApiOperation Operation, CatalogItem? Item = null, string? Provider = null, IReadOnlyList<string>? CandidateProviders = null,
-    IReadOnlyList<string>? SkillProviders = null);
+    IReadOnlyList<string>? SkillProviders = null, IReadOnlyList<string>? SearchProviders = null);
 public sealed class ClientFailure(string message, System.Net.HttpStatusCode? statusCode = null) : Exception(message)
 {
     public System.Net.HttpStatusCode? StatusCode { get; } = statusCode;
@@ -177,7 +177,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         ToolOutputPreferences? toolOutput = null, Action? onProgress = null, AppAgentDefinition? inlineAgent = null,
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, HostedModelSelection? hostedSelection = null,
         Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
-        Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatSkillTurn? skills = null)
+        Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatSkillTurn? skills = null, ChatMcpTurn? modelContext = null)
     {
         if (conversation.Target == ChatTarget.Direct) throw new ClientFailure("A Direct request cannot use the Streaik service client.");
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
@@ -189,17 +189,21 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
         if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None) skills = null;
+        if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None ||
+            toolContext is null && modelContext?.Tools.Count > 0) modelContext = null;
+        if (modelContext is not null) context = modelContext.Apply(context);
         if (skills is not null && !skills.UsesGateway(this)) throw new ClientFailure("The selected skills belong to a different gateway.");
         var hostedSkills = skills is null ? null : await skills.PrepareHostedAsync(token);
         // Capture options before any request or tool runs. Hosted can change the answer provider once.
         var provider = ChatProviderSettings.Prepare(conversation.Target, protocol, model.Id, providerSettings);
         var candidateOptions = hostedSelection?.Candidates.ToDictionary(candidate => candidate.Id,
             candidate => ChatProviderSettings.Prepare(conversation.Target, protocol, candidate.Id, providerSettings), StringComparer.Ordinal);
-        var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).Concat(skills?.ClientTools ?? []).ToArray();
+        var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).Concat(skills?.ClientTools ?? [])
+            .Concat(modelContext?.Tools ?? []).DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
         var url = new Uri(root, protocol.Path()).AbsoluteUri;
         var supportsApiMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat;
         var supportsResponsesMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.Responses;
-        if (enabled.Length > 0 || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null)
+        if (enabled.Length > 0 || modelContext?.HasHosted == true || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null)
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
         var definitions = enabled.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         var previous = reply is null ? [] : LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
@@ -223,7 +227,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider) : null;
             var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress,
                 inlineAgent, offeredOptions, hosted, ReportWinner, reasoning, apiMcpScope, approvalFrontier, mcp, decisions, url,
-                toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders);
+                toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders, modelContext);
             if (decisions.Any(decision => decision.Approved) || approvalFrontier?.Parts.Any(part => LocalToolWire.Invocation(part) is { } call
                 && ApiChatApprovals.IsMcpRequest(call) && LocalToolWire.Name(call) != ApiChatApprovals.Review && call.Approval?.Approved == true) == true)
                 stream = ChatEventStream.ConfirmApprovalOutcome(stream, token);
@@ -255,7 +259,12 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                     || call.ProviderExecuted != true && !definitions.ContainsKey(LocalToolWire.Name(call))
                     || call.Input is not JsonElement { ValueKind: JsonValueKind.Object } input)
                     throw new ClientFailure("The service did not return a valid request for an enabled local tool.");
-                if (protocol != ChatProtocol.ApiChat) continue;
+                if (protocol != ChatProtocol.ApiChat)
+                {
+                    if (call.ProviderExecuted != true && definitions[LocalToolWire.Name(call)] is { RequiresReview: true } tool)
+                        reviews.Add(id, new(tool.DisplayName ?? tool.Name, input, tool.Source));
+                    continue;
+                }
                 if (call.State != "approval-requested" || call.Approval?.Id is not { Length: > 0 and <= 65536 } approvalId || !approvalIds.Add(approvalId))
                     throw new ClientFailure("The gateway did not return a valid approval for this tool.");
                 if (approveTool is null) throw new ClientFailure("This tool requires an explicit user approval.");
@@ -273,11 +282,12 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 token.ThrowIfCancellationRequested();
                 if (reviews.TryGetValue(call.ToolCallId, out var review))
                 {
-                    var approved = await approveTool!(review, token);
+                    var approved = approveTool is not null && await approveTool(review, token);
                     token.ThrowIfCancellationRequested();
                     if (call.ProviderExecuted == true || !approved)
                     {
-                        reply.SetToolDecision(call.ToolCallId, approved, approved ? review.Result : null, local: call.ProviderExecuted != true);
+                        if (protocol == ChatProtocol.ApiChat) reply.SetToolDecision(call.ToolCallId, approved, approved ? review.Result : null, local: call.ProviderExecuted != true);
+                        else reply.SetLocalToolResult(call.ToolCallId, null, "The user declined the tool call.", protocol);
                         onProgress?.Invoke();
                         continue;
                     }
@@ -323,14 +333,20 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         AppAgentDefinition? inlineAgent, IReadOnlyList<ChatProviderRequest> providers, HostedModelSelection? hosted,
         Action<CatalogItem> onModelSelected, ChatReasoningLevel reasoning, string? apiMcpScope, UIMessage? approvalFrontier,
         ResponsesMcp? mcp, IReadOnlyList<ResponsesMcp.Decision> decisions, string url, string? skillCatalogText, JsonArray? hostedSkills,
-        IReadOnlyList<string>? skillProviders)
+        IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext)
     {
         var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput,
-            replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText);
+            replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText,
+            deferredToolNames: modelContext?.DeferredNames(protocol, model.Id));
         foreach (var provider in providers) payload = ChatWire.WithProviderSettings(payload, protocol, provider);
         if (ChatRoutes.SupportsReasoning(conversation.Target)) payload = ChatWire.WithReasoning(payload, protocol, reasoning);
         if (hosted is not null) payload = hosted.AddTo(payload, protocol);
         if (hostedSkills is not null) payload = ChatWire.WithHostedSkills(payload, protocol, hostedSkills);
+        if (modelContext is not null)
+        {
+            if (hosted is null) payload = modelContext.AddClientOptions(payload, protocol, model.Id);
+            payload = await modelContext.AddHostedAsync(payload, protocol, conversation.Id, token);
+        }
         if (mcp is not null)
             payload = ResponsesMcp.Replay(payload, conversation, url, model.Id, gateway: true, decisions, replayHistory: hosted is null);
         if (inlineAgent is not null)
@@ -345,18 +361,25 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)
         };
         request.Headers.Accept.ParseAdd("text/event-stream");
+        if (protocol == ChatProtocol.Responses && modelContext?.HasHosted == true)
+            request.Headers.TryAddWithoutValidation(Streaik.Tools.HostedToolActivity.ResponsesHeader, "1");
         foreach (var provider in providers)
             if (provider.Headers is { } headers)
                 foreach (var (name, value) in headers) request.Headers.Add(name, value);
-        var access = hosted is null ? new ApiAccess(ApiOperation.Chat, model, SkillProviders: skillProviders)
+        if (hosted is null && protocol == ChatProtocol.Messages && modelContext?.DeferredNames(protocol, model.Id).Length > 0)
+            ChatWire.AddAnthropicSearchHeader(request);
+        var access = hosted is null ? new ApiAccess(ApiOperation.Chat, model, SkillProviders: skillProviders, SearchProviders: modelContext?.SearchProviders)
             : new(ApiOperation.Decision, Provider: ChatDecisions.QualifiedProvider(hosted.Request.Model), CandidateProviders: hosted.Candidates
-                .Select(candidate => ChatDecisions.QualifiedProvider(candidate.Id)!).Distinct(StringComparer.Ordinal).ToArray(), SkillProviders: skillProviders);
+                .Select(candidate => ChatDecisions.QualifiedProvider(candidate.Id)!).Distinct(StringComparer.Ordinal).ToArray(), SkillProviders: skillProviders,
+                SearchProviders: modelContext?.SearchProviders);
         using var response = await SendAsync(request, access, token);
         await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply, item =>
         {
             if (hosted?.ReportedWinner(protocol, item) is { } winner) onModelSelected(winner);
             native?.Apply(item);
             mcp?.Observe(item);
+            if (protocol == ChatProtocol.Responses && modelContext?.HasHosted == true)
+                reply?.ObserveHostedTool(item);
         }, onProgress, token)) yield return delta;
     }
 

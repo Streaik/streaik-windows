@@ -15,7 +15,7 @@ public sealed partial class MainWindow
 {
     private readonly McpLibrary _mcpLibrary;
     private readonly HttpClient _mcpHttp = IEditionSession.CreateRemoteClient();
-    private readonly Dictionary<string, HashSet<Guid>> _mcpSelections = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<Guid, ChatMcpServer>> _mcpSelections = new(StringComparer.Ordinal);
     private readonly Dictionary<string, byte[]?> _mcpArtwork = new(StringComparer.Ordinal);
     private Action? _leaveMcpPage, _refreshMcpPage;
     private IEditionSession McpEdition => _edition;
@@ -313,7 +313,7 @@ public sealed partial class MainWindow
 
         private ToggleSwitch SelectionSwitch(string chat, McpServer server, bool ready)
         {
-            bool Selected() => _host._mcpSelections.TryGetValue(chat, out var ids) && ids.Contains(server.Id);
+            bool Selected() => _host._mcpSelections.TryGetValue(chat, out var ids) && ids.ContainsKey(server.Id);
             var toggle = new ToggleSwitch { OnContent = null, OffContent = null, MinWidth = 0, IsOn = Selected(), IsEnabled = Editable && (ready || Selected()) };
             AutomationProperties.SetName(toggle, $"Use {server.Title} in this conversation");
             var changing = false;
@@ -325,13 +325,10 @@ public sealed partial class MainWindow
                 try
                 {
                     if (!Editable) return;
-                    if (!toggle.IsOn) { if (_host._mcpSelections.TryGetValue(chat, out var ids)) ids.Remove(server.Id); Report(null); return; }
+                    if (!toggle.IsOn) { _host.RemoveChatMcp(chat, server.Id); Report(null); return; }
                     var profile = _profile;
                     Report($"Connecting to {server.Title}…");
-                    await _host.CheckMcpAsync(server, _token);
-                    if (!Editable || profile != _profile || !_installed.Contains(server)) return;
-                    if (!_host._mcpSelections.TryGetValue(chat, out var selected)) _host._mcpSelections.Add(chat, selected = []);
-                    selected.Add(server.Id);
+                    await _host.ConnectChatMcpAsync(chat, server, () => Editable && profile == _profile && _installed.Contains(server), _token);
                     Report(null);
                 }
                 catch (ClientFailure error) { Report(error.Message); }
@@ -414,7 +411,10 @@ public sealed partial class MainWindow
             catch (ClientFailure error) { Report(error.Message); }
         }
 
-        private void ForgetSelection(Guid id) { foreach (var ids in _host._mcpSelections.Values) ids.Remove(id); }
+        private void ForgetSelection(Guid id)
+        {
+            foreach (var chat in _host._mcpSelections.Keys.ToArray()) _host.RemoveChatMcp(chat, id);
+        }
         private void Report(string? message) { if (Active) { _operation = message; Show(_status, message); } }
         public void Dispose() { _lifetime.Cancel(); _lifetime.Dispose(); }
 

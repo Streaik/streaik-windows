@@ -92,6 +92,9 @@ public sealed class LocalState(string editionDirectory)
     public void SaveChatProviderSettings(string profile, Dictionary<string, JsonObject> options) =>
         Write(ChatProviderSettingsPath(profile), ChatProviderSettings.Persistent(options));
     private string ChatProviderSettingsPath(string profile) => Path.Combine(editionDirectory, "chat-providers", Key(profile) + ".json");
+    public ChatMcpSettings ReadChatMcpSettings(string profile) => (Read<ChatMcpSettings>(ChatMcpSettingsPath(profile)) ?? new()).Normalized();
+    public void SaveChatMcpSettings(string profile, ChatMcpSettings settings) => Write(ChatMcpSettingsPath(profile), settings.Normalized());
+    private string ChatMcpSettingsPath(string profile) => Path.Combine(editionDirectory, "chat-mcp", Key(profile) + ".json");
     public ModelProviderFilters ReadModelProviderFilters(string profile) => new(Read<Dictionary<ModelProviderType, string[]>>(ModelProviderFiltersPath(profile)));
     public void SaveModelProviderFilters(string profile, ModelProviderFilters filters) => Write(ModelProviderFiltersPath(profile), filters.Snapshot());
     private string ModelProviderFiltersPath(string profile) => Path.Combine(editionDirectory, "provider-filters", Key(profile) + ".json");

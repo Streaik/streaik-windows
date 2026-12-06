@@ -29,6 +29,7 @@ public sealed partial class MainWindow
     {
         var sections = new List<(string Label, FrameworkElement Panel)> { ("General", general), ("Tools", tools) };
         var route = ActiveChatRoute;
+        AddChatMcpSettings(sections, tools, route);
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);

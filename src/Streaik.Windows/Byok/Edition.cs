@@ -155,8 +155,8 @@ internal sealed class Edition : IEditionSession
         }
         if (!sent && access.Operation != ApiOperation.Catalog)
             throw new ClientFailure("Add a provider key in Settings → API keys for the selected model or agent.");
-        if (!agents && access.SkillProviders is { } skillProviders)
-            foreach (var provider in skillProviders)
+        if (!agents)
+            foreach (var provider in (access.SkillProviders ?? []).Concat(access.SearchProviders ?? []).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var header = $"X-{provider.ToLowerInvariant()}-Key";
                 if (!request.Headers.Contains(header) && _keys.TryGet(provider, out var key)) request.Headers.Add(header, key);

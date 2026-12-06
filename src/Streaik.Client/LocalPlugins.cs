@@ -13,6 +13,12 @@ public sealed record LocalTool(string Name, string Description, JsonElement Sche
     Func<JsonElement, LocalToolContext, CancellationToken, ValueTask<object>> Run)
 {
     internal bool ReturnsToolContent { get; init; }
+    internal bool ValidateOwnInput { get; init; }
+    internal bool RequiresReview { get; init; }
+    public string? Source { get; init; }
+    public string? DisplayName { get; init; }
+    public JsonElement? OutputSchema { get; init; }
+    public string? Namespace { get; init; }
     internal Func<JsonElement, bool>? ReplayScope { get; init; }
 }
 
@@ -58,11 +64,17 @@ public static class LocalPlugins
         ct.ThrowIfCancellationRequested();
         if (input.ValueKind != JsonValueKind.Object || input.GetRawText().Length > 32 * 1024)
             return (null, "Expected a bounded JSON object for tool arguments.");
-        if (tool.ReturnsToolContent)
+        if (tool.ReturnsToolContent || tool.ValidateOwnInput)
         {
-            var result = await tool.Run(input, context, ct);
-            ct.ThrowIfCancellationRequested();
-            return (JsonSerializer.SerializeToElement(result, PortableConversations.Json), null);
+            try
+            {
+                var result = await tool.Run(input, context, ct);
+                ct.ThrowIfCancellationRequested();
+                var output = tool.ReturnsToolContent ? JsonSerializer.SerializeToElement(result, PortableConversations.Json)
+                    : JsonSerializer.SerializeToElement(new { content = Array.Empty<object>(), structuredContent = result }, PortableConversations.Json);
+                return output.GetRawText().Length <= 256 * 1024 ? (output, null) : (null, "Tool result is too large.");
+            }
+            catch (ClientFailure error) { return (null, error.Message); }
         }
         var properties = tool.Schema.GetProperty("properties");
         foreach (var required in tool.Schema.GetProperty("required").EnumerateArray())
