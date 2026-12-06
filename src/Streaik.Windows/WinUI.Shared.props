@@ -34,8 +34,8 @@
   <ItemGroup>
     <ProjectReference Include="$(StreaikShell)../Streaik.Client/Streaik.Client.csproj" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.29648.1000-preview" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.6-experimental" />
-    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.1-experimental" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261203" />
     <PackageReference Include="FluentIcons.WinUI" Version="2.2.346-ci" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <None Include="$(StreaikShell)Licenses/Markdig-LICENSE.txt" Link="Markdig-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
@@ -49,7 +49,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(StreaikEdition)' == 'Byok' Or '$(StreaikEdition)' == 'CloudByok'">
     <Compile Include="$(StreaikShell)Byok/Edition.cs" Link="Byok/Edition.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.12" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(StreaikEdition)' == 'Byok'">
     <Compile Include="$(StreaikShell)Byok/RuntimePair.cs" Link="Byok/RuntimePair.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />

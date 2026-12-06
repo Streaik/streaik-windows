@@ -12,6 +12,6 @@
     <Compile Include="../../src/Streaik.Windows/Byok/RuntimePair.cs" Link="RuntimePair.cs" />
     <Compile Include="../../src/Streaik.Windows/Byok/Edition.cs" Link="ByokEdition.cs" />
     <Compile Include="../../src/Streaik.Windows/EditionSession.cs" Link="EditionSession.cs" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.12" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
 </Project>
