@@ -18,6 +18,7 @@ internal sealed class Edition : IEditionSession
     public RequestUserIdentity? UserIdentity { get; private set; }
     public StreaikApi? Gateway { get; private set; }
     public StreaikApi? Agents => OffersAgents ? _agents : null;
+    public StreaikApi? AgentDirectory => _agents;
     public RouteAvailability Routes => RouteAvailability.Resolve(_preferences, false, false, true, _configuration?.AgentBackend is not null);
     internal bool OffersGateway => Routes.Has(InferenceRoute.CloudGateway);
     internal bool OffersAgents => Routes.Has(InferenceRoute.CloudAgents);

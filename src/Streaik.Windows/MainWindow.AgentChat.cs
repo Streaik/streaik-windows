@@ -33,7 +33,8 @@ public sealed partial class MainWindow
     private CatalogItem? RemoteChatAgent => _selectedAgentKey is { } key && key.StartsWith(RemoteAgentPrefix, StringComparison.Ordinal)
         ? _agents.FirstOrDefault(agent => agent.Id == key[RemoteAgentPrefix.Length..]) : null;
     private AppAgentDefinition? SelectedAgentDefinition => LocalChatAgent ?? _remoteAgentDefinition;
-    private bool CanUseHostedRoute => _agentMode && _agentCatalogReady && _edition.Agents is not null
+    private bool RunsCatalogAgentById => _edition.Agents is { } runtime && ReferenceEquals(runtime, _edition.AgentDirectory);
+    private bool CanUseHostedRoute => _agentMode && _edition.Agents is not null
         && (LocalChatAgent is not null || RemoteChatAgent is not null);
 
     private AgentChatRoute? ActiveChatRoute => _agentMode
@@ -128,7 +129,7 @@ public sealed partial class MainWindow
 
     private void RefreshAgentChatControls(AgentChatRoute? route, CatalogItem? selected)
     {
-        var enabled = _appAgentCatalog.Defaults.Length > 0 || _edition.OffersAgents || _agentMode;
+        var enabled = _appAgentCatalog.Defaults.Length > 0 || _edition.Routes.AgentDirectoryRoute != InferenceRoute.None || _agentMode;
         _modelModeButton.Visibility = _agentModeButton.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         _modelModeButton.IsEnabled = _agentModeButton.IsEnabled = CanChangeConnection;
         _modelModeButton.IsChecked = !_agentMode;
@@ -144,9 +145,11 @@ public sealed partial class MainWindow
             : choices.Length == 0 ? "This agent is not available. Select another agent."
             : route is null ? "No chat route is available for this agent."
             : selected is not null || choices.Length > 1 ? ""
-            : route.Value.Target == ChatTarget.Agents ? "This agent needs a compatible model."
+            : route.Value.Target == ChatTarget.Agents && RemoteChatAgent is null ? "This agent needs a compatible model."
             : _agentDetailsRequest is not null ? "Loading agent…"
-            : SelectedAgentDefinition is null ? "This agent has no readable definition. Choose the Agents route to run it."
+            : SelectedAgentDefinition is null ? RunsCatalogAgentById ? "This agent has no readable definition. Choose the Agents route to run it."
+                : "This agent has no readable definition for the selected route."
+            : route.Value.Target == ChatTarget.Agents ? "This agent needs a compatible model."
             : route.Value.Target == ChatTarget.Direct ? "No compatible Direct model is available for this agent."
             : "No compatible Gateway model is available for this agent.";
         _agentChatHint.Visibility = _agentChatHint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -163,8 +166,8 @@ public sealed partial class MainWindow
             return AgentChatRoute.GatewayModel(SelectedAgentDefinition, GatewayChatModels, SelectedModelChatItem());
         if (route?.Target == ChatTarget.Direct) return DirectAgentModel(SelectedAgentDefinition, route.Value.Protocol);
         if (route?.Target != ChatTarget.Agents) return null;
-        if (RemoteChatAgent is { } hosted) return hosted;
-        return InlineChatItem(InlineChatAgent(LocalChatAgent));
+        if (RunsCatalogAgentById && RemoteChatAgent is { } hosted) return hosted;
+        return InlineChatItem(InlineChatAgent(SelectedAgentDefinition));
     }
 
     private static CatalogItem? InlineChatItem(AppAgentDefinition? definition) => definition is null ? null
@@ -191,7 +194,7 @@ public sealed partial class MainWindow
         var id = _agentMode ? RemoteChatAgent?.Id : null;
         if (id == _resolvedAgentId) return;
         ClearChatAgentDetails();
-        if (id is null || _closed || _connecting || _edition.Agents is not { } api) return;
+        if (id is null || _closed || _connecting || _edition.AgentDirectory is not { } api) return;
         _resolvedAgentId = id;
         var request = _agentDetailsRequest = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _ = ReadAsync();
@@ -201,7 +204,7 @@ public sealed partial class MainWindow
             try
             {
                 var definition = AppAgentDefinition.FromDetails(await api.AgentDetailsAsync(id, request.Token));
-                if (!_closed && _agentDetailsRequest == request) _remoteAgentDefinition = definition;
+                if (!_closed && _agentDetailsRequest == request && api == _edition.AgentDirectory) _remoteAgentDefinition = definition;
             }
             catch (Exception error) when (error is ClientFailure or HttpRequestException or IOException or JsonException or OperationCanceledException)
             { /* Definition availability affects client-run routes. Hosted agents can still run by ID. */ }

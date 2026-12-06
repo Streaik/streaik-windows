@@ -14,9 +14,13 @@ Streaik Lite replaces Streaik Direct and Streaik Light. Omit both URLs for Direc
 
 The published Lite app keeps the existing Light profile. The old Direct app's separate local profile is not moved or deleted.
 
-Open **Settings → Routes** to enable or disable the routes supplied by this edition and copy their read-only base URLs. Direct has no single URL; its destination is determined by the provider and protocol. At least one Direct or Gateway route stays on. Agents is optional and does not count toward that minimum. Azure Auth always keeps Gateway on.
+Open **Settings → Routes** to enable or disable the routes supplied by this edition. At least one Direct or Gateway route stays on. Agents is optional and does not count toward that minimum. Azure Auth always keeps Gateway on. Lite and Azure Auth show the configured service URLs. Direct has no single URL; its destination is determined by the provider and protocol.
 
-Streaik Bundle enables Direct, Local Gateway, Local Agents, and any configured Cloud Gateway and Cloud Agents on fresh installs. Chat still defaults to **Route → Gateway → Local → /api/chat**. Choose Local or Cloud under Gateway or Agents to see that source's protocols. Enabling a Cloud route makes it available but does not select it; disabling Local does not silently send requests to Cloud. Only select Cloud for services you trust with your requests and applicable provider keys. Existing explicit Local, Hosted, and Off settings carry over as route preferences.
+Turning off **Agents** disables execution on the agent backend, not browsing the configured agent catalog or fetching definitions. A central agent can still run on a compatible Direct or Gateway route.
+
+Streaik Bundle shows **Direct**, **Local**, **Cloud** (when configured), and a single **Agents** execution switch. Only the configured Cloud Gateway URL is shown. Fresh installs enable all available options and chat defaults to **Route → Gateway → Local → /api/chat**. Choose Local or Cloud under Gateway or Agents in the Route menu to select the execution source and protocol. Enabling Cloud does not select Cloud execution, and disabling Local does not silently send execution to Cloud. Existing Local, Hosted, and Off preferences carry over; for profiles with separate Cloud switches, the configured Cloud Gateway preference takes precedence. Without a Cloud Gateway endpoint, the prior Cloud Agents preference is used.
+
+When Cloud is enabled and has an agent endpoint, the Bundle reads the agent catalog and definitions from Cloud, even if Agents execution is off or set to Local. For local Agents execution, the app downloads the selected definition and sends it to the local runtime. If Cloud is disabled or has no agent endpoint, the app reads the Local catalog when Local is enabled. If a configured, enabled Cloud catalog is unavailable, the app reports it rather than silently switching catalogs. The local agent service can stay running for catalog reads even when it is not offered as an execution route. Only configure Cloud services you trust with applicable provider keys and requests.
 
 ## Skills in chat
 

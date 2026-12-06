@@ -21,6 +21,7 @@ internal sealed class Edition : IEditionSession
     private const bool Bundled = true;
     private readonly RuntimePair _runtimes = new();
     private StreaikApi? _localGateway, _localAgents;
+    internal BundleRouteAvailability BundleRoutes => BundleRouteAvailability.Resolve(_preferences, true, HostedGateway is not null, HostedAgentBackend is not null);
 #else
     private const bool Bundled = false;
 #endif
@@ -33,6 +34,14 @@ internal sealed class Edition : IEditionSession
     public RequestUserIdentity? UserIdentity => null;
     public StreaikApi? Gateway => RouteApi(SelectedRoute(ChatTarget.Gateway));
     public StreaikApi? Agents => RouteApi(SelectedRoute(ChatTarget.Agents));
+    public StreaikApi? AgentDirectory => Routes.AgentDirectoryRoute switch
+    {
+        InferenceRoute.CloudAgents => _cloudAgents,
+#if STREAIK_BUNDLED
+        InferenceRoute.LocalAgents => _localAgents,
+#endif
+        _ => null
+    };
     public DirectChatClient Direct { get; }
     public IEnumerable<string> KeyProviders => _keys.Providers;
 
@@ -76,9 +85,10 @@ internal sealed class Edition : IEditionSession
         ConnectHosted();
         _localGateway = _localAgents = null;
         var routes = Routes;
-        if (routes.Has(InferenceRoute.LocalGateway | InferenceRoute.LocalAgents))
+        if (routes.Has(InferenceRoute.LocalGateway))
         {
-            var (gateway, agents) = await _runtimes.StartAsync(token, startAgents: routes.Has(InferenceRoute.LocalAgents));
+            var startAgents = routes.Has(InferenceRoute.LocalAgents) || routes.AgentDirectoryRoute == InferenceRoute.LocalAgents;
+            var (gateway, agents) = await _runtimes.StartAsync(token, startAgents: startAgents);
             _localGateway = CreateApi(_runtimes.Client, gateway, false, videoGatewayScope: "bundled");
             if (agents is not null) _localAgents = CreateApi(_runtimes.Client, agents, true);
         }
@@ -97,8 +107,9 @@ internal sealed class Edition : IEditionSession
     {
         _cloudGateway = _cloudAgents = null;
         if (_http is null || !_keys.Providers.Any()) return;
-        if (Routes.Has(InferenceRoute.CloudGateway) && HostedGateway is { } gateway) _cloudGateway = CreateApi(_http, gateway, false);
-        if (Routes.Has(InferenceRoute.CloudAgents) && HostedAgentBackend is { } agents) _cloudAgents = CreateApi(_http, agents, true);
+        var routes = Routes;
+        if (routes.Has(InferenceRoute.CloudGateway) && HostedGateway is { } gateway) _cloudGateway = CreateApi(_http, gateway, false);
+        if (routes.AgentDirectoryRoute == InferenceRoute.CloudAgents && HostedAgentBackend is { } agents) _cloudAgents = CreateApi(_http, agents, true);
     }
 
     private static Uri? ReadEndpoint(string key) => typeof(Edition).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()

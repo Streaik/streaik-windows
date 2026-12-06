@@ -5,6 +5,11 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
 using Icon = FluentIcons.Common.Icon;
+#if STREAIK_BUNDLED
+using RouteSetting = Streaik.Client.BundleRoute;
+#else
+using RouteSetting = Streaik.Client.InferenceRoute;
+#endif
 
 namespace Streaik.Windows;
 
@@ -84,50 +89,51 @@ public sealed partial class MainWindow
     private FrameworkElement BuildRouteSettings(List<Action> refreshActions)
     {
         var panel = new StackPanel { Spacing = 12 };
-        var rows = new List<(InferenceRoute Id, ToggleSwitch Toggle, TextBox? Url)>();
+        var rows = new List<(RouteSetting Id, ToggleSwitch Toggle, TextBox? Url, InferenceRoute UrlRoute)>();
         var updating = false;
-        foreach (var id in new[] { InferenceRoute.Direct, InferenceRoute.LocalGateway, InferenceRoute.CloudGateway,
-                     InferenceRoute.LocalAgents, InferenceRoute.CloudAgents })
-        {
-            var routes = _edition.Routes;
-            if ((routes.Configured & id) == 0) continue;
-            var label = id switch
-            {
-                InferenceRoute.Direct => "Direct",
-                InferenceRoute.LocalGateway => "Local Gateway",
-                InferenceRoute.LocalAgents => "Local Agents",
+        (RouteSetting Id, string Label, InferenceRoute UrlRoute)[] options =
 #if STREAIK_BUNDLED
-                InferenceRoute.CloudGateway => "Cloud Gateway",
-                _ => "Cloud Agents"
+            [(RouteSetting.Direct, "Direct", InferenceRoute.None), (RouteSetting.Local, "Local", InferenceRoute.None),
+                (RouteSetting.Cloud, "Cloud", InferenceRoute.CloudGateway), (RouteSetting.Agents, "Agents", InferenceRoute.None)];
+        BundleRouteAvailability CurrentRoutes() => _edition.BundleRoutes;
 #else
-                InferenceRoute.CloudGateway => "Gateway",
-                _ => "Agents"
+            [(RouteSetting.Direct, "Direct", InferenceRoute.None), (RouteSetting.CloudGateway, "Gateway", InferenceRoute.CloudGateway),
+                (RouteSetting.CloudAgents, "Agents", InferenceRoute.CloudAgents)];
+        RouteAvailability CurrentRoutes() => _edition.Routes;
 #endif
-            };
+        foreach (var (id, label, urlRoute) in options)
+        {
+            var routes = CurrentRoutes();
+            if ((routes.Configured & id) == 0) continue;
             var toggle = LabelSwitch(label, routes.Has(id));
             var row = new StackPanel { Spacing = 4 };
             row.Children.Add(toggle);
             TextBox? url = null;
-            if (id != InferenceRoute.Direct)
+            if (urlRoute != InferenceRoute.None && (_edition.Routes.Configured & urlRoute) != 0)
             {
-                url = new TextBox { IsReadOnly = true, PlaceholderText = id is InferenceRoute.LocalGateway or InferenceRoute.LocalAgents
-                    ? "Assigned when the local runtime starts" : "URL unavailable" };
+                url = new TextBox { IsReadOnly = true, PlaceholderText = "URL unavailable" };
                 AutomationProperties.SetName(url, $"{label} URL");
                 row.Children.Add(url);
             }
             panel.Children.Add(row);
-            rows.Add((id, toggle, url));
+            rows.Add((id, toggle, url, urlRoute));
             toggle.Toggled += async (_, _) =>
             {
                 if (updating) return;
-                var current = _edition.Routes;
+                var current = CurrentRoutes();
                 if (!CanChangeConnection || !current.CanToggle(id)) { Refresh(); return; }
                 var enabled = current.Toggle(id, toggle.IsOn);
                 if (enabled == current.Enabled) return;
+#if STREAIK_BUNDLED
+                _preferences.EnabledBundleRoutes = enabled;
+                if (!toggle.IsOn && id == RouteSetting.Cloud)
+                    _preferences.PreferCloudGateway = _preferences.PreferCloudAgents = false;
+#else
                 _preferences.EnabledRoutes = enabled;
                 if (!toggle.IsOn && id == InferenceRoute.CloudGateway) _preferences.PreferCloudGateway = false;
                 if (!toggle.IsOn && id == InferenceRoute.CloudAgents) _preferences.PreferCloudAgents = false;
-                if (!toggle.IsOn && id == InferenceRoute.Direct)
+#endif
+                if (!toggle.IsOn && id == RouteSetting.Direct)
                 {
                     _preferences.DirectProtocol = null;
                     if (_restoredModelRoute?.Target == ChatTarget.Direct) _restoredModelRoute = null;
@@ -140,7 +146,11 @@ public sealed partial class MainWindow
         }
 #if STREAIK_BYOK
         var retry = new Button { Content = "Refresh connection", HorizontalAlignment = HorizontalAlignment.Left };
+#if STREAIK_BUNDLED
+        panel.Children.Add(retry);
+#else
         if (rows.Any(row => row.Url is not null)) panel.Children.Add(retry);
+#endif
         retry.Click += async (_, _) => await ConnectAsync();
         refreshActions.Add(() => retry.IsEnabled = CanChangeConnection);
 #endif
@@ -150,12 +160,12 @@ public sealed partial class MainWindow
         void Refresh()
         {
             updating = true;
-            var routes = _edition.Routes;
-            foreach (var (id, toggle, url) in rows)
+            var routes = CurrentRoutes();
+            foreach (var (id, toggle, url, urlRoute) in rows)
             {
                 toggle.IsOn = routes.Has(id);
                 toggle.IsEnabled = CanChangeConnection && routes.CanToggle(id);
-                if (url is not null) url.Text = _edition.RouteUrl(id)?.AbsoluteUri ?? "";
+                if (url is not null) url.Text = _edition.RouteUrl(urlRoute)?.AbsoluteUri ?? "";
             }
             updating = false;
         }

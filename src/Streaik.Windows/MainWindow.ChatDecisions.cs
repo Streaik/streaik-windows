@@ -114,24 +114,26 @@ public sealed partial class MainWindow
                 agent = definitions[index];
                 activity.Add(ChatDecisions.Activity(DecisionKind.Agent, request, choice.Name, result));
             }
-            else if (route.Target == ChatTarget.Gateway || !choice.Id.StartsWith(RemoteAgentPrefix, StringComparison.Ordinal))
+            else if (route.Target == ChatTarget.Gateway || !RunsCatalogAgentById || !choice.Id.StartsWith(RemoteAgentPrefix, StringComparison.Ordinal))
                 agent = await ReadChatAgentAsync(choice.Id, token);
 
             var remote = choice.Id.StartsWith(RemoteAgentPrefix, StringComparison.Ordinal);
             agentKey = choice.Id;
             route = AgentChatRoute.Resolve(_requestedAgentRoute, source is not null,
-                _agentCatalogReady && _edition.Agents is not null && (remote || agent is not null), agent?.Transport)
+                _edition.Agents is not null && (remote || agent is not null), agent?.Transport)
                 ?? throw new ClientFailure("No chat route is available for the selected agent.");
             if (route.Target == ChatTarget.Gateway)
             {
-                if (agent is null) throw new ClientFailure("This agent has no readable definition. Choose the Agents route to run it.");
+                if (agent is null) throw new ClientFailure(RunsCatalogAgentById ? "This agent has no readable definition. Choose the Agents route to run it."
+                    : "This agent has no readable definition for the selected route.");
                 agentModels = AgentChatRoute.GatewayModels(agent, GatewayChatModels, models.FirstOrDefault());
                 instructions = agent.Instructions;
                 selected = agentModels.FirstOrDefault();
             }
-            else if (remote) selected = _agents.FirstOrDefault(item => item.Id == choice.Id[RemoteAgentPrefix.Length..]);
+            else if (remote && RunsCatalogAgentById) selected = _agents.FirstOrDefault(item => item.Id == choice.Id[RemoteAgentPrefix.Length..]);
             else
             {
+                if (remote && agent is null) throw new ClientFailure("This agent has no readable definition for the selected Agents runtime.");
                 inline = InlineChatAgent(agent);
                 selected = InlineChatItem(inline);
             }
@@ -208,7 +210,7 @@ public sealed partial class MainWindow
             return _appAgentCatalog.Defaults.FirstOrDefault(entry => entry.Key == key)?.Definition;
         var id = key[RemoteAgentPrefix.Length..];
         if (_resolvedAgentId == id && _remoteAgentDefinition is not null) return _remoteAgentDefinition;
-        if (_edition.Agents is not { } backend) return null;
+        if (_edition.AgentDirectory is not { } backend) return null;
         try { return AppAgentDefinition.FromDetails(await backend.AgentDetailsAsync(id, token)); }
         catch (Exception error) when (error is ClientFailure or HttpRequestException or IOException or JsonException or OperationCanceledException)
         { token.ThrowIfCancellationRequested(); return null; }

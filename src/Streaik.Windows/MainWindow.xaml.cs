@@ -96,7 +96,7 @@ public sealed partial class MainWindow : Window
             try { await (action is null ? _edition.StartAsync(_lifetime.Token) : action(_lifetime.Token)); }
             catch (Exception error) when (action is null && !_closed) { runtimeError = Problem(error); }
             if (_closed) return;
-            await Task.WhenAll(LoadCatalogAsync(_edition.Gateway, items => _models = items), LoadCatalogAsync(_edition.Agents, items =>
+            await Task.WhenAll(LoadCatalogAsync(_edition.Gateway, items => _models = items), LoadCatalogAsync(_edition.AgentDirectory, items =>
             {
                 _agents = items;
                 _agentCatalogReady = true;
@@ -343,7 +343,7 @@ public sealed partial class MainWindow : Window
                 {
                     if (!CanChangeConnection) return;
                     if (!current && _edition.RouteApi(source) is null) return;
-                    if (!current && SelectSource(target, source))
+                    if (!current && SelectSource(target, source) && target == ChatTarget.Gateway)
                     {
                         if (_agentMode) _requestedAgentRoute = new(target, route);
                         await ConnectAsync(_ => Task.CompletedTask);

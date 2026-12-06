@@ -433,6 +433,11 @@ try
         await edition.StartAsync(token);
         Check(!edition.OffersGateway && edition.Gateway is null && edition.Agents is not null,
             "An agent-only Hosted configuration must not fall back to a local Gateway.");
+        preferences.EnabledBundleRoutes = BundleRoute.Direct | BundleRoute.Cloud;
+        await edition.StartAsync(token);
+        Check(!edition.OffersAgents && edition.Agents is null && edition.AgentDirectory is not null,
+            "With Agents execution disabled, a configured and enabled Cloud directory must stay connected.");
+        preferences.EnabledBundleRoutes = null;
         preferences.BundleRuntime = BundleRuntimeSource.Off;
         await edition.StartAsync(token);
         Check(edition.Gateway is null && edition.Agents is null, "Switching to Off must clear the hosted clients.");
@@ -475,8 +480,11 @@ static void CheckRoutes(LocalState state)
         && defaults.GatewayProtocol == ChatProtocol.ApiChat, "Fresh Bundle enables every configured route but defaults to Local Gateway API Chat.");
     Check(bundle.Select(true, true, ChatTarget.Gateway) == InferenceRoute.CloudGateway
         && bundle.Select(true, true, ChatTarget.Agents) == InferenceRoute.CloudAgents, "Cloud source selection must be explicit and independent.");
+    Check(bundle.AgentDirectoryRoute == InferenceRoute.CloudAgents
+        && bundle.Select(true, false, ChatTarget.Agents) == InferenceRoute.LocalAgents,
+        "Cloud must supply the directory even when the Agents execution source is Local.");
     var azure = RouteAvailability.Resolve(new Preferences { EnabledRoutes = InferenceRoute.None }, false, false, true, true);
-    Check(azure.Enabled == InferenceRoute.CloudGateway && !azure.CanToggle(InferenceRoute.CloudGateway)
+    Check(azure.Enabled == InferenceRoute.CloudGateway && azure.AgentDirectoryRoute == InferenceRoute.CloudAgents && !azure.CanToggle(InferenceRoute.CloudGateway)
         && azure.CanToggle(InferenceRoute.CloudAgents) && !azure.CanToggle(InferenceRoute.Direct), "Azure always requires Gateway and has no Direct route.");
     var lite = RouteAvailability.Resolve(defaults, false, true, false, false);
     Check(lite.Enabled == InferenceRoute.Direct && lite.Toggle(InferenceRoute.Direct, false) == InferenceRoute.Direct,
@@ -485,6 +493,9 @@ static void CheckRoutes(LocalState state)
     Check(liteWithAgents.Enabled == (InferenceRoute.Direct | InferenceRoute.CloudAgents)
         && !liteWithAgents.CanToggle(InferenceRoute.Direct) && liteWithAgents.CanToggle(InferenceRoute.CloudAgents),
         "Recover an Agents-only profile by enabling Direct; keep Direct locked while Agents remains optional.");
+    var liteExecutionOff = RouteAvailability.Resolve(new Preferences { EnabledRoutes = InferenceRoute.Direct }, false, true, false, true);
+    Check(liteExecutionOff.AgentDirectoryRoute == InferenceRoute.CloudAgents && liteExecutionOff.Select(false, true, ChatTarget.Agents) == InferenceRoute.None,
+        "Disabling Lite's Agents route must not hide its directory.");
     var preferences = new Preferences { EnabledRoutes = InferenceRoute.CloudGateway, PreferCloudGateway = false };
     state.Save(preferences);
     var saved = state.ReadPreferences();
@@ -492,6 +503,34 @@ static void CheckRoutes(LocalState state)
     Check(cloudOnly.Enabled == InferenceRoute.CloudGateway && !cloudOnly.CanToggle(InferenceRoute.CloudGateway)
         && cloudOnly.Select(true, saved.PreferCloudGateway == true, ChatTarget.Gateway) == InferenceRoute.None,
         "Disabling Local persists but does not select Cloud on the user's behalf.");
+
+    preferences.EnabledRoutes = InferenceRoute.Direct | InferenceRoute.LocalGateway | InferenceRoute.CloudAgents;
+    var optedOut = RouteAvailability.Resolve(preferences, true, true, true, true);
+    Check(optedOut.AgentDirectoryRoute == InferenceRoute.LocalAgents && !optedOut.Has(InferenceRoute.CloudGateway | InferenceRoute.CloudAgents),
+        "Migrating separate Cloud switches must honor a configured Cloud Gateway opt-out.");
+    var agentsOnlyCloud = RouteAvailability.Resolve(preferences, true, true, false, true);
+    Check(agentsOnlyCloud.AgentDirectoryRoute == InferenceRoute.CloudAgents && agentsOnlyCloud.Has(InferenceRoute.CloudAgents),
+        "Without a configured Cloud Gateway, migrate Cloud from the Cloud Agents setting.");
+
+    var settings = BundleRouteAvailability.Resolve(defaults, true, true, true);
+    preferences.EnabledBundleRoutes = settings.Toggle(BundleRoute.Agents, false);
+    state.Save(preferences);
+    saved = state.ReadPreferences();
+    var executionOff = RouteAvailability.Resolve(saved, true, true, true, true);
+    Check(saved.EnabledBundleRoutes == (BundleRoute.Direct | BundleRoute.Local | BundleRoute.Cloud)
+        && executionOff.AgentDirectoryRoute == InferenceRoute.CloudAgents && !executionOff.Has(InferenceRoute.LocalAgents | InferenceRoute.CloudAgents),
+        "The saved Agents switch disables both execution routes but preserves Cloud discovery.");
+    var noCloudAgent = RouteAvailability.Resolve(saved, true, true, true, false);
+    Check(noCloudAgent.AgentDirectoryRoute == InferenceRoute.LocalAgents && !noCloudAgent.Has(InferenceRoute.LocalAgents),
+        "Use Local discovery when Cloud has no agent endpoint, even with execution disabled.");
+    saved.EnabledBundleRoutes = BundleRoute.Direct | BundleRoute.Local;
+    var localOnly = RouteAvailability.Resolve(saved, true, true, true, true);
+    Check(localOnly.AgentDirectoryRoute == InferenceRoute.LocalAgents && !localOnly.Has(InferenceRoute.CloudAgents),
+        "Disabling Cloud switches reads to Local without allowing Cloud execution.");
+    saved.EnabledBundleRoutes = BundleRoute.Direct | BundleRoute.Cloud | BundleRoute.Agents;
+    var cloud = RouteAvailability.Resolve(saved, true, true, true, true);
+    Check(cloud.Select(true, false, ChatTarget.Agents) == InferenceRoute.None && cloud.AgentDirectoryRoute == InferenceRoute.CloudAgents,
+        "Disabling Local must not make the Cloud directory an implicit Cloud execution route.");
 }
 
 static UIMessage Reply(string text, string modelId, string providerId, string state) => new()

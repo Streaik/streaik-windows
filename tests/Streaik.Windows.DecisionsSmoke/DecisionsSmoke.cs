@@ -33,7 +33,7 @@ public partial class App : Application
             window.Activate();
             await window.RunDecisionsSmokeAsync();
             window.Close();
-            File.WriteAllText(result, "Model picking, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
+            File.WriteAllText(result, "Model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
             Environment.Exit(0);
         }
         catch (Exception error)
@@ -66,8 +66,13 @@ internal sealed class Edition : IEditionSession
     public RequestUserIdentity? UserIdentity => null;
     public StreaikApi Gateway { get; }
     private readonly StreaikApi _agents;
+    private readonly StreaikApi _localAgents;
     private readonly Preferences _preferences;
-    public StreaikApi? Agents => OffersAgents ? _agents : null;
+    internal bool RunAgentsLocally { get; set; }
+    internal bool AgentDetailsUnavailable { get; set; }
+    internal readonly List<JsonElement> LocalAgentRequests = [];
+    public StreaikApi? Agents => OffersAgents ? RunAgentsLocally ? _localAgents : _agents : null;
+    public StreaikApi? AgentDirectory => _agents;
     public RouteAvailability Routes => RouteAvailability.Resolve(_preferences, false, false, true, true);
     internal bool OffersGateway => true;
     internal bool OffersAgents => Routes.Has(InferenceRoute.CloudAgents);
@@ -88,6 +93,7 @@ internal sealed class Edition : IEditionSession
         _http = new(new FixtureHandler(this));
         Gateway = new(_http, RouteUrl(InferenceRoute.CloudGateway)!, (_, _, _) => ValueTask.CompletedTask);
         _agents = new(_http, RouteUrl(InferenceRoute.CloudAgents)!, (_, _, _) => ValueTask.CompletedTask);
+        _localAgents = new(_http, new Uri("https://fixture.invalid/local-agents/"), (_, _, _) => ValueTask.CompletedTask);
         var state = new LocalState(directory);
         state.ChangeSkills(Profile, items => LocalSkills.SaveVersion(items, new("local-fixture", "Local fixture skill.", "Write a summary.", "", "", "", [])));
         state.SaveChatSkillPreferences(Profile, Gateway.SkillGatewayScope, new(SkillExecution.Hosted, [ProviderSkill, MissingSkill]));
@@ -126,6 +132,7 @@ internal sealed class Edition : IEditionSession
                 """);
             if (path is "/agents/v1/models/alpha" or "/agents/v1/models/beta")
             {
+                if (fixture.AgentDetailsUnavailable) return new(HttpStatusCode.ServiceUnavailable);
                 var id = path.Split('/')[^1];
                 return Response(JsonSerializer.Serialize(new { id, agent = new
                 {
@@ -141,6 +148,11 @@ internal sealed class Edition : IEditionSession
             }
             using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
             var body = document.RootElement;
+            if (path == "/local-agents/api/chat")
+            {
+                fixture.LocalAgentRequests.Add(body.Clone());
+                return Response("data: {\"type\":\"text-delta\",\"id\":\"reply\",\"delta\":\"Local agent reply\"}\n\ndata: {\"type\":\"finish\"}\n\n", "text/event-stream");
+            }
             if (path == "/gateway/v1/decisions")
             {
                 if (body.TryGetProperty("reasoning", out _)) throw new InvalidOperationException("Chat reasoning leaked to a selector.");
@@ -348,10 +360,34 @@ public sealed partial class MainWindow
         agentsToggle.IsOn = false;
         await WaitFor(() => !_connecting && _edition.Agents is null);
         Check(RouteMenu()?.Items.OfType<MenuFlyoutSubItem>().Any(item => item.Text == "Agents") == false,
-            "Turning Agents off hides the route and removes access to its API.");
+            "Turning Agents off hides the execution route.");
+        Check(_agentCatalogReady && _agents.Any(agent => agent.Id == "alpha"), "The central catalog must remain loaded with execution disabled.");
+        var alpha = _agents.Single(agent => agent.Id == "alpha");
+        StartCatalogChat(ChatTarget.Agents, alpha);
+        await WaitFor(() => SelectedAgentDefinition is not null);
+        Check(ActiveChatRoute?.Target == ChatTarget.Gateway && SelectedAgentDefinition!.Instructions == "Use alpha instructions.",
+            "With execution disabled, open a central agent through Gateway and read its definition from the directory.");
+
+        _edition.RunAgentsLocally = true;
         agentsToggle.IsOn = true;
         await WaitFor(() => !_connecting && _agentCatalogReady);
-        _agentMode = false;
+        _prompt.Text = "Run the Cloud agent locally";
+        await WaitFor(() => _send.IsEnabled);
+        await SendAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        var localRequest = _edition.LocalAgentRequests.Single();
+        Check(!localRequest.TryGetProperty("model", out _) && localRequest.GetProperty("agent").GetProperty("instructions").ValueEquals("Use alpha instructions."),
+            "A separate runtime must receive the fetched definition inline, not a catalog ID it cannot resolve.");
+
+        _edition.AgentDetailsUnavailable = true;
+        StartCatalogChat(ChatTarget.Agents, _agents.Single(agent => agent.Id == "beta"));
+        _prompt.Text = "Cannot run without the definition";
+        await WaitFor(() => _agentDetailsRequest is null);
+        Check(!_send.IsEnabled && _agentChatHint.Text.Contains("no readable definition", StringComparison.Ordinal),
+            "An unavailable Cloud definition must not fall back to sending a bare agent ID to Local.");
+        _edition.AgentDetailsUnavailable = false;
+        _edition.RunAgentsLocally = false;
+        RestoreChatMode(new());
+        ResetConversation();
         RefreshChatControls();
     }
 

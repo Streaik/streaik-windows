@@ -183,14 +183,15 @@ public sealed partial class MainWindow
             var source = SelectedFilter(tabs);
             localSection.Visibility = source == "central" ? Visibility.Collapsed : Visibility.Visible;
             centralSection.Visibility = source == "local" ? Visibility.Collapsed : Visibility.Visible;
-            centralStatus.Text = _connecting ? "Loading central agents…" : _edition.Agents is null
+            centralStatus.Text = _connecting ? "Loading central agents…" : _edition.AgentDirectory is null
 #if STREAIK_BYOK
                 ? "Add a provider key in Settings → API keys to browse agents."
 #else
                 ? "Connect to an agent backend to browse central agents."
 #endif
+                : !_agentCatalogReady ? "The central agent catalog is unavailable."
                 : _agents.Count == 0 ? "No central agents found." : "";
-            if (!_edition.OffersAgents)
+            if (_edition.Routes.AgentDirectoryRoute == InferenceRoute.None)
             {
                 centralSection.Visibility = source == "central" ? Visibility.Visible : Visibility.Collapsed;
 #if !STREAIK_BYOK
@@ -349,7 +350,7 @@ public sealed partial class MainWindow
         entry.Definition.Description, ModelLabel(entry), [], entry.Definition.ToJson(), hosted: null);
 
     private Task ShowHostedAgentDetailsAsync(CatalogItem item) => ShowAgentDetailsAsync(item.Name, item.Id,
-        item.Description, "", item.Tags, definition: null, hosted: _edition.Agents);
+        item.Description, "", item.Tags, definition: null, hosted: _edition.AgentDirectory);
 
     private async Task ShowAgentDetailsAsync(string name, string id, string? description, string models, string[] tags,
         JsonElement? definition, StreaikApi? hosted)
@@ -397,7 +398,7 @@ public sealed partial class MainWindow
             try
             {
                 var item = await api.AgentDetailsAsync(id, token);
-                if (_closed || token.IsCancellationRequested || api != _edition.Agents) return;
+                if (_closed || token.IsCancellationRequested || api != _edition.AgentDirectory) return;
                 AddField("Owner", PropertyText(item, "owned_by"));
                 if (item.TryGetProperty("created", out var date) && date.ValueKind == JsonValueKind.Number && date.TryGetInt64(out var seconds)
                     && seconds is >= -62135596800 and <= 253402300799)
