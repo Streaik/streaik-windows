@@ -11,15 +11,39 @@ internal sealed class Edition : IEditionSession
     private IPublicClientApplication? _identity;
     private IAccount? _account;
     private EntraSettings? _configuration;
+    private readonly Preferences _preferences;
+    private StreaikApi? _agents;
     public string? Profile { get; private set; }
     public string AccountLabel => _account?.Username ?? "Account menu";
     public RequestUserIdentity? UserIdentity { get; private set; }
     public StreaikApi? Gateway { get; private set; }
-    public StreaikApi? Agents { get; private set; }
-    internal bool OffersGateway => true;
-    internal bool OffersAgents => _configuration?.AgentBackend is not null;
+    public StreaikApi? Agents => OffersAgents ? _agents : null;
+    public RouteAvailability Routes => RouteAvailability.Resolve(_preferences, false, false, true, _configuration?.AgentBackend is not null);
+    internal bool OffersGateway => Routes.Has(InferenceRoute.CloudGateway);
+    internal bool OffersAgents => Routes.Has(InferenceRoute.CloudAgents);
 
-    public Edition(string dataDirectory, Preferences preferences) { }
+    public Edition(string dataDirectory, Preferences preferences)
+    {
+        _preferences = preferences;
+        try { _configuration = EntraSettings.Load(); }
+        catch (ClientFailure) { /* Sign-in reports invalid or missing deployment configuration. */ }
+    }
+
+    public Uri? RouteUrl(InferenceRoute route) => route switch
+    {
+        InferenceRoute.CloudGateway => _configuration?.Gateway,
+        InferenceRoute.CloudAgents => _configuration?.AgentBackend?.BaseUrl,
+        _ => null
+    };
+
+    public InferenceRoute SelectedRoute(ChatTarget target) => Routes.Select(false, true, target);
+
+    public StreaikApi? RouteApi(InferenceRoute route) => route switch
+    {
+        InferenceRoute.CloudGateway => Gateway,
+        InferenceRoute.CloudAgents => Agents,
+        _ => null
+    };
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -54,14 +78,14 @@ internal sealed class Edition : IEditionSession
             _account = account;
             Profile = $"entra:{configuration.TenantId}:{account.HomeAccountId.Identifier}:{configuration.Gateway}:{agentBackend?.BaseUrl}";
             Gateway = Create(configuration.Gateway, configuration.GatewayScope, account);
-            Agents = agentBackend is null ? null : Create(agentBackend.BaseUrl, agentBackend.Scope, account);
+            _agents = agentBackend is null ? null : Create(agentBackend.BaseUrl, agentBackend.Scope, account);
         }
         catch (MsalException) { throw new ClientFailure("Microsoft sign-in did not complete. Check the desktop registration and the configured API permissions, then try again."); }
     }
 
     public async Task SignOutAsync()
     {
-        Gateway = Agents = null;
+        Gateway = _agents = null;
         Profile = null;
         UserIdentity = null;
         _account = null;

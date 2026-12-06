@@ -408,6 +408,7 @@ try
     File.WriteAllText(damagedPath, "{invalid");
     Throws<ClientFailure>(() => state.ChangeSkills("damage", skills => LocalSkills.SaveVersion(skills, draft)), "An unreadable library must not be overwritten.");
     Check(File.ReadAllText(damagedPath) == "{invalid", "An attempted write damaged the existing library.");
+    CheckRoutes(state);
     if (OperatingSystem.IsWindows())
     {
         var keys = new ProviderKeys(directory.FullName);
@@ -417,9 +418,8 @@ try
         keys.Set("echo", null);
         Check(!keys.TryGet("echo", out _), "Protected key deletion failed.");
         using var edition = new Edition(directory.FullName, preferences);
-        Check(new Preferences().ResolveBundleRuntime(true) == BundleRuntimeSource.Local, "Bundle must default to Local even when a hosted endpoint exists.");
         await edition.StartAsync(token);
-        Check(edition.RuntimeSource == BundleRuntimeSource.Off && edition.Gateway is null && edition.Agents is null,
+        Check(edition.Routes.Enabled == InferenceRoute.Direct && edition.Gateway is null && edition.Agents is null,
             "Legacy runtime opt-out must not start hosted clients.");
 
         preferences.BundleRuntime = BundleRuntimeSource.Hosted;
@@ -443,7 +443,8 @@ finally { directory.Delete(recursive: true); }
 if (args.Length == 1 && OperatingSystem.IsWindows())
 {
     using var local = new RuntimePair(Path.GetFullPath(args[0]));
-    var (gateway, agents) = await local.StartAsync(token);
+    var (gateway, agentUrl) = await local.StartAsync(token);
+    var agents = agentUrl ?? throw new InvalidOperationException("The Agents endpoint was not assigned.");
     Check(gateway.IsLoopback && agents.IsLoopback && gateway.Port != agents.Port, "Runtimes did not get independent loopback endpoints.");
     var gatewayApi = new StreaikApi(local.Client, gateway, (request, _, _) => { request.Headers.Add("X-Echo-Key", "demo"); return ValueTask.CompletedTask; });
     var agentApi = new StreaikApi(local.Client, agents, (_, _, _) => ValueTask.CompletedTask);
@@ -465,6 +466,33 @@ if (args.Length == 1 && OperatingSystem.IsWindows())
 }
 
 Console.WriteLine($"Client protocol, cancellation, settings, history, credential, skill library, model capabilities and offline directory tests passed ({providers.Count} providers).");
+
+static void CheckRoutes(LocalState state)
+{
+    var defaults = new Preferences();
+    var bundle = RouteAvailability.Resolve(defaults, true, true, true, true);
+    Check(bundle.Enabled == bundle.Configured && bundle.Select(true, false, ChatTarget.Gateway) == InferenceRoute.LocalGateway
+        && defaults.GatewayProtocol == ChatProtocol.ApiChat, "Fresh Bundle enables every configured route but defaults to Local Gateway API Chat.");
+    Check(bundle.Select(true, true, ChatTarget.Gateway) == InferenceRoute.CloudGateway
+        && bundle.Select(true, true, ChatTarget.Agents) == InferenceRoute.CloudAgents, "Cloud source selection must be explicit and independent.");
+    var azure = RouteAvailability.Resolve(new Preferences { EnabledRoutes = InferenceRoute.None }, false, false, true, true);
+    Check(azure.Enabled == InferenceRoute.CloudGateway && !azure.CanToggle(InferenceRoute.CloudGateway)
+        && azure.CanToggle(InferenceRoute.CloudAgents) && !azure.CanToggle(InferenceRoute.Direct), "Azure always requires Gateway and has no Direct route.");
+    var lite = RouteAvailability.Resolve(defaults, false, true, false, false);
+    Check(lite.Enabled == InferenceRoute.Direct && lite.Toggle(InferenceRoute.Direct, false) == InferenceRoute.Direct,
+        "Direct-only Lite cannot lose its only route.");
+    var liteWithAgents = RouteAvailability.Resolve(new Preferences { EnabledRoutes = InferenceRoute.CloudAgents }, false, true, false, true);
+    Check(liteWithAgents.Enabled == (InferenceRoute.Direct | InferenceRoute.CloudAgents)
+        && !liteWithAgents.CanToggle(InferenceRoute.Direct) && liteWithAgents.CanToggle(InferenceRoute.CloudAgents),
+        "Recover an Agents-only profile by enabling Direct; keep Direct locked while Agents remains optional.");
+    var preferences = new Preferences { EnabledRoutes = InferenceRoute.CloudGateway, PreferCloudGateway = false };
+    state.Save(preferences);
+    var saved = state.ReadPreferences();
+    var cloudOnly = RouteAvailability.Resolve(saved, true, true, true, true);
+    Check(cloudOnly.Enabled == InferenceRoute.CloudGateway && !cloudOnly.CanToggle(InferenceRoute.CloudGateway)
+        && cloudOnly.Select(true, saved.PreferCloudGateway == true, ChatTarget.Gateway) == InferenceRoute.None,
+        "Disabling Local persists but does not select Cloud on the user's behalf.");
+}
 
 static UIMessage Reply(string text, string modelId, string providerId, string state) => new()
 {

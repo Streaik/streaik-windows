@@ -65,15 +65,29 @@ internal sealed class Edition : IEditionSession
     public string AccountLabel => "Fixture";
     public RequestUserIdentity? UserIdentity => null;
     public StreaikApi Gateway { get; }
-    public StreaikApi Agents { get; }
+    private readonly StreaikApi _agents;
+    private readonly Preferences _preferences;
+    public StreaikApi? Agents => OffersAgents ? _agents : null;
+    public RouteAvailability Routes => RouteAvailability.Resolve(_preferences, false, false, true, true);
     internal bool OffersGateway => true;
-    internal bool OffersAgents => true;
+    internal bool OffersAgents => Routes.Has(InferenceRoute.CloudAgents);
+
+    public Uri? RouteUrl(InferenceRoute route) => route switch
+    {
+        InferenceRoute.CloudGateway => new("https://fixture.invalid/gateway/"),
+        InferenceRoute.CloudAgents => new("https://fixture.invalid/agents/"),
+        _ => null
+    };
+    public InferenceRoute SelectedRoute(ChatTarget target) => Routes.Select(false, true, target);
+    public StreaikApi? RouteApi(InferenceRoute route) => route == InferenceRoute.CloudGateway ? Gateway
+        : route == InferenceRoute.CloudAgents ? Agents : null;
 
     public Edition(string directory, Preferences preferences)
     {
+        _preferences = preferences;
         _http = new(new FixtureHandler(this));
-        Gateway = new(_http, new Uri("https://fixture.invalid/gateway/"), (_, _, _) => ValueTask.CompletedTask);
-        Agents = new(_http, new Uri("https://fixture.invalid/agents/"), (_, _, _) => ValueTask.CompletedTask);
+        Gateway = new(_http, RouteUrl(InferenceRoute.CloudGateway)!, (_, _, _) => ValueTask.CompletedTask);
+        _agents = new(_http, RouteUrl(InferenceRoute.CloudAgents)!, (_, _, _) => ValueTask.CompletedTask);
         var state = new LocalState(directory);
         state.ChangeSkills(Profile, items => LocalSkills.SaveVersion(items, new("local-fixture", "Local fixture skill.", "Write a summary.", "", "", "", [])));
         state.SaveChatSkillPreferences(Profile, Gateway.SkillGatewayScope, new(SkillExecution.Hosted, [ProviderSkill, MissingSkill]));
@@ -208,6 +222,7 @@ public sealed partial class MainWindow
         _appAgentChoices[AppAgentRole.ConversationName] = new(false);
         _preferences.ShowMetrics = true;
         _preferences.ShowContextSize = true;
+        await CheckRouteSettingsAsync();
         await CheckModelPickerAsync();
         await CheckComposerSkillsAsync();
         await CheckContextDialogAsync(expectJson: true);
@@ -314,6 +329,30 @@ public sealed partial class MainWindow
         await CheckVideosAsync();
         await CheckChatAttachmentsAsync();
         await CheckToolApprovalAsync();
+    }
+
+    private async Task CheckRouteSettingsAsync()
+    {
+        var refresh = new List<Action>();
+        var settings = (StackPanel)BuildRouteSettings(refresh);
+        refresh.ForEach(action => action());
+        var gateway = (StackPanel)settings.Children[0];
+        var agents = (StackPanel)settings.Children[1];
+        Check(settings.Children.Count == 2 && gateway.Children[0] is ToggleSwitch { IsOn: true, IsEnabled: false }
+            && gateway.Children[1] is TextBox { IsReadOnly: true, Text: "https://fixture.invalid/gateway/" },
+            "Azure must lock Gateway on, display its read-only endpoint and omit Direct.");
+        var agentsToggle = (ToggleSwitch)agents.Children[0];
+        _agentMode = true;
+        Check(RouteMenu()?.Items.OfType<MenuFlyoutSubItem>().Any(item => item.Text == "Agents") == true,
+            "A configured and enabled Agents route is visible in Agent chat.");
+        agentsToggle.IsOn = false;
+        await WaitFor(() => !_connecting && _edition.Agents is null);
+        Check(RouteMenu()?.Items.OfType<MenuFlyoutSubItem>().Any(item => item.Text == "Agents") == false,
+            "Turning Agents off hides the route and removes access to its API.");
+        agentsToggle.IsOn = true;
+        await WaitFor(() => !_connecting && _agentCatalogReady);
+        _agentMode = false;
+        RefreshChatControls();
     }
 
     private async Task CheckComposerSkillsAsync()

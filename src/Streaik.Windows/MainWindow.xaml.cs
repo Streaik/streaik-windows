@@ -92,7 +92,9 @@ public sealed partial class MainWindow : Window
         var directTask = LoadDirectAsync();
         try
         {
-            await (action is null ? _edition.StartAsync(_lifetime.Token) : action(_lifetime.Token));
+            string? runtimeError = null;
+            try { await (action is null ? _edition.StartAsync(_lifetime.Token) : action(_lifetime.Token)); }
+            catch (Exception error) when (action is null && !_closed) { runtimeError = Problem(error); }
             if (_closed) return;
             await Task.WhenAll(LoadCatalogAsync(_edition.Gateway, items => _models = items), LoadCatalogAsync(_edition.Agents, items =>
             {
@@ -103,11 +105,12 @@ public sealed partial class MainWindow : Window
             var directError = await directTask;
             SetStatus(!_edition.KeyProviders.Any() ? "Add a provider key in Settings → API keys to start chatting."
                 : ActiveChatRoute?.Target == ChatTarget.Direct && _directModels.Count == 0 ? directError ?? "No Direct models found for the configured provider keys."
-                : _edition.OffersGateway && _models.Count == 0 ? "The Gateway returned no models. Check your provider keys."
-                : "");
+                : runtimeError ?? (_edition.Gateway is not null && _models.Count == 0 ? "The Gateway returned no models. Check your provider keys."
+                    : _edition.OffersGateway && _edition.SelectedRoute(ChatTarget.Gateway) == InferenceRoute.None && Direct is null ? "Choose a Gateway source from the Route menu."
+                    : ""));
 #else
-            SetStatus(_edition.Profile is null ? "Sign in with Microsoft to start chatting."
-                : _models.Count == 0 ? "The remote Gateway returned no models." : "");
+            SetStatus(runtimeError ?? (_edition.Profile is null ? "Sign in with Microsoft to start chatting."
+                : _models.Count == 0 ? "The remote Gateway returned no models." : ""));
 #endif
         }
         catch (Exception error) when (!_closed) { SetStatus(Problem(error)); }
@@ -237,8 +240,8 @@ public sealed partial class MainWindow : Window
         if (_page == "chat")
         {
             menu.IsEnabled = CanChangeConnection;
-            if (_edition.OffersGateway) AddRouteGroup(ChatTarget.Gateway);
-            if (CanUseHostedRoute) AddRouteGroup(ChatTarget.Agents);
+            if (_edition.OffersGateway) AddServiceGroup(ChatTarget.Gateway);
+            if (_agentMode && _edition.OffersAgents) AddServiceGroup(ChatTarget.Agents);
             if (Direct is not null) AddRouteGroup(ChatTarget.Direct, _agentMode ? DirectRoutesForAgent(SelectedAgentDefinition) : DirectRoutesForModels());
             if (_edition.Gateway is not null && (ActiveChatRoute?.Target == ChatTarget.Gateway || _agentMode && ActiveChatRoute?.Target != ChatTarget.Direct))
                 AddDecisions();
@@ -246,13 +249,19 @@ public sealed partial class MainWindow : Window
         else if (_page == "images")
         {
             if (!_edition.OffersGateway) return null;
-            menu.IsEnabled = CanChangeConnection && _edition.Gateway is not null;
-            foreach (var route in Enum.GetValues<ImageRoute>())
+            menu.IsEnabled = CanChangeConnection;
+#if STREAIK_BUNDLED
+            var group = new MenuFlyoutSubItem { Text = "Gateway" };
+            foreach (var source in ServiceRoutes(ChatTarget.Gateway).Where(_edition.Routes.Has))
             {
-                var item = new RadioMenuFlyoutItem { Text = "/" + route.Path(), GroupName = "Image route", IsChecked = route == _imagePreferences.Route };
-                item.Click += (_, _) => SelectImageRoute(route);
-                menu.Items.Add(item);
+                var branch = new MenuFlyoutSubItem { Text = SourceLabel(source), IsEnabled = _edition.RouteApi(source) is not null };
+                AddImageRoutes(branch, source);
+                group.Items.Add(branch);
             }
+            menu.Items.Add(group);
+#else
+            AddImageRoutes(menu, _edition.SelectedRoute(ChatTarget.Gateway));
+#endif
             if (_edition.Gateway is not null) AddDecisions();
         }
         else if (_page is "speech" or "transcriptions")
@@ -263,7 +272,37 @@ public sealed partial class MainWindow : Window
             foreach (var path in routes) menu.Items.Add(new MenuFlyoutItem { Text = path + " (not available yet)", IsEnabled = false });
         }
         else return null;
-        return menu;
+        return menu.Items.Count > 0 ? menu : null;
+
+        void AddImageRoutes(MenuFlyoutSubItem parent, InferenceRoute source)
+        {
+            foreach (var route in Enum.GetValues<ImageRoute>())
+            {
+                var item = new RadioMenuFlyoutItem { Text = "/" + route.Path(), GroupName = "Image route",
+                    IsChecked = source == _edition.SelectedRoute(ChatTarget.Gateway) && route == _imagePreferences.Route,
+                    IsEnabled = _edition.RouteApi(source) is not null };
+                item.Click += async (_, _) =>
+                {
+                    if (!CanChangeConnection || _edition.RouteApi(source) is null) return;
+                    if (SelectSource(ChatTarget.Gateway, source)) await ConnectAsync(_ => Task.CompletedTask);
+                    SelectImageRoute(route);
+                };
+                parent.Items.Add(item);
+            }
+        }
+
+        void AddServiceGroup(ChatTarget target)
+        {
+#if STREAIK_BUNDLED
+            var group = new MenuFlyoutSubItem { Text = target.ToString() };
+            foreach (var source in ServiceRoutes(target).Where(_edition.Routes.Has))
+                AddRouteGroup(target, source: source, parent: group);
+            group.IsEnabled = group.Items.OfType<MenuFlyoutSubItem>().Any(item => item.IsEnabled);
+            menu.Items.Add(group);
+#else
+            AddRouteGroup(target, source: _edition.SelectedRoute(target));
+#endif
+        }
 
         void AddDecisions()
         {
@@ -286,22 +325,50 @@ public sealed partial class MainWindow : Window
             menu.Items.Add(decisions);
         }
 
-        void AddRouteGroup(ChatTarget target, ChatProtocol[]? available = null)
+        void AddRouteGroup(ChatTarget target, ChatProtocol[]? available = null, InferenceRoute source = InferenceRoute.None, MenuFlyoutSubItem? parent = null)
         {
             var routes = available ?? Enum.GetValues<ChatProtocol>();
-            var group = new MenuFlyoutSubItem { Text = target.ToString(), IsEnabled = CanChatOn(target) && routes.Length > 0 };
+            var current = target == ChatTarget.Direct || source == _edition.SelectedRoute(target);
+            var usable = target == ChatTarget.Direct ? Direct is not null : _edition.RouteApi(source) is not null;
+            if (target == ChatTarget.Agents && current) usable &= CanUseHostedRoute;
+            var group = new MenuFlyoutSubItem { Text = parent is null ? target.ToString() : SourceLabel(source), IsEnabled = usable && routes.Length > 0 };
             foreach (var route in routes)
             {
                 var item = new RadioMenuFlyoutItem
                 {
                     Text = "/" + route.Path(), GroupName = "Chat route",
-                    IsChecked = ActiveChatRoute == new AgentChatRoute(target, route)
+                    IsChecked = current && ActiveChatRoute == new AgentChatRoute(target, route)
                 };
-                item.Click += (_, _) => SelectRoute(target, route);
+                item.Click += async (_, _) =>
+                {
+                    if (!CanChangeConnection) return;
+                    if (!current && _edition.RouteApi(source) is null) return;
+                    if (!current && SelectSource(target, source))
+                    {
+                        if (_agentMode) _requestedAgentRoute = new(target, route);
+                        await ConnectAsync(_ => Task.CompletedTask);
+                    }
+                    SelectRoute(target, route);
+                };
                 group.Items.Add(item);
             }
-            menu.Items.Add(group);
+            (parent ?? menu).Items.Add(group);
         }
+    }
+
+    private static InferenceRoute[] ServiceRoutes(ChatTarget target) => target == ChatTarget.Agents
+        ? [InferenceRoute.LocalAgents, InferenceRoute.CloudAgents] : [InferenceRoute.LocalGateway, InferenceRoute.CloudGateway];
+
+    private static string SourceLabel(InferenceRoute route) => route is InferenceRoute.LocalGateway or InferenceRoute.LocalAgents ? "Local" : "Cloud";
+
+    private bool SelectSource(ChatTarget target, InferenceRoute source)
+    {
+        if (source == InferenceRoute.None || source == _edition.SelectedRoute(target) || !_edition.Routes.Has(source)) return false;
+        if (target == ChatTarget.Agents) _preferences.PreferCloudAgents = source == InferenceRoute.CloudAgents;
+        else _preferences.PreferCloudGateway = source == InferenceRoute.CloudGateway;
+        SavePreferences();
+        ResetWelcome();
+        return true;
     }
 
     private bool CanChangeConnection => !_connecting && _turn is null && !_generating;

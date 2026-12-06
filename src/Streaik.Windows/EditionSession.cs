@@ -10,6 +10,10 @@ internal interface IEditionSession : IDisposable
     StreaikApi? Gateway { get; }
     StreaikApi? Agents { get; }
     DirectChatClient? Direct => null;
+    RouteAvailability Routes { get; }
+    Uri? RouteUrl(InferenceRoute route);
+    InferenceRoute SelectedRoute(ChatTarget target);
+    StreaikApi? RouteApi(InferenceRoute route);
     Task StartAsync(CancellationToken cancellationToken);
     static HttpClient CreateRemoteClient() => new(new SocketsHttpHandler
     {

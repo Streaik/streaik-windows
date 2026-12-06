@@ -15,22 +15,24 @@ internal sealed class Edition : IEditionSession
     internal static Uri? HostedAgentBackend { get; } = ReadEndpoint("StreaikAgentBackendUrl");
     internal static bool HasHostedEndpoints => HostedGateway is not null || HostedAgentBackend is not null;
     private readonly HttpClient? _http = HasHostedEndpoints ? IEditionSession.CreateRemoteClient() : null;
-#if STREAIK_BUNDLED
-    private readonly RuntimePair _runtimes = new();
     private readonly Preferences _preferences;
-    internal BundleRuntimeSource RuntimeSource => _preferences.ResolveBundleRuntime(HasHostedEndpoints);
-    internal bool OffersGateway => RuntimeSource == BundleRuntimeSource.Local || RuntimeSource == BundleRuntimeSource.Hosted && HostedGateway is not null;
-    internal bool OffersAgents => RuntimeSource == BundleRuntimeSource.Local || RuntimeSource == BundleRuntimeSource.Hosted && HostedAgentBackend is not null;
+    private StreaikApi? _cloudGateway, _cloudAgents;
+#if STREAIK_BUNDLED
+    private const bool Bundled = true;
+    private readonly RuntimePair _runtimes = new();
+    private StreaikApi? _localGateway, _localAgents;
 #else
-    internal bool OffersGateway => HostedGateway is not null;
-    internal bool OffersAgents => HostedAgentBackend is not null;
+    private const bool Bundled = false;
 #endif
+    public RouteAvailability Routes => RouteAvailability.Resolve(_preferences, Bundled, true, HostedGateway is not null, HostedAgentBackend is not null);
+    internal bool OffersGateway => Routes.Has(InferenceRoute.LocalGateway | InferenceRoute.CloudGateway);
+    internal bool OffersAgents => Routes.Has(InferenceRoute.LocalAgents | InferenceRoute.CloudAgents);
     private readonly ProviderKeys _keys;
     public string Profile => Id;
     public string AccountLabel => "BYOK";
     public RequestUserIdentity? UserIdentity => null;
-    public StreaikApi? Gateway { get; private set; }
-    public StreaikApi? Agents { get; private set; }
+    public StreaikApi? Gateway => RouteApi(SelectedRoute(ChatTarget.Gateway));
+    public StreaikApi? Agents => RouteApi(SelectedRoute(ChatTarget.Agents));
     public DirectChatClient Direct { get; }
     public IEnumerable<string> KeyProviders => _keys.Providers;
 
@@ -38,35 +40,54 @@ internal sealed class Edition : IEditionSession
     {
         _keys = new(dataDirectory);
         Direct = new(provider => _keys.TryGet(provider, out var key) ? key : null);
-#if STREAIK_BUNDLED
         _preferences = preferences;
-#endif
     }
+
+    public InferenceRoute SelectedRoute(ChatTarget target) => Routes.Select(Bundled,
+        (target == ChatTarget.Agents ? _preferences.PreferCloudAgents : _preferences.PreferCloudGateway)
+            ?? (_preferences.BundleRuntime == BundleRuntimeSource.Hosted), target);
+
+    public Uri? RouteUrl(InferenceRoute route) => route switch
+    {
+        InferenceRoute.CloudGateway => HostedGateway,
+        InferenceRoute.CloudAgents => HostedAgentBackend,
+#if STREAIK_BUNDLED
+        InferenceRoute.LocalGateway => _runtimes.GatewayUrl,
+        InferenceRoute.LocalAgents => _runtimes.AgentsUrl,
+#endif
+        _ => null
+    };
+
+    public StreaikApi? RouteApi(InferenceRoute route) => !Routes.Has(route) ? null : route switch
+    {
+        InferenceRoute.CloudGateway => _cloudGateway,
+        InferenceRoute.CloudAgents => _cloudAgents,
+#if STREAIK_BUNDLED
+        InferenceRoute.LocalGateway => _localGateway,
+        InferenceRoute.LocalAgents => _localAgents,
+#endif
+        _ => null
+    };
 
 #if STREAIK_BUNDLED
     public async Task StartAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        Gateway = Agents = null;
-        // Resolve the connection source once. Never start a local service to fill a gap in Hosted.
-        var source = RuntimeSource;
-        if (source == BundleRuntimeSource.Local)
+        ConnectHosted();
+        _localGateway = _localAgents = null;
+        var routes = Routes;
+        if (routes.Has(InferenceRoute.LocalGateway | InferenceRoute.LocalAgents))
         {
-            var (gateway, agents) = await _runtimes.StartAsync(token);
-            Gateway = CreateApi(_runtimes.Client, gateway, false, videoGatewayScope: "bundled");
-            Agents = CreateApi(_runtimes.Client, agents, true);
+            var (gateway, agents) = await _runtimes.StartAsync(token, startAgents: routes.Has(InferenceRoute.LocalAgents));
+            _localGateway = CreateApi(_runtimes.Client, gateway, false, videoGatewayScope: "bundled");
+            if (agents is not null) _localAgents = CreateApi(_runtimes.Client, agents, true);
         }
-        else
-        {
-            _runtimes.Stop();
-            if (source == BundleRuntimeSource.Hosted) ConnectHosted();
-        }
+        else _runtimes.Stop();
     }
 #else
     public Task StartAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        Gateway = Agents = null;
         ConnectHosted();
         return Task.CompletedTask;
     }
@@ -74,9 +95,10 @@ internal sealed class Edition : IEditionSession
 
     private void ConnectHosted()
     {
+        _cloudGateway = _cloudAgents = null;
         if (_http is null || !_keys.Providers.Any()) return;
-        if (HostedGateway is { } gateway) Gateway = CreateApi(_http, gateway, false);
-        if (HostedAgentBackend is { } agents) Agents = CreateApi(_http, agents, true);
+        if (Routes.Has(InferenceRoute.CloudGateway) && HostedGateway is { } gateway) _cloudGateway = CreateApi(_http, gateway, false);
+        if (Routes.Has(InferenceRoute.CloudAgents) && HostedAgentBackend is { } agents) _cloudAgents = CreateApi(_http, agents, true);
     }
 
     private static Uri? ReadEndpoint(string key) => typeof(Edition).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()

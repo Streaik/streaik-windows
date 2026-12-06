@@ -19,12 +19,13 @@ public sealed partial class MainWindow
     {
         if (!CanShowSettings) return;
         var refreshActions = new List<Action>();
-        var sections = new List<(string Label, Icon Icon, FrameworkElement Content)> { ("General", Icon.Settings, BuildGeneralSettings(refreshActions)) };
+        var sections = new List<(string Label, Icon Icon, FrameworkElement Content)> { ("General", Icon.Settings, BuildGeneralSettings()) };
 #if STREAIK_BYOK
         sections.Add(("API keys", Icon.Key, BuildKeySettings(refreshActions)));
 #else
         sections.Add(("Account", Icon.Person, BuildAccountSettings(refreshActions)));
 #endif
+        sections.Add(("Routes", Icon.Globe, BuildRouteSettings(refreshActions)));
         sections.Add(("Chat", Icon.Chat, BuildChatPreferences()));
         sections.Add(("Attachments", Icon.Attach, BuildAttachmentPreferences()));
         if (_appAgentCatalog.Roles.Length > 0) sections.Add(("Agents", Icon.Bot, BuildAgentSettings(refreshActions)));
@@ -60,7 +61,7 @@ public sealed partial class MainWindow
         return sections;
     }
 
-    private FrameworkElement BuildGeneralSettings(List<Action> refreshActions)
+    private FrameworkElement BuildGeneralSettings()
     {
         var general = SettingsPanel("General");
         var theme = new ComboBox { ItemsSource = new[] { "System", "Light", "Dark" }, SelectedItem = _preferences.Theme };
@@ -77,43 +78,87 @@ public sealed partial class MainWindow
         colorMode.SizeChanged += (_, args) => colorMode.ContentAlignment = args.NewSize.Width < 280
             ? ContentAlignment.Vertical : ContentAlignment.Right;
         general.Children.Add(colorMode);
-#if STREAIK_BYOK && !STREAIK_BUNDLED
-        if (Edition.HasHostedEndpoints)
-        {
-            var retry = new Button { Content = "Refresh connection", HorizontalAlignment = HorizontalAlignment.Left };
-            retry.Click += async (_, _) => await ConnectAsync();
-            general.Children.Add(SettingsGroup("Connection", $"Configured at build time.\nGateway: {Edition.HostedGateway?.AbsoluteUri ?? "Not configured"}\nAgent backend: {Edition.HostedAgentBackend?.AbsoluteUri ?? "Not configured"}", retry));
-            refreshActions.Add(() => retry.IsEnabled = CanChangeConnection);
-        }
-#elif STREAIK_BUNDLED
-        BundleRuntimeSource[] sources = Edition.HasHostedEndpoints
-            ? [BundleRuntimeSource.Local, BundleRuntimeSource.Hosted, BundleRuntimeSource.Off]
-            : [BundleRuntimeSource.Local, BundleRuntimeSource.Off];
-        var source = new ComboBox { Header = "Runtime source", ItemsSource = sources, SelectedItem = _edition.RuntimeSource };
-        var retry = new Button { Content = "Restart connection", HorizontalAlignment = HorizontalAlignment.Left };
-        source.SelectionChanged += async (_, _) =>
-        {
-            if (!CanChangeConnection || source.SelectedItem is not BundleRuntimeSource selected || selected == _edition.RuntimeSource) return;
-            _preferences.BundleRuntime = selected;
-            _preferences.UseBundledRuntimes = selected == BundleRuntimeSource.Local;
-            SavePreferences();
-            await ConnectAsync();
-        };
-        retry.Click += async (_, _) => await ConnectAsync();
-        var connection = new StackPanel { Spacing = 10 };
-        connection.Children.Add(source);
-        connection.Children.Add(retry);
-        var description = Edition.HasHostedEndpoints
-            ? $"Local runs both services on this PC. Hosted sends requests and applicable provider keys to the configured services, with no local fallback.\nHosted Gateway: {Edition.HostedGateway?.AbsoluteUri ?? "Not configured"}\nHosted agent backend: {Edition.HostedAgentBackend?.AbsoluteUri ?? "Not configured"}"
-            : "Local runs both services on this PC. No hosted endpoints were configured for this build.";
-        general.Children.Add(SettingsGroup("Connection", description, connection));
-        refreshActions.Add(() =>
-        {
-            source.IsEnabled = CanChangeConnection;
-            retry.IsEnabled = CanChangeConnection && _edition.RuntimeSource != BundleRuntimeSource.Off;
-        });
-#endif
         return general;
+    }
+
+    private FrameworkElement BuildRouteSettings(List<Action> refreshActions)
+    {
+        var panel = new StackPanel { Spacing = 12 };
+        var rows = new List<(InferenceRoute Id, ToggleSwitch Toggle, TextBox? Url)>();
+        var updating = false;
+        foreach (var id in new[] { InferenceRoute.Direct, InferenceRoute.LocalGateway, InferenceRoute.CloudGateway,
+                     InferenceRoute.LocalAgents, InferenceRoute.CloudAgents })
+        {
+            var routes = _edition.Routes;
+            if ((routes.Configured & id) == 0) continue;
+            var label = id switch
+            {
+                InferenceRoute.Direct => "Direct",
+                InferenceRoute.LocalGateway => "Local Gateway",
+                InferenceRoute.LocalAgents => "Local Agents",
+#if STREAIK_BUNDLED
+                InferenceRoute.CloudGateway => "Cloud Gateway",
+                _ => "Cloud Agents"
+#else
+                InferenceRoute.CloudGateway => "Gateway",
+                _ => "Agents"
+#endif
+            };
+            var toggle = LabelSwitch(label, routes.Has(id));
+            var row = new StackPanel { Spacing = 4 };
+            row.Children.Add(toggle);
+            TextBox? url = null;
+            if (id != InferenceRoute.Direct)
+            {
+                url = new TextBox { IsReadOnly = true, PlaceholderText = id is InferenceRoute.LocalGateway or InferenceRoute.LocalAgents
+                    ? "Assigned when the local runtime starts" : "URL unavailable" };
+                AutomationProperties.SetName(url, $"{label} URL");
+                row.Children.Add(url);
+            }
+            panel.Children.Add(row);
+            rows.Add((id, toggle, url));
+            toggle.Toggled += async (_, _) =>
+            {
+                if (updating) return;
+                var current = _edition.Routes;
+                if (!CanChangeConnection || !current.CanToggle(id)) { Refresh(); return; }
+                var enabled = current.Toggle(id, toggle.IsOn);
+                if (enabled == current.Enabled) return;
+                _preferences.EnabledRoutes = enabled;
+                if (!toggle.IsOn && id == InferenceRoute.CloudGateway) _preferences.PreferCloudGateway = false;
+                if (!toggle.IsOn && id == InferenceRoute.CloudAgents) _preferences.PreferCloudAgents = false;
+                if (!toggle.IsOn && id == InferenceRoute.Direct)
+                {
+                    _preferences.DirectProtocol = null;
+                    if (_restoredModelRoute?.Target == ChatTarget.Direct) _restoredModelRoute = null;
+                    if (_requestedAgentRoute?.Target == ChatTarget.Direct) _requestedAgentRoute = null;
+                }
+                SavePreferences();
+                ResetWelcome();
+                await ConnectAsync();
+            };
+        }
+#if STREAIK_BYOK
+        var retry = new Button { Content = "Refresh connection", HorizontalAlignment = HorizontalAlignment.Left };
+        if (rows.Any(row => row.Url is not null)) panel.Children.Add(retry);
+        retry.Click += async (_, _) => await ConnectAsync();
+        refreshActions.Add(() => retry.IsEnabled = CanChangeConnection);
+#endif
+        refreshActions.Add(Refresh);
+        return panel;
+
+        void Refresh()
+        {
+            updating = true;
+            var routes = _edition.Routes;
+            foreach (var (id, toggle, url) in rows)
+            {
+                toggle.IsOn = routes.Has(id);
+                toggle.IsEnabled = CanChangeConnection && routes.CanToggle(id);
+                if (url is not null) url.Text = _edition.RouteUrl(id)?.AbsoluteUri ?? "";
+            }
+            updating = false;
+        }
     }
 
     private FrameworkElement BuildChatPreferences()

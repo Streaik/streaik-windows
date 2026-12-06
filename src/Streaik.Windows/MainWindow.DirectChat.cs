@@ -4,7 +4,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private DirectChatClient? Direct => ((IEditionSession)_edition).Direct;
+    private DirectChatClient? Direct => _edition.Routes.Has(InferenceRoute.Direct) ? ((IEditionSession)_edition).Direct : null;
     private IReadOnlyList<CatalogItem> _directModels = [];
     private AgentChatRoute? _restoredModelRoute;
 
@@ -12,10 +12,11 @@ public sealed partial class MainWindow
     {
         get
         {
-            if (_restoredModelRoute is { } restored) return restored;
+            if (_restoredModelRoute is { } restored && (restored.Target == ChatTarget.Direct ? Direct is not null
+                    : _edition.SelectedRoute(ChatTarget.Gateway) != InferenceRoute.None)) return restored;
             if (Direct is not { } direct) return new(ChatTarget.Gateway, _preferences.GatewayProtocol);
             if (_preferences.DirectProtocol is { } preferred) return new(ChatTarget.Direct, preferred);
-            if (_edition.Gateway is not null || _edition.OffersGateway && _directModels.Count == 0)
+            if (_edition.SelectedRoute(ChatTarget.Gateway) != InferenceRoute.None)
                 return new(ChatTarget.Gateway, _preferences.GatewayProtocol);
             return new(ChatTarget.Direct, direct.Routes(_directModels).FirstOrDefault(ChatProtocol.Responses));
         }

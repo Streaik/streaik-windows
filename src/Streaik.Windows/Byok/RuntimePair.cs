@@ -13,17 +13,19 @@ internal sealed class RuntimePair(string? distributionPath = null) : IDisposable
 {
     private readonly ConcurrentDictionary<int, Process> _children = new();
     private SafeFileHandle? _job;
-    private (Uri Gateway, Uri Agents)? _endpoints;
+    private (Uri Gateway, Uri? Agents)? _endpoints;
     private HttpClient? _client;
     public HttpClient Client => _client ?? throw new InvalidOperationException("Runtimes are not started.");
+    internal Uri? GatewayUrl => _endpoints?.Gateway;
+    internal Uri? AgentsUrl => _endpoints?.Agents;
 
-    public async Task<(Uri Gateway, Uri Agents)> StartAsync(CancellationToken token)
+    public async Task<(Uri Gateway, Uri? Agents)> StartAsync(CancellationToken token, bool startAgents = true)
     {
-        if (_endpoints is { } existing && _children.Values.All(p => !p.HasExited)) return existing;
+        if (_endpoints is { } existing && (existing.Agents is not null) == startAgents && _children.Values.All(p => !p.HasExited)) return existing;
         Stop();
 
         var gateway = Find("Gateway", "streaik.Gateway.Windows.exe");
-        var agents = Find("Agents", "Streaik.Agents.Windows.exe");
+        var agents = startAgents ? Find("Agents", "Streaik.Agents.Windows.exe") : null;
         var emptyKeys = Path.Combine(Path.GetDirectoryName(gateway)!, "desktop-empty-headers.json");
         if (!File.Exists(emptyKeys) || File.ReadAllText(emptyKeys).Trim() != "{}")
             throw new ClientFailure("The bundled Gateway is missing its empty desktop key configuration. Re-extract the BYOK distribution.");
@@ -31,11 +33,11 @@ internal sealed class RuntimePair(string? distributionPath = null) : IDisposable
         // Keep both ephemeral port reservations until the binaries are ready to launch. They
         // are checked against process ownership on every new connection after being released.
         using var r1 = Reserve();
-        using var r2 = Reserve();
+        using var r2 = startAgents ? Reserve() : null;
         var gatewayPort = ((IPEndPoint)r1.LocalEndpoint).Port;
-        var agentsPort = ((IPEndPoint)r2.LocalEndpoint).Port;
+        var agentsPort = r2 is null ? 0 : ((IPEndPoint)r2.LocalEndpoint).Port;
         var gatewayUri = Loopback(gatewayPort);
-        var agentsUri = Loopback(agentsPort);
+        var agentsUri = r2 is null ? null : Loopback(agentsPort);
         try
         {
             _job = CreateJobObject(0, null);
@@ -53,9 +55,12 @@ internal sealed class RuntimePair(string? distributionPath = null) : IDisposable
             r1.Stop();
             var gatewayProcess = Launch(gateway, gatewayPort, $"--Local:ProviderHeadersFile={emptyKeys}");
             await WaitAsync(gatewayProcess, gatewayUri, "Gateway", token);
-            r2.Stop();
-            var agentsProcess = Launch(agents, agentsPort, $"--StreaikAgents:GatewayEndpoint={gatewayUri.AbsoluteUri}");
-            await WaitAsync(agentsProcess, agentsUri, "Agents", token);
+            if (agentsUri is not null && agents is not null && r2 is not null)
+            {
+                r2.Stop();
+                var agentsProcess = Launch(agents, agentsPort, $"--StreaikAgents:GatewayEndpoint={gatewayUri.AbsoluteUri}");
+                await WaitAsync(agentsProcess, agentsUri, "Agents", token);
+            }
             return (_endpoints = (gatewayUri, agentsUri)).Value;
         }
         catch
@@ -113,7 +118,7 @@ internal sealed class RuntimePair(string? distributionPath = null) : IDisposable
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
             await Task.Delay(200, token);
         }
-        throw new ClientFailure($"The bundled {name} did not become ready. Retry from Settings → General.");
+        throw new ClientFailure($"The bundled {name} did not become ready. Retry from Settings → Routes.");
     }
 
     private async ValueTask<Stream> ConnectOwnedAsync(SocketsHttpConnectionContext context, CancellationToken token)

@@ -24,6 +24,9 @@ public sealed class Preferences
     // Use the legacy switch only until a source is selected explicitly.
     public bool UseBundledRuntimes { get; set; } = true;
     public BundleRuntimeSource? BundleRuntime { get; set; }
+    public InferenceRoute? EnabledRoutes { get; set; }
+    public bool? PreferCloudGateway { get; set; }
+    public bool? PreferCloudAgents { get; set; }
     public BundleRuntimeSource ResolveBundleRuntime(bool hasHostedEndpoints) => BundleRuntime switch
     {
         BundleRuntimeSource.Local => BundleRuntimeSource.Local,

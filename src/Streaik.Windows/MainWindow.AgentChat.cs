@@ -128,7 +128,7 @@ public sealed partial class MainWindow
 
     private void RefreshAgentChatControls(AgentChatRoute? route, CatalogItem? selected)
     {
-        var enabled = _appAgentCatalog.Defaults.Length > 0 || _edition.Agents is not null || _agentMode;
+        var enabled = _appAgentCatalog.Defaults.Length > 0 || _edition.OffersAgents || _agentMode;
         _modelModeButton.Visibility = _agentModeButton.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         _modelModeButton.IsEnabled = _agentModeButton.IsEnabled = CanChangeConnection;
         _modelModeButton.IsChecked = !_agentMode;

@@ -14,7 +14,9 @@ Streaik Lite replaces Streaik Direct and Streaik Light. Omit both URLs for Direc
 
 The published Lite app keeps the existing Light profile. The old Direct app's separate local profile is not moved or deleted.
 
-In Streaik Bundle, **Settings → General → Connection → Runtime source** defaults to **Local**. **Hosted** is offered when at least one hosted URL was supplied; it stops the bundled services and connects only to the configured hosted endpoints, with no local fallback. Only choose Hosted for services you trust with your requests and provider keys. **Off** disables both services. An existing preference to turn off bundled runtimes stays Off until you choose a source.
+Open **Settings → Routes** to enable or disable the routes supplied by this edition and copy their read-only base URLs. Direct has no single URL; its destination is determined by the provider and protocol. At least one Direct or Gateway route stays on. Agents is optional and does not count toward that minimum. Azure Auth always keeps Gateway on.
+
+Streaik Bundle enables Direct, Local Gateway, Local Agents, and any configured Cloud Gateway and Cloud Agents on fresh installs. Chat still defaults to **Route → Gateway → Local → /api/chat**. Choose Local or Cloud under Gateway or Agents to see that source's protocols. Enabling a Cloud route makes it available but does not select it; disabling Local does not silently send requests to Cloud. Only select Cloud for services you trust with your requests and applicable provider keys. Existing explicit Local, Hosted, and Off settings carry over as route preferences.
 
 ## Skills in chat
 
