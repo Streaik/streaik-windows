@@ -146,25 +146,34 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          if gh release view latest > /dev/null 2>&1; then
+          release_id=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | select(.tag_name == "latest") | .id')
+
+          if [ -n "$release_id" ]; then
             gh release upload latest dist/*.zip --clobber
+
+            retired_assets=$(gh api --paginate \
+              "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" \
+              --jq '.[] | select(
+                .name == "streaik-direct-windows-x64.zip" or
+                .name == "streaik-light-windows-x64.zip"
+              ) | .id')
+
+            for asset_id in $retired_assets; do
+              gh api --method DELETE \
+                "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+            done
 
             gh api --method PATCH \
               "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" \
               -f sha="$GITHUB_SHA" \
               -F force=true
 
-            gh release edit latest \
-              --latest \
-              --notes "Rolling build from $GITHUB_SHA"
-
-            # Uploading with --clobber only replaces assets with matching names.
-            assets=$(gh release view latest --json assets --jq '.assets[].name')
-            for retired in streaik-direct-windows-x64.zip streaik-light-windows-x64.zip; do
-              if grep -Fxq -- "$retired" <<< "$assets"; then
-                gh release delete-asset latest "$retired" --yes
-              fi
-            done
+            gh api --method PATCH \
+              "repos/$GITHUB_REPOSITORY/releases/$release_id" \
+              -f body="Rolling build from $GITHUB_SHA" \
+              -f make_latest=true
           else
             gh release create latest dist/*.zip \
               --target "$GITHUB_SHA" \
