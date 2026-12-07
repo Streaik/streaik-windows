@@ -19,6 +19,16 @@ public sealed record McpChatPolicy(bool OpenWorld = true, bool Destructive = tru
     }
 }
 
+public sealed record DateTimeToolSettings(bool Enabled = false, bool Hosted = false)
+{
+    public static DateTimeToolSettings ForAgent(AppAgentDefinition? agent) =>
+        agent?.Extra?.GetValueOrDefault("tools") is { ValueKind: JsonValueKind.Array } tools &&
+        tools.EnumerateArray().FirstOrDefault(tool => PortableConversations.String(tool, "type") == "date_time") is { ValueKind: JsonValueKind.Object } clock &&
+        (PortableConversations.Value(clock, "allowed_callers") is not { ValueKind: JsonValueKind.Array } callers ||
+            callers.EnumerateArray().Any(caller => caller.ValueKind == JsonValueKind.String && caller.ValueEquals("direct")))
+        ? new(true, PortableConversations.String(clock, "execution") == "server") : new();
+}
+
 public sealed record McpSearchSettings(bool Enabled = false, bool Hosted = false, string? Model = null);
 public sealed record McpServerOptions(string[]? AllowedTools = null, bool ReadOnly = false, string? Approval = null,
     string[]? AllowedCallers = null, bool? DeferLoading = null);
@@ -27,6 +37,7 @@ public sealed record ChatMcpSettings
 {
     public McpExecution Execution { get; init; }
     public McpChatPolicy Policy { get; init; } = new();
+    public DateTimeToolSettings DateTime { get; init; } = new();
     public McpSearchSettings ToolSearch { get; init; } = new();
     public McpSearchSettings ResourceSearch { get; init; } = new();
     public Dictionary<string, McpServerOptions> Servers { get; init; } = new(StringComparer.Ordinal);
@@ -36,7 +47,7 @@ public sealed record ChatMcpSettings
     internal ChatMcpSettings Normalized() => this with
     {
         Execution = Enum.IsDefined(Execution) ? Execution : McpExecution.Client,
-        Policy = Policy ?? new(), ToolSearch = ToolSearch ?? new(), ResourceSearch = ResourceSearch ?? new(),
+        Policy = Policy ?? new(), DateTime = DateTime ?? new(), ToolSearch = ToolSearch ?? new(), ResourceSearch = ResourceSearch ?? new(),
         Servers = (Servers ?? []).Where(pair => Endpoint(pair.Key) is not null && pair.Value is not null).Take(64)
             .ToDictionary(pair => pair.Key, pair => pair.Value with
             {
@@ -83,7 +94,7 @@ public sealed class ChatMcpTurn
         .Select(item => ChatDecisions.QualifiedProvider(item.Options["model"]!.GetValue<string>())).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
     public JsonElement[] HostedPreview => _hosted.Select(item => JsonSerializer.SerializeToElement(new { type = item.Type, options = item.Options })).ToArray();
     public bool HasTools => Tools.Count > 0 || _hosted.Count > 0;
-    internal bool HasHosted => _hosted.Any(entry => entry.Type == "mcp" && !entry.Options.ContainsKey("execution"));
+    internal bool HasHosted => _hosted.Any(entry => entry.Type == "date_time" || entry.Type == "mcp" && !entry.Options.ContainsKey("execution"));
 
     public ChatMcpTurn(ChatTarget target, ChatProtocol protocol, ChatMcpSettings value, IEnumerable<ChatMcpServer> selected,
         Func<bool, string?, string, JsonElement, CancellationToken, Task<JsonElement?>>? search = null)
@@ -92,6 +103,11 @@ public sealed class ChatMcpTurn
         _settings = value;
         Tools = tools;
         if (target is not (ChatTarget.Gateway or ChatTarget.Direct)) return;
+        if (value.DateTime.Enabled)
+        {
+            if (!value.DateTime.Hosted) tools.Add(LocalPlugins.CurrentDateTime);
+            else if (target == ChatTarget.Gateway) _hosted.Add(("date_time", new(), null));
+        }
         var execution = value.ForRoute(target, protocol);
         var servers = selected.DistinctBy(entry => entry.Server.Remote.Endpoint, StringComparer.Ordinal).Take(16).ToArray();
         if (execution is McpExecution.Hosted or McpExecution.Provider)
@@ -126,7 +142,7 @@ public sealed class ChatMcpTurn
                 }
                 _hosted.Add(("mcp", options, entry));
             }
-            if (hosted && _hosted.Count > 0)
+            if (hosted && _hosted.Any(entry => entry.Type == "mcp"))
             {
                 AddSearch("tool_search", value.ToolSearch);
                 AddSearch("resource_search", value.ResourceSearch);

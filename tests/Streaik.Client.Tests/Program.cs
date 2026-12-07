@@ -53,8 +53,8 @@ foreach (var (age, expected) in new (TimeSpan, string)[]
     (TimeSpan.FromDays(1), "1 day ago"), (TimeSpan.FromDays(2), "2 days ago"),
     (TimeSpan.FromDays(7), "1 week ago"), (TimeSpan.FromDays(30), "1 month ago"), (TimeSpan.FromDays(365), "1 year ago")
 }) Check(ChatMessageTime.Relative(instant, instant + age) == expected, $"Incorrect relative timestamp for age {age}.");
-var context = RequestContext.Capture("Streaik", "nl", true, identity, instant, timezone);
-const string systemJson = """{"systemInformation":{"appName":"Streaik","timezone":"Europe/Amsterdam","utcNow":"2026-12-01T23:04:05.006Z","localNow":"02/12/2026, 00:04:05"}}""";
+var context = RequestContext.Capture("Streaik", "nl", true, identity, timezone);
+const string systemJson = """{"systemInformation":{"appName":"Streaik","timezone":"Europe/Amsterdam"}}""";
 const string userJson = """{"preferredLanguage":"nl","darkMode":true,"name":"Taylor Smith","email":"taylor@example.test"}""";
 Check(context.SystemText() == systemJson && context.UserText() == userJson, "The context does not match Streaik Web's JSON blocks.");
 Check(RequestUserIdentity.FromEntra(null, null, " taylor@example.test ", "local-id", "home-id") == new RequestUserIdentity(null, "taylor@example.test", null)
@@ -62,10 +62,9 @@ Check(RequestUserIdentity.FromEntra(null, null, " taylor@example.test ", "local-
     && RequestUserIdentity.FromEntra(null, " ", "not-an-email", "local-id", "home-id") == new RequestUserIdentity(null, null, "local-id")
     && RequestUserIdentity.FromEntra(null, null, null, null, "home-id") == new RequestUserIdentity(null, null, "home-id"),
     "Entra name, email or account ID fallback differs from Web.");
-var fresh = RequestContext.Capture("Streaik", "en", false, null, instant.AddHours(1), timezone);
+var fresh = RequestContext.Capture("Streaik", "en", false, null, timezone);
 Check(fresh.UserText() == """{"preferredLanguage":"en","darkMode":false}"""
-    && fresh.System.SystemInformation is { UtcNow: "2026-12-02T00:04:05.006Z", LocalNow: "02/12/2026, 01:04:05" }
-    && context.SystemText() == systemJson, "Anonymous fields or immutable per-turn timestamps were lost.");
+    && fresh.SystemText() == systemJson, "Anonymous fields or stable system metadata differ from Web.");
 
 var providers = ProviderDirectory.All;
 Check(providers.Count >= 700 && providers.Select(provider => provider.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == providers.Count,

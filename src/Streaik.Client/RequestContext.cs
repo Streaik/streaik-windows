@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -22,7 +21,7 @@ public sealed record RequestUserIdentity(string? Name, string? Email, string? Ac
     private static string? Nonblank(string? value) => value?.Trim() is { Length: > 0 } text ? text : null;
 }
 
-public sealed record SystemInformation(string AppName, string Timezone, string UtcNow, string LocalNow);
+public sealed record SystemInformation(string AppName, string Timezone);
 public sealed record SystemRequestContext(SystemInformation SystemInformation);
 public sealed record UserRequestContext(string PreferredLanguage, bool DarkMode, string? Name, string? Email, string? AccountId);
 
@@ -41,12 +40,10 @@ public sealed record RequestContext(SystemRequestContext System, UserRequestCont
         ? JsonSerializer.Serialize(catalog, indented ? Indented : Compact) : null;
 
     public static RequestContext Capture(string appName, string preferredLanguage, bool darkMode, RequestUserIdentity? identity,
-        DateTimeOffset now, TimeZoneInfo zone, string? region = null)
+        TimeZoneInfo zone, string? region = null)
     {
         var timezone = TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, region, out var iana) ? iana : zone.Id;
-        return new(new(new(appName, timezone,
-            now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture),
-            TimeZoneInfo.ConvertTime(now, zone).ToString("dd/MM/yyyy, HH:mm:ss", CultureInfo.InvariantCulture))),
+        return new(new(new(appName, timezone)),
             new(preferredLanguage, darkMode, identity?.Name, identity?.Email, identity?.AccountId));
     }
 

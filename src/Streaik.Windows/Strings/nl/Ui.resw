@@ -1236,6 +1236,7 @@
   <data name="Tools" xml:space="preserve">
     <value>Tools</value>
   </data>
+  <data name="DateTimeTool" xml:space="preserve"><value>Datum en tijd</value></data>
   <data name="ToolSearch" xml:space="preserve">
     <value>Tools zoeken</value>
   </data>

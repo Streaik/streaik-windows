@@ -56,10 +56,22 @@ internal static class ChatMcpChecks
             "discovery loads capabilities without invoking tools or reading resources");
         var selected = new ChatMcpServer(server, discovery, connection, _ => Task.FromResult<IReadOnlyDictionary<string, string>>(McpCatalog.ResolveHeaders(server)));
         var settings = new ChatMcpSettings { Policy = new(ReadOnly: true) };
-        var context = RequestContext.Capture("Fixture", "en", false, null, DateTimeOffset.UtcNow, TimeZoneInfo.Utc);
+        var context = RequestContext.Capture("Fixture", "en", false, null, TimeZoneInfo.Utc);
         var conversation = Chat(ChatTarget.Gateway);
         var state = new LocalState(Path.GetTempPath());
         var local = new LocalToolContext([Model], state, "fixture", conversation.Id, (_, _) => Task.FromResult(false));
+        Check(!new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings, []).HasTools, "the clock is opt-in");
+        var clock = new ChatMcpTurn(ChatTarget.Direct, ChatProtocol.Responses, settings with { DateTime = new(true) }, []);
+        var clockTool = clock.Tools.Single();
+        var clockResult = await LocalPlugins.ExecuteAsync(clockTool, JsonSerializer.SerializeToElement(new { }), local, token);
+        var times = clockResult.Output!.Value.GetProperty("structuredContent");
+        var utc = times.GetProperty("utcNow").GetDateTimeOffset();
+        var localTime = times.GetProperty("localNow").GetDateTimeOffset();
+        Check(clockTool.Name == "get_current_date_time" && clockResult.Error is null && utc == localTime && utc.Offset == TimeSpan.Zero &&
+            localTime.Offset == TimeZoneInfo.Local.GetUtcOffset(utc), "the client tool returns the same instant in UTC and device-local time");
+        var hostedClock = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings with { DateTime = new(true, true) }, []);
+        Check(hostedClock.HasHosted && hostedClock.Tools.Count == 0 && hostedClock.SearchProviders.Count == 0 &&
+            hostedClock.HostedPreview.Single().GetProperty("type").ValueEquals("date_time"), "Hosted date time needs neither an MCP server nor a search model");
         var client = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings, [selected]);
         var resource = client.Apply(context)!.McpCatalogText()!;
         Check(client.Tools.Count == 2 && client.Tools.Any(tool => tool.DisplayName == "preview") && !client.Tools.Any(tool => tool.DisplayName == "change"), "policy filters exposed tools");

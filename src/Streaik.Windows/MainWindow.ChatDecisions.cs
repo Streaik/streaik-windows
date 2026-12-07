@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     private sealed record Selector(string Model, string Instructions);
     private sealed record ChatRun(AgentChatRoute Route, ChatProtocol OriginalProtocol, CatalogItem Model, string? AgentKey,
         string? Instructions, AppAgentDefinition? InlineAgent, IReadOnlyDictionary<string, JsonObject>? ProviderSettings,
-        HostedModelSelection? Hosted = null);
+        HostedModelSelection? Hosted = null, DateTimeToolSettings? Clock = null);
 
     private Grid _chatProgress = null!;
     private ProgressRing _chatSpinner = null!;
@@ -86,7 +86,8 @@ public sealed partial class MainWindow
                 : ModelChatOptions(profile, route, model.Id, false);
             token.ThrowIfCancellationRequested();
             return new(route, route.Protocol, model, _agentMode ? _selectedAgentKey : null,
-                _agentMode ? definition?.Instructions : ActiveChatInstructions(model), null, options, null);
+                _agentMode ? definition?.Instructions : ActiveChatInstructions(model), null, options, null,
+                _agentMode ? DateTimeToolSettings.ForAgent(definition) : null);
         }
         var source = _edition.Gateway;
         var endpoint = _preferences.DecisionEndpoint;
@@ -186,7 +187,8 @@ public sealed partial class MainWindow
         }
 
         token.ThrowIfCancellationRequested();
-        return new(route, originalProtocol, selected, agentKey, instructions, inline, settings, hosted);
+        return new(route, originalProtocol, selected, agentKey, instructions, inline, settings, hosted,
+            _agentMode ? DateTimeToolSettings.ForAgent(agent ?? SelectedAgentDefinition) : null);
 
         DecisionRequest ModelRequest(Selector selector, CatalogItem[] candidates, AppAgentDefinition? context = null) => new(endpoint,
             selector.Model, selector.Instructions, candidates.Select(ChatDecisions.ModelOption).ToArray(), ChatDecisions.ConversationInput(history, context), context);

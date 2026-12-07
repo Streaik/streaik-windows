@@ -12,7 +12,7 @@ public sealed partial class MainWindow
 
     private RequestContext? CaptureContext(ChatTarget target) => target is ChatTarget.Gateway or ChatTarget.Direct
         ? RequestContext.Capture(App.DisplayName, L.Language,
-            Shell.ActualTheme == ElementTheme.Dark, _edition.UserIdentity, DateTimeOffset.UtcNow,
+            Shell.ActualTheme == ElementTheme.Dark, _edition.UserIdentity,
             TimeZoneInfo.Local, RegionInfo.CurrentRegion.TwoLetterISORegionName)
         : null;
 
@@ -67,7 +67,8 @@ public sealed partial class MainWindow
             {
                 var options = tool.GetProperty("options");
                 var kind = tool.GetProperty("type").GetString();
-                var title = options.TryGetProperty("server_label", out var name) ? name.GetString() : kind == "tool_search" ? "Tool Search" : "Resource Search";
+                var title = options.TryGetProperty("server_label", out var name) ? name.GetString()
+                    : L.Text(kind switch { "date_time" => "DateTimeTool", "tool_search" => "ToolSearch", _ => "ResourceSearch" });
                 tools.Children.Add(new Expander { Header = title, Content = JsonViewer.ForText(
                     JsonSerializer.Serialize(tool, new JsonSerializerOptions { WriteIndented = true }), "Tool options"), HorizontalAlignment = HorizontalAlignment.Stretch });
             }

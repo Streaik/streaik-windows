@@ -24,6 +24,12 @@ public sealed record LocalTool(string Name, string Description, JsonElement Sche
 
 public static class LocalPlugins
 {
+    public static LocalTool CurrentDateTime { get; } = Tool("get_current_date_time", "Get the current date and time in UTC and on the client device.", [], (_, _) =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new { utcNow = now.UtcDateTime, localNow = now.ToLocalTime() };
+    });
+
     private sealed record Field(string Name, string Type, string Description, bool Required = false, int MinLength = 1);
     private static Field Text(string name, string description, bool required = false, int min = 1) => new(name, "string", description, required, min);
     private static Field Limit(bool required = false) => new("limit", "integer", "Maximum number of results.", required);

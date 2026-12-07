@@ -176,15 +176,16 @@ public sealed partial class MainWindow
             SelectedChatMcp(chat).Any(item => ReferenceEquals(item, entry));
     }
 
-    private ChatMcpTurn? CaptureChatMcp(AgentChatRoute? route)
+    private ChatMcpTurn? CaptureChatMcp(AgentChatRoute? route, DateTimeToolSettings? clock = null)
     {
         if (route is not { } active || active.Target is not (ChatTarget.Gateway or ChatTarget.Direct) || _edition.Profile is null ||
             _preferences.ToolChoice == ChatToolChoice.None) return null;
-        var options = ChatMcpOptions with { Execution = ChatMcpExecution(active) };
+        var options = ChatMcpOptions with { Execution = ChatMcpExecution(active),
+            DateTime = clock ?? (_agentMode ? DateTimeToolSettings.ForAgent(SelectedAgentDefinition) : ChatMcpOptions.DateTime) };
         if (active.Target == ChatTarget.Direct) options = options with
         { ToolSearch = options.ToolSearch with { Hosted = false }, ResourceSearch = options.ResourceSearch with { Hosted = false } };
         var entries = SelectedChatMcp(_conversation.Id).Where(entry => options.Execution == McpExecution.Client || HostedMcpEndpoint(entry.Server)).ToArray();
-        if (entries.Length == 0) return null;
+        if (entries.Length == 0 && !options.DateTime.Enabled) return null;
         var turn = new ChatMcpTurn(active.Target, active.Protocol, options, entries,
             (resources, model, goal, catalog, ct) => SearchMcpAsync(active, resources, model, goal, catalog, ct));
         return turn.HasTools ? turn : null;
@@ -342,6 +343,11 @@ public sealed partial class MainWindow
                     Update(current with { Servers = copy });
                 }
             }
+            search.Children.Add(Toggle(L.Text("DateTimeTool"), current.DateTime.Enabled,
+                enabled => Update(current with { DateTime = current.DateTime with { Enabled = enabled } }, true)));
+            if (current.DateTime.Enabled)
+                search.Children.Add(Choice(L.Text("Execution"), [L.Text("Client"), L.Text("Hosted")], current.DateTime.Hosted ? 1 : 0,
+                    index => Update(current with { DateTime = current.DateTime with { Hosted = index == 1 } }, true)));
             SearchCard(L.Text("ToolSearch"), current.ToolSearch, value => Update(current with { ToolSearch = value }, true));
             SearchCard(L.Text("ResourceSearch"), current.ResourceSearch, value => Update(current with { ResourceSearch = value }, true));
             if (configuration.Children.Count == 0) configuration.Children.Add(Caption("No client tools"));

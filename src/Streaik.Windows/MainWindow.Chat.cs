@@ -398,7 +398,9 @@ public sealed partial class MainWindow
             displayedMessages = conversation.Messages.Count;
             PlaceComposer();
             FollowTranscript();
-            var mcp = _activeMcpTurn = CaptureChatMcp(run.Route);
+            var mcp = _activeMcpTurn = CaptureChatMcp(run.Route, run.Clock);
+            if (run.Route.Target == ChatTarget.Agents && run.Clock is { Enabled: true, Hosted: false })
+                tools = [.. tools, LocalPlugins.CurrentDateTime];
             var context = CaptureContext(run.Route.Target);
             _activeRequestContext = mcp is null ? context : mcp.Apply(context);
             answer = run.Hosted is null ? run.Model : null;
