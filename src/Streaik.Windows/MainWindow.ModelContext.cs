@@ -147,18 +147,27 @@ public sealed partial class MainWindow
             Root = new Grid { Padding = heading is null ? new(0, 4, 0, 0) : new(20, 16, 20, 12), RowSpacing = 8 };
             for (int i = 0; i < 7; i++) Root.RowDefinitions.Add(new() { Height = i == 5 ? new(1, GridUnitType.Star) : GridLength.Auto });
             _add = IconButton("Add by URL", Icon.Add, async (_, _) => await EditAsync(null, false));
-            if (heading is not null) _add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
             _refresh = IconButton("Refresh registry", Icon.ArrowClockwise, async (_, _) => await LoadRegistryAsync(reset: true));
             var toolbar = new Grid { ColumnSpacing = 8 };
             toolbar.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             toolbar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            toolbar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            if (heading is not null) { heading.VerticalAlignment = VerticalAlignment.Center; toolbar.Children.Add(heading); }
             Grid.SetColumn(_refresh, 1); toolbar.Children.Add(_refresh);
-            Grid.SetColumn(_add, 2); toolbar.Children.Add(_add);
             _search = new TextBox { PlaceholderText = "Search…", MinWidth = 0 };
             AutomationProperties.SetName(_search, "Search MCP servers");
             _tabs = FilterTabs("Model Context sections", new[] { ("installed", "Installed"), ("registry", "Registry") });
+            if (heading is not null)
+            {
+                _add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+                toolbar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                heading.VerticalAlignment = VerticalAlignment.Center;
+                toolbar.Children.Insert(0, heading);
+                Grid.SetColumn(_add, 2); toolbar.Children.Add(_add);
+            }
+            else
+            {
+                _add.VerticalAlignment = VerticalAlignment.Center;
+                _tabs.PaneFooter = _add;
+            }
             _message = LiveText();
             _status = LiveText();
             _scroll = host.CatalogScroll("Model Context", McpCard.MeasureHeight(), out _cards, "McpCardTemplate", 2);

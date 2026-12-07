@@ -127,14 +127,7 @@ public sealed partial class MainWindow
         var toolbar = new Grid();
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         var add = IconButton("Add attachments", Icon.Add);
-        var addMenu = new MenuFlyout();
-        var files = new MenuFlyoutItem { Text = "Add image files…" };
-        files.Click += async (_, _) => await AddImageFilesAsync();
-        var link = new MenuFlyoutItem { Text = "Add image link…" };
-        link.Click += async (_, _) => await AddImageLinkAsync();
-        addMenu.Items.Add(files);
-        addMenu.Items.Add(link);
-        add.Flyout = addMenu;
+        add.Flyout = BuildComposerAttachmentFlyout(AddImageFilesAsync, AddImageLinkAsync);
         left.Children.Add(add);
         var settings = IconButton("Image settings", Icon.Settings, async (_, _) => await ShowImageSettingsAsync());
         left.Children.Add(settings);
