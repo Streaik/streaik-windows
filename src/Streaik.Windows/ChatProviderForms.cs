@@ -11,7 +11,8 @@ internal interface IChatProviderForm
 }
 
 internal sealed record ChatProviderFormContext(CatalogItem Model, JsonObject Options, Action Changed,
-    CancellationToken Cancellation, ChatProviderSkillCatalog? Skills = null, Action<bool>? SkillBusyChanged = null);
+    CancellationToken Cancellation, ChatProviderSkillCatalog? Skills = null, Action<bool>? SkillBusyChanged = null,
+    bool AllowTransientSecrets = true);
 
 internal sealed record ChatProviderSkillCatalog(Func<CancellationToken, Task<IReadOnlyList<LocalSkill>>> Local,
     Func<string?, CancellationToken, Task<CentralSkillPage>>? List, Func<CentralSkill, CancellationToken, Task<JsonObject>>? Prepare);

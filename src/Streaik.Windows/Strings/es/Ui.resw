@@ -1338,4 +1338,82 @@
   <data name="YourOrganizationManagesTheRemoteGatewayAndAgents" xml:space="preserve">
     <value>Tu organización administra la puerta de enlace remota y los agentes.</value>
   </data>
+  <data name="AddAgent" xml:space="preserve"><value>Añadir agente</value></data>
+  <data name="AddIcon" xml:space="preserve"><value>Añadir icono</value></data>
+  <data name="AddModel" xml:space="preserve"><value>Añadir modelo</value></data>
+  <data name="AddServer" xml:space="preserve"><value>Añadir servidor</value></data>
+  <data name="AgentAudioFormatInvalid" xml:space="preserve"><value>Introduce un tipo MIME de audio, como audio/mpeg.</value></data>
+  <data name="AgentAudioFormatRequired" xml:space="preserve"><value>Configura un formato de audio antes de indicar una frecuencia de muestreo.</value></data>
+  <data name="AgentDetailsTab" xml:space="preserve"><value>Detalles</value></data>
+  <data name="AgentDetailsUnavailable" xml:space="preserve"><value>No está disponible la definición de este agente. Se muestra la información disponible del catálogo.</value></data>
+  <data name="AgentIconUrlInvalid" xml:space="preserve"><value>Introduce una URL de imagen HTTPS sin credenciales.</value></data>
+  <data name="AgentProfileChanged" xml:space="preserve"><value>Ha cambiado la conexión o el perfil. Cierra este diálogo y vuelve a intentarlo.</value></data>
+  <data name="AgentRequiredFields" xml:space="preserve"><value>El nombre, la descripción y las instrucciones son obligatorios.</value></data>
+  <data name="AgentSampleRateInvalid" xml:space="preserve"><value>La frecuencia de muestreo debe ser un número entero positivo.</value></data>
+  <data name="AgentServerInvalid" xml:space="preserve"><value>Introduce un nombre de servidor y una URL de MCP válida sin credenciales.</value></data>
+  <data name="AgentServerNameTaken" xml:space="preserve"><value>Ya hay un servidor configurado con este nombre.</value></data>
+  <data name="AgentSkillsRequireGateway" xml:space="preserve"><value>Conéctate a una puerta de enlace para consultar las habilidades centrales.</value></data>
+  <data name="AgentSpeechSpeedInvalid" xml:space="preserve"><value>La velocidad de habla debe ser un número positivo.</value></data>
+  <data name="AgentToolRuntimeHint" xml:space="preserve"><value>Las herramientas compatibles dependen de la ruta en la que se ejecute el agente.</value></data>
+  <data name="AnyTheme" xml:space="preserve"><value>Cualquier tema</value></data>
+  <data name="AppAgent" xml:space="preserve"><value>Agente de la aplicación</value></data>
+  <data name="AppAgentLocalOverride" xml:space="preserve"><value>Agente de la aplicación · Cambios locales</value></data>
+  <data name="AppAgents" xml:space="preserve"><value>Agentes de la aplicación</value></data>
+  <data name="ArgumentHint" xml:space="preserve"><value>Sugerencia de argumentos</value></data>
+  <data name="AttachedSkills" xml:space="preserve"><value>Habilidades adjuntas</value></data>
+  <data name="AttachingAgentSkill" xml:space="preserve"><value>Adjuntando habilidad…</value></data>
+  <data name="Attachment" xml:space="preserve"><value>Adjunto</value></data>
+  <data name="AudioFormat" xml:space="preserve"><value>Formato de audio</value></data>
+  <data name="Both" xml:space="preserve"><value>Ambos</value></data>
+  <data name="BrowseCentralSkills" xml:space="preserve"><value>Consultar habilidades centrales</value></data>
+  <data name="BrowseLocalSkills" xml:space="preserve"><value>Consultar habilidades locales</value></data>
+  <data name="BundledAgentEditHint" xml:space="preserve"><value>Los cambios se aplican solo a tu perfil local. Se mantienen el nombre y los roles asignados al agente.</value></data>
+  <data name="Capabilities" xml:space="preserve"><value>Capacidades</value></data>
+  <data name="ChooseModel" xml:space="preserve"><value>Elige un modelo</value></data>
+  <data name="ChooseSkill" xml:space="preserve"><value>Elige una habilidad</value></data>
+  <data name="Configuration" xml:space="preserve"><value>Configuración</value></data>
+  <data name="CreateAgent" xml:space="preserve"><value>Crear agente</value></data>
+  <data name="Created" xml:space="preserve"><value>Fecha de creación</value></data>
+  <data name="EditAgent" xml:space="preserve"><value>Editar agente</value></data>
+  <data name="Elicitation" xml:space="preserve"><value>Solicitud de información</value></data>
+  <data name="EmbeddedIcon" xml:space="preserve"><value>Icono incrustado</value></data>
+  <data name="Enabled" xml:space="preserve"><value>Habilitado</value></data>
+  <data name="Form" xml:space="preserve"><value>Formulario</value></data>
+  <data name="GuestAgentEditHint" xml:space="preserve"><value>No has iniciado sesión. Los cambios solo estarán disponibles durante esta sesión.</value></data>
+  <data name="HostedAgent" xml:space="preserve"><value>Agente central</value></data>
+  <data name="ID" xml:space="preserve"><value>ID</value></data>
+  <data name="IconTheme" xml:space="preserve"><value>Tema del icono</value></data>
+  <data name="IconUrl" xml:space="preserve"><value>URL del icono</value></data>
+  <data name="Icons" xml:space="preserve"><value>Iconos</value></data>
+  <data name="Inline" xml:space="preserve"><value>Incrustado</value></data>
+  <data name="Latest" xml:space="preserve"><value>Más reciente</value></data>
+  <data name="LoadingAgentDetails" xml:space="preserve"><value>Cargando detalles del agente…</value></data>
+  <data name="LocalAgent" xml:space="preserve"><value>Agente local</value></data>
+  <data name="LocalAgentLibraryUnavailable" xml:space="preserve"><value>Windows no pudo leer la biblioteca local de agentes. No se ha modificado.</value></data>
+  <data name="LocalAgents" xml:space="preserve"><value>Agentes locales</value></data>
+  <data name="MoveDown" xml:space="preserve"><value>Bajar</value></data>
+  <data name="MoveUp" xml:space="preserve"><value>Subir</value></data>
+  <data name="Namespace" xml:space="preserve"><value>Espacio de nombres</value></data>
+  <data name="NoAgentModels" xml:space="preserve"><value>No hay modelos configurados.</value></data>
+  <data name="NoAgentServers" xml:space="preserve"><value>No hay servidores MCP configurados.</value></data>
+  <data name="NoAgentSettings" xml:space="preserve"><value>No hay ajustes configurados.</value></data>
+  <data name="NoAgentSkills" xml:space="preserve"><value>No hay habilidades adjuntas.</value></data>
+  <data name="NoAgentToolConfiguration" xml:space="preserve"><value>No hay herramientas que configurar. Añade nombres de herramientas MCP en Contexto del modelo.</value></data>
+  <data name="NoAvailableAgentModels" xml:space="preserve"><value>No hay más modelos disponibles en los catálogos actuales.</value></data>
+  <data name="NoLocalSkills" xml:space="preserve"><value>No hay habilidades locales disponibles.</value></data>
+  <data name="None" xml:space="preserve"><value>Ninguno</value></data>
+  <data name="On" xml:space="preserve"><value>Activado</value></data>
+  <data name="Programmatic" xml:space="preserve"><value>Programático</value></data>
+  <data name="ReadResource" xml:space="preserve"><value>Leer recurso</value></data>
+  <data name="RemoveIcon" xml:space="preserve"><value>Quitar icono</value></data>
+  <data name="SampleRateHz" xml:space="preserve"><value>Frecuencia de muestreo (Hz)</value></data>
+  <data name="SaveAgentFailed" xml:space="preserve"><value>Windows no pudo guardar el agente. Tus cambios siguen en este diálogo.</value></data>
+  <data name="Server" xml:space="preserve"><value>Servidor</value></data>
+  <data name="ServerName" xml:space="preserve"><value>Nombre del servidor</value></data>
+  <data name="Servers" xml:space="preserve"><value>Servidores</value></data>
+  <data name="Source" xml:space="preserve"><value>Origen</value></data>
+  <data name="SpeechInstructions" xml:space="preserve"><value>Instrucciones de voz</value></data>
+  <data name="SpeechModel" xml:space="preserve"><value>Modelo de voz</value></data>
+  <data name="Speed" xml:space="preserve"><value>Velocidad</value></data>
+  <data name="TranscriptionModel" xml:space="preserve"><value>Modelo de transcripción</value></data>
 </root>

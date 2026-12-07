@@ -207,7 +207,7 @@ public sealed partial class MainWindow
     private async Task<AppAgentDefinition?> ReadChatAgentAsync(string key, CancellationToken token)
     {
         if (!key.StartsWith(RemoteAgentPrefix, StringComparison.Ordinal))
-            return _appAgentCatalog.Defaults.FirstOrDefault(entry => entry.Key == key)?.Definition;
+            return FindLocalAgent(key)?.Definition;
         var id = key[RemoteAgentPrefix.Length..];
         if (_resolvedAgentId == id && _remoteAgentDefinition is not null) return _remoteAgentDefinition;
         if (_edition.AgentDirectory is not { } backend) return null;

@@ -1602,4 +1602,82 @@
   <data name="YourOrganizationManagesTheRemoteGatewayAndAgents" xml:space="preserve">
     <value>Your organization manages the remote Gateway and Agents.</value>
   </data>
+  <data name="AddAgent" xml:space="preserve"><value>Add agent</value></data>
+  <data name="AddIcon" xml:space="preserve"><value>Add icon</value></data>
+  <data name="AddModel" xml:space="preserve"><value>Add model</value></data>
+  <data name="AddServer" xml:space="preserve"><value>Add server</value></data>
+  <data name="AgentAudioFormatInvalid" xml:space="preserve"><value>Enter an audio MIME type, such as audio/mpeg.</value></data>
+  <data name="AgentAudioFormatRequired" xml:space="preserve"><value>Set an audio format before specifying a sample rate.</value></data>
+  <data name="AgentDetailsTab" xml:space="preserve"><value>Details</value></data>
+  <data name="AgentDetailsUnavailable" xml:space="preserve"><value>This agent’s definition is not available. Catalog information is shown where available.</value></data>
+  <data name="AgentIconUrlInvalid" xml:space="preserve"><value>Enter an HTTPS image URL without credentials.</value></data>
+  <data name="AgentProfileChanged" xml:space="preserve"><value>The connection or profile changed. Close this dialog and try again.</value></data>
+  <data name="AgentRequiredFields" xml:space="preserve"><value>Name, description, and instructions are required.</value></data>
+  <data name="AgentSampleRateInvalid" xml:space="preserve"><value>Sample rate must be a positive whole number.</value></data>
+  <data name="AgentServerInvalid" xml:space="preserve"><value>Enter a server name and a valid MCP URL without credentials.</value></data>
+  <data name="AgentServerNameTaken" xml:space="preserve"><value>A server with this name is already configured.</value></data>
+  <data name="AgentSkillsRequireGateway" xml:space="preserve"><value>Connect to a gateway to browse Central skills.</value></data>
+  <data name="AgentSpeechSpeedInvalid" xml:space="preserve"><value>Speech speed must be a positive number.</value></data>
+  <data name="AgentToolRuntimeHint" xml:space="preserve"><value>Tool support depends on the route used to run the agent.</value></data>
+  <data name="AnyTheme" xml:space="preserve"><value>Any theme</value></data>
+  <data name="AppAgent" xml:space="preserve"><value>App agent</value></data>
+  <data name="AppAgentLocalOverride" xml:space="preserve"><value>App agent · Local override</value></data>
+  <data name="AppAgents" xml:space="preserve"><value>App agents</value></data>
+  <data name="ArgumentHint" xml:space="preserve"><value>Argument hint</value></data>
+  <data name="AttachedSkills" xml:space="preserve"><value>Attached skills</value></data>
+  <data name="AttachingAgentSkill" xml:space="preserve"><value>Attaching skill…</value></data>
+  <data name="Attachment" xml:space="preserve"><value>Attachment</value></data>
+  <data name="AudioFormat" xml:space="preserve"><value>Audio format</value></data>
+  <data name="Both" xml:space="preserve"><value>Both</value></data>
+  <data name="BrowseCentralSkills" xml:space="preserve"><value>Browse Central skills</value></data>
+  <data name="BrowseLocalSkills" xml:space="preserve"><value>Browse local skills</value></data>
+  <data name="BundledAgentEditHint" xml:space="preserve"><value>Changes override this app agent in your local profile. Its name and role assignments stay the same.</value></data>
+  <data name="Capabilities" xml:space="preserve"><value>Capabilities</value></data>
+  <data name="ChooseModel" xml:space="preserve"><value>Choose a model</value></data>
+  <data name="ChooseSkill" xml:space="preserve"><value>Choose a skill</value></data>
+  <data name="Configuration" xml:space="preserve"><value>Configuration</value></data>
+  <data name="CreateAgent" xml:space="preserve"><value>Create agent</value></data>
+  <data name="Created" xml:space="preserve"><value>Created</value></data>
+  <data name="EditAgent" xml:space="preserve"><value>Edit agent</value></data>
+  <data name="Elicitation" xml:space="preserve"><value>Elicitation</value></data>
+  <data name="EmbeddedIcon" xml:space="preserve"><value>Embedded icon</value></data>
+  <data name="Enabled" xml:space="preserve"><value>Enabled</value></data>
+  <data name="Form" xml:space="preserve"><value>Form</value></data>
+  <data name="GuestAgentEditHint" xml:space="preserve"><value>You’re signed out. Changes made here are available for this session only.</value></data>
+  <data name="HostedAgent" xml:space="preserve"><value>Hosted agent</value></data>
+  <data name="ID" xml:space="preserve"><value>ID</value></data>
+  <data name="IconTheme" xml:space="preserve"><value>Icon theme</value></data>
+  <data name="IconUrl" xml:space="preserve"><value>Icon URL</value></data>
+  <data name="Icons" xml:space="preserve"><value>Icons</value></data>
+  <data name="Inline" xml:space="preserve"><value>Inline</value></data>
+  <data name="Latest" xml:space="preserve"><value>Latest</value></data>
+  <data name="LoadingAgentDetails" xml:space="preserve"><value>Loading agent details…</value></data>
+  <data name="LocalAgent" xml:space="preserve"><value>Local agent</value></data>
+  <data name="LocalAgentLibraryUnavailable" xml:space="preserve"><value>Windows could not read the local agent library. It was not changed.</value></data>
+  <data name="LocalAgents" xml:space="preserve"><value>Local agents</value></data>
+  <data name="MoveDown" xml:space="preserve"><value>Move down</value></data>
+  <data name="MoveUp" xml:space="preserve"><value>Move up</value></data>
+  <data name="Namespace" xml:space="preserve"><value>Namespace</value></data>
+  <data name="NoAgentModels" xml:space="preserve"><value>No models configured.</value></data>
+  <data name="NoAgentServers" xml:space="preserve"><value>No MCP servers configured.</value></data>
+  <data name="NoAgentSettings" xml:space="preserve"><value>Nothing configured.</value></data>
+  <data name="NoAgentSkills" xml:space="preserve"><value>No skills attached.</value></data>
+  <data name="NoAgentToolConfiguration" xml:space="preserve"><value>No tools to configure. Add MCP tool names under Model Context.</value></data>
+  <data name="NoAvailableAgentModels" xml:space="preserve"><value>No additional models are available from the current catalogs.</value></data>
+  <data name="NoLocalSkills" xml:space="preserve"><value>No local skills available.</value></data>
+  <data name="None" xml:space="preserve"><value>None</value></data>
+  <data name="On" xml:space="preserve"><value>On</value></data>
+  <data name="Programmatic" xml:space="preserve"><value>Programmatic</value></data>
+  <data name="ReadResource" xml:space="preserve"><value>Read resource</value></data>
+  <data name="RemoveIcon" xml:space="preserve"><value>Remove icon</value></data>
+  <data name="SampleRateHz" xml:space="preserve"><value>Sample rate (Hz)</value></data>
+  <data name="SaveAgentFailed" xml:space="preserve"><value>Windows could not save the agent. Your changes are still in this dialog.</value></data>
+  <data name="Server" xml:space="preserve"><value>Server</value></data>
+  <data name="ServerName" xml:space="preserve"><value>Server name</value></data>
+  <data name="Servers" xml:space="preserve"><value>Servers</value></data>
+  <data name="Source" xml:space="preserve"><value>Source</value></data>
+  <data name="SpeechInstructions" xml:space="preserve"><value>Speech instructions</value></data>
+  <data name="SpeechModel" xml:space="preserve"><value>Speech model</value></data>
+  <data name="Speed" xml:space="preserve"><value>Speed</value></data>
+  <data name="TranscriptionModel" xml:space="preserve"><value>Transcription model</value></data>
 </root>

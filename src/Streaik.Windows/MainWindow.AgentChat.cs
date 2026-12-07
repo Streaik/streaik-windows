@@ -29,7 +29,7 @@ public sealed partial class MainWindow
     private AppAgentDefinition? _remoteAgentDefinition;
     private CancellationTokenSource? _agentDetailsRequest;
 
-    private AppAgentDefinition? LocalChatAgent => _appAgentCatalog.Defaults.FirstOrDefault(entry => entry.Key == _selectedAgentKey)?.Definition;
+    private AppAgentDefinition? LocalChatAgent => FindLocalAgent(_selectedAgentKey)?.Definition;
     private CatalogItem? RemoteChatAgent => _selectedAgentKey is { } key && key.StartsWith(RemoteAgentPrefix, StringComparison.Ordinal)
         ? _agents.FirstOrDefault(agent => agent.Id == key[RemoteAgentPrefix.Length..]) : null;
     private AppAgentDefinition? SelectedAgentDefinition => LocalChatAgent ?? _remoteAgentDefinition;
@@ -94,8 +94,8 @@ public sealed partial class MainWindow
         }
     }
 
-    private IEnumerable<CatalogItem> ChatAgentOptions() => _appAgentCatalog.Defaults
-        .Select(entry => new CatalogItem(entry.Key, entry.Definition.Name, entry.Definition.Description, [], null))
+    private IEnumerable<CatalogItem> ChatAgentOptions() => _effectiveAppAgents.Defaults
+        .Select(entry => new CatalogItem(entry.Key, entry.Definition.Name, entry.Definition.Description, [], null) { Tags = AgentFields.Tags(entry.Definition) })
         .Concat(_agents.Select(agent => agent with { Id = RemoteAgentPrefix + agent.Id }))
         .OrderBy(agent => agent.Name, StringComparer.CurrentCultureIgnoreCase);
 
@@ -129,19 +129,20 @@ public sealed partial class MainWindow
 
     private void RefreshAgentChatControls(AgentChatRoute? route, CatalogItem? selected)
     {
-        var enabled = _appAgentCatalog.Defaults.Length > 0 || _edition.Routes.AgentDirectoryRoute != InferenceRoute.None || _agentMode;
+        var hasLocal = _effectiveAppAgents.Defaults.Length > 0;
+        var enabled = hasLocal || _edition.Routes.AgentDirectoryRoute != InferenceRoute.None || _agentMode;
         _modelModeButton.Visibility = _agentModeButton.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         _modelModeButton.IsEnabled = _agentModeButton.IsEnabled = CanChangeConnection;
         _modelModeButton.IsChecked = !_agentMode;
         _agentModeButton.IsChecked = _agentMode;
         _model.Visibility = _agentMode ? Visibility.Collapsed : Visibility.Visible;
         _agentPicker.Visibility = _agentMode ? Visibility.Visible : Visibility.Collapsed;
-        _agentPicker.IsEnabled = CanChangeConnection && (_appAgentCatalog.Defaults.Length > 0 || _agents.Count > 0);
+        _agentPicker.IsEnabled = CanChangeConnection && (hasLocal || _agents.Count > 0);
         var choices = AgentChoices();
         _agentPicker.Content = PickerCaption(choices, L.Text("SelectAgent"));
         ToolTipService.SetToolTip(_agentPicker, route is { } active ? $"{active.Target} · /{active.Protocol.Path()}" : L.Text("NoAgentRouteAvailable"));
         _agentChatHint.Text = !_agentMode || _connecting ? ""
-            : _selectedAgentKey is null ? (_appAgentCatalog.Defaults.Length > 0 || _agents.Count > 0 ? "" : L.Text("NoAgentsAvailable"))
+            : _selectedAgentKey is null ? (hasLocal || _agents.Count > 0 ? "" : L.Text("NoAgentsAvailable"))
             : choices.Length == 0 ? L.Text("ThisAgentIsNotAvailableSelectAnotherAgent")
             : route is null ? L.Text("NoChatRouteIsAvailableForThisAgent")
             : selected is not null || choices.Length > 1 ? ""

@@ -31,9 +31,12 @@ public partial class App : Application
         {
             var window = new MainWindow();
             window.Activate();
-            await window.RunDecisionsSmokeAsync();
+            var agentsOnly = Environment.GetCommandLineArgs().Contains("--agents-only", StringComparer.Ordinal);
+            await window.RunDecisionsSmokeAsync(agentsOnly);
             window.Close();
-            File.WriteAllText(result, "Model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
+            File.WriteAllText(result, agentsOnly
+                ? "Windows agent dialogs passed."
+                : "Agent dialogs, model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
             Environment.Exit(0);
         }
         catch (Exception error)
@@ -227,13 +230,15 @@ internal sealed class Edition : IEditionSession
 
 public sealed partial class MainWindow
 {
-    internal async Task RunDecisionsSmokeAsync()
+    internal async Task RunDecisionsSmokeAsync(bool agentsOnly)
     {
         await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);
         _appAgentChoices[AppAgentRole.Welcome] = new(false);
         _appAgentChoices[AppAgentRole.ConversationName] = new(false);
         _preferences.ShowMetrics = true;
         _preferences.ShowContextSize = true;
+        await CheckAgentDialogAsync();
+        if (agentsOnly) return;
         await CheckRouteSettingsAsync();
         await CheckModelPickerAsync();
         await CheckComposerSkillsAsync();
@@ -428,6 +433,104 @@ public sealed partial class MainWindow
         await opened.WaitAsync(TimeSpan.FromSeconds(10));
         foreach (var badge in _skillBadges.Values.ToArray()) Invoke(badge.Button);
         await WaitFor(() => _skillBadges.Count == 0);
+    }
+
+    private async Task CheckAgentDialogAsync()
+    {
+        var viewport = AppWindow.Size;
+        var catalog = _models;
+        var profile = _edition.Profile!;
+        var bundled = _effectiveAppAgents.Defaults.First(entry => entry.Id == "chat");
+        string[] order = ["General", "Details", "Realtime", "Model Context", "Skills", "Tools", "Configuration"];
+        try
+        {
+            AppWindow.Resize(new(570, 620));
+            await WaitFor(() => Shell.XamlRoot.Size.Width < 800);
+            _models = [];
+            ShowPage("agents");
+            Button? add = null;
+            await WaitFor(() => (add = VideoVisuals<Button>(Shell).FirstOrDefault(button => AutomationProperties.GetName(button) == "Add agent")) is not null);
+            Invoke(add!);
+            var create = await GetDialogAsync();
+            var body = (Grid)create.Content;
+            var tabs = Tabs(create);
+            var labels = tabs.MenuItems.OfType<NavigationViewItem>().Select(item => item.Content).ToArray();
+            Check(labels.SequenceEqual(order), $"Agent tabs should match the web order: {string.Join(", ", labels)}.");
+            Check(body.Width < 750 && create.Title is "Create agent", $"The create dialog should fit a narrow viewport (body {body.Width}).");
+            var primary = DialogButton(create, "PrimaryButton")!;
+            Invoke(primary);
+            await WaitFor(() => body.Children.OfType<InfoBar>().Single().IsOpen);
+            var general = Panel(tabs, 0);
+            EditField(general, "Name").Text = "Smoke agent";
+            EditField(general, "Description").Text = "Created without a live catalog.";
+            EditField(general, "Instructions").Text = "Use the fixture.";
+            var sectionHost = body.Children.OfType<ContentControl>().Single(element => Grid.GetRow(element) == 2);
+            foreach (var tab in tabs.MenuItems.OfType<NavigationViewItem>())
+            {
+                tabs.SelectedItem = tab;
+                await WaitFor(() => ReferenceEquals(sectionHost.Content, tab.Tag));
+            }
+            var feedback = body.Children.OfType<InfoBar>().Single();
+            feedback.IsOpen = false;
+            Invoke(DialogButton(create, "PrimaryButton")!);
+            await WaitFor(() => _settingsDialog is null || feedback.IsOpen);
+            Check(_settingsDialog is null, $"The create dialog could not save: {feedback.Message}");
+            var entry = _effectiveAppAgents.Defaults.Single(entry => entry.IsLocal && entry.Definition.Name == "Smoke agent");
+            Check(_state.ReadAgentLibrary(profile).Local.ContainsKey(entry.Id) && ChatAgentOptions().Any(agent => agent.Id == entry.Key),
+                "A local agent must persist and be available in the chat picker.");
+
+            var editing = ShowAgentDialogAsync(entry, edit: true);
+            var edit = await GetDialogAsync();
+            EditField(Panel(Tabs(edit), 0), "Name").Text = "Unsaved name";
+            edit.Hide();
+            Check(!await editing && FindLocalAgent(entry.Key)?.Definition.Name == entry.Definition.Name,
+                "Cancel must leave a saved agent untouched.");
+
+            var renaming = ShowAgentDialogAsync(entry, edit: true);
+            var rename = await GetDialogAsync();
+            EditField(Panel(Tabs(rename), 0), "Name").Text = "Renamed agent";
+            Invoke(DialogButton(rename, "PrimaryButton")!);
+            Check(await renaming.WaitAsync(TimeSpan.FromSeconds(10)) && FindLocalAgent(entry.Key)?.Definition.Name == "Renamed agent",
+                "Saving an edited agent should keep its local key.");
+
+            var overriding = ShowAgentDialogAsync(bundled, edit: true);
+            var overrideDialog = await GetDialogAsync();
+            general = Panel(Tabs(overrideDialog), 0);
+            Check(EditField(general, "Name").IsReadOnly, "A bundled agent's name is protected.");
+            EditField(general, "Instructions").Text = "Override for this profile.";
+            Invoke(DialogButton(overrideDialog, "PrimaryButton")!);
+            Check(await overriding.WaitAsync(TimeSpan.FromSeconds(10)) && FindLocalAgent(bundled.Key) is { IsOverride: true, Definition.Instructions: "Override for this profile." }
+                && _appAgentCatalog.Defaults.Single(item => item.Key == bundled.Key) == bundled,
+                "Bundled edits must keep identity and not change the app defaults.");
+
+            var hosted = ShowAgentDialogAsync(hosted: _agents.First(item => item.Id == "alpha"));
+            await WaitFor(() => _settingsDialog is { IsLoaded: true });
+            var hostedDialog = _settingsDialog!;
+            Check(hostedDialog.PrimaryButtonText.Length == 0 && Tabs(hostedDialog).MenuItems.OfType<NavigationViewItem>()
+                .Take(order.Length).Select(item => item.Content).SequenceEqual(order), "Hosted agents must use the same sections and remain read-only.");
+            hostedDialog.Hide();
+            await hosted;
+        }
+        finally
+        {
+            _settingsDialog?.Hide();
+            _models = catalog;
+            _state.ChangeAgentLibrary(profile, _ => AppAgentLibrary.Empty);
+            var choices = _appAgentChoices;
+            LoadAgentChoices();
+            _appAgentChoices = choices;
+            AppWindow.Resize(viewport);
+            ShowPage("chat");
+        }
+
+        async Task<ContentDialog> GetDialogAsync()
+        {
+            await WaitFor(() => _settingsDialog is { IsLoaded: true } dialog && DialogButton(dialog, "PrimaryButton") is not null);
+            return _settingsDialog!;
+        }
+        static NavigationView Tabs(ContentDialog dialog) => ((Grid)dialog.Content).Children.OfType<NavigationView>().Single();
+        static StackPanel Panel(NavigationView tabs, int index) => (StackPanel)((ScrollViewer)((NavigationViewItem)tabs.MenuItems[index]).Tag).Content;
+        static TextBox EditField(StackPanel panel, string label) => panel.Children.OfType<TextBox>().Single(box => Equals(box.Header, label));
     }
 
     private async Task CheckContextDialogAsync(bool expectJson)
@@ -697,7 +800,7 @@ public sealed partial class MainWindow
 
         ((IInvokeProvider)new ButtonAutomationPeer(_clearModel).GetPattern(PatternInterface.Invoke)).Invoke();
         await WaitFor(() => _modelCaption.Text == "Select model");
-        Check(_modelCandidates.Count == 0 && !_send.IsEnabled && _model.IsEnabled && _prompt.Text == "Draft",
+        Check(_modelCandidates is { Length: 0 } && !_send.IsEnabled && _model.IsEnabled && _prompt.Text == "Draft",
             "Clearing models must preserve the draft and disable sending until a model is picked.");
         await OpenPickerAsync(flyout, _model);
         await WaitFor(() => list.Items.Count == 3 && list.SelectedItems.Count == 0);
@@ -706,7 +809,7 @@ public sealed partial class MainWindow
         await WaitFor(() => _modelCaption.Text == "Luna" && _send.IsEnabled);
         ResetConversation();
         _prompt.Text = "New draft";
-        await WaitFor(() => _modelCaption.Text != "Select model" && _send.IsEnabled && _modelCandidates.Count == 0);
+        await WaitFor(() => _modelCaption.Text != "Select model" && _send.IsEnabled && _modelCandidates is null or { Length: 0 });
         _prompt.Text = "";
     }
 

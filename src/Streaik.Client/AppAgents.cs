@@ -10,7 +10,7 @@ public sealed record AppAgentModel(string Id, string? Type = null)
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
 }
 
-// Keep definitions independent of role assignments; a future editor can store local definitions and overrides.
+// Keep definitions independent of role assignments.
 public sealed record AppAgentDefinition(string Name, string Description, string Instructions)
 {
     public AppAgentModel? Model { get; init; }
@@ -32,7 +32,9 @@ public sealed record AppAgentDefinition(string Name, string Description, string 
 
 public sealed record AppAgentEntry(string Id, AppAgentDefinition Definition)
 {
-    [JsonIgnore] public string Key => $"sample:{Id}";
+    [JsonIgnore] public bool IsLocal { get; init; }
+    [JsonIgnore] public bool IsOverride { get; init; }
+    [JsonIgnore] public string Key => IsLocal ? $"local:{Id}" : $"sample:{Id}";
 }
 
 public sealed record AppAgentRole(string Id, string Label, string? DefaultAgentId)
@@ -64,7 +66,7 @@ public sealed record AppAgentCatalog(AppAgentEntry[] Defaults, AppAgentRole[] Ro
         return catalog;
     }
 
-    private static bool ValidId(string id) => id is { Length: > 0 and <= 128 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
+    internal static bool ValidId(string id) => id is { Length: > 0 and <= 128 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
 
     public AppAgentEntry? Resolve(string roleId, IReadOnlyDictionary<string, AppAgentChoice> choices)
     {

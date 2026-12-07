@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Streaik.Client;
 using Streaik.Vercel.Models;
 using Streaik.Windows;
@@ -383,6 +384,48 @@ try
     Check(custom.Resolve(AppAgentRole.Welcome, choices) is null && choices[AppAgentRole.Welcome].AgentKey == "sample:custom"
         && samples.Resolve(AppAgentRole.Chat, choices) is null && state.ReadAgentChoices("other").Count == 0,
         "Disabled/missing assignments or profile isolation did not survive restart.");
+    var original = JsonNode.Parse("""
+        {"name":"Local fixture","description":"Local description","instructions":"Initial instructions",
+         "model":{"id":"fixture/chat","providerMetadata":{"legacy":true}},
+         "models":[{"id":"fixture/chat","providerMetadata":{"future_option":123}},{"id":"fixture/other"}],
+         "speech":{"future_speech":{"mode":"fixture"}},"tools":[{"type":"future_tool","config":{"key":42}}]}
+        """)!.AsObject();
+    var edited = AgentFields.Read(AgentFields.ToDefinition(original));
+    edited["instructions"] = "Edited instructions";
+    AgentFields.SetModels(edited, AgentFields.Models(edited).Reverse().ToArray());
+    var local = state.ChangeAgentLibrary("BYOK", library => library.Save(custom, null, AgentFields.ToDefinition(edited)))
+        .Apply(custom).Defaults.Single(agent => agent.IsLocal);
+    var bundled = state.ChangeAgentLibrary("BYOK", library => library.Save(custom, customWelcome,
+        customWelcome.Definition with { Name = "Attempted rename", Instructions = "Local override" }));
+    state.SaveAgentChoices("BYOK", new() { [AppAgentRole.Welcome] = new(AgentKey: local.Key) });
+    var restarted = new LocalState(directory.FullName);
+    var library = restarted.ReadAgentLibrary("BYOK");
+    var effective = library.Apply(custom);
+    var savedLocal = effective.Resolve(AppAgentRole.Welcome, restarted.ReadAgentChoices("BYOK"))!;
+    var savedData = AgentFields.Read(savedLocal.Definition);
+    Check(savedLocal.Key == local.Key && savedLocal.Definition.Instructions == "Edited instructions"
+        && savedLocal.Definition.ConfiguredModels.Select(model => model.Id).SequenceEqual(["fixture/other", "fixture/chat"])
+        && JsonNode.DeepEquals(savedData["model"], original["model"])
+        && JsonNode.DeepEquals(savedData["models"]?[1], original["models"]?[0])
+        && JsonNode.DeepEquals(savedData["speech"], original["speech"]) && JsonNode.DeepEquals(savedData["tools"], original["tools"]),
+        "Restart, role selection, and model reordering must preserve local identity and unedited wire fields.");
+    var overridden = effective.Resolve(AppAgentRole.Welcome, new Dictionary<string, AppAgentChoice>())!;
+    Check(overridden.IsOverride && overridden.Key == customWelcome.Key && overridden.Definition.Name == customWelcome.Definition.Name
+        && overridden.Definition.Instructions == "Local override" && bundled.Local.Count == 1 && restarted.ReadAgentLibrary("other").Local.Count == 0,
+        "Overrides must protect bundled identity and stay isolated to the profile.");
+    var renamed = restarted.ChangeAgentLibrary("BYOK", current => current.Save(custom, savedLocal, savedLocal.Definition with { Name = "Renamed" }));
+    Check(renamed.Apply(custom).Resolve(AppAgentRole.Welcome, restarted.ReadAgentChoices("BYOK")) is { Definition.Name: "Renamed" } current
+        && current.Key == local.Key, "Renaming must not break existing agent assignments.");
+    AgentFields.SetModels(savedData, []);
+    Check(AgentFields.Models(savedData).Length == 0, "Removing the last model must not restore an obsolete legacy model.");
+    var libraryFile = Directory.GetFiles(Path.Combine(directory.FullName, "agent-library")).Single();
+    File.WriteAllText(libraryFile, "{}");
+    try
+    {
+        restarted.ChangeAgentLibrary("BYOK", _ => AppAgentLibrary.Empty);
+        throw new InvalidOperationException("An unreadable agent library could be overwritten.");
+    }
+    catch (ClientFailure) { Check(File.ReadAllText(libraryFile) == "{}", "An unreadable agent library was modified."); }
 
     var draft = new SkillDraft(" weekly-digest ", "Summarize notes for the week.", "# Instructions\nSummarize the notes.",
         "MIT", "", "Read", [new("references/example.bin", [0, 255, 15])]);

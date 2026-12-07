@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Streaik.Client;
 using Icon = FluentIcons.Common.Icon;
 
@@ -13,6 +12,9 @@ namespace Streaik.Windows;
 public sealed partial class MainWindow
 {
     private AppAgentCatalog _appAgentCatalog = AppAgentCatalog.Empty;
+    private AppAgentCatalog _effectiveAppAgents = AppAgentCatalog.Empty;
+    private AppAgentLibrary _guestAgentLibrary = AppAgentLibrary.Empty;
+    private string? _agentLibraryIssue;
     private Dictionary<string, AppAgentChoice> _appAgentChoices = [];
     private string? _agentConfigIssue;
     private CancellationTokenSource? _welcomeRequest;
@@ -29,12 +31,23 @@ public sealed partial class MainWindow
     private void LoadAgentChoices()
     {
         _appAgentChoices = [];
+        _agentLibraryIssue = null;
+        _effectiveAppAgents = _appAgentCatalog;
+        try
+        {
+            var library = _edition.Profile is { } id ? _state.ReadAgentLibrary(id) : _guestAgentLibrary;
+            _effectiveAppAgents = library.Apply(_appAgentCatalog);
+        }
+        catch (Exception ex) when (ex is ClientFailure or IOException or UnauthorizedAccessException)
+        { _agentLibraryIssue = L.Text("LocalAgentLibraryUnavailable"); }
         if (_edition.Profile is not { } profile) return;
         try { _appAgentChoices = _state.ReadAgentChoices(profile); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus(L.Text("WindowsCouldNotReadTheAgentSettings")); }
     }
 
-    private AppAgentEntry? ResolveAppAgent(string role) => _appAgentCatalog.Resolve(role, _appAgentChoices);
+    private AppAgentEntry? ResolveAppAgent(string role) => _effectiveAppAgents.Resolve(role, _appAgentChoices);
+
+    private AppAgentEntry? FindLocalAgent(string? key) => _effectiveAppAgents.Defaults.FirstOrDefault(entry => entry.Key == key);
 
     private CatalogItem? FindAgentModel(AppAgentEntry? agent, string role) => AppAgentCatalog.PickModel(agent,
         role == AppAgentRole.Image ? _models.Where(m => m.Type == "image") : _models.Where(ChatOptionsForGateway));
@@ -142,13 +155,30 @@ public sealed partial class MainWindow
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "SearchAgents");
         search.Localize(AutomationProperties.NameProperty, "SearchAgents");
+        var header = new Grid { ColumnSpacing = 8 };
+        header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        heading.VerticalAlignment = VerticalAlignment.Center;
+        header.Children.Add(heading);
+        var add = IconButton(L.Ref("AddAgent"), Icon.Add);
+        add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        Grid.SetColumn(add, 1);
+        header.Children.Add(add);
         var panel = new StackPanel { Spacing = 12 };
         var localSection = new StackPanel { Spacing = 12 };
         var centralSection = new StackPanel { Spacing = 12 };
         panel.Children.Add(localSection);
         panel.Children.Add(centralSection);
         var defaultAgents = new Grid { RowSpacing = 12, ColumnSpacing = 12 };
-        localSection.Children.Add(Section("App agents"));
+        var personal = new Grid { RowSpacing = 12, ColumnSpacing = 12 };
+        var personalHeading = Section(L.Text("LocalAgents"));
+        var libraryStatus = BodyText(_agentLibraryIssue ?? "");
+        AutomationProperties.SetLiveSetting(libraryStatus, AutomationLiveSetting.Polite);
+        libraryStatus.Visibility = _agentLibraryIssue is null ? Visibility.Collapsed : Visibility.Visible;
+        localSection.Children.Add(libraryStatus);
+        localSection.Children.Add(personalHeading);
+        localSection.Children.Add(personal);
+        localSection.Children.Add(Section(L.Text("AppAgents")));
         if (_agentConfigIssue is { } issue) localSection.Children.Add(BodyText(issue));
         localSection.Children.Add(defaultAgents);
         var hosted = new Grid { RowSpacing = 12, ColumnSpacing = 12 };
@@ -161,7 +191,7 @@ public sealed partial class MainWindow
             HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var tabs = FilterTabs(L.Ref("AgentSources"), SourceTabs);
-        Place(page, heading, 0);
+        Place(page, header, 0);
         Place(page, search, 1);
         Place(page, tabs, 2);
         Place(page, scroll, 3);
@@ -169,7 +199,14 @@ public sealed partial class MainWindow
         panel.SizeChanged += (_, e) =>
         {
             var next = Math.Clamp((int)(e.NewSize.Width - 28) / 284, 1, 3);
-            if (next != columns) { columns = next; Arrange(defaultAgents); Arrange(hosted); }
+            if (next != columns) { columns = next; Arrange(personal); Arrange(defaultAgents); Arrange(hosted); }
+        };
+        add.Click += async (_, _) =>
+        {
+            if (!await ShowAgentDialogAsync(edit: true) || _closed || _page != "agents") return;
+            if (SelectedFilter(tabs) == "central") tabs.SelectedItem = tabs.MenuItems.OfType<NavigationViewItem>().First(item => item.Tag is "local");
+            search.Text = "";
+            Update(resetScroll: true);
         };
         tabs.SelectionChanged += (_, _) => Update(resetScroll: true);
         search.TextChanged += (_, _) => Update(resetScroll: true);
@@ -178,6 +215,7 @@ public sealed partial class MainWindow
 
         void Update(bool resetScroll)
         {
+            add.IsEnabled = CanChangeConnection && _agentLibraryIssue is null;
             var source = SelectedFilter(tabs);
             localSection.Visibility = source == "central" ? Visibility.Collapsed : Visibility.Visible;
             centralSection.Visibility = source == "local" ? Visibility.Collapsed : Visibility.Visible;
@@ -202,25 +240,33 @@ public sealed partial class MainWindow
             centralStatus.Visibility = centralStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             var query = search.Text.Trim();
             bool Match(string? text) => text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
-            defaultAgents.Children.Clear(); hosted.Children.Clear();
+            personal.Children.Clear(); defaultAgents.Children.Clear(); hosted.Children.Clear();
             if (localSection.Visibility == Visibility.Visible)
             {
-                foreach (var entry in _appAgentCatalog.Defaults.Where(a => Match(a.Id) || Match(a.Definition.Name) || Match(a.Definition.Description)
-                    || a.Definition.ConfiguredModels.Any(m => Match(m.Id))))
-                    defaultAgents.Children.Add(new CatalogCard { MinHeight = 192, DataContext = new CatalogCardData(entry.Definition.Name, entry.Id,
-                        null, entry.Definition.Description, "App agent", ModelLabel(entry), null, async () => await ShowAppAgentDetailsAsync(entry), IconOnlyDetails: true) });
+                foreach (var entry in _effectiveAppAgents.Defaults.Where(a => Match(a.Id) || Match(a.Definition.Name) || Match(a.Definition.Description)
+                    || a.Definition.ConfiguredModels.Any(m => Match(m.Id)) || AgentFields.Tags(a.Definition).Any(Match)))
+                    (entry.IsLocal ? personal : defaultAgents).Children.Add(new CatalogCard { MinHeight = 192,
+                        DataContext = new CatalogCardData(entry.Definition.Name, entry.Id, null, entry.Definition.Description,
+                            AgentSource(entry), ModelLabel(entry), null, async () => await OpenAsync(entry, edit: false),
+                            IconOnlyDetails: true, Edit: _agentLibraryIssue is null && CanChangeConnection ? async () => await OpenAsync(entry, edit: true) : null) });
                 if (defaultAgents.Children.Count == 0) defaultAgents.Children.Add(BodyText(query.Length > 0 ? L.Text("NoAppAgentsMatchYourSearch") : L.Text("NoAppAgentsFound")));
             }
+            personalHeading.Visibility = personal.Visibility = personal.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (centralSection.Visibility == Visibility.Visible && centralStatus.Text.Length == 0)
             {
                 foreach (var item in _agents.Where(a => Match(a.Id) || Match(a.Name) || Match(a.Description) || a.Tags.Any(Match)))
                     hosted.Children.Add(new CatalogCard { MinHeight = 192, DataContext = new CatalogCardData(item.Name, item.Id,
-                        null, item.Description, "Hosted", string.Join(" · ", item.Tags), null, async () => await ShowHostedAgentDetailsAsync(item),
+                        null, item.Description, L.Text("HostedAgent"), string.Join(" · ", item.Tags), null, async () => await ShowAgentDialogAsync(hosted: item),
                         () => StartCatalogChat(ChatTarget.Agents, item), IconOnlyDetails: true) });
                 if (hosted.Children.Count == 0) hosted.Children.Add(BodyText(L.Ref("NoHostedAgentsMatchYourSearch")));
             }
-            Arrange(defaultAgents); Arrange(hosted);
+            Arrange(personal); Arrange(defaultAgents); Arrange(hosted);
             if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);
+        }
+
+        async Task OpenAsync(AppAgentEntry entry, bool edit)
+        {
+            if (await ShowAgentDialogAsync(entry, edit: edit) && !_closed && _page == "agents") Update(resetScroll: false);
         }
 
         void Arrange(Grid grid)
@@ -249,6 +295,7 @@ public sealed partial class MainWindow
         var rows = new StackPanel { Spacing = 8 };
         panel.Children.Add(rows);
         string? profile = null;
+        AppAgentCatalog? catalog = null;
         var initialized = false;
         var updating = false;
         var selectors = new List<ComboBox>();
@@ -260,10 +307,11 @@ public sealed partial class MainWindow
             var canEdit = _edition.Profile is not null && CanChangeConnection;
             access.Text = _edition.Profile is null ? L.Text("SignInToChangeYourAssignments") : "";
             access.Visibility = _edition.Profile is null ? Visibility.Visible : Visibility.Collapsed;
-            if (!initialized || profile != _edition.Profile)
+            if (!initialized || profile != _edition.Profile || catalog != _effectiveAppAgents)
             {
                 initialized = true;
                 profile = _edition.Profile;
+                catalog = _effectiveAppAgents;
                 issue.IsOpen = false;
                 rows.Children.Clear();
                 selectors.Clear();
@@ -276,7 +324,7 @@ public sealed partial class MainWindow
         {
             var stored = _appAgentChoices.GetValueOrDefault(role.Id);
             var selectedKey = stored is { Enabled: false } ? null : stored?.AgentKey ?? role.DefaultKey;
-            var agents = _appAgentCatalog.Defaults;
+            var agents = _effectiveAppAgents.Defaults;
             var options = new List<AgentOption> { new(null, "None") };
             if (selectedKey is not null && !agents.Any(agent => agent.Key == selectedKey))
                 options.Add(new(selectedKey, "Unavailable agent"));
@@ -345,76 +393,7 @@ public sealed partial class MainWindow
 
     private static string ModelLabel(AppAgentEntry agent) => string.Join(" · ", agent.Definition.ConfiguredModels.Select(m => m.Id));
 
-    private Task ShowAppAgentDetailsAsync(AppAgentEntry entry) => ShowAgentDetailsAsync(entry.Definition.Name, entry.Id,
-        entry.Definition.Description, ModelLabel(entry), [], entry.Definition.ToJson(), hosted: null);
-
-    private Task ShowHostedAgentDetailsAsync(CatalogItem item) => ShowAgentDetailsAsync(item.Name, item.Id,
-        item.Description, "", item.Tags, definition: null, hosted: _edition.AgentDirectory);
-
-    private async Task ShowAgentDetailsAsync(string name, string id, string? description, string models, string[] tags,
-        JsonElement? definition, StreaikApi? hosted)
-    {
-        if (!CanShowSettings) return;
-        var general = SettingsPanel(L.Ref("General"));
-        var instructions = ReadOnlyText("");
-        var json = ReadOnlyText("");
-        json.FontFamily = new FontFamily("Cascadia Mono, Consolas");
-        var status = BodyText("");
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
-        AddField("ID", id);
-        AddField("Source", definition is not null ? "App agent" : "Hosted agent");
-        AddField(L.Text("Description"), description);
-        AddField(L.Text("Models"), models);
-        AddField(L.Text("Tags"), string.Join(" · ", tags));
-        general.Children.Add(status);
-        if (definition is { } local) ShowDefinition(local);
-        else SetUnavailable(hosted is null ? "This agent’s definition is unavailable." : "Loading agent definition…");
-
-        var tabs = TopSections(L.Text("AgentDetailsSections"), [("General", general), ("Instructions", instructions), ("Definition", json)]);
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        var dialog = ShowSettingsDialogAsync(name, tabs, 720, 460);
-        var load = hosted is not null ? LoadHostedAsync(hosted, request.Token) : Task.CompletedTask;
-        try { await dialog; }
-        finally { request.Cancel(); await load; }
-
-        void AddField(string label, string? value)
-        {
-            if (!string.IsNullOrWhiteSpace(value))
-                general.Children.Add(new SettingsCard { Header = label, Content = ReadOnlyText(value), ContentAlignment = ContentAlignment.Vertical });
-        }
-
-        void ShowDefinition(JsonElement data)
-        {
-            instructions.Text = PropertyText(data, "instructions") is { Length: > 0 } text ? text : L.Text("ThisAgentHasNoInstructions");
-            json.Text = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
-            status.Visibility = Visibility.Collapsed;
-        }
-
-        void SetUnavailable(string message) => status.Text = instructions.Text = json.Text = message;
-
-        async Task LoadHostedAsync(StreaikApi api, CancellationToken token)
-        {
-            try
-            {
-                var item = await api.AgentDetailsAsync(id, token);
-                if (_closed || token.IsCancellationRequested || api != _edition.AgentDirectory) return;
-                AddField(L.Text("Owner"), PropertyText(item, "owned_by"));
-                if (item.TryGetProperty("created", out var date) && date.ValueKind == JsonValueKind.Number && date.TryGetInt64(out var seconds)
-                    && seconds is >= -62135596800 and <= 253402300799)
-                    AddField("Created", DateTimeOffset.FromUnixTimeSeconds(seconds).ToLocalTime().ToString("d"));
-                if (!item.TryGetProperty("agent", out var agent) || agent.ValueKind != JsonValueKind.Object)
-                { SetUnavailable("This agent’s definition is unavailable."); return; }
-                IEnumerable<string?> ids = agent.TryGetProperty("models", out var list) && list.ValueKind == JsonValueKind.Array
-                    ? list.EnumerateArray().Select(model => PropertyText(model, "id")) : [];
-                var modelNames = string.Join(" · ", ids.Where(value => !string.IsNullOrWhiteSpace(value)));
-                AddField(L.Text("Models"), modelNames.Length > 0 ? modelNames : agent.TryGetProperty("model", out var model) ? PropertyText(model, "id") : null);
-                ShowDefinition(agent);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception error) when (error is ClientFailure or HttpRequestException or IOException or JsonException or OperationCanceledException)
-            { if (!_closed && !token.IsCancellationRequested) SetUnavailable(Problem(error)); }
-        }
-    }
+    private static string AgentSource(AppAgentEntry? entry) => L.Text(entry is null ? "HostedAgent" : entry.IsLocal ? "LocalAgent" : entry.IsOverride ? "AppAgentLocalOverride" : "AppAgent");
 
     private static TextBlock ReadOnlyText(string text)
     {
@@ -423,6 +402,4 @@ public sealed partial class MainWindow
         return block;
     }
 
-    private static string? PropertyText(JsonElement value, string key) => value.ValueKind == JsonValueKind.Object
-        && value.TryGetProperty(key, out var property) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
 }

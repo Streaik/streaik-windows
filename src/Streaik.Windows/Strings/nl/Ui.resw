@@ -1338,4 +1338,82 @@
   <data name="YourOrganizationManagesTheRemoteGatewayAndAgents" xml:space="preserve">
     <value>Je organisatie beheert de externe Gateway en Agents.</value>
   </data>
+  <data name="AddAgent" xml:space="preserve"><value>Agent toevoegen</value></data>
+  <data name="AddIcon" xml:space="preserve"><value>Pictogram toevoegen</value></data>
+  <data name="AddModel" xml:space="preserve"><value>Model toevoegen</value></data>
+  <data name="AddServer" xml:space="preserve"><value>Server toevoegen</value></data>
+  <data name="AgentAudioFormatInvalid" xml:space="preserve"><value>Voer een audio-MIME-type in, bijvoorbeeld audio/mpeg.</value></data>
+  <data name="AgentAudioFormatRequired" xml:space="preserve"><value>Stel een audio-indeling in voordat je een samplefrequentie opgeeft.</value></data>
+  <data name="AgentDetailsTab" xml:space="preserve"><value>Details</value></data>
+  <data name="AgentDetailsUnavailable" xml:space="preserve"><value>De definitie van deze agent is niet beschikbaar. Beschikbare catalogusgegevens worden weergegeven.</value></data>
+  <data name="AgentIconUrlInvalid" xml:space="preserve"><value>Voer een HTTPS-afbeeldings-URL zonder inloggegevens in.</value></data>
+  <data name="AgentProfileChanged" xml:space="preserve"><value>De verbinding of het profiel is gewijzigd. Sluit dit venster en probeer het opnieuw.</value></data>
+  <data name="AgentRequiredFields" xml:space="preserve"><value>Naam, beschrijving en instructies zijn verplicht.</value></data>
+  <data name="AgentSampleRateInvalid" xml:space="preserve"><value>De samplefrequentie moet een positief geheel getal zijn.</value></data>
+  <data name="AgentServerInvalid" xml:space="preserve"><value>Voer een servernaam en een geldige MCP-URL zonder inloggegevens in.</value></data>
+  <data name="AgentServerNameTaken" xml:space="preserve"><value>Er is al een server met deze naam ingesteld.</value></data>
+  <data name="AgentSkillsRequireGateway" xml:space="preserve"><value>Maak verbinding met een gateway om centrale skills te bekijken.</value></data>
+  <data name="AgentSpeechSpeedInvalid" xml:space="preserve"><value>De spreeksnelheid moet een positief getal zijn.</value></data>
+  <data name="AgentToolRuntimeHint" xml:space="preserve"><value>Welke tools werken, hangt af van de route waarop de agent draait.</value></data>
+  <data name="AnyTheme" xml:space="preserve"><value>Elk thema</value></data>
+  <data name="AppAgent" xml:space="preserve"><value>App-agent</value></data>
+  <data name="AppAgentLocalOverride" xml:space="preserve"><value>App-agent · Lokale aanpassing</value></data>
+  <data name="AppAgents" xml:space="preserve"><value>App-agents</value></data>
+  <data name="ArgumentHint" xml:space="preserve"><value>Tip voor argumenten</value></data>
+  <data name="AttachedSkills" xml:space="preserve"><value>Gekoppelde skills</value></data>
+  <data name="AttachingAgentSkill" xml:space="preserve"><value>Skill koppelen…</value></data>
+  <data name="Attachment" xml:space="preserve"><value>Bijlage</value></data>
+  <data name="AudioFormat" xml:space="preserve"><value>Audio-indeling</value></data>
+  <data name="Both" xml:space="preserve"><value>Beide</value></data>
+  <data name="BrowseCentralSkills" xml:space="preserve"><value>Centrale skills bekijken</value></data>
+  <data name="BrowseLocalSkills" xml:space="preserve"><value>Lokale skills bekijken</value></data>
+  <data name="BundledAgentEditHint" xml:space="preserve"><value>Je wijzigingen gelden alleen in je lokale profiel. De naam en roltoewijzingen van deze app-agent blijven gelijk.</value></data>
+  <data name="Capabilities" xml:space="preserve"><value>Mogelijkheden</value></data>
+  <data name="ChooseModel" xml:space="preserve"><value>Kies een model</value></data>
+  <data name="ChooseSkill" xml:space="preserve"><value>Kies een skill</value></data>
+  <data name="Configuration" xml:space="preserve"><value>Configuratie</value></data>
+  <data name="CreateAgent" xml:space="preserve"><value>Agent maken</value></data>
+  <data name="Created" xml:space="preserve"><value>Aangemaakt</value></data>
+  <data name="EditAgent" xml:space="preserve"><value>Agent bewerken</value></data>
+  <data name="Elicitation" xml:space="preserve"><value>Elicitation</value></data>
+  <data name="EmbeddedIcon" xml:space="preserve"><value>Ingesloten pictogram</value></data>
+  <data name="Enabled" xml:space="preserve"><value>Ingeschakeld</value></data>
+  <data name="Form" xml:space="preserve"><value>Formulier</value></data>
+  <data name="GuestAgentEditHint" xml:space="preserve"><value>Je bent niet aangemeld. Je wijzigingen zijn alleen tijdens deze sessie beschikbaar.</value></data>
+  <data name="HostedAgent" xml:space="preserve"><value>Centrale agent</value></data>
+  <data name="ID" xml:space="preserve"><value>ID</value></data>
+  <data name="IconTheme" xml:space="preserve"><value>Pictogramthema</value></data>
+  <data name="IconUrl" xml:space="preserve"><value>Pictogram-URL</value></data>
+  <data name="Icons" xml:space="preserve"><value>Pictogrammen</value></data>
+  <data name="Inline" xml:space="preserve"><value>Ingesloten</value></data>
+  <data name="Latest" xml:space="preserve"><value>Nieuwste</value></data>
+  <data name="LoadingAgentDetails" xml:space="preserve"><value>Agentgegevens laden…</value></data>
+  <data name="LocalAgent" xml:space="preserve"><value>Lokale agent</value></data>
+  <data name="LocalAgentLibraryUnavailable" xml:space="preserve"><value>Windows kon de lokale agentbibliotheek niet lezen. De bibliotheek is niet gewijzigd.</value></data>
+  <data name="LocalAgents" xml:space="preserve"><value>Lokale agents</value></data>
+  <data name="MoveDown" xml:space="preserve"><value>Omlaag</value></data>
+  <data name="MoveUp" xml:space="preserve"><value>Omhoog</value></data>
+  <data name="Namespace" xml:space="preserve"><value>Naamruimte</value></data>
+  <data name="NoAgentModels" xml:space="preserve"><value>Geen modellen ingesteld.</value></data>
+  <data name="NoAgentServers" xml:space="preserve"><value>Geen MCP-servers ingesteld.</value></data>
+  <data name="NoAgentSettings" xml:space="preserve"><value>Niets ingesteld.</value></data>
+  <data name="NoAgentSkills" xml:space="preserve"><value>Geen skills gekoppeld.</value></data>
+  <data name="NoAgentToolConfiguration" xml:space="preserve"><value>Geen tools om in te stellen. Voeg MCP-toolnamen toe onder Model Context.</value></data>
+  <data name="NoAvailableAgentModels" xml:space="preserve"><value>Er zijn geen extra modellen beschikbaar in de huidige catalogi.</value></data>
+  <data name="NoLocalSkills" xml:space="preserve"><value>Geen lokale skills beschikbaar.</value></data>
+  <data name="None" xml:space="preserve"><value>Geen</value></data>
+  <data name="On" xml:space="preserve"><value>Aan</value></data>
+  <data name="Programmatic" xml:space="preserve"><value>Programmatisch</value></data>
+  <data name="ReadResource" xml:space="preserve"><value>Bron lezen</value></data>
+  <data name="RemoveIcon" xml:space="preserve"><value>Pictogram verwijderen</value></data>
+  <data name="SampleRateHz" xml:space="preserve"><value>Samplefrequentie (Hz)</value></data>
+  <data name="SaveAgentFailed" xml:space="preserve"><value>Windows kon de agent niet opslaan. Je wijzigingen staan nog in dit venster.</value></data>
+  <data name="Server" xml:space="preserve"><value>Server</value></data>
+  <data name="ServerName" xml:space="preserve"><value>Servernaam</value></data>
+  <data name="Servers" xml:space="preserve"><value>Servers</value></data>
+  <data name="Source" xml:space="preserve"><value>Bron</value></data>
+  <data name="SpeechInstructions" xml:space="preserve"><value>Spraakinstructies</value></data>
+  <data name="SpeechModel" xml:space="preserve"><value>Spraakmodel</value></data>
+  <data name="Speed" xml:space="preserve"><value>Snelheid</value></data>
+  <data name="TranscriptionModel" xml:space="preserve"><value>Transcriptiemodel</value></data>
 </root>

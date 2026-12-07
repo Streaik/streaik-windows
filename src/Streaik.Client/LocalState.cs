@@ -114,6 +114,29 @@ public sealed class LocalState(string editionDirectory)
     public void SaveAgentChoices(string profile, Dictionary<string, AppAgentChoice> choices) => Write(AgentChoicesPath(profile), choices);
     private string AgentChoicesPath(string profile) => Path.Combine(editionDirectory, "app-agents", Key(profile) + ".json");
 
+    public AppAgentLibrary ReadAgentLibrary(string profile)
+    {
+        try
+        {
+            using var stream = File.OpenRead(AgentLibraryPath(profile));
+            var library = JsonSerializer.Deserialize<AppAgentLibrary>(stream, Json);
+            return library is not null && library.IsValid() ? library : throw new JsonException();
+        }
+        catch (FileNotFoundException) { return AppAgentLibrary.Empty; }
+        catch (DirectoryNotFoundException) { return AppAgentLibrary.Empty; }
+        catch (JsonException) { throw new ClientFailure("Windows could not read the local agent library. It was not changed."); }
+    }
+
+    public AppAgentLibrary ChangeAgentLibrary(string profile, Func<AppAgentLibrary, AppAgentLibrary> change)
+    {
+        var updated = change(ReadAgentLibrary(profile));
+        if (!updated.IsValid()) throw new ClientFailure("Invalid agent library.");
+        Write(AgentLibraryPath(profile), updated);
+        return updated;
+    }
+
+    private string AgentLibraryPath(string profile) => Path.Combine(editionDirectory, "agent-library", Key(profile) + ".json");
+
     public IReadOnlyList<LocalSkill> ReadSkills(string profile)
     {
         // Unlike settings, unreadable library data must not be treated as empty and then overwritten.

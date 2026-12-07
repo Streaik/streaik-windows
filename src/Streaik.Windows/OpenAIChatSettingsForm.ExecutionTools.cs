@@ -138,6 +138,7 @@ internal sealed partial class OpenAIChatSettingsForm
         fields.When(() => type.Text == "allowlist", active =>
         {
             active.List("Allowed container domains", network.At("allowed_domains"));
+            if (!_context.AllowTransientSecrets) return;
             active.Note("Domain secret values are sent to OpenAI for the configured domains and are never saved to disk.");
             var secrets = network.At("domain_secrets");
             var revision = 0;
