@@ -39,7 +39,7 @@ public sealed partial class MainWindow
 
     private AgentChatRoute? ActiveChatRoute => _agentMode
         ? AgentChatRoute.Resolve(_requestedAgentRoute, _edition.Gateway is not null, CanUseHostedRoute, SelectedAgentDefinition?.Transport,
-            Direct is null ? null : DirectRoutesForAgent(SelectedAgentDefinition))
+            Direct is null ? null : DirectRoutesForAgent(SelectedAgentDefinition, useCatalogTypes: LocalChatAgent is not null))
         : ModelChatRoute;
 
     private FrameworkElement BuildChatPickerBar()
@@ -176,7 +176,7 @@ public sealed partial class MainWindow
             return route?.Target != ChatTarget.Direct || selected is not null && Direct?.Supports(selected, route.Value.Protocol) == true ? selected : null;
         }
         if (route?.Target == ChatTarget.Gateway)
-            return AgentChatRoute.GatewayModel(SelectedAgentDefinition, GatewayChatModels, SelectedModelChatItem());
+            return AgentChatRoute.GatewayModel(SelectedAgentDefinition, GatewayChatModels, SelectedModelChatItem(), useCatalogTypes: LocalChatAgent is not null);
         if (route?.Target == ChatTarget.Direct) return DirectAgentModel(SelectedAgentDefinition, route.Value.Protocol);
         if (route?.Target != ChatTarget.Agents) return null;
         if (RunsCatalogAgentById && RemoteChatAgent is { } hosted) return hosted;

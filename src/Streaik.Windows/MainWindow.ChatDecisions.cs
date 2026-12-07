@@ -127,7 +127,7 @@ public sealed partial class MainWindow
             {
                 if (agent is null) throw new ClientFailure(RunsCatalogAgentById ? "This agent has no readable definition. Choose the Agents route to run it."
                     : "This agent has no readable definition for the selected route.");
-                agentModels = AgentChatRoute.GatewayModels(agent, GatewayChatModels, models.FirstOrDefault());
+                agentModels = AgentChatRoute.GatewayModels(agent, GatewayChatModels, models.FirstOrDefault(), useCatalogTypes: !remote);
                 instructions = agent.Instructions;
                 selected = agentModels.FirstOrDefault();
             }

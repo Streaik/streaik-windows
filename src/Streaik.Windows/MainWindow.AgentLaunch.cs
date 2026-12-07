@@ -85,7 +85,13 @@ public sealed partial class MainWindow
         if (_closed || !CanChangeConnection) return;
         if (target.Destination == AgentDestination.Chat)
         {
-            StartAgentChat(entry.Key);
+            var definition = entry.Definition;
+            // Gateway is the normal default, but a matching language variant may be Direct-only.
+            var gatewayMatch = _edition.Gateway is not null
+                && AgentChatRoute.GatewayModel(definition, GatewayChatModels, null, useCatalogTypes: true) is not null;
+            AgentChatRoute? route = !gatewayMatch && DirectRoutesForAgent(definition, useCatalogTypes: true) is [var direct, ..]
+                ? new(ChatTarget.Direct, direct) : null;
+            StartAgentChat(entry.Key, route);
             return;
         }
         if (target.Destination == AgentDestination.Transcriptions || _edition.Gateway is null) return;

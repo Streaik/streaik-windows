@@ -1716,6 +1716,6 @@
     <value>None of this agent's models are available for this workflow.</value>
   </data>
   <data name="NoRunnableAgentModels" xml:space="preserve">
-    <value>This agent has no model for chat or media generation.</value>
+    <value>None of this agent's models are available for chat or media generation.</value>
   </data>
 </root>

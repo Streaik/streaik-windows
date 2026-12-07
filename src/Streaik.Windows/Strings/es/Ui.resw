@@ -1452,6 +1452,6 @@
     <value>Ninguno de los modelos de este agente está disponible para este flujo de trabajo.</value>
   </data>
   <data name="NoRunnableAgentModels" xml:space="preserve">
-    <value>Este agente no tiene un modelo para chatear o generar contenido multimedia.</value>
+    <value>Ninguno de los modelos de este agente está disponible para chatear o generar contenido multimedia.</value>
   </data>
 </root>

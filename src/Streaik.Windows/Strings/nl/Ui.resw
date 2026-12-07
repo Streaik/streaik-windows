@@ -1452,6 +1452,6 @@
     <value>Geen van de modellen van deze agent is beschikbaar voor deze workflow.</value>
   </data>
   <data name="NoRunnableAgentModels" xml:space="preserve">
-    <value>Deze agent heeft geen model voor gesprekken of het genereren van media.</value>
+    <value>Geen van de modellen van deze agent is beschikbaar voor gesprekken of het genereren van media.</value>
   </data>
 </root>

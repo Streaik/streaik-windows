@@ -96,8 +96,7 @@
         "name": "TranscriptionAgent",
         "description": "Creates transcriptions.",
         "model": {
-          "id": "openai/gpt-transcribe",
-          "type": "transcription"
+          "id": "openai/gpt-transcribe"
         },
         "instructions": "Create transcriptions"
       }
@@ -136,12 +135,10 @@
         "description": "Creates images.",
         "models": [
           {
-            "id": "openai/gpt-image-2.6-sunburst",
-            "type": "image"
+            "id": "openai/gpt-image-2.6-sunburst"
           },
           {
-            "id": "openai/gpt-image-2.6-flare",
-            "type": "image"
+            "id": "openai/gpt-image-2.6-flare"
           }
         ],
         "instructions": "Create images"
@@ -153,8 +150,7 @@
         "name": "VideoAgent",
         "description": "Creates videos.",
         "model": {
-          "id": "google/gemini-omni-1.2-flash",
-          "type": "video"
+          "id": "google/gemini-omni-1.2-flash"
         },
         "instructions": "Create videos"
       }
@@ -165,8 +161,7 @@
         "name": "SpeechAgent",
         "description": "Creates speech.",
         "model": {
-          "id": "google/gemini-3.8-flash-tts",
-          "type": "speech"
+          "id": "google/gemini-3.8-flash-tts"
         },
         "instructions": "Create speech"
       }

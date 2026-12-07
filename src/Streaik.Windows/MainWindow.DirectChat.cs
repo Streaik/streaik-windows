@@ -35,7 +35,7 @@ public sealed partial class MainWindow
         return direct.Routes(selected.Select(model => discovered[model!.Id]), requireAll: true);
     }
 
-    private ChatProtocol[] DirectRoutesForAgent(AppAgentDefinition? agent)
+    private ChatProtocol[] DirectRoutesForAgent(AppAgentDefinition? agent, bool useCatalogTypes)
     {
         if (Direct is not { } direct || agent is null) return [];
         if (!agent.ConfiguredModels.Any())
@@ -44,11 +44,12 @@ public sealed partial class MainWindow
             return model is not null && _directModels.FirstOrDefault(candidate => candidate.Id == model.Id) is { } preferred
                 ? direct.Routes(new[] { preferred }) : direct.Routes(_directModels);
         }
-        return direct.Routes(AgentChatRoute.GatewayModels(agent, _directModels, null));
+        return direct.Routes(AgentChatRoute.GatewayModels(agent, _directModels, null, useCatalogTypes));
     }
 
     private CatalogItem? DirectAgentModel(AppAgentDefinition? agent, ChatProtocol protocol) =>
-        Direct is { } direct ? AgentChatRoute.DirectModel(agent, _directModels.Where(model => direct.Supports(model, protocol)), SelectedModelChatItem()) : null;
+        Direct is { } direct ? AgentChatRoute.DirectModel(agent, _directModels.Where(model => direct.Supports(model, protocol)),
+            SelectedModelChatItem(), useCatalogTypes: LocalChatAgent is not null) : null;
 
     private bool CanChatOn(ChatTarget? target) => target == ChatTarget.Direct ? Direct is not null : ChatApi(target) is not null;
 

@@ -271,7 +271,8 @@ public sealed partial class MainWindow : Window
             menu.IsEnabled = CanChangeConnection;
             if (_edition.OffersGateway) AddServiceGroup(ChatTarget.Gateway);
             if (_agentMode && _edition.OffersAgents) AddServiceGroup(ChatTarget.Agents);
-            if (Direct is not null) AddRouteGroup(ChatTarget.Direct, _agentMode ? DirectRoutesForAgent(SelectedAgentDefinition) : DirectRoutesForModels());
+            if (Direct is not null) AddRouteGroup(ChatTarget.Direct, _agentMode
+                ? DirectRoutesForAgent(SelectedAgentDefinition, useCatalogTypes: LocalChatAgent is not null) : DirectRoutesForModels());
             if (_edition.Gateway is not null && (ActiveChatRoute?.Target == ChatTarget.Gateway || _agentMode && ActiveChatRoute?.Target != ChatTarget.Direct))
                 AddDecisions();
         }
@@ -412,7 +413,8 @@ public sealed partial class MainWindow : Window
     private void SelectRoute(ChatTarget target, ChatProtocol route)
     {
         if (!CanChangeConnection || !CanChatOn(target) || target == ChatTarget.Agents && !CanUseHostedRoute) return;
-        if (target == ChatTarget.Direct && !(_agentMode ? DirectRoutesForAgent(SelectedAgentDefinition) : DirectRoutesForModels()).Contains(route)) return;
+        if (target == ChatTarget.Direct && !(_agentMode
+            ? DirectRoutesForAgent(SelectedAgentDefinition, useCatalogTypes: LocalChatAgent is not null) : DirectRoutesForModels()).Contains(route)) return;
         if (_agentMode) _requestedAgentRoute = new(target, route);
         else
         {
