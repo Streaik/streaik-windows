@@ -134,7 +134,7 @@ internal static class ReplyMarkdown
                 case LinkInline link:
                     // Image alt text only. Do not resolve the image URL or create an Image control.
                     Span label = !link.IsImage && WebLink(link.Url) is { } uri ? new Hyperlink { NavigateUri = uri } : new Span();
-                    if (link.IsImage && link.FirstChild is null) label.Inlines.Add(new Run { Text = "[Image]" });
+                    if (link.IsImage && link.FirstChild is null) label.Inlines.Add(new Run { Text = L.Text("Image") });
                     else AddInlines(link, label.Inlines, depth + 1);
                     return label;
                 case AutolinkInline auto:

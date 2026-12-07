@@ -40,17 +40,17 @@ internal sealed partial class AnthropicChatSettingsForm
                     row.Panel.Children.Add(actions);
                     var up = row.Button("Move up", () => Move(index, index - 1), actions);
                     up.IsEnabled = index > 0;
-                    AutomationProperties.SetName(up, $"Move context edit {index + 1} up");
+                    AutomationProperties.SetName(up, L.Text("MoveContextEditUp", (index + 1)));
                     var down = row.Button("Move down", () => Move(index, index + 1), actions);
                     down.IsEnabled = index + 1 < entries.Count;
-                    AutomationProperties.SetName(down, $"Move context edit {index + 1} down");
+                    AutomationProperties.SetName(down, L.Text("MoveContextEditDown", (index + 1)));
                     var remove = row.Button("Remove edit", () => Change(() =>
                     {
                         entries.RemoveAt(index);
                         if (entries.Count == 0) context.Write(null);
                         revision++;
                     }), actions);
-                    AutomationProperties.SetName(remove, $"Remove context edit {index + 1}");
+                    AutomationProperties.SetName(remove, L.Text("RemoveContextEdit", (index + 1)));
                 });
             }
 

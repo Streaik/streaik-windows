@@ -85,7 +85,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(view.Timestamp, 3);
             view.Timestamp.Margin = new(8, 0, 0, 0);
         }
-        var label = BodyText(ReplyIdentity.DisplayModelId(view.Target, view.Model, view.Provider, false) ?? "Assistant");
+        var label = BodyText(ReplyIdentity.DisplayModelId(view.Target, view.Model, view.Provider, false) ?? L.Text("Assistant"));
         label.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
         label.VerticalAlignment = VerticalAlignment.Center;
         label.TextWrapping = TextWrapping.NoWrap;
@@ -174,7 +174,7 @@ public sealed partial class MainWindow
 
     private Button MessageCopyButton(string subject, Func<string?> text)
     {
-        var button = IconButton($"Copy {subject}", Icon.Copy, (sender, _) =>
+        var button = IconButton(L.Ref("Copy", subject), Icon.Copy, (sender, _) =>
         {
             if (text() is not { Length: > 0 } value) return;
             try
@@ -182,11 +182,11 @@ public sealed partial class MainWindow
                 var data = new DataPackage();
                 data.SetText(value);
                 Clipboard.SetContent(data);
-                ToolTipService.SetToolTip((Button)sender, $"Copied {subject}");
-                AutomationProperties.SetItemStatus((Button)sender, "Copied");
+                ToolTipService.SetToolTip((Button)sender, L.Text("Copied0cdbd", subject));
+                AutomationProperties.SetItemStatus((Button)sender, L.Text("Copied"));
             }
             catch (Exception error) when (error is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
-            { SetStatus($"Windows could not copy the {subject}."); }
+            { SetStatus(L.Text("WindowsCouldNotCopyThe", subject)); }
         });
         button.Width = 36;
         button.Height = 32;
@@ -206,10 +206,10 @@ public sealed partial class MainWindow
             if (details.Count != 0) label += $" ({string.Join(" · ", details)})";
             AddBadge(Icon.NumberSymbol, label, $"{tokens:N0}");
         }
-        if (usage.Cost is { } cost) AddBadge(Icon.Money, "Estimated cost. Actual costs may vary.", $"{cost:0.00######}");
+        if (usage.Cost is { } cost) AddBadge(Icon.Money, L.Text("EstimatedCostActualCostsMayVary"), $"{cost:0.00######}");
         if (!_preferences.ShowMetrics) return;
-        if (usage.TimeToFirstToken is { } ttft) AddBadge(Icon.Timer, "Time to first token", $"{ttft:0.##} s");
-        if (usage.TokensPerSecond is { } tps) AddBadge(Icon.TopSpeed, "Tokens per second", $"{tps:N0} tok/s");
+        if (usage.TimeToFirstToken is { } ttft) AddBadge(Icon.Timer, L.Text("TimeToFirstToken"), $"{ttft:0.##} s");
+        if (usage.TokensPerSecond is { } tps) AddBadge(Icon.TopSpeed, L.Text("TokensPerSecond"), $"{tps:N0} tok/s");
 
         void AddBadge(Icon icon, string label, string text)
         {

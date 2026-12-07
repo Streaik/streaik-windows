@@ -101,9 +101,9 @@ public sealed partial class MainWindow
         var pickerBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 8, 12, 8), Spacing = 4 };
         var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var model = new DropDownButton { MaxWidth = 310, Content = modelCaption };
-        AutomationProperties.SetName(model, "Select image model");
-        var resetModel = new Button { Content = "Use app default" };
-        var clearModel = IconButton("Clear image model selection", Icon.Dismiss);
+        model.Localize(AutomationProperties.NameProperty, "SelectImageModel");
+        var resetModel = new Button().Localize(ContentControl.ContentProperty, "UseAppDefault");
+        var clearModel = IconButton(L.Ref("ClearImageModelSelection"), Icon.Dismiss);
         clearModel.VerticalAlignment = VerticalAlignment.Center;
         pickerBar.Children.Add(model);
         pickerBar.Children.Add(clearModel);
@@ -114,10 +114,10 @@ public sealed partial class MainWindow
         var attachments = new StackPanel { Spacing = 4 };
         var removeButtons = new List<Button>();
         panel.Children.Add(attachments);
-        var prompt = new TextBox { PlaceholderText = "Describe a new image", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
-            MinHeight = 70, MaxHeight = 170, Text = _imagePrompt };
-        AutomationProperties.SetName(prompt, "Image prompt");
-        AutomationProperties.SetHelpText(prompt, "Enter generates images. Shift+Enter starts a new line.");
+        var prompt = new TextBox {  AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            MinHeight = 70, MaxHeight = 170, Text = _imagePrompt }.Localize(TextBox.PlaceholderTextProperty, "DescribeANewImage");
+        prompt.Localize(AutomationProperties.NameProperty, "ImagePrompt");
+        prompt.Localize(AutomationProperties.HelpTextProperty, "EnterGeneratesImagesShiftEnterStartsANewLine");
         var composing = false;
         prompt.TextCompositionStarted += (_, _) => composing = true;
         prompt.TextCompositionEnded += (_, _) => composing = false;
@@ -126,16 +126,16 @@ public sealed partial class MainWindow
 
         var toolbar = new Grid();
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        var add = IconButton("Add attachments", Icon.Add);
+        var add = IconButton(L.Ref("AddAttachments"), Icon.Add);
         add.Flyout = BuildComposerAttachmentFlyout(AddImageFilesAsync, AddImageLinkAsync);
         left.Children.Add(add);
-        var settings = IconButton("Image settings", Icon.Settings, async (_, _) => await ShowImageSettingsAsync());
+        var settings = IconButton(L.Ref("ImageSettings"), Icon.Settings, async (_, _) => await ShowImageSettingsAsync());
         left.Children.Add(settings);
         toolbar.Children.Add(left);
-        var send = IconButton("Generate images", Icon.Send, async (_, _) => await GenerateImagesAsync());
+        var send = IconButton(L.Ref("GenerateImages"), Icon.Send, async (_, _) => await GenerateImagesAsync());
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         send.HorizontalAlignment = HorizontalAlignment.Right;
-        var stop = IconButton("Stop image generation", Icon.Stop);
+        var stop = IconButton(L.Ref("StopImageGeneration"), Icon.Stop);
         stop.HorizontalAlignment = HorizontalAlignment.Right;
         toolbar.Children.Add(send);
         toolbar.Children.Add(stop);
@@ -158,11 +158,11 @@ public sealed partial class MainWindow
         var libraryHeader = new Grid { ColumnSpacing = 12, Margin = new(0, 12, 0, 0) };
         libraryHeader.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         libraryHeader.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var libraryTitle = SettingsHeading("My images");
+        var libraryTitle = SettingsHeading(L.Text("MyImages"));
         libraryTitle.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(libraryTitle, AutomationHeadingLevel.Level2);
         libraryHeader.Children.Add(libraryTitle);
-        var folder = IconButton("Open images folder", Icon.FolderOpen, async (_, _) => await OpenImageFolderAsync());
+        var folder = IconButton(L.Ref("OpenImagesFolder"), Icon.FolderOpen, async (_, _) => await OpenImageFolderAsync());
         Grid.SetColumn(folder, 1);
         libraryHeader.Children.Add(folder);
         panel.Children.Add(libraryHeader);
@@ -187,7 +187,7 @@ public sealed partial class MainWindow
         {
             if (args.InRecycleQueue || args.Item is not ImageGalleryItem item) return;
             args.ItemContainer.IsEnabled = !item.Pending;
-            AutomationProperties.SetName(args.ItemContainer, item.Pending ? "Generating image" : $"Open generated image preview · {item.Model}");
+            AutomationProperties.SetName(args.ItemContainer, item.Pending ? L.Text("GeneratingImage") : L.Text("OpenGeneratedImagePreview", item.Model));
         };
         gallery.ItemClick += async (_, args) =>
         {
@@ -196,7 +196,7 @@ public sealed partial class MainWindow
         Place(page, CenterColumn(gallery, 940), 1);
         clearModel.Click += (_, _) => SetSelection([]);
         resetModel.Click += (_, _) => SetSelection(null);
-        model.Flyout = ChatPicker("Search image models", () => ImageModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
+        model.Flyout = ChatPicker(L.Text("SearchImageModels"), () => ImageModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
             () => ImageModelChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
             {
                 if (!CanChangeConnection || _page != "images") return;
@@ -241,7 +241,7 @@ public sealed partial class MainWindow
             var (candidates, issue) = ImageModelSelection.Eligible(choices, route, CurrentImageDraft(), _imagePreferences.Settings);
             var hasModels = ImageModels.Any();
             var available = _edition.Gateway is not null && !_connecting;
-            var caption = choices.Length == 0 ? "Select image model" : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
+            var caption = choices.Length == 0 ? L.Text("SelectImageModel") : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
             modelCaption.Text = caption;
             AutomationProperties.SetHelpText(model, caption);
             ToolTipService.SetToolTip(model, $"{caption}\n/{route.Path()} · Change in Account → Route");
@@ -263,8 +263,8 @@ public sealed partial class MainWindow
             folder.IsEnabled = _imageLibrary is not null && !_connecting;
             libraryNotice.Message = _imageLibraryError ?? "";
             libraryNotice.IsOpen = _imageLibraryError is not null;
-            empty.Text = _loadingImageLibrary ? "Loading saved images…" : _edition.Profile is null ? "Sign in to view your saved images."
-                : "Generated images are saved here automatically.";
+            empty.Text = _loadingImageLibrary ? L.Text("LoadingSavedImages") : _edition.Profile is null ? L.Text("SignInToViewYourSavedImages")
+                : L.Text("GeneratedImagesAreSavedHereAutomatically");
             empty.Visibility = _imageGallery.Count == 0 && _imageLibraryError is null ? Visibility.Visible : Visibility.Collapsed;
             var message = _imageError ?? (_connecting ? "Connecting to the Gateway…" : !available ? "Connect to a Gateway to generate images."
                 : !hasModels ? "No image models are available. Connect an image-capable provider." : issue);
@@ -293,7 +293,7 @@ public sealed partial class MainWindow
                 name.VerticalAlignment = VerticalAlignment.Center;
                 ToolTipService.SetToolTip(name, reference.Name);
                 row.Children.Add(name);
-                var remove = IconButton($"Remove {reference.Name}", Icon.Dismiss, (_, _) =>
+                var remove = IconButton(L.Ref("Remove", reference.Name), Icon.Dismiss, (_, _) =>
                 {
                     if (!CanEditImageDraft) return;
                     _imageReferences.Remove(reference);
@@ -481,19 +481,19 @@ public sealed partial class MainWindow
     {
         if (!CanAddImageReferences || !CanShowSettings || Shell.XamlRoot is not { } root) return;
         var profile = _edition.Profile;
-        var url = new TextBox { Header = "URL", PlaceholderText = "https://example.com/image.png", MaxLength = 4096 };
+        var url = new TextBox {  PlaceholderText = "https://example.com/image.png", MaxLength = 4096 }.Localize(TextBox.HeaderProperty, "URL");
         var note = Caption("");
         AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(url);
         body.Children.Add(note);
-        var dialog = new ContentDialog { XamlRoot = root, RequestedTheme = Shell.RequestedTheme, Title = "Add image link", Content = body,
-            PrimaryButtonText = "Add", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        var dialog = new ContentDialog { XamlRoot = root, RequestedTheme = Shell.RequestedTheme,  Content = body,
+              DefaultButton = ContentDialogButton.Primary }.Localize(ContentDialog.CloseButtonTextProperty, "Cancel").Localize(ContentDialog.PrimaryButtonTextProperty, "Add").Localize(ContentDialog.TitleProperty, "AddLink");
         ImageLink? reference = null;
         dialog.PrimaryButtonClick += (_, args) =>
         {
             args.Cancel = !ImageLink.TryParse(url.Text, out reference);
-            if (args.Cancel) note.Text = "Enter an HTTP or HTTPS URL without credentials.";
+            if (args.Cancel) note.Text = L.Text("EnterAnHTTPOrHTTPSURLWithoutCredentials");
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary || reference is null || !CanAddImageReferences || _edition.Profile != profile) return;
         _imageReferences.Add(reference);
@@ -533,13 +533,13 @@ public sealed partial class MainWindow
         var profile = _edition.Profile;
         var preview = await item.LoadSourceAsync(1600, autoplay: true);
         if (!CanShowSettings || _page != "images" || _edition.Profile != profile) return;
-        FrameworkElement body = preview is null ? BodyText("Windows couldn’t preview this image.")
+        FrameworkElement body = preview is null ? BodyText(L.Ref("WindowsCouldntPreviewThisImage"))
             : new Image { Source = preview, Stretch = Stretch.Uniform };
-        AutomationProperties.SetName(body, $"Generated image · {item.Model}");
+        AutomationProperties.SetName(body, L.Text("GeneratedImage", item.Model));
         var save = false;
-        await ShowSettingsDialogAsync("Image preview", body, 720, preview is null ? 80 : 570, dialog =>
+        await ShowSettingsDialogAsync(L.Text("ImagePreview"), body, 720, preview is null ? 80 : 570, dialog =>
         {
-            dialog.PrimaryButtonText = "Save image…";
+            dialog.PrimaryButtonText = L.Text("SaveImage");
             dialog.PrimaryButtonClick += (_, _) => save = true;
         });
         if (save && !_closed && _edition.Profile == profile) await SaveImageAsync(item);

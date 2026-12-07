@@ -31,15 +31,15 @@ public sealed partial class MainWindow
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         heading.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(heading);
-        var search = new TextBox { PlaceholderText = "Search...", MinWidth = 0 };
-        AutomationProperties.SetName(search, "Search skills");
-        var add = IconButton("Add skill", Icon.Add);
+        var search = new TextBox {  MinWidth = 0 }.Localize(TextBox.PlaceholderTextProperty, "Search6d7a3");
+        search.Localize(AutomationProperties.NameProperty, "SearchSkills");
+        var add = IconButton(L.Ref("AddSkill"), Icon.Add);
         add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         Grid.SetColumn(add, 1);
         header.Children.Add(add);
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
-        var create = new MenuFlyoutItem { Text = "New", Icon = FluentIconOf(Icon.Add) };
-        var import = new MenuFlyoutItem { Text = "Import…", Icon = new SymbolIcon(Symbol.OpenFile) };
+        var create = new MenuFlyoutItem {  Icon = FluentIconOf(Icon.Add) }.Localize(MenuFlyoutItem.TextProperty, "New");
+        var import = new MenuFlyoutItem {  Icon = new SymbolIcon(Symbol.OpenFile) }.Localize(MenuFlyoutItem.TextProperty, "Import");
         menu.Items.Add(create);
         menu.Items.Add(import);
         add.Flyout = menu;
@@ -78,7 +78,7 @@ public sealed partial class MainWindow
         string? cursor = null;
         string? centralError = null;
 
-        var tabs = FilterTabs("Skill sources", SourceTabs);
+        var tabs = FilterTabs(L.Ref("SkillSources"), SourceTabs);
         Place(page, header, 0);
         Place(page, search, 1);
         Place(page, tabs, 2);
@@ -318,14 +318,14 @@ public sealed partial class MainWindow
                 && !(showCentral && centralError is not null) && !waitingForCentral && (source != "central" || gateway is not null);
             SetStatusText(empty, !showEmpty ? null : query.Length > 0 ? "No skills match your search." : source switch
             {
-                "local" => "No local skills yet.", "central" => "No central skills found.", _ => "No skills found."
+                "local" => L.Text("NoLocalSkillsYet"), "central" => "No central skills found.", _ => L.Text("NoSkillsFound")
             });
             status.Visibility = new[] { importStatus, localStatus, centralStatus, empty }.Any(text => text.Visibility == Visibility.Visible)
                 ? Visibility.Visible : Visibility.Collapsed;
             more.Visibility = showCentral && gateway is not null && (cursor is not null || centralError is not null)
                 ? Visibility.Visible : Visibility.Collapsed;
             more.IsEnabled = pending is null;
-            more.Content = centralError is null ? "Load more" : "Retry";
+            more.Content = centralError is null ? L.Text("LoadMore") : L.Text("Retry");
             if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);
         }
     }

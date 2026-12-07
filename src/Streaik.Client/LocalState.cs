@@ -21,6 +21,8 @@ public sealed record ChatSkillPreferences(SkillExecution Execution = SkillExecut
 public sealed class Preferences
 {
     public string Theme { get; set; } = "System";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Language { get; set; }
     // Use the legacy switch only until a source is selected explicitly.
     public bool UseBundledRuntimes { get; set; } = true;
     public BundleRuntimeSource? BundleRuntime { get; set; }

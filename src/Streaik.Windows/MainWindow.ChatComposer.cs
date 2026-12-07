@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         _composerMeta.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _composerMeta.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _contextBadges = new StackPanel { Name = "ChatContextBadges", Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(_contextBadges, "Active chat context");
+        _contextBadges.Localize(AutomationProperties.NameProperty, "ActiveChatContext");
         foreach (var plugin in LocalPlugins.All)
         {
             var (badge, _) = ContextBadge(plugin.Label, Icon.Wrench, () =>
@@ -52,7 +52,7 @@ public sealed partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         _contextMeter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         _contextBar = new ProgressBar { Width = 60, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(_contextBar, "Context window");
+        _contextBar.Localize(AutomationProperties.NameProperty, "ContextWindow");
         _contextCount = Caption("");
         AutomationProperties.SetAccessibilityView(_contextCount, AccessibilityView.Raw);
         _contextMeter.Children.Add(_contextBar);
@@ -65,7 +65,7 @@ public sealed partial class MainWindow
         cost.Children.Add(_costCaption);
         _conversationCost = new Border { Name = "ConversationCost", Child = cost, VerticalAlignment = VerticalAlignment.Center,
             Style = (Style)Application.Current.Resources["ChatBadgeStyle"] };
-        ToolTipService.SetToolTip(_conversationCost, "Conversation cost · estimated from reported prices");
+        _conversationCost.Localize(ToolTipService.ToolTipProperty, "ConversationCostEstimatedFromReportedPrices");
         _composerUsage.Children.Add(_conversationCost);
         Grid.SetColumn(_composerUsage, 1);
         _composerMeta.Children.Add(_composerUsage);
@@ -204,7 +204,7 @@ public sealed partial class MainWindow
         if (usage.Cost is { } cost)
         {
             _costCaption.Text = $"{cost:0.00######}";
-            AutomationProperties.SetName(_costCaption, $"Conversation cost: {_costCaption.Text}");
+            AutomationProperties.SetName(_costCaption, L.Text("ConversationCost", _costCaption.Text));
             _conversationCost.Visibility = Visibility.Visible;
         }
         else _conversationCost.Visibility = Visibility.Collapsed;

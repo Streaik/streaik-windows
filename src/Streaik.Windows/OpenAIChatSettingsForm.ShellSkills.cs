@@ -22,12 +22,12 @@ internal sealed partial class OpenAIChatSettingsForm
         var loading = false;
         var loadError = false;
         var updating = false;
-        var select = new ComboBox { Header = "Shell skills", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var select = new ComboBox {  HorizontalAlignment = HorizontalAlignment.Stretch }.Localize(ComboBox.HeaderProperty, "ShellSkills");
         var status = fields.Note("");
         status.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetName(select, "Shell skills");
+        select.Localize(AutomationProperties.NameProperty, "ShellSkills");
         fields.Panel.Children.Add(select);
-        var retry = new Button { Content = "Retry skills catalog", Visibility = Visibility.Collapsed };
+        var retry = new Button {  Visibility = Visibility.Collapsed }.Localize(ContentControl.ContentProperty, "RetrySkillsCatalog");
         fields.Panel.Children.Add(retry);
         var lists = new StackPanel { Spacing = 8 };
         fields.Panel.Children.Add(lists);
@@ -159,9 +159,9 @@ internal sealed partial class OpenAIChatSettingsForm
             select.DisplayMemberPath = nameof(SkillOption.Name);
             select.SelectedIndex = -1;
             select.IsEnabled = adding is null && available.Length != 0;
-            select.PlaceholderText = adding is not null ? "Adding skill…" : available.Length != 0 ? "Select a skill" : loading ? "Loading skills…" : "No more skills";
+            select.PlaceholderText = adding is not null ? L.Text("AddingSkill") : available.Length != 0 ? L.Text("SelectASkill") : loading ? L.Text("LoadingSkills") : L.Text("NoMoreSkills");
             updating = false;
-            status.Text = message ?? (loadError && !loading ? "Could not load all skills." : "");
+            status.Text = message ?? (loadError && !loading ? L.Text("CouldNotLoadAllSkills") : "");
             status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             retry.Visibility = loadError && !loading ? Visibility.Visible : Visibility.Collapsed;
             lists.Children.Clear();
@@ -172,7 +172,7 @@ internal sealed partial class OpenAIChatSettingsForm
                 var label = options.Values.FirstOrDefault(option => option.Key == key)?.Name ?? Text(item, "name") ?? Text(item, "skill_id") ?? "Skill";
                 var row = new StackPanel { Spacing = 4 };
                 row.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap });
-                var remove = fields.Button("Remove", () =>
+                var remove = fields.Button(L.Text("Removee9639"), () =>
                 {
                     Change(() =>
                     {

@@ -10,12 +10,12 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow : Window
 {
-    private sealed record Destination(string Id, string Label, Icon Icon);
+    private sealed record Destination(string Id, string LabelKey, Icon Icon);
     private static readonly Destination[] MainPages =
     [new("images", "Images", Icon.Image), new("videos", "Videos", Icon.Video),
         new("transcriptions", "Transcriptions", Icon.Mic), new("speech", "Speech", Icon.Speaker2),
         new("agents", "Agents", Icon.Bot),
-        new("skills", "Skills", SkillsIcon), new("mcp", "Model Context", Icon.Wrench)];
+        new("skills", "Skills", SkillsIcon), new("mcp", "ModelContext", Icon.Wrench)];
     private static readonly Destination[] MorePages =
     [new("models", "Models", Icon.Box), new("providers", "Providers", Icon.Building), new("files", "Files", Icon.Folder), new("plugins", "Plugins", Icon.PlugConnected)];
 
@@ -35,14 +35,22 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
-        InitializeComponent();
-        Title = HistoryTitle.Text = App.DisplayName;
         var profileDirectory = App.ExecutableName == "Streaik.Windows" ? Edition.Id : Path.Combine(Edition.Id, App.ExecutableName);
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Streaik", "Windows", profileDirectory);
         _state = new(directory);
         _mcpLibrary = new(directory);
+        var unreadableSettings = false;
         try { _preferences = _state.ReadPreferences(); }
-        catch (IOException) { _preferences = new(); _status = "Windows could not read the local settings."; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _preferences = new(); unreadableSettings = true; }
+        L.Use(_preferences.Language);
+        InitializeComponent();
+        Shell.Language = L.Language;
+        MainNavigation.Localize(AutomationProperties.NameProperty, "MainNavigation");
+        Account.Localize(AutomationProperties.NameProperty, "AccountMenu");
+        HistorySearchButton.Localize(AutomationProperties.NameProperty, "SearchChats").Localize(ToolTipService.ToolTipProperty, "SearchChats");
+        HistorySearch.Localize(AutomationProperties.NameProperty, "SearchChats").Localize(TextBox.PlaceholderTextProperty, "SearchChats");
+        Title = HistoryTitle.Text = App.DisplayName;
+        if (unreadableSettings) SetStatus(L.Ref("ReadLocalSettingsFailed"));
         _preferences.PinnedPages ??= [];
         if (!Enum.IsDefined(_preferences.GatewayProtocol)) _preferences.GatewayProtocol = ChatProtocol.ApiChat;
         if (_preferences.DirectProtocol is not (ChatProtocol.Responses or ChatProtocol.Messages or ChatProtocol.ChatCompletions)) _preferences.DirectProtocol = null;
@@ -92,7 +100,7 @@ public sealed partial class MainWindow : Window
         ClearChatAgentDetails();
         RefreshChatControls();
         var previousProfile = _edition.Profile;
-        SetStatus("Connecting…");
+        SetStatus(L.Ref("Connecting"));
         _refreshSettingsConnectionActions?.Invoke();
         _models = _agents = _directModels = [];
         _refreshProviderAvailability?.Invoke();
@@ -111,14 +119,22 @@ public sealed partial class MainWindow : Window
             }));
 #if STREAIK_BYOK
             var directError = await directTask;
-            SetStatus(!_edition.KeyProviders.Any() ? "Add a provider key in Settings → API keys to start chatting."
-                : ActiveChatRoute?.Target == ChatTarget.Direct && _directModels.Count == 0 ? directError ?? "No Direct models found for the configured provider keys."
-                : runtimeError ?? (_edition.Gateway is not null && _models.Count == 0 ? "The Gateway returned no models. Check your provider keys."
-                    : _edition.OffersGateway && _edition.SelectedRoute(ChatTarget.Gateway) == InferenceRoute.None && Direct is null ? "Choose a Gateway source from the Route menu."
-                    : ""));
+            if (!_edition.KeyProviders.Any()) SetStatus(L.Ref("AddAProviderKeyInSettingsAPIKeysToStartChatting"));
+            else if (ActiveChatRoute?.Target == ChatTarget.Direct && _directModels.Count == 0)
+            {
+                if (directError is not null) SetStatus(directError);
+                else SetStatus(L.Ref("NoDirectModelsFoundForTheConfiguredProviderKeys"));
+            }
+            else if (runtimeError is not null) SetStatus(runtimeError);
+            else if (_edition.Gateway is not null && _models.Count == 0) SetStatus(L.Ref("TheGatewayReturnedNoModelsCheckYourProviderKeys"));
+            else if (_edition.OffersGateway && _edition.SelectedRoute(ChatTarget.Gateway) == InferenceRoute.None && Direct is null)
+                SetStatus(L.Ref("ChooseAGatewaySourceFromTheRouteMenu"));
+            else SetStatus("");
 #else
-            SetStatus(runtimeError ?? (_edition.Profile is null ? "Sign in with Microsoft to start chatting."
-                : _models.Count == 0 ? "The remote Gateway returned no models." : ""));
+            if (runtimeError is not null) SetStatus(runtimeError);
+            else if (_edition.Profile is null) SetStatus(L.Ref("SignInWithMicrosoftToStartChatting"));
+            else if (_models.Count == 0) SetStatus(L.Ref("TheRemoteGatewayReturnedNoModels"));
+            else SetStatus("");
 #endif
         }
         catch (Exception error) when (!_closed) { SetStatus(Problem(error)); }
@@ -175,14 +191,14 @@ public sealed partial class MainWindow : Window
     private void RenderRail()
     {
         Rail.Children.Clear();
-        Rail.Children.Add(IconButton("Toggle chat history", Icon.PanelLeft, (_, _) =>
+        Rail.Children.Add(IconButton(L.Ref("ToggleChatHistory"), Icon.PanelLeft, (_, _) =>
         {
             var open = !Layout.IsPaneOpen;
             Layout.IsPaneOpen = open;
             _preferences.ShowHistory = open;
             SavePreferences();
         }));
-        Rail.Children.Add(IconButton("New chat", Icon.Compose, (_, _) =>
+        Rail.Children.Add(IconButton(L.Ref("NewChat"), Icon.Compose, (_, _) =>
         {
             if (_turn is not null) { ShowPage("chat"); return; }
             ResetConversation();
@@ -191,14 +207,14 @@ public sealed partial class MainWindow : Window
         }));
         foreach (var page in MainPages) Rail.Children.Add(PageButton(page));
 
-        var more = IconButton("More pages", Icon.MoreHorizontal);
+        var more = IconButton(L.Ref("MorePages"), Icon.MoreHorizontal);
         var menu = new MenuFlyout();
         foreach (var page in MorePages)
         {
-            var group = new MenuFlyoutSubItem { Text = page.Label, Icon = FluentIconOf(page.Icon) };
-            group.Items.Add(MenuItem("Open", () => ShowPage(page.Id)));
+            var group = new MenuFlyoutSubItem { Icon = FluentIconOf(page.Icon) }.Localize(MenuFlyoutSubItem.TextProperty, page.LabelKey);
+            group.Items.Add(MenuItem(L.Ref("Open"), () => ShowPage(page.Id)));
             var isPinned = _preferences.PinnedPages.Contains(page.Id);
-            group.Items.Add(MenuItem(isPinned ? "Unpin" : "Pin", () =>
+            group.Items.Add(MenuItem(L.Ref(isPinned ? "Unpin" : "Pin"), () =>
             {
                 if (!_preferences.PinnedPages.Add(page.Id)) _preferences.PinnedPages.Remove(page.Id);
                 SavePreferences();
@@ -214,11 +230,11 @@ public sealed partial class MainWindow : Window
 
     private Button PageButton(Destination page)
     {
-        var button = IconButton(page.Label, page.Icon, (_, _) => ShowPage(page.Id));
+        var button = IconButton(L.Ref(page.LabelKey), page.Icon, (_, _) => ShowPage(page.Id));
         if (page.Id == _page)
         {
             button.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-            AutomationProperties.SetItemStatus(button, "Current page");
+            button.Localize(AutomationProperties.ItemStatusProperty, "CurrentPage");
         }
         return button;
     }
@@ -231,15 +247,15 @@ public sealed partial class MainWindow : Window
         menu.Opening += (_, _) =>
         {
             menu.Items.Clear();
-            var settings = new MenuFlyoutItem { Text = "Settings", Icon = FluentIconOf(Icon.Settings) };
+            var settings = new MenuFlyoutItem {  Icon = FluentIconOf(Icon.Settings) }.Localize(MenuFlyoutItem.TextProperty, "Settings");
             settings.Click += async (_, _) => await ShowUserSettingsAsync();
             menu.Items.Add(settings);
             if (ProviderMenu() is { } providers) menu.Items.Add(providers);
             else if (_page is "models" or "transcriptions" or "speech")
-                menu.Items.Add(MenuItem("Providers", () => ShowPage("providers")));
+                menu.Items.Add(MenuItem(L.Ref("Providers"), () => ShowPage("providers")));
             if (RouteMenu() is { } routes) menu.Items.Add(routes);
 #if !STREAIK_BYOK
-            var sign = new MenuFlyoutItem { Text = _edition.Profile is null ? "Sign in with Microsoft" : "Log out", IsEnabled = CanChangeConnection };
+            var sign = new MenuFlyoutItem { Text = _edition.Profile is null ? L.Text("SignInWithMicrosoft") : L.Text("LogOut"), IsEnabled = CanChangeConnection };
             sign.Click += async (_, _) => await ConnectAsync(_edition.Profile is null ? _edition.SignInAsync : _ => _edition.SignOutAsync());
             menu.Items.Add(sign);
 #endif
@@ -249,7 +265,7 @@ public sealed partial class MainWindow : Window
 
     private MenuFlyoutSubItem? RouteMenu()
     {
-        var menu = new MenuFlyoutSubItem { Text = "Route", IsEnabled = _turn is null && !_connecting };
+        var menu = new MenuFlyoutSubItem {  IsEnabled = _turn is null && !_connecting }.Localize(MenuFlyoutSubItem.TextProperty, "Route");
         if (_page == "chat")
         {
             menu.IsEnabled = CanChangeConnection;
@@ -264,7 +280,7 @@ public sealed partial class MainWindow : Window
             if (!_edition.OffersGateway) return null;
             menu.IsEnabled = CanChangeConnection;
 #if STREAIK_BUNDLED
-            var group = new MenuFlyoutSubItem { Text = "Gateway" };
+            var group = new MenuFlyoutSubItem().Localize(MenuFlyoutSubItem.TextProperty, "Gateway");
             foreach (var source in ServiceRoutes(ChatTarget.Gateway).Where(_edition.Routes.Has))
             {
                 var branch = new MenuFlyoutSubItem { Text = SourceLabel(source), IsEnabled = _edition.RouteApi(source) is not null };
@@ -325,10 +341,10 @@ public sealed partial class MainWindow : Window
 
         void AddDecisions()
         {
-            var decisions = new MenuFlyoutSubItem { Text = "Decisions" };
+            var decisions = new MenuFlyoutSubItem().Localize(MenuFlyoutSubItem.TextProperty, "Decisions");
             foreach (var endpoint in new[] { DecisionEndpoint.Off, DecisionEndpoint.V1, DecisionEndpoint.Api })
             {
-                var item = new RadioMenuFlyoutItem { Text = endpoint == DecisionEndpoint.Off ? "Off" : endpoint.Path(),
+                var item = new RadioMenuFlyoutItem { Text = endpoint == DecisionEndpoint.Off ? L.Text("Off") : endpoint.Path(),
                     GroupName = "Decisions endpoint", IsChecked = _preferences.DecisionEndpoint == endpoint };
                 item.Click += (_, _) =>
                 {
@@ -456,16 +472,16 @@ public sealed partial class MainWindow : Window
         HistoryItems.Children.Clear();
         if (_edition.Profile is not { } profile)
         {
-            HistoryItems.Children.Add(BodyText("Sign in to see your chat history."));
+            HistoryItems.Children.Add(BodyText(L.Ref("SignInToSeeYourChatHistory")));
             return;
         }
         IReadOnlyList<Conversation> entries;
         try { entries = _state.History(profile, HistorySearch.Text); }
         catch (Exception e) { HistoryItems.Children.Add(BodyText(Problem(e))); return; }
-        if (entries.Count == 0) HistoryItems.Children.Add(BodyText("No conversations found."));
+        if (entries.Count == 0) HistoryItems.Children.Add(BodyText(L.Ref("NoConversationsFound")));
         foreach (var group in entries.GroupBy(c => c.Pinned))
         {
-            HistoryItems.Children.Add(new TextBlock { Text = group.Key ? "Pinned" : "Recent", Margin = new(4, 8, 0, 0) });
+            HistoryItems.Children.Add(new TextBlock { Margin = new(4, 8, 0, 0) }.Localize(TextBlock.TextProperty, group.Key ? "Pinned" : "Recent"));
             foreach (var entry in group)
             {
                 var text = new TextBlock { Text = entry.Title, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -484,11 +500,11 @@ public sealed partial class MainWindow : Window
                     ShowPage("chat");
                 };
                 var actions = new MenuFlyout();
-                actions.Items.Add(MenuItem(entry.Pinned ? "Unpin" : "Pin", () => ChangeHistory(profile, entry, false)));
-                var export = new MenuFlyoutItem { Text = "Export conversation…" };
+                actions.Items.Add(MenuItem(entry.Pinned ? L.Text("Unpin") : L.Text("Pin"), () => ChangeHistory(profile, entry, false)));
+                var export = new MenuFlyoutItem().Localize(MenuFlyoutItem.TextProperty, "ExportConversation");
                 export.Click += async (_, _) => await ExportConversationAsync(profile, entry.Id);
                 actions.Items.Add(export);
-                actions.Items.Add(MenuItem("Delete", () => ChangeHistory(profile, entry, true)));
+                actions.Items.Add(MenuItem(L.Ref("Deletef6fdb"), () => ChangeHistory(profile, entry, true)));
                 row.ContextFlyout = actions;
                 HistoryItems.Children.Add(row);
             }
@@ -502,8 +518,8 @@ public sealed partial class MainWindow : Window
         {
             if (delete)
             {
-                var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot, Title = "Delete conversation?", Content = entry.Title,
-                    PrimaryButtonText = "Delete", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+                var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot,  Content = entry.Title,
+                      DefaultButton = ContentDialogButton.Close }.Localize(ContentDialog.CloseButtonTextProperty, "Cancel").Localize(ContentDialog.PrimaryButtonTextProperty, "Deletef6fdb").Localize(ContentDialog.TitleProperty, "DeleteConversation");
                 if (await dialog.ShowAsync() != ContentDialogResult.Primary || !CanChangeConnection || _edition.Profile != profile) return;
                 if (_nameRequests.Remove(entry.Id, out var naming)) naming.Cancel();
                 _state.Delete(profile, entry.Id);
@@ -526,7 +542,7 @@ public sealed partial class MainWindow : Window
     private void SavePreferences()
     {
         try { _state.Save(_preferences); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus("Windows could not save the local settings."); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus(L.Text("SaveLocalSettingsFailed")); }
     }
 
     private void ApplyTheme()
@@ -566,4 +582,10 @@ public sealed partial class MainWindow : Window
     }
 
     private static TextBlock BodyText(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
+    private static TextBlock BodyText(LocalizedText text) => BodyText("").Localize(TextBlock.TextProperty, text);
+
+    internal static Button IconButton(LocalizedText label, Icon icon, RoutedEventHandler? onClick = null) => IconButton("", icon, onClick)
+        .Localize(AutomationProperties.NameProperty, label).Localize(ToolTipService.ToolTipProperty, label);
+
+    private static MenuFlyoutItem MenuItem(LocalizedText label, Action click) => MenuItem("", click).Localize(MenuFlyoutItem.TextProperty, label);
 }

@@ -32,7 +32,7 @@ public sealed partial class MainWindow
         var footer = new StackPanel { Spacing = 6 };
         var note = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false };
         footer.Children.Add(note);
-        var reset = new Button { Content = "Restore defaults" };
+        var reset = new Button().Localize(ContentControl.ContentProperty, "RestoreDefaults");
         reset.Click += (_, _) =>
         {
             edit = new(new(), null, null);
@@ -44,10 +44,10 @@ public sealed partial class MainWindow
         BuildSections();
 
         var save = false;
-        await ShowSettingsDialogAsync("Image settings", body, 520, 545, dialog =>
+        await ShowSettingsDialogAsync(L.Text("ImageSettings"), body, 520, 545, dialog =>
         {
-            dialog.CloseButtonText = "Cancel";
-            dialog.PrimaryButtonText = "Save";
+            dialog.CloseButtonText = L.Text("Cancel");
+            dialog.PrimaryButtonText = L.Text("Save");
             dialog.PrimaryButtonClick += (_, args) =>
             {
                 foreach (var read in edit.ReadFields)
@@ -94,13 +94,13 @@ public sealed partial class MainWindow
             else AddOpenAIImageFields(general, draft, route, models, Report);
 
             if (route != ImageRoute.Generations || draft.Mask is not null)
-                general.Children.Add(ImageFileField("Edit mask", () => draft.Mask, next => draft.Mask = next, Report,
+                general.Children.Add(ImageFileField(L.Text("EditMask"), () => draft.Mask, next => draft.Mask = next, Report,
                     canPick: route != ImageRoute.Generations, pngOnly: true));
 
-            if (tabs.Count > 1) sections.Content = TopSections("Image settings sections", tabs.ToArray());
+            if (tabs.Count > 1) sections.Content = TopSections(L.Text("ImageSettingsSections"), tabs.ToArray());
             else
             {
-                general.Children.Insert(0, SettingsHeading("General"));
+                general.Children.Insert(0, SettingsHeading(L.Text("General")));
                 sections.Content = SettingsScroll(general);
             }
         }
@@ -110,13 +110,13 @@ public sealed partial class MainWindow
     {
         var value = draft.Settings.Vercel;
         void Set(Func<VercelImageSettings, VercelImageSettings> change) => draft.Settings = draft.Settings with { Vercel = change(draft.Settings.Vercel) };
-        panel.Children.Add(ImageTextField(draft, "Image size", value.Size, size => Set(s => s with { Size = size }), "Default (e.g. 1024x1024)", ImageRoutes.ValidSize,
+        panel.Children.Add(ImageTextField(draft, L.Text("ImageSize"), value.Size, size => Set(s => s with { Size = size }), "Default (e.g. 1024x1024)", ImageRoutes.ValidSize,
             "Enter an image size like 1024x1024, auto, or leave it blank."));
-        panel.Children.Add(ImageTextField(draft, "Aspect ratio", value.AspectRatio, ratio => Set(s => s with { AspectRatio = ratio }), "Default (e.g. 16:9)", ImageRoutes.ValidAspectRatio,
+        panel.Children.Add(ImageTextField(draft, L.Text("AspectRatio"), value.AspectRatio, ratio => Set(s => s with { AspectRatio = ratio }), "Default (e.g. 16:9)", ImageRoutes.ValidAspectRatio,
             "Enter an aspect ratio like 16:9 or leave it blank."));
-        panel.Children.Add(ImageNumberField(draft, "Number of images", value.Count, 1, ImageRoutes.VercelLimit, count => Set(s => s with { Count = count ?? 1 }), required: true));
-        panel.Children.Add(ImageNumberField(draft, "Max images per call", value.MaxPerCall, 1, ImageRoutes.VercelLimit, count => Set(s => s with { MaxPerCall = count })));
-        panel.Children.Add(ImageNumberField(draft, "Seed", value.Seed, int.MinValue, int.MaxValue, seed => Set(s => s with { Seed = seed })));
+        panel.Children.Add(ImageNumberField(draft, L.Text("NumberOfImages"), value.Count, 1, ImageRoutes.VercelLimit, count => Set(s => s with { Count = count ?? 1 }), required: true));
+        panel.Children.Add(ImageNumberField(draft, L.Text("MaxImagesPerCall"), value.MaxPerCall, 1, ImageRoutes.VercelLimit, count => Set(s => s with { MaxPerCall = count })));
+        panel.Children.Add(ImageNumberField(draft, L.Text("Seed"), value.Seed, int.MinValue, int.MaxValue, seed => Set(s => s with { Seed = seed })));
     }
 
     private void AddOpenAIImageFields(StackPanel panel, ImageSettingsEdit draft, ImageRoute route, string[] models, Action<string> report)
@@ -126,9 +126,9 @@ public sealed partial class MainWindow
         {
             var native = draft.Settings.Native;
             void SetNative(Func<NativeImageSettings, NativeImageSettings> change) => draft.Settings = draft.Settings with { Native = change(draft.Settings.Native) };
-            panel.Children.Add(ImageTextField(draft, "Image size", native.Size, size => SetNative(s => s with { Size = size }), "Default (e.g. 1024x1024)", ImageRoutes.ValidSize,
+            panel.Children.Add(ImageTextField(draft, L.Text("ImageSize"), native.Size, size => SetNative(s => s with { Size = size }), "Default (e.g. 1024x1024)", ImageRoutes.ValidSize,
                 "Enter an image size like 1024x1024, auto, or leave it blank."));
-            panel.Children.Add(ImageNumberField(draft, "Number of images", native.Count, 1, ImageRoutes.NativeLimit, count => SetNative(s => s with { Count = count ?? 1 }), required: true));
+            panel.Children.Add(ImageNumberField(draft, L.Text("NumberOfImages"), native.Count, 1, ImageRoutes.NativeLimit, count => SetNative(s => s with { Count = count ?? 1 }), required: true));
         }
 
         void Set(Func<OpenAIImageSettings, OpenAIImageSettings> change) => draft.Settings = draft.Settings with { OpenAI = change(draft.Settings.OpenAI) };
@@ -139,38 +139,38 @@ public sealed partial class MainWindow
         if (models.Contains("openai/dall-e-3", StringComparer.Ordinal) && route != ImageRoute.Edits)
         {
             var shared = generalModels.Length > 0;
-            Choice(shared ? "DALL·E 3 quality" : "Quality", value.DallEQuality, ["standard", "hd"], (s, next) => s with { DallEQuality = next });
-            Choice(shared ? "DALL·E 3 style" : "Style", value.DallEStyle, ["vivid", "natural"], (s, next) => s with { DallEStyle = next });
+            Choice(shared ? "DALL·E 3 quality" : L.Text("Quality"), value.DallEQuality, ["standard", "hd"], (s, next) => s with { DallEQuality = next });
+            Choice(shared ? "DALL·E 3 style" : L.Text("Style"), value.DallEStyle, ["vivid", "natural"], (s, next) => s with { DallEStyle = next });
         }
         else if (route == ImageRoute.ApiImages && generalModels.Length == 0)
             panel.Children.Add(Caption("The selected OpenAI models use the General image settings."));
         if (models.Length != 0 && generalModels.Length == 0)
             return;
 
-        var format = ImageChoiceField(draft, "Output format", value.Format, ["png", "jpeg", "webp", "gif", "svg"], next => Set(s => s with { Format = next }));
+        var format = ImageChoiceField(draft, L.Text("OutputFormat"), value.Format, ["png", "jpeg", "webp", "gif", "svg"], next => Set(s => s with { Format = next }));
         panel.Children.Add(format);
         bool FormatIs(string name) => ChoiceValue(format) == name;
         bool Compressible() => FormatIs("jpeg") || FormatIs("webp");
-        Choice("Quality", value.Quality, ["auto", "low", "medium", "high", "xhigh", "max"], (s, next) => s with { Quality = next });
-        Choice("Background", value.Background, ["auto", "transparent", "opaque"], (s, next) => s with { Background = next });
-        Choice("Moderation", value.Moderation, ["auto", "low"], (s, next) => s with { Moderation = next });
-        Choice("Complexity", value.Complexity, ["low", "medium", "high"], (s, next) => s with { Complexity = next });
-        var compression = ImageNumberField(draft, "Output compression", value.Compression, 0, 100, next => Set(s => s with { Compression = next }), active: Compressible);
+        Choice(L.Text("Quality"), value.Quality, ["auto", "low", "medium", "high", "xhigh", "max"], (s, next) => s with { Quality = next });
+        Choice(L.Text("Background"), value.Background, ["auto", "transparent", "opaque"], (s, next) => s with { Background = next });
+        Choice(L.Text("Moderation"), value.Moderation, ["auto", "low"], (s, next) => s with { Moderation = next });
+        Choice(L.Text("Complexity"), value.Complexity, ["low", "medium", "high"], (s, next) => s with { Complexity = next });
+        var compression = ImageNumberField(draft, L.Text("OutputCompression"), value.Compression, 0, 100, next => Set(s => s with { Compression = next }), active: Compressible);
         panel.Children.Add(compression);
         var editing = route == ImageRoute.Edits || generalModels.Any(model => ImageRoutes.CanEdit(route, model));
         var fidelities = models.Length == 0 ? ["low", "high"] : generalModels.Where(model => ImageRoutes.CanEdit(route, model))
             .SelectMany(ImageRoutes.Fidelities).Distinct(StringComparer.Ordinal).ToArray();
         if (editing && fidelities.Length > 0)
-            Choice("Input fidelity", value.Fidelity, fidelities, (s, next) => s with { Fidelity = next });
+            Choice(L.Text("InputFidelity"), value.Fidelity, fidelities, (s, next) => s with { Fidelity = next });
 
         var gif = new StackPanel { Spacing = 8 };
-        gif.Children.Add(ImageNumberField(draft, "Frame count", value.FrameCount, 2, 16, next => Set(s => s with { FrameCount = next }), active: () => FormatIs("gif")));
-        gif.Children.Add(ImageNumberField(draft, "Frame duration (ms)", value.FrameDuration, 20, int.MaxValue, next => Set(s => s with { FrameDuration = next }), active: () => FormatIs("gif")));
+        gif.Children.Add(ImageNumberField(draft, L.Text("FrameCount"), value.FrameCount, 2, 16, next => Set(s => s with { FrameCount = next }), active: () => FormatIs("gif")));
+        gif.Children.Add(ImageNumberField(draft, L.Text("FrameDurationMs"), value.FrameDuration, 20, int.MaxValue, next => Set(s => s with { FrameDuration = next }), active: () => FormatIs("gif")));
         panel.Children.Add(gif);
 
         var svg = new StackPanel { Spacing = 8 };
-        svg.Children.Add(ImageTextField(draft, "SVG model", value.SvgModel, next => Set(s => s with { SvgModel = next }), "Default"));
-        svg.Children.Add(ImageChoiceField(draft, "Reasoning effort", value.SvgEffort, ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+        svg.Children.Add(ImageTextField(draft, L.Text("SVGModel"), value.SvgModel, next => Set(s => s with { SvgModel = next }), "Default"));
+        svg.Children.Add(ImageChoiceField(draft, L.Text("ReasoningEffort"), value.SvgEffort, ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
             next => Set(s => s with { SvgEffort = next })));
         panel.Children.Add(svg);
         draft.ReadFields.Add(() => FormatIs("svg") && route == ImageRoute.Generations && draft.Settings.OpenAI.SvgEffort is not null
@@ -179,7 +179,7 @@ public sealed partial class MainWindow
         ShowFormatFields();
 
         if (editing && (models.Length == 0 || generalModels.Any(model => ImageRoutes.CanUseMarkup(route, model))))
-            panel.Children.Add(ImageFileField("Markup image", () => draft.Markup, next => draft.Markup = next, report));
+            panel.Children.Add(ImageFileField(L.Text("MarkupImage"), () => draft.Markup, next => draft.Markup = next, report));
 
         void ShowFormatFields()
         {
@@ -217,8 +217,8 @@ public sealed partial class MainWindow
     private static TextBox ImageNumberField(ImageSettingsEdit draft, string label, int? initial, int min, int max, Action<int?> set,
         bool required = false, Func<bool>? active = null)
     {
-        var box = new TextBox { Header = label, PlaceholderText = "Default", Text = initial?.ToString(CultureInfo.InvariantCulture) ?? "" };
-        AutomationProperties.SetHelpText(box, $"Use a whole number from {min} to {max}.");
+        var box = new TextBox { Header = label,  Text = initial?.ToString(CultureInfo.InvariantCulture) ?? "" }.Localize(TextBox.PlaceholderTextProperty, "Default");
+        AutomationProperties.SetHelpText(box, L.Text("UseAWholeNumberFromTo", min, max));
         draft.ReadFields.Add(() =>
         {
             if (active?.Invoke() == false) return null;
@@ -240,12 +240,12 @@ public sealed partial class MainWindow
         panel.Children.Add(fileName);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         panel.Children.Add(actions);
-        var remove = IconButton($"Remove {label.ToLowerInvariant()}", Icon.Dismiss);
+        var remove = IconButton(L.Ref("Remove", label.ToLowerInvariant()), Icon.Dismiss);
         remove.Click += (_, _) => { set(null); Update(); };
         if (canPick)
         {
-            var choose = new Button { Content = "Choose file…" };
-            AutomationProperties.SetName(choose, $"Choose {label.ToLowerInvariant()} file");
+            var choose = new Button().Localize(ContentControl.ContentProperty, "ChooseFile");
+            AutomationProperties.SetName(choose, L.Text("ChooseFilebf753", label.ToLowerInvariant()));
             choose.Click += async (_, _) =>
             {
                 choose.IsEnabled = false;
@@ -269,7 +269,7 @@ public sealed partial class MainWindow
 
         void Update()
         {
-            fileName.Text = current()?.FileName ?? (pngOnly ? "No PNG mask selected" : "No file selected");
+            fileName.Text = current()?.FileName ?? (pngOnly ? L.Text("NoPNGMaskSelected") : L.Text("NoFileSelected"));
             remove.Visibility = current() is null ? Visibility.Collapsed : Visibility.Visible;
         }
     }

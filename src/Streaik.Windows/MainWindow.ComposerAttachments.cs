@@ -8,9 +8,9 @@ public sealed partial class MainWindow
     private static MenuFlyout BuildComposerAttachmentFlyout(Func<Task> addFile, Func<Task> addLink, Func<Task>? showModelContext = null)
     {
         var menu = new MenuFlyout();
-        AddItem("File", Icon.Document, addFile);
-        AddItem("Link", Icon.Link, addLink);
-        if (showModelContext is not null) AddItem("Model Context", Icon.Wrench, showModelContext);
+        AddItem(L.Text("File"), Icon.Document, addFile);
+        AddItem(L.Text("AddLink"), Icon.Link, addLink);
+        if (showModelContext is not null) AddItem(L.Text("ModelContext"), Icon.Wrench, showModelContext);
         return menu;
 
         void AddItem(string label, Icon icon, Func<Task> action)

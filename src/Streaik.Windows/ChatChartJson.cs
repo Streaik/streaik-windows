@@ -40,7 +40,7 @@ internal static class ChatChartJson
             var chart = new Chart { Name = "MessageChart", Height = 320, MinWidth = 0,
                 HorizontalAlignment = HorizontalAlignment.Stretch, ShowLegend = data.ShowLegend,
                 LegendTitle = data.LegendTitle ?? "" };
-            AutomationProperties.SetName(chart, data.LegendTitle ?? "Chart");
+            AutomationProperties.SetName(chart, data.LegendTitle ?? L.Text("Chart"));
             foreach (var axis in data.Axes!)
             {
                 CartesianAxis native = axis.Type == "CategoryAxis" ? new CategoryAxis()

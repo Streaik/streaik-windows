@@ -53,11 +53,11 @@ public sealed partial class MainWindow
         row.Children.Add(_model);
         row.Children.Add(_clearModel);
 
-        var clear = new Button { Content = "Clear agent selection" };
+        var clear = new Button().Localize(ContentControl.ContentProperty, "ClearAgentSelection");
         clear.Click += (_, _) => { SelectChatAgent(null); _agentPicker.Flyout.Hide(); };
         _agentPicker = new DropDownButton { MaxWidth = 310 };
-        AutomationProperties.SetName(_agentPicker, "Select agent");
-        _agentPicker.Flyout = ChatPicker("Search agents", ChatAgentOptions, () => ActiveChatRoute?.Target != ChatTarget.Direct && SelectorFor(AppAgentRole.SelectAgent) is not null,
+        _agentPicker.Localize(AutomationProperties.NameProperty, "SelectAgent");
+        _agentPicker.Flyout = ChatPicker(L.Text("SearchAgents"), ChatAgentOptions, () => ActiveChatRoute?.Target != ChatTarget.Direct && SelectorFor(AppAgentRole.SelectAgent) is not null,
             () => AgentChoices().Select(agent => agent.Id).ToArray(), (removed, added, multiple) =>
             {
                 if (!CanChangeConnection) return;
@@ -138,20 +138,20 @@ public sealed partial class MainWindow
         _agentPicker.Visibility = _agentMode ? Visibility.Visible : Visibility.Collapsed;
         _agentPicker.IsEnabled = CanChangeConnection && (_appAgentCatalog.Defaults.Length > 0 || _agents.Count > 0);
         var choices = AgentChoices();
-        _agentPicker.Content = PickerCaption(choices, "Select an agent");
-        ToolTipService.SetToolTip(_agentPicker, route is { } active ? $"{active.Target} · /{active.Protocol.Path()}" : "No agent route available");
+        _agentPicker.Content = PickerCaption(choices, L.Text("SelectAgent"));
+        ToolTipService.SetToolTip(_agentPicker, route is { } active ? $"{active.Target} · /{active.Protocol.Path()}" : L.Text("NoAgentRouteAvailable"));
         _agentChatHint.Text = !_agentMode || _connecting ? ""
-            : _selectedAgentKey is null ? (_appAgentCatalog.Defaults.Length > 0 || _agents.Count > 0 ? "" : "No agents available.")
-            : choices.Length == 0 ? "This agent is not available. Select another agent."
-            : route is null ? "No chat route is available for this agent."
+            : _selectedAgentKey is null ? (_appAgentCatalog.Defaults.Length > 0 || _agents.Count > 0 ? "" : L.Text("NoAgentsAvailable"))
+            : choices.Length == 0 ? L.Text("ThisAgentIsNotAvailableSelectAnotherAgent")
+            : route is null ? L.Text("NoChatRouteIsAvailableForThisAgent")
             : selected is not null || choices.Length > 1 ? ""
-            : route.Value.Target == ChatTarget.Agents && RemoteChatAgent is null ? "This agent needs a compatible model."
-            : _agentDetailsRequest is not null ? "Loading agent…"
-            : SelectedAgentDefinition is null ? RunsCatalogAgentById ? "This agent has no readable definition. Choose the Agents route to run it."
-                : "This agent has no readable definition for the selected route."
-            : route.Value.Target == ChatTarget.Agents ? "This agent needs a compatible model."
-            : route.Value.Target == ChatTarget.Direct ? "No compatible Direct model is available for this agent."
-            : "No compatible Gateway model is available for this agent.";
+            : route.Value.Target == ChatTarget.Agents && RemoteChatAgent is null ? L.Text("ThisAgentNeedsACompatibleModel")
+            : _agentDetailsRequest is not null ? L.Text("LoadingAgent")
+            : SelectedAgentDefinition is null ? RunsCatalogAgentById ? L.Text("ThisAgentHasNoReadableDefinitionChooseTheAgentsRouteToRunIt")
+                : L.Text("ThisAgentHasNoReadableDefinitionForTheSelectedRoute")
+            : route.Value.Target == ChatTarget.Agents ? L.Text("ThisAgentNeedsACompatibleModel")
+            : route.Value.Target == ChatTarget.Direct ? L.Text("NoCompatibleDirectModelIsAvailableForThisAgent")
+            : L.Text("NoCompatibleGatewayModelIsAvailableForThisAgent");
         _agentChatHint.Visibility = _agentChatHint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

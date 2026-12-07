@@ -30,7 +30,19 @@ public sealed partial class MainWindow
         tabs.MenuItems.Add(item);
     }
 
-    private static readonly (string Key, string Label)[] SourceTabs = [("all", "All"), ("local", "Local"), ("central", "Central")];
+    private static readonly (string Key, string LabelKey)[] SourceTabs = [("all", "All"), ("local", "Local"), ("central", "Central")];
+
+    private static NavigationView FilterTabs(LocalizedText name, IEnumerable<(string Key, string LabelKey)> options)
+    {
+        var tabs = SectionNavigation("").Localize(AutomationProperties.NameProperty, name);
+        foreach (var (key, labelKey) in options)
+        {
+            var item = new NavigationViewItem { Tag = key }.Localize(ContentControl.ContentProperty, labelKey);
+            tabs.MenuItems.Add(item);
+        }
+        if (tabs.MenuItems.Count > 0) tabs.SelectedItem = tabs.MenuItems[0];
+        return tabs;
+    }
 
     // The results stay in their own grid row; changing filters never moves the results view.
     private static NavigationView FilterTabs(string name, IEnumerable<(string Key, string Label)> options)

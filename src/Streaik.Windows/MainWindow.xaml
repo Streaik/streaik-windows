@@ -28,11 +28,11 @@
         <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Main navigation">
+                <ScrollViewer x:Name="MainNavigation" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="Rail" Spacing="4" Margin="4,8" />
                 </ScrollViewer>
                 <Button x:Name="Account" Grid.Row="1" Margin="4,8" Width="42" Height="38" Padding="0"
-                    Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Account menu" />
+                    Style="{StaticResource SubtleButtonStyle}" />
             </Grid>
         </Border>
         <SplitView x:Name="Layout" Grid.Column="1" DisplayMode="Inline" OpenPaneLength="245" PaneClosed="HistoryClosed">
@@ -42,13 +42,11 @@
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <TextBlock x:Name="HistoryTitle" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
-                        <Button x:Name="HistorySearchButton" Grid.Column="1" Click="ToggleSearch" Style="{StaticResource SubtleButtonStyle}"
-                            ToolTipService.ToolTip="Search chats" AutomationProperties.Name="Search chats">
+                        <Button x:Name="HistorySearchButton" Grid.Column="1" Click="ToggleSearch" Style="{StaticResource SubtleButtonStyle}">
                             <fluent:FluentIcon Icon="Search" FontSize="18" />
                         </Button>
                     </Grid>
-                    <TextBox x:Name="HistorySearch" Grid.Row="1" Margin="0,8,0,0" PlaceholderText="Search chats" Visibility="Collapsed"
-                        TextChanged="HistorySearchChanged" AutomationProperties.Name="Search chats" />
+                    <TextBox x:Name="HistorySearch" Grid.Row="1" Margin="0,8,0,0" Visibility="Collapsed" TextChanged="HistorySearchChanged" />
                     <TextBlock x:Name="HistoryTransferStatus" Grid.Row="2" Margin="0,8,0,0" Visibility="Collapsed"
                         TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                     <ScrollViewer Grid.Row="3" HorizontalScrollMode="Disabled" VerticalScrollMode="Auto">

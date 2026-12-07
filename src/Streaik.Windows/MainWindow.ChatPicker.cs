@@ -32,7 +32,7 @@ public sealed partial class MainWindow
         var filter = new TextBox { PlaceholderText = label };
         AutomationProperties.SetName(filter, label);
         var list = new ListView { MaxHeight = 360 };
-        AutomationProperties.SetName(list, groupModels ? "Models" : "Agents");
+        AutomationProperties.SetName(list, groupModels ? L.Text("Models") : L.Text("Agents"));
         var source = new CollectionViewSource { IsSourceGrouped = true };
         if (groupModels)
         {
@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         }
         else list.DisplayMemberPath = nameof(CatalogItem.Name);
         var summary = Caption("");
-        var done = new Button { Content = "Done", HorizontalAlignment = HorizontalAlignment.Right };
+        var done = new Button {  HorizontalAlignment = HorizontalAlignment.Right }.Localize(ContentControl.ContentProperty, "Done");
         var panel = new StackPanel { Width = 300, Spacing = 8 };
         panel.Children.Add(filter);
         panel.Children.Add(list);
@@ -130,7 +130,7 @@ public sealed partial class MainWindow
             finally { updating = false; }
             summary.Text = results.Length switch
             {
-                0 => "No matching entries", 51 when !groupModels => "Showing the first 50. Search to narrow the list.", _ => ""
+                0 => L.Text("NoProvidersMatchYourSearch"), 51 when !groupModels => L.Text("ShowingTheFirstSearchToNarrowTheList"), _ => ""
             };
             summary.Visibility = summary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 

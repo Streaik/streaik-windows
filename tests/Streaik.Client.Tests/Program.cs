@@ -22,6 +22,7 @@ if (args is ["--verify-exchange", var inputPath, var outputPath, var newOutputPa
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 var token = deadline.Token;
 EntraConfigurationChecks.Run();
+LocalizationChecks.Run();
 var model = new CatalogItem("echo/test", "Fixture", null, ["echo"], "language");
 var firstReply = Reply("**Hello** from the previous model", "openai/previous", "openai", "done");
 var secondReply = Reply("Stopped partway", "anthropic/new", "anthropic", "streaming");

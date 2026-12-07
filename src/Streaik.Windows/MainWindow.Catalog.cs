@@ -20,8 +20,8 @@ public sealed partial class MainWindow
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
         for (var i = 0; i < 3; i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        var search = new TextBox { PlaceholderText = $"Search {id}" };
-        AutomationProperties.SetName(search, $"Search {id}");
+        var search = new TextBox { PlaceholderText = L.Text("Search", id) };
+        AutomationProperties.SetName(search, L.Text("Search", id));
         var summary = BodyText("");
         summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
@@ -32,8 +32,14 @@ public sealed partial class MainWindow
         Place(results, summary, 0);
         Place(results, scroll, 1);
         var capabilities = providers ? [] : ModelCapabilities.Tabs(catalog).ToArray();
-        var tabs = providers ? FilterTabs("Provider availability", ProviderTabs)
-            : FilterTabs("Model capabilities", capabilities);
+        var tabs = providers ? FilterTabs(L.Ref("ProviderAvailability"), ProviderTabs)
+            : FilterTabs(L.Ref("ModelCapabilities"), capabilities.Select(option => (option.Key, option.Key switch
+            {
+                "all" => "All", "language" => "Language", "realtime" => "Realtime", "image" => "Image",
+                "video" => "Video", "speech" => "Speech", "transcription" => "Transcription",
+                "embedding" => "Embedding", "decision" => "Decision", "reranking" => "Reranking",
+                "audio" => "Audio", "moderation" => "Moderation", _ => "Other"
+            })));
         if (providers)
         {
             _refreshProviderAvailability = () =>
@@ -61,8 +67,8 @@ public sealed partial class MainWindow
                     .ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
                 var matches = ProviderDirectory.Search(query).Where(provider => available is null || available.Contains(provider.Id)).ToArray();
                 cards.ItemsSource = matches.Select(ProviderCard).ToArray();
-                summary.Text = matches.Length > 0 ? "" : available is not null && _connecting ? "Loading models…"
-                    : available is { Count: 0 } ? "No providers have available models." : "No providers match your search.";
+                summary.Text = matches.Length > 0 ? "" : available is not null && _connecting ? L.Text("LoadingModels")
+                    : available is { Count: 0 } ? L.Text("NoProvidersHaveAvailableModels") : L.Text("NoProvidersMatchYourSearch");
             }
             else
             {
@@ -78,9 +84,9 @@ public sealed partial class MainWindow
                     if (!Equals(item.Content, title)) item.Content = title;
                 }
                 cards.ItemsSource = visible.Select(ModelCard).ToArray();
-                summary.Text = visible.Length > 0 ? "" : _connecting ? "Loading models…"
-                    : catalog.Length == 0 ? "No models discovered. Check your connection, account, or provider keys."
-                    : "No models match these filters.";
+                summary.Text = visible.Length > 0 ? "" : _connecting ? L.Text("LoadingModels")
+                    : catalog.Length == 0 ? L.Text("NoModelsDiscoveredCheckYourConnectionAccountOrProviderKeys")
+                    : L.Text("NoModelsMatchTheseFilters");
             }
             summary.Visibility = summary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);

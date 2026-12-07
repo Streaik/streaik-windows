@@ -16,25 +16,25 @@ public sealed partial class MainWindow
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var token = request.Token;
         CancellationTokenSource? previewRequest = null;
-        var general = SettingsPanel("General");
-        var versions = SettingsPanel("Versions");
+        var general = SettingsPanel(L.Ref("General"));
+        var versions = SettingsPanel(L.Ref("Versions"));
         var manifest = SettingsPanel("SKILL.md");
         var select = SkillVersionSelector();
         var versionStatus = SkillsStatus();
         var description = SkillsStatus();
         var more = new Button { Visibility = Visibility.Collapsed };
-        var preview = new Button { Content = "Load SKILL.md" };
+        var preview = new Button().Localize(ContentControl.ContentProperty, "LoadSKILLMd");
         var previewStatus = SkillsStatus();
-        var previewPanel = SettingsPanel("Manifest preview");
+        var previewPanel = SettingsPanel(L.Ref("ManifestPreview"));
         var versionNames = new HashSet<string>(StringComparer.Ordinal);
         var cursors = new HashSet<string>(StringComparer.Ordinal);
         string? cursor = null;
         var loading = false;
 
-        SkillDetailField(general, "Description", skill.Description);
-        SkillDetailField(general, "Skill ID", skill.Id);
-        SkillDetailField(general, "Provider", provider);
-        SkillDetailField(versions, "Default version", skill.DefaultVersion);
+        SkillDetailField(general, L.Text("Description"), skill.Description);
+        SkillDetailField(general, L.Text("SkillID"), skill.Id);
+        SkillDetailField(general, L.Text("Provider7ceee"), provider);
+        SkillDetailField(versions, L.Text("DefaultVersion"), skill.DefaultVersion);
         SkillDetailField(versions, "Latest version", skill.LatestVersion);
         var defaultLabel = skill.DefaultVersion is { } version ? $"Default version ({version})" : "Default version";
         select.Items.Add(new ComboBoxItem { Content = defaultLabel });
@@ -50,7 +50,7 @@ public sealed partial class MainWindow
             SetStatusText(previewStatus, null);
             preview.IsEnabled = true;
             preview.Visibility = Visibility.Visible;
-            preview.Content = "Load SKILL.md";
+            preview.Content = L.Text("LoadSKILLMd");
             previewPanel.Children.Clear();
         };
         more.Click += async (_, _) => await LoadVersionsAsync();
@@ -68,7 +68,7 @@ public sealed partial class MainWindow
             if (loading || !Active()) return;
             loading = true;
             more.IsEnabled = false;
-            SetStatusText(versionStatus, "Loading versions…");
+            SetStatusText(versionStatus, L.Text("LoadingVersions"));
             try
             {
                 var page = await gateway.ListSkillVersionsAsync(skill.Id, cursor, token);
@@ -79,14 +79,14 @@ public sealed partial class MainWindow
                     if (versionNames.Add(item.Version))
                         select.Items.Add(new ComboBoxItem { Content = item.Version == skill.DefaultVersion ? $"{item.Version} (default)" : item.Version, Tag = item });
                 SetStatusText(versionStatus, select.Items.Count == 1 ? "No individual versions were listed by this provider." : null);
-                more.Content = "Load more";
+                more.Content = L.Text("LoadMore");
                 more.Visibility = cursor is null ? Visibility.Collapsed : Visibility.Visible;
             }
             catch (Exception error) when (error is ClientFailure or HttpRequestException or IOException or JsonException or OperationCanceledException)
             {
                 if (!Active()) return;
                 SetStatusText(versionStatus, $"Could not load versions. {Problem(error)}");
-                more.Content = "Retry versions";
+                more.Content = L.Text("RetryVersions");
                 more.Visibility = Visibility.Visible;
             }
             finally { loading = false; if (Active()) more.IsEnabled = true; }
@@ -112,7 +112,7 @@ public sealed partial class MainWindow
             {
                 if (!Active() || previewRequest != pending) return;
                 SetStatusText(previewStatus, $"Could not load SKILL.md. {Problem(error)}");
-                preview.Content = "Retry SKILL.md";
+                preview.Content = L.Text("RetrySKILLMd");
             }
             finally
             {
@@ -126,12 +126,12 @@ public sealed partial class MainWindow
     }
 
     private static Grid SkillDetailSections(FrameworkElement general, FrameworkElement versions, FrameworkElement manifest) =>
-        TopSections("Skill details sections", [("General", general), ("Versions", versions), ("SKILL.md", manifest)]);
+        TopSections(L.Text("SkillDetailsSections"), [("General", general), ("Versions", versions), ("SKILL.md", manifest)]);
 
     private static ComboBox SkillVersionSelector()
     {
-        var select = new ComboBox { Header = "Version", HorizontalAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(select, "Skill version");
+        var select = new ComboBox {  HorizontalAlignment = HorizontalAlignment.Stretch }.Localize(ComboBox.HeaderProperty, "Version");
+        select.Localize(AutomationProperties.NameProperty, "SkillVersion");
         return select;
     }
 
@@ -145,11 +145,11 @@ public sealed partial class MainWindow
     {
         var manifest = ReadOnlyText(LocalSkills.Manifest(draft));
         manifest.FontFamily = new FontFamily("Cascadia Mono, Consolas");
-        AutomationProperties.SetName(manifest, "SKILL.md contents");
+        manifest.Localize(AutomationProperties.NameProperty, "SKILLMdContents");
         panel.Children.Add(new SettingsCard { Content = manifest, ContentAlignment = ContentAlignment.Vertical });
         if (draft.Files.Length == 0) return;
         var files = new StackPanel { Spacing = 4 };
         foreach (var file in draft.Files.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)) files.Children.Add(ReadOnlyText(file.Path));
-        panel.Children.Add(new SettingsCard { Header = "Resource files", Content = files, ContentAlignment = ContentAlignment.Vertical });
+        panel.Children.Add(new SettingsCard {  Content = files, ContentAlignment = ContentAlignment.Vertical }.Localize(SettingsCard.HeaderProperty, "ResourceFiles"));
     }
 }

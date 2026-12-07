@@ -102,9 +102,9 @@ public sealed partial class MainWindow
         var pickerBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 8, 12, 8), Spacing = 4 };
         var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var picker = new DropDownButton { MaxWidth = 310, Content = modelCaption };
-        AutomationProperties.SetName(picker, "Select speech model");
-        var reset = new Button { Content = "Use app default" };
-        var clear = IconButton("Clear speech model selection", Icon.Dismiss);
+        picker.Localize(AutomationProperties.NameProperty, "SelectSpeechModel");
+        var reset = new Button().Localize(ContentControl.ContentProperty, "UseAppDefault");
+        var clear = IconButton(L.Ref("ClearSpeechModelSelection"), Icon.Dismiss);
         clear.VerticalAlignment = VerticalAlignment.Center;
         pickerBar.Children.Add(picker);
         pickerBar.Children.Add(clear);
@@ -112,10 +112,10 @@ public sealed partial class MainWindow
 
         var panel = new StackPanel { Padding = new(22, 16, 22, 20), Spacing = 12 };
         panel.Children.Add(heading);
-        var prompt = new TextBox { PlaceholderText = "Enter text to generate speech", Text = _speechDraft, AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 170, AllowDrop = true };
-        AutomationProperties.SetName(prompt, "Speech text");
-        AutomationProperties.SetHelpText(prompt, "Enter generates speech. Shift+Enter starts a new line.");
+        var prompt = new TextBox {  Text = _speechDraft, AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 170, AllowDrop = true }.Localize(TextBox.PlaceholderTextProperty, "EnterTextToGenerateSpeech");
+        prompt.Localize(AutomationProperties.NameProperty, "SpeechText");
+        prompt.Localize(AutomationProperties.HelpTextProperty, "EnterGeneratesSpeechShiftEnterStartsANewLine");
         panel.Children.Add(prompt);
         var composing = false;
         prompt.TextCompositionStarted += (_, _) => composing = true;
@@ -138,21 +138,21 @@ public sealed partial class MainWindow
 
         var toolbar = new Grid();
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        var attach = IconButton("Import text files", Icon.Attach, async (_, _) => await ImportSpeechTextAsync(async () =>
+        var attach = IconButton(L.Ref("ImportTextFiles"), Icon.Attach, async (_, _) => await ImportSpeechTextAsync(async () =>
         {
             var files = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
             WinRT.Interop.InitializeWithWindow.Initialize(files, WinRT.Interop.WindowNative.GetWindowHandle(this));
             foreach (var extension in SpeechTextExtensions) files.FileTypeFilter.Add(extension);
             return (await files.PickMultipleFilesAsync()).Cast<IStorageItem>().ToArray();
         }, prompt, version));
-        var settings = IconButton("Speech settings", Icon.Settings, async (_, _) => await ShowSpeechSettingsAsync());
+        var settings = IconButton(L.Ref("SpeechSettings"), Icon.Settings, async (_, _) => await ShowSpeechSettingsAsync());
         left.Children.Add(attach);
         left.Children.Add(settings);
         toolbar.Children.Add(left);
-        var send = IconButton("Generate speech", Icon.Send, async (_, _) => await GenerateSpeechAsync());
+        var send = IconButton(L.Ref("GenerateSpeech"), Icon.Send, async (_, _) => await GenerateSpeechAsync());
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         send.HorizontalAlignment = HorizontalAlignment.Right;
-        var stop = IconButton("Stop speech generation", Icon.Stop);
+        var stop = IconButton(L.Ref("StopSpeechGeneration"), Icon.Stop);
         stop.HorizontalAlignment = HorizontalAlignment.Right;
         toolbar.Children.Add(send);
         toolbar.Children.Add(stop);
@@ -172,10 +172,10 @@ public sealed partial class MainWindow
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         panel.Children.Add(status);
         var live = new MediaPlayerElement { Height = 56, AreTransportControlsEnabled = true, Visibility = Visibility.Collapsed };
-        AutomationProperties.SetName(live, "Live speech playback");
+        live.Localize(AutomationProperties.NameProperty, "LiveSpeechPlayback");
         _speechLiveElement = live;
         panel.Children.Add(live);
-        var libraryTitle = SettingsHeading("My speech");
+        var libraryTitle = SettingsHeading(L.Text("MySpeech"));
         AutomationProperties.SetHeadingLevel(libraryTitle, AutomationHeadingLevel.Level2);
         panel.Children.Add(libraryTitle);
         var libraryNotice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
@@ -208,7 +208,7 @@ public sealed partial class MainWindow
         };
         stop.Click += (_, _) => { _speechRun?.Cancel(); CloseSpeechPreview(); Update(); };
 
-        picker.Flyout = ChatPicker("Search speech models", () => SpeechModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
+        picker.Flyout = ChatPicker(L.Text("SearchSpeechModels"), () => SpeechModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
             () => SpeechChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
             {
                 if (!CanChangeConnection || !CanEditSpeech) return;
@@ -253,7 +253,7 @@ public sealed partial class MainWindow
             var choices = SpeechChoices();
             var busy = _speechRun is not null;
             var available = !_connecting && _edition.Gateway is not null;
-            modelCaption.Text = choices.Length == 0 ? "Select speech model" : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
+            modelCaption.Text = choices.Length == 0 ? L.Text("SelectSpeechModel") : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
             AutomationProperties.SetHelpText(picker, modelCaption.Text);
             ToolTipService.SetToolTip(picker, $"{modelCaption.Text}\n/{_speechSettings.Route.Path()} · Change in Account → Route");
             picker.IsEnabled = CanChangeConnection && CanEditSpeech && available && SpeechModels.Any();
@@ -268,17 +268,17 @@ public sealed partial class MainWindow
             send.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
             stop.Visibility = pending.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             stop.IsEnabled = _speechRun is { IsCancellationRequested: false };
-            pendingLabel.Text = _speechStatus ?? "Generating speech…";
+            pendingLabel.Text = _speechStatus ?? L.Text("GeneratingSpeech");
             error.Message = _speechError ?? "";
             error.IsOpen = _speechError is not null;
             warnings.Message = string.Join('\n', _speechWarnings);
             warnings.IsOpen = _speechWarnings.Count > 0;
-            status.Text = _connecting ? "Loading speech models…" : !available ? "Connect to the Gateway to generate speech."
-                : !SpeechModels.Any() ? "No speech models are available on this Gateway." : _importingSpeech ? "Importing text…" : _speechStatus ?? "";
+            status.Text = _connecting ? L.Text("LoadingSpeechModels") : !available ? L.Text("ConnectToTheGatewayToGenerateSpeech")
+                : !SpeechModels.Any() ? L.Text("NoSpeechModelsAreAvailableOnThisGateway") : _importingSpeech ? L.Text("ImportingText") : _speechStatus ?? "";
             status.Visibility = status.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             libraryNotice.Message = _speechLibraryError ?? "";
             libraryNotice.IsOpen = _speechLibraryError is not null;
-            empty.Text = _loadingSpeech ? "Loading speech…" : "No generated speech yet.";
+            empty.Text = _loadingSpeech ? L.Text("LoadingSpeech") : L.Text("NoGeneratedSpeechYet");
             empty.Visibility = _loadingSpeech || !busy && _speechClips.Count == 0 && _speechLibraryError is null ? Visibility.Visible : Visibility.Collapsed;
         }
     }

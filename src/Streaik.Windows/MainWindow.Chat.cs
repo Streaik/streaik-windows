@@ -66,8 +66,8 @@ public sealed partial class MainWindow
 
         _modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         _model = new DropDownButton { MaxWidth = 310, Content = _modelCaption };
-        AutomationProperties.SetName(_model, "Select model");
-        _model.Flyout = ChatPicker("Search models", () => ChatModels, () => CanChooseMultipleModels,
+        _model.Localize(AutomationProperties.NameProperty, "SelectModel");
+        _model.Flyout = ChatPicker(L.Text("SearchModels"), () => ChatModels, () => CanChooseMultipleModels,
             () => ModelChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
         {
             if (!CanChangeConnection) return;
@@ -76,7 +76,7 @@ public sealed partial class MainWindow
             UpdateDirectProtocolForModel();
             RefreshChatControls();
         }, providerType: ModelProviderType.Language);
-        _clearModel = IconButton("Clear model selection", Icon.Dismiss, (_, _) =>
+        _clearModel = IconButton(L.Ref("ClearModelSelection"), Icon.Dismiss, (_, _) =>
         {
             if (!CanChangeConnection || _agentMode) return;
             if (_model.Flyout.IsOpen) _model.Flyout.Hide();
@@ -100,11 +100,11 @@ public sealed partial class MainWindow
         _transcript = new ScrollViewer { Content = _turns, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        AutomationProperties.SetName(_transcript, "Chat messages");
+        _transcript.Localize(AutomationProperties.NameProperty, "ChatMessages");
         _chatBody.Children.Add(_transcript);
 
         _dock = new StackPanel { Spacing = 8, Margin = new(0, 4, ChatScrollGutter, 8) };
-        _welcome = BodyText("Welcome");
+        _welcome = BodyText(L.Ref("Welcome"));
         _welcome.Style = (Style)Application.Current.Resources["TitleTextBlockStyle"];
         _welcome.TextAlignment = TextAlignment.Center;
         _welcome.Margin = new(0, 0, 0, 16);
@@ -115,9 +115,9 @@ public sealed partial class MainWindow
         _dock.Children.Add(BuildChatProgress());
         _dock.Children.Add(BuildComposerMetadata());
         _dock.Children.Add(BuildChatAttachmentStrip());
-        _prompt = new TextBox { PlaceholderText = "Ask anything", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 170 };
-        AutomationProperties.SetName(_prompt, "Ask anything");
-        AutomationProperties.SetHelpText(_prompt, "Enter sends the message. Shift+Enter starts a new line.");
+        _prompt = new TextBox {  AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 170 }.Localize(TextBox.PlaceholderTextProperty, "AskAnything");
+        _prompt.Localize(AutomationProperties.NameProperty, "AskAnything");
+        _prompt.Localize(AutomationProperties.HelpTextProperty, "EnterSendsTheMessageShiftEnterStartsANewLine");
         _prompt.TextChanged += (_, _) => RefreshChatControls();
         _prompt.TextCompositionStarted += (_, _) => _composingPrompt = true;
         _prompt.TextCompositionEnded += (_, _) => _composingPrompt = false;
@@ -130,15 +130,15 @@ public sealed partial class MainWindow
         toolbar.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         left.Children.Add(BuildChatAttachmentMenu());
-        left.Children.Add(IconButton("Chat settings", Icon.Settings, async (_, _) => await ShowChatSettingsAsync()));
+        left.Children.Add(IconButton(L.Ref("ChatSettings"), Icon.Settings, async (_, _) => await ShowChatSettingsAsync()));
         toolbar.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
         right.Children.Add(BuildReasoningPicker());
-        right.Children.Add(IconButton("Context", Icon.Info, async (_, _) => await ShowContextAsync()));
-        _send = IconButton("Send message", Icon.Send, async (_, _) => await SendAsync());
+        right.Children.Add(IconButton(L.Ref("Context"), Icon.Info, async (_, _) => await ShowContextAsync()));
+        _send = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await SendAsync());
         _send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         right.Children.Add(_send);
-        _stop = IconButton("Stop reply", Icon.Stop, (_, _) => _turn?.Cancel());
+        _stop = IconButton(L.Ref("StopReply"), Icon.Stop, (_, _) => _turn?.Cancel());
         right.Children.Add(_stop);
         Grid.SetColumn(right, 1);
         toolbar.Children.Add(right);
@@ -146,8 +146,9 @@ public sealed partial class MainWindow
         EnableChatFileDrop(_dock);
         _chatBody.Children.Add(_dock);
 
-        var disclaimer = new TextBlock { Text = $"{App.DisplayName} can make mistakes. Check important information.", TextWrapping = TextWrapping.Wrap,
-            HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new(16, 0, 16, 8) };
+        var disclaimer = new TextBlock { TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center, Margin = new(16, 0, 16, 8) }
+            .Localize(TextBlock.TextProperty, "CanMakeMistakesCheckImportantInformation", App.DisplayName);
         disclaimer.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         Grid.SetRow(disclaimer, 2);
         _chat.Children.Add(disclaimer);
@@ -161,8 +162,8 @@ public sealed partial class MainWindow
         _reasoning = new ComboBox { Name = "ComposerReasoning", ItemsSource = levels.Select(level => level.ToString()).ToArray(),
             SelectedIndex = Array.IndexOf(levels, _preferences.Reasoning), MinWidth = 104, VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed };
-        AutomationProperties.SetName(_reasoning, "Reasoning level");
-        ToolTipService.SetToolTip(_reasoning, "Reasoning level");
+        _reasoning.Localize(AutomationProperties.NameProperty, "ReasoningLevel");
+        _reasoning.Localize(ToolTipService.ToolTipProperty, "ReasoningLevel");
         _reasoning.SelectionChanged += (_, _) =>
         {
             if (_reasoning.SelectedIndex < 0 || !CanEditChatAttachments) return;
@@ -178,7 +179,7 @@ public sealed partial class MainWindow
         var route = ActiveChatRoute;
         var selected = SelectedChatItem(route);
         var selectedModels = _agentMode ? [] : ModelChoices();
-        var caption = selectedModels.Length == 0 ? "Select model" : string.Join(", ", selectedModels.Select(ModelPickerPresentation.Label));
+        var caption = selectedModels.Length == 0 ? L.Text("SelectModel") : string.Join(", ", selectedModels.Select(ModelPickerPresentation.Label));
         _modelCaption.Text = caption;
         _model.IsEnabled = CanChangeConnection && CanChatOn(ModelChatRoute.Target) && ChatModels.Any();
         _clearModel.Visibility = !_agentMode && (selectedModels.Length != 0 || _modelCandidates is { Length: > 0 }) ? Visibility.Visible : Visibility.Collapsed;
@@ -210,6 +211,25 @@ public sealed partial class MainWindow
     private CatalogItem? SelectedModelChatItem() => ModelChoices().FirstOrDefault();
 
     private void SetStatus(string message)
+    {
+        _statusResource = null;
+        ShowStatus(message);
+    }
+
+    private LocalizedText? _statusResource;
+
+    private void SetStatus(LocalizedText message)
+    {
+        _statusResource = message;
+        ShowStatus(message.ToString());
+    }
+
+    private void RefreshStatusLanguage()
+    {
+        if (_statusResource is { } resource) ShowStatus(resource.ToString());
+    }
+
+    private void ShowStatus(string message)
     {
         _status = message;
         if (_notice is not null)
@@ -406,7 +426,7 @@ public sealed partial class MainWindow
             }
             completed = true;
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus("Reply stopped."); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus(L.Text("ReplyStopped")); }
         catch (Exception e) when (!_closed) { SetStatus(Problem(e)); }
         catch (Exception) when (_closed) { }
         finally
@@ -424,7 +444,7 @@ public sealed partial class MainWindow
                 conversation.Updated = DateTimeOffset.UtcNow;
                 try { _state.Save(profile, conversation); saved = true; }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                { if (!_closed) SetStatus("Windows could not save this conversation."); }
+                { if (!_closed) SetStatus(L.Text("WindowsCouldNotSaveThisConversation")); }
             }
             token.Dispose();
             _turn = null;
@@ -447,7 +467,7 @@ public sealed partial class MainWindow
                     var last = _replyViews.LastOrDefault();
                     if (last?.Message is { } previous && conversation.Messages.LastOrDefault() == previous)
                         UpdateReply(last, previous, live: false, foldTrailing: true);
-                    else if (completed) SetStatus("The service finished without a reply.");
+                    else if (completed) SetStatus(L.Text("TheServiceFinishedWithoutAReply"));
                 }
                 else if (message is { Parts.Count: > 0 }) UpdateReply(output ?? AppendReply(conversation.Target, null, null), message, live: false, foldTrailing: true);
                 if (following) FollowTranscript();
@@ -530,10 +550,10 @@ public sealed partial class MainWindow
     {
         if (!CanShowSettings) return false;
         var confirmed = false;
-        var body = SettingsPanel("Chat History tool");
-        body.Children.Add(BodyText($"The assistant requested deletion of “{conversation.Title}” from your local history. This cannot be undone."));
-        var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot, Title = "Delete conversation?", Content = body,
-            PrimaryButtonText = "Delete", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, RequestedTheme = Shell.RequestedTheme };
+        var body = SettingsPanel(L.Ref("ChatHistoryTool"));
+        body.Children.Add(BodyText(L.Ref("TheAssistantRequestedDeletionOfFromYourLocalHistoryThisCannotBeUn", conversation.Title)));
+        var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot,  Content = body,
+              DefaultButton = ContentDialogButton.Close, RequestedTheme = Shell.RequestedTheme }.Localize(ContentDialog.CloseButtonTextProperty, "Cancel").Localize(ContentDialog.PrimaryButtonTextProperty, "Deletef6fdb").Localize(ContentDialog.TitleProperty, "DeleteConversation");
         dialog.PrimaryButtonClick += (_, _) => confirmed = true;
         _settingsDialog = dialog;
         using var stop = token.Register(() => DispatcherQueue.TryEnqueue(() => { if (ReferenceEquals(_settingsDialog, dialog)) dialog.Hide(); }));

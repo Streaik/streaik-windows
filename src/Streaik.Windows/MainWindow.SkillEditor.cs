@@ -17,29 +17,29 @@ public sealed partial class MainWindow
     {
         var draft = skill?.Current.Draft;
         var files = draft?.Files ?? [];
-        var name = SkillField("Name", draft?.Name, "e.g. weekly-digest", 64);
-        var description = SkillField("Description", draft?.Description, "Describe what the skill does and when to use it", 0, linesHeight: 96);
+        var name = SkillField(L.Text("Name"), draft?.Name, "e.g. weekly-digest", 64);
+        var description = SkillField(L.Text("Description"), draft?.Description, L.Text("DescribeWhatTheSkillDoesAndWhenToUseIt"), 0, linesHeight: 96);
         var license = SkillField("License (optional)", draft?.License, "e.g. MIT");
         var compatibility = SkillField("Compatibility (optional)", draft?.Compatibility, "e.g. Requires internet access");
         var tools = SkillField("Allowed tools (optional)", draft?.AllowedTools, "e.g. Read Search");
         var instructions = SkillField("Markdown instructions", draft?.Instructions, "Add the steps, examples, and guidance for this skill", 0, linesHeight: 260);
         var general = new StackPanel { Spacing = 10 };
         var markdown = new StackPanel { Spacing = 8 };
-        if (skill is not null) general.Children.Add(BodyText($"Editing the default (version {skill.DefaultVersion}). Saving creates a new version."));
+        if (skill is not null) general.Children.Add(BodyText(L.Ref("EditingTheDefaultVersionSavingCreatesANewVersion", skill.DefaultVersion)));
         foreach (var field in new[] { name, description, license, compatibility, tools }) general.Children.Add(field);
         markdown.Children.Add(instructions);
 
         var resourceRows = new StackPanel { Spacing = 6 };
         var filePanel = new StackPanel { Spacing = 10 };
-        filePanel.Children.Add(BodyText("Add reference files using paths relative to the skill folder. Files are stored with the skill, not run by Windows."));
+        filePanel.Children.Add(BodyText(L.Ref("AddReferenceFilesUsingPathsRelativeToTheSkillFolderFilesAreStored")));
         filePanel.Children.Add(resourceRows);
-        var choose = new Button { Content = "Choose file…" };
-        var path = SkillField("Resource path", null, "e.g. references/guide.md", 512);
-        var add = new Button { Content = "Add or replace file", IsEnabled = false };
+        var choose = new Button().Localize(ContentControl.ContentProperty, "ChooseFile");
+        var path = SkillField(L.Text("ResourcePath"), null, "e.g. references/guide.md", 512);
+        var add = new Button {  IsEnabled = false }.Localize(ContentControl.ContentProperty, "AddOrReplaceFile");
         var pickedName = SkillsStatus();
         foreach (var element in new FrameworkElement[] { choose, pickedName, path, add }) filePanel.Children.Add(element);
         var status = SkillsStatus();
-        var tabs = TopSections("Skill editor", [("General", general), ("SKILL.md", markdown), ("Files", filePanel)]);
+        var tabs = TopSections(L.Text("SkillEditor"), [("General", general), ("SKILL.md", markdown), ("Files", filePanel)]);
         var body = SkillDialogBody(status, tabs);
         ContentDialog? dialog = null;
         StorageFile? selectedFile = null;
@@ -93,11 +93,11 @@ public sealed partial class MainWindow
             finally { SetBusy(false); }
         };
 
-        await ShowSettingsDialogAsync(skill is null ? "Create skill" : "Edit skill", body, 660, 460, modal =>
+        await ShowSettingsDialogAsync(skill is null ? L.Text("CreateSkill") : L.Text("EditSkill"), body, 660, 460, modal =>
         {
             dialog = modal;
-            modal.PrimaryButtonText = skill is null ? "Create" : "Save new version";
-            modal.CloseButtonText = "Cancel";
+            modal.PrimaryButtonText = skill is null ? L.Text("Create") : L.Text("SaveNewVersion");
+            modal.CloseButtonText = L.Text("Cancel");
             modal.Closing += (_, args) => args.Cancel = busy;
             modal.PrimaryButtonClick += async (_, args) =>
             {
@@ -139,7 +139,7 @@ public sealed partial class MainWindow
                 row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
                 row.Children.Add(BodyText(FileLabel(file)));
-                var remove = IconButton($"Remove {file.Path}", Icon.Delete, (_, _) =>
+                var remove = IconButton(L.Ref("Remove", file.Path), Icon.Delete, (_, _) =>
                 {
                     if (busy) return;
                     files = files.Where(item => item != file).ToArray();
@@ -149,7 +149,7 @@ public sealed partial class MainWindow
                 row.Children.Add(remove);
                 resourceRows.Children.Add(row);
             }
-            if (files.Length == 0) resourceRows.Children.Add(BodyText("No resource files yet."));
+            if (files.Length == 0) resourceRows.Children.Add(BodyText(L.Ref("NoResourceFilesYet")));
         }
     }
 
@@ -157,12 +157,12 @@ public sealed partial class MainWindow
     {
         if (!CanShowSettings) return Task.CompletedTask;
         var skill = initial;
-        var general = SettingsPanel("General");
-        var versions = SettingsPanel("Versions");
+        var general = SettingsPanel(L.Ref("General"));
+        var versions = SettingsPanel(L.Ref("Versions"));
         var manifest = SettingsPanel("SKILL.md");
         var select = SkillVersionSelector();
         var versionInfo = BodyText("");
-        var setDefault = new Button { Content = "Set as default" };
+        var setDefault = new Button().Localize(ContentControl.ContentProperty, "SetAsDefault");
         var status = SkillsStatus();
         ContentDialog? dialog = null;
         var busy = false;
@@ -185,7 +185,7 @@ public sealed partial class MainWindow
                 var updated = await change(skills => LocalSkills.SetDefault(skills, initial.Id, version.Number));
                 skill = updated.Single(item => item.Id == initial.Id);
                 Populate(version.Number);
-                SetStatusText(status, $"Version {version.Number} is now the default.");
+                SetStatusText(status, L.Text("VersionIsNowTheDefault", version.Number));
             }
             catch (Exception error) when (error is ClientFailure or IOException or UnauthorizedAccessException)
             { SetStatusText(status, SkillProblem(error, "save")); }
@@ -215,15 +215,15 @@ public sealed partial class MainWindow
             var draft = version.Draft;
             if (dialog is not null) dialog.Title = draft.Name;
             general.Children.Clear();
-            SkillDetailField(general, "Description", draft.Description);
-            SkillDetailField(general, "License", draft.License);
-            SkillDetailField(general, "Compatibility", draft.Compatibility);
-            SkillDetailField(general, "Allowed tools", draft.AllowedTools);
+            SkillDetailField(general, L.Text("Description"), draft.Description);
+            SkillDetailField(general, L.Text("License"), draft.License);
+            SkillDetailField(general, L.Text("Compatibility"), draft.Compatibility);
+            SkillDetailField(general, L.Text("AllowedTools"), draft.AllowedTools);
             if (draft.Metadata is { Count: > 0 } metadata)
-                SkillDetailField(general, "Metadata", string.Join('\n', metadata.Select(field => $"{field.Key}: {field.Value}")));
+                SkillDetailField(general, L.Text("Metadata"), string.Join('\n', metadata.Select(field => $"{field.Key}: {field.Value}")));
             manifest.Children.Clear();
             AddManifestPreview(manifest, draft);
-            versionInfo.Text = $"Saved {version.Created.ToLocalTime():g}";
+            versionInfo.Text = L.Text("SavedG", version.Created.ToLocalTime());
             setDefault.IsEnabled = !busy && version.Number != skill.DefaultVersion;
         }
     }
@@ -231,14 +231,14 @@ public sealed partial class MainWindow
     private Task DeleteSkillAsync(LocalSkill skill, ChangeSkills change)
     {
         var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(BodyText($"Delete the local skill “{skill.Current.Draft.Name}” and all its versions?"));
+        body.Children.Add(BodyText(L.Ref("DeleteTheLocalSkillAndAllItsVersions", skill.Current.Draft.Name)));
         var status = SkillsStatus();
         body.Children.Add(status);
         var busy = false;
-        return ShowSettingsDialogAsync("Delete skill", SettingsScroll(body), 440, 100, dialog =>
+        return ShowSettingsDialogAsync(L.Text("DeleteSkill"), SettingsScroll(body), 440, 100, dialog =>
         {
-            dialog.PrimaryButtonText = "Delete";
-            dialog.CloseButtonText = "Cancel";
+            dialog.PrimaryButtonText = L.Text("Deletef6fdb");
+            dialog.CloseButtonText = L.Text("Cancel");
             dialog.DefaultButton = ContentDialogButton.Close;
             dialog.Closing += (_, args) => args.Cancel = busy;
             dialog.PrimaryButtonClick += async (_, args) =>

@@ -29,7 +29,7 @@ public sealed partial class MainWindow
     private MenuFlyoutSubItem? ProviderMenu()
     {
         if (_edition.Profile is not { } profile || _page is not ("chat" or "images" or "videos" or "speech")) return null;
-        var menu = new MenuFlyoutSubItem { Text = "Providers", Icon = FluentIconOf(Icon.Building) };
+        var menu = new MenuFlyoutSubItem {  Icon = FluentIconOf(Icon.Building) }.Localize(MenuFlyoutSubItem.TextProperty, "Providers");
         var filters = ProviderFilters;
         if (_page == "chat")
         {
@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         {
             if (ids.Length == 0)
             {
-                parent.Items.Add(new MenuFlyoutItem { Text = _connecting ? "Loading providers…" : "No providers available.", IsEnabled = false });
+                parent.Items.Add(new MenuFlyoutItem { Text = _connecting ? L.Text("LoadingProviders") : L.Text("NoProvidersAvailable"), IsEnabled = false });
                 return;
             }
             foreach (var (id, label) in ids.Select(id => (id, ModelPickerPresentation.ProviderLabel(id)))

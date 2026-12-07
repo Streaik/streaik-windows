@@ -1,0 +1,1605 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="Account" xml:space="preserve">
+    <value>Account</value>
+    <comment>Web: Account</comment>
+  </data>
+  <data name="AccountMenu" xml:space="preserve">
+    <value>Account menu</value>
+    <comment>Web: Account menu</comment>
+  </data>
+  <data name="ActiveChatContext" xml:space="preserve">
+    <value>Active chat context</value>
+    <comment>Web: Active chat context</comment>
+  </data>
+  <data name="Add" xml:space="preserve">
+    <value>Add</value>
+    <comment>Web: Add</comment>
+  </data>
+  <data name="AddAPIKey" xml:space="preserve">
+    <value>Add API key</value>
+    <comment>Web: Add API key</comment>
+  </data>
+  <data name="AddAProviderKeyInSettingsAPIKeysToBrowseAgents" xml:space="preserve">
+    <value>Add a provider key in Settings → API keys to browse agents.</value>
+  </data>
+  <data name="AddAProviderKeyInSettingsAPIKeysToStartChatting" xml:space="preserve">
+    <value>Add a provider key in Settings → API keys to start chatting.</value>
+  </data>
+  <data name="AddAttachments" xml:space="preserve">
+    <value>Add attachments</value>
+    <comment>Web: Add attachments</comment>
+  </data>
+  <data name="AddAttachmentsOrModelContext" xml:space="preserve">
+    <value>Add to message</value>
+    <comment>Web: Add to message</comment>
+  </data>
+  <data name="AddByURL" xml:space="preserve">
+    <value>Add by URL</value>
+    <comment>Web: Add by URL</comment>
+  </data>
+  <data name="AddHeader" xml:space="preserve">
+    <value>Add header</value>
+    <comment>Web: Add header</comment>
+  </data>
+  <data name="AddingSkill" xml:space="preserve">
+    <value>Adding skill…</value>
+    <comment>Web: Adding skill…</comment>
+  </data>
+  <data name="AddLink" xml:space="preserve">
+    <value>Link</value>
+    <comment>Web: Link</comment>
+  </data>
+  <data name="AddOrReplaceFile" xml:space="preserve">
+    <value>Add or replace file</value>
+    <comment>Web: Add or replace file</comment>
+  </data>
+  <data name="AddReferenceFilesUsingPathsRelativeToTheSkillFolderFilesAreStored" xml:space="preserve">
+    <value>Add reference files using paths relative to the skill folder. Files are stored with the skill, not run by Windows.</value>
+  </data>
+  <data name="AddSkill" xml:space="preserve">
+    <value>Add skill</value>
+    <comment>Web: Add skill</comment>
+  </data>
+  <data name="AddVideoAttachments" xml:space="preserve">
+    <value>Add video attachments</value>
+  </data>
+  <data name="AgentDetailsSections" xml:space="preserve">
+    <value>Agent details sections</value>
+  </data>
+  <data name="Agents" xml:space="preserve">
+    <value>Agents</value>
+    <comment>Web: Agents</comment>
+  </data>
+  <data name="AgentSources" xml:space="preserve">
+    <value>Agent sources</value>
+    <comment>Web: Agent sources</comment>
+  </data>
+  <data name="All" xml:space="preserve">
+    <value>All</value>
+    <comment>Web: All</comment>
+  </data>
+  <data name="Allow" xml:space="preserve">
+    <value>Allow</value>
+  </data>
+  <data name="AllowedCallers" xml:space="preserve">
+    <value>Allowed callers</value>
+    <comment>Web: Allowed callers</comment>
+  </data>
+  <data name="AllowedTools" xml:space="preserve">
+    <value>Allowed tools</value>
+    <comment>Web: Allowed tools</comment>
+  </data>
+  <data name="AllowTheAssistantToRunThisToolWithTheInputBelow" xml:space="preserve">
+    <value>Allow the assistant to run this tool with the input below?</value>
+  </data>
+  <data name="AllowThisCompletedToolResultToBeSentToTheModel" xml:space="preserve">
+    <value>Allow this completed tool result to be sent to the model?</value>
+  </data>
+  <data name="ApiKeys" xml:space="preserve">
+    <value>API keys</value>
+    <comment>Web: API keys</comment>
+  </data>
+  <data name="ApproveToolCall" xml:space="preserve">
+    <value>Approve tool call</value>
+  </data>
+  <data name="AskAnything" xml:space="preserve">
+    <value>Ask anything</value>
+    <comment>Web: Ask anything</comment>
+  </data>
+  <data name="AspectRatio" xml:space="preserve">
+    <value>Aspect ratio</value>
+    <comment>Web: Aspect ratio</comment>
+  </data>
+  <data name="Assistant" xml:space="preserve">
+    <value>Assistant</value>
+    <comment>Web: Assistant</comment>
+  </data>
+  <data name="AssistantActivity" xml:space="preserve">
+    <value>Assistant activity</value>
+    <comment>Web: Assistant activity</comment>
+  </data>
+  <data name="Attachments" xml:space="preserve">
+    <value>Attachments</value>
+    <comment>Web: Attachments</comment>
+  </data>
+  <data name="Audio" xml:space="preserve">
+    <value>Audio</value>
+    <comment>Web: Audio</comment>
+  </data>
+  <data name="Automatic" xml:space="preserve">
+    <value>Automatic</value>
+    <comment>Web: Automatic</comment>
+  </data>
+  <data name="Available" xml:space="preserve">
+    <value>Available</value>
+    <comment>Web: Available</comment>
+  </data>
+  <data name="Background" xml:space="preserve">
+    <value>Background</value>
+    <comment>Web: Background</comment>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Web: Cancel</comment>
+  </data>
+  <data name="CanMakeMistakesCheckImportantInformation" xml:space="preserve">
+    <value>{0} can make mistakes. Check important information.</value>
+    <comment>Web: {{appName}} can make mistakes. Check important information.</comment>
+  </data>
+  <data name="Central" xml:space="preserve">
+    <value>Central</value>
+    <comment>Web: Central</comment>
+  </data>
+  <data name="Chart" xml:space="preserve">
+    <value>Chart</value>
+  </data>
+  <data name="Chat" xml:space="preserve">
+    <value>Chat</value>
+    <comment>Web: Chat</comment>
+  </data>
+  <data name="ChatHistoryTool" xml:space="preserve">
+    <value>Chat History tool</value>
+  </data>
+  <data name="ChatMessages" xml:space="preserve">
+    <value>Chat messages</value>
+  </data>
+  <data name="ChatSettings" xml:space="preserve">
+    <value>Chat settings</value>
+    <comment>Web: Chat settings</comment>
+  </data>
+  <data name="ChatSettingsSections" xml:space="preserve">
+    <value>Chat settings sections</value>
+    <comment>Web: Chat settings sections</comment>
+  </data>
+  <data name="ChatSkillsAreAvailableOnlyOnGatewayChatRoutes" xml:space="preserve">
+    <value>Chat skills are available only on Gateway chat routes.</value>
+  </data>
+  <data name="ChooseAGatewaySourceFromTheRouteMenu" xml:space="preserve">
+    <value>Choose a Gateway source from the Route menu.</value>
+  </data>
+  <data name="ChooseFile" xml:space="preserve">
+    <value>Choose file…</value>
+  </data>
+  <data name="ChooseFilebf753" xml:space="preserve">
+    <value>Choose {0} file</value>
+  </data>
+  <data name="ChooseImage" xml:space="preserve">
+    <value>Choose image…</value>
+  </data>
+  <data name="ChooseImage67f02" xml:space="preserve">
+    <value>Choose {0} image</value>
+  </data>
+  <data name="ClearAgentSelection" xml:space="preserve">
+    <value>Clear agent selection</value>
+    <comment>Web: Clear agent selection</comment>
+  </data>
+  <data name="ClearImageModelSelection" xml:space="preserve">
+    <value>Clear image model selection</value>
+  </data>
+  <data name="ClearModelSelection" xml:space="preserve">
+    <value>Clear model selection</value>
+    <comment>Web: Clear model selection</comment>
+  </data>
+  <data name="ClearSpeechModelSelection" xml:space="preserve">
+    <value>Clear speech model selection</value>
+  </data>
+  <data name="ClearVideoModelSelection" xml:space="preserve">
+    <value>Clear video model selection</value>
+  </data>
+  <data name="Client" xml:space="preserve">
+    <value>Client</value>
+    <comment>Web: Client</comment>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Close</value>
+    <comment>Web: Close</comment>
+  </data>
+  <data name="Cloud" xml:space="preserve">
+    <value>Cloud</value>
+    <comment>Web: Cloud</comment>
+  </data>
+  <data name="ColorMode" xml:space="preserve">
+    <value>Color mode</value>
+    <comment>Web: Color mode</comment>
+  </data>
+  <data name="Compatibility" xml:space="preserve">
+    <value>Compatibility</value>
+    <comment>Web: Compatibility</comment>
+  </data>
+  <data name="Complexity" xml:space="preserve">
+    <value>Complexity</value>
+    <comment>Web: Complexity</comment>
+  </data>
+  <data name="Connecting" xml:space="preserve">
+    <value>Connecting...</value>
+    <comment>Web: Connecting...</comment>
+  </data>
+  <data name="ConnectToAGatewayToEnableSkills" xml:space="preserve">
+    <value>Connect to a gateway to enable skills.</value>
+  </data>
+  <data name="ConnectToAnAgentBackendToBrowseCentralAgents" xml:space="preserve">
+    <value>Connect to an agent backend to browse central agents.</value>
+    <comment>Web: Connect to an agent backend to browse central agents.</comment>
+  </data>
+  <data name="ConnectToAStreaikGatewayToGenerateVideos" xml:space="preserve">
+    <value>Connect to a Streaik gateway to generate videos.</value>
+  </data>
+  <data name="ConnectToTheGatewayToGenerateSpeech" xml:space="preserve">
+    <value>Connect to the Gateway to generate speech.</value>
+  </data>
+  <data name="Context" xml:space="preserve">
+    <value>Context</value>
+    <comment>Web: Context</comment>
+  </data>
+  <data name="ContextSections" xml:space="preserve">
+    <value>Context sections</value>
+    <comment>Web: Context sections</comment>
+  </data>
+  <data name="ContextWindow" xml:space="preserve">
+    <value>Context window</value>
+    <comment>Web: Context window</comment>
+  </data>
+  <data name="ConversationCost" xml:space="preserve">
+    <value>Conversation cost: {0}</value>
+  </data>
+  <data name="ConversationCostEstimatedFromReportedPrices" xml:space="preserve">
+    <value>Conversation cost · estimated from reported prices</value>
+  </data>
+  <data name="ConversationExported" xml:space="preserve">
+    <value>Conversation exported.</value>
+  </data>
+  <data name="ConvertFilesToText" xml:space="preserve">
+    <value>Convert files to text</value>
+    <comment>Web: Convert files to text</comment>
+  </data>
+  <data name="Copied" xml:space="preserve">
+    <value>Copied</value>
+    <comment>Web: Copied</comment>
+  </data>
+  <data name="Copied0cdbd" xml:space="preserve">
+    <value>Copied {0}</value>
+  </data>
+  <data name="Copy" xml:space="preserve">
+    <value>Copy {0}</value>
+  </data>
+  <data name="CopyFailed" xml:space="preserve">
+    <value>Copy failed</value>
+    <comment>Web: Copy failed</comment>
+  </data>
+  <data name="CopyModelID" xml:space="preserve">
+    <value>Copy model ID: {0}</value>
+  </data>
+  <data name="CopyServerURL" xml:space="preserve">
+    <value>Copy server URL</value>
+    <comment>Web: Copy server URL</comment>
+  </data>
+  <data name="CouldNotLoadAllSkills" xml:space="preserve">
+    <value>Could not load all skills.</value>
+  </data>
+  <data name="CouldNotLoadProviderSkills" xml:space="preserve">
+    <value>Could not load provider skills.</value>
+    <comment>Web: Could not load provider skills.</comment>
+  </data>
+  <data name="CouldNotLoadTheMCPRegistry" xml:space="preserve">
+    <value>Could not load the MCP registry.</value>
+    <comment>Web: Could not load the MCP registry.</comment>
+  </data>
+  <data name="CouldNotSaveModelContextSettings" xml:space="preserve">
+    <value>Could not save Model Context settings.</value>
+  </data>
+  <data name="Create" xml:space="preserve">
+    <value>Create</value>
+    <comment>Web: Create</comment>
+  </data>
+  <data name="CreateSkill" xml:space="preserve">
+    <value>Create skill</value>
+    <comment>Web: Create skill</comment>
+  </data>
+  <data name="CSVAttachment" xml:space="preserve">
+    <value>CSV attachment</value>
+    <comment>Web: CSV attachment</comment>
+  </data>
+  <data name="CurrentPage" xml:space="preserve">
+    <value>Current page</value>
+  </data>
+  <data name="CustomVoice" xml:space="preserve">
+    <value>Custom voice</value>
+    <comment>Web: Custom voice</comment>
+  </data>
+  <data name="Dark" xml:space="preserve">
+    <value>Dark</value>
+    <comment>Web: Dark</comment>
+  </data>
+  <data name="Decision" xml:space="preserve">
+    <value>Decision</value>
+    <comment>Web: Decision_card</comment>
+  </data>
+  <data name="Decisions" xml:space="preserve">
+    <value>Decisions</value>
+    <comment>Web: Decisions_settings</comment>
+  </data>
+  <data name="Decline" xml:space="preserve">
+    <value>Decline</value>
+    <comment>Web: Decline</comment>
+  </data>
+  <data name="Default" xml:space="preserve">
+    <value>Default</value>
+    <comment>Web: Default</comment>
+  </data>
+  <data name="Defaults" xml:space="preserve">
+    <value>Defaults</value>
+    <comment>Web: Defaults</comment>
+  </data>
+  <data name="DefaultVersion" xml:space="preserve">
+    <value>Default version</value>
+    <comment>Web: Default version</comment>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Delete: {0}</value>
+  </data>
+  <data name="Deletea92ec" xml:space="preserve">
+    <value>Delete {0}</value>
+  </data>
+  <data name="DeleteConversation" xml:space="preserve">
+    <value>Delete conversation?</value>
+  </data>
+  <data name="Deletef6fdb" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Web: Delete</comment>
+  </data>
+  <data name="DeleteKey" xml:space="preserve">
+    <value>Delete {0} key</value>
+  </data>
+  <data name="DeleteSkill" xml:space="preserve">
+    <value>Delete skill</value>
+    <comment>Web: Delete skill</comment>
+  </data>
+  <data name="DeleteTheLocalSkillAndAllItsVersions" xml:space="preserve">
+    <value>Delete the local skill “{0}” and all its versions?</value>
+  </data>
+  <data name="DescribeANewImage" xml:space="preserve">
+    <value>Describe a new image</value>
+    <comment>Web: Describe a new image</comment>
+  </data>
+  <data name="DescribeANewVideo" xml:space="preserve">
+    <value>Describe a new video</value>
+    <comment>Web: Describe a new video</comment>
+  </data>
+  <data name="DescribeWhatTheSkillDoesAndWhenToUseIt" xml:space="preserve">
+    <value>Describe what the skill does and when to use it</value>
+    <comment>Web: Describe what the skill does and when to use it</comment>
+  </data>
+  <data name="Description" xml:space="preserve">
+    <value>Description</value>
+    <comment>Web: Description</comment>
+  </data>
+  <data name="Destructive" xml:space="preserve">
+    <value>Destructive</value>
+    <comment>Web: Destructive</comment>
+  </data>
+  <data name="Details" xml:space="preserve">
+    <value>Details: {0}</value>
+  </data>
+  <data name="Detailsdc3de" xml:space="preserve">
+    <value>Details</value>
+    <comment>Web: Details</comment>
+  </data>
+  <data name="Dictate" xml:space="preserve">
+    <value>Dictate</value>
+    <comment>Web: Dictate</comment>
+  </data>
+  <data name="Direct" xml:space="preserve">
+    <value>Direct</value>
+    <comment>Web: Direct</comment>
+  </data>
+  <data name="Documents" xml:space="preserve">
+    <value>Documents</value>
+    <comment>Web: Documents</comment>
+  </data>
+  <data name="Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="DraftAttachments" xml:space="preserve">
+    <value>Draft attachments</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>Duration (seconds)</value>
+    <comment>Web: Duration (seconds)</comment>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>Edit: {0}</value>
+  </data>
+  <data name="Edit523b1" xml:space="preserve">
+    <value>Edit {0}</value>
+  </data>
+  <data name="EditingTheDefaultVersionSavingCreatesANewVersion" xml:space="preserve">
+    <value>Editing the default (version {0}). Saving creates a new version.</value>
+  </data>
+  <data name="EditKey" xml:space="preserve">
+    <value>Edit {0} key</value>
+  </data>
+  <data name="EditMask" xml:space="preserve">
+    <value>Edit mask</value>
+    <comment>Web: Edit mask</comment>
+  </data>
+  <data name="EditSkill" xml:space="preserve">
+    <value>Edit skill</value>
+    <comment>Web: Edit skill</comment>
+  </data>
+  <data name="Embedding" xml:space="preserve">
+    <value>Embedding</value>
+    <comment>Web: Embedding</comment>
+  </data>
+  <data name="EnterAnHTTPOrHTTPSURLWithoutCredentials" xml:space="preserve">
+    <value>Enter an HTTP or HTTPS URL without credentials.</value>
+    <comment>Web: Enter an HTTP or HTTPS URL without credentials.</comment>
+  </data>
+  <data name="EnterGeneratesAVideoShiftEnterStartsANewLine" xml:space="preserve">
+    <value>Enter generates a video. Shift+Enter starts a new line.</value>
+  </data>
+  <data name="EnterGeneratesImagesShiftEnterStartsANewLine" xml:space="preserve">
+    <value>Enter generates images. Shift+Enter starts a new line.</value>
+  </data>
+  <data name="EnterGeneratesSpeechShiftEnterStartsANewLine" xml:space="preserve">
+    <value>Enter generates speech. Shift+Enter starts a new line.</value>
+  </data>
+  <data name="EnterSendsTheMessageShiftEnterStartsANewLine" xml:space="preserve">
+    <value>Enter sends the message. Shift+Enter starts a new line.</value>
+  </data>
+  <data name="EnterTextToGenerateSpeech" xml:space="preserve">
+    <value>Enter text to generate speech</value>
+    <comment>Web: Enter text to generate speech</comment>
+  </data>
+  <data name="EstimatedCostActualCostsMayVary" xml:space="preserve">
+    <value>Estimated cost. Actual costs may vary.</value>
+    <comment>Web: Estimated cost. Actual costs may vary.</comment>
+  </data>
+  <data name="Execution" xml:space="preserve">
+    <value>Execution</value>
+    <comment>Web: Execution</comment>
+  </data>
+  <data name="ExportConversation" xml:space="preserve">
+    <value>Export conversation…</value>
+  </data>
+  <data name="File" xml:space="preserve">
+    <value>File</value>
+    <comment>Web: File</comment>
+  </data>
+  <data name="Files" xml:space="preserve">
+    <value>Files</value>
+    <comment>Web: Files</comment>
+  </data>
+  <data name="FirstFrame" xml:space="preserve">
+    <value>First frame</value>
+    <comment>Web: First frame</comment>
+  </data>
+  <data name="Format" xml:space="preserve">
+    <value>Format</value>
+    <comment>Web: Format</comment>
+  </data>
+  <data name="FrameCount" xml:space="preserve">
+    <value>Frame count</value>
+    <comment>Web: Frame count</comment>
+  </data>
+  <data name="FrameDurationMs" xml:space="preserve">
+    <value>Frame duration (ms)</value>
+    <comment>Web: Frame duration (ms)</comment>
+  </data>
+  <data name="FramesPerSecond" xml:space="preserve">
+    <value>Frames per second</value>
+    <comment>Web: Frames per second</comment>
+  </data>
+  <data name="Gateway" xml:space="preserve">
+    <value>Gateway</value>
+    <comment>Web: Gateway</comment>
+  </data>
+  <data name="General" xml:space="preserve">
+    <value>General</value>
+    <comment>Web: General</comment>
+  </data>
+  <data name="GenerateAudio" xml:space="preserve">
+    <value>Generate audio</value>
+    <comment>Web: Generate audio</comment>
+  </data>
+  <data name="GeneratedImage" xml:space="preserve">
+    <value>Generated image · {0}</value>
+  </data>
+  <data name="GeneratedImagesAreSavedHereAutomatically" xml:space="preserve">
+    <value>Generated images are saved here automatically.</value>
+  </data>
+  <data name="GeneratedVideo" xml:space="preserve">
+    <value>Generated video</value>
+    <comment>Web: Generated video</comment>
+  </data>
+  <data name="GenerateImages" xml:space="preserve">
+    <value>Generate images</value>
+  </data>
+  <data name="GenerateSpeech" xml:space="preserve">
+    <value>Generate speech</value>
+  </data>
+  <data name="GenerateVideo" xml:space="preserve">
+    <value>Generate video</value>
+  </data>
+  <data name="GeneratingImage" xml:space="preserve">
+    <value>Generating image</value>
+  </data>
+  <data name="GeneratingSpeech" xml:space="preserve">
+    <value>Generating speech…</value>
+    <comment>Web: Generating speech…</comment>
+  </data>
+  <data name="HeaderName" xml:space="preserve">
+    <value>Header name</value>
+    <comment>Web: Header name</comment>
+  </data>
+  <data name="Headers" xml:space="preserve">
+    <value>Headers</value>
+    <comment>Web: Headers</comment>
+  </data>
+  <data name="Hosted" xml:space="preserve">
+    <value>Hosted</value>
+    <comment>Web: Hosted</comment>
+  </data>
+  <data name="HostedAgentsManageTheirOwnToolChoice" xml:space="preserve">
+    <value>Hosted agents manage their own tool choice.</value>
+  </data>
+  <data name="Idempotent" xml:space="preserve">
+    <value>Idempotent</value>
+    <comment>Web: Idempotent</comment>
+  </data>
+  <data name="Image" xml:space="preserve">
+    <value>[Image]</value>
+  </data>
+  <data name="ImagePreview" xml:space="preserve">
+    <value>Image preview</value>
+    <comment>Web: Image preview</comment>
+  </data>
+  <data name="ImagePrompt" xml:space="preserve">
+    <value>Image prompt</value>
+    <comment>Web: Image prompt</comment>
+  </data>
+  <data name="Images" xml:space="preserve">
+    <value>Images</value>
+    <comment>Web: Images</comment>
+  </data>
+  <data name="ImageSettings" xml:space="preserve">
+    <value>Image settings</value>
+    <comment>Web: Image settings</comment>
+  </data>
+  <data name="ImageSettingsSections" xml:space="preserve">
+    <value>Image settings sections</value>
+    <comment>Web: Image settings sections</comment>
+  </data>
+  <data name="ImageSize" xml:space="preserve">
+    <value>Image size</value>
+    <comment>Web: Image size</comment>
+  </data>
+  <data name="Import" xml:space="preserve">
+    <value>Import</value>
+    <comment>Web: Import</comment>
+  </data>
+  <data name="ImportingText" xml:space="preserve">
+    <value>Importing text…</value>
+  </data>
+  <data name="ImportTextFiles" xml:space="preserve">
+    <value>Import text files</value>
+    <comment>Web: Import text files</comment>
+  </data>
+  <data name="Input" xml:space="preserve">
+    <value>Input</value>
+    <comment>Web: Input</comment>
+  </data>
+  <data name="InputFidelity" xml:space="preserve">
+    <value>Input fidelity</value>
+    <comment>Web: Input fidelity</comment>
+  </data>
+  <data name="InputSchema" xml:space="preserve">
+    <value>Input schema</value>
+    <comment>Web: Input schema</comment>
+  </data>
+  <data name="Install" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="Installbd624" xml:space="preserve">
+    <value>Install {0}</value>
+    <comment>Web: Install {{name}}</comment>
+  </data>
+  <data name="Installed" xml:space="preserve">
+    <value>Installed</value>
+    <comment>Web: Installed</comment>
+  </data>
+  <data name="Instructions" xml:space="preserve">
+    <value>Instructions</value>
+    <comment>Web: Instructions</comment>
+  </data>
+  <data name="JustNow" xml:space="preserve">
+    <value>Just now</value>
+    <comment>Web: Just now</comment>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Language</value>
+    <comment>Web: Language</comment>
+  </data>
+  <data name="LastFrame" xml:space="preserve">
+    <value>Last frame</value>
+    <comment>Web: Last frame</comment>
+  </data>
+  <data name="License" xml:space="preserve">
+    <value>License</value>
+    <comment>Web: License</comment>
+  </data>
+  <data name="Light" xml:space="preserve">
+    <value>Light</value>
+    <comment>Web: Light</comment>
+  </data>
+  <data name="Links" xml:space="preserve">
+    <value>Links</value>
+    <comment>Web: Links</comment>
+  </data>
+  <data name="LiveSpeechPlayback" xml:space="preserve">
+    <value>Live speech playback</value>
+    <comment>Web: Live speech playback</comment>
+  </data>
+  <data name="LoadingAgent" xml:space="preserve">
+    <value>Loading agent…</value>
+  </data>
+  <data name="LoadingCentralAgents" xml:space="preserve">
+    <value>Loading central agents…</value>
+    <comment>Web: Loading central agents…</comment>
+  </data>
+  <data name="LoadingModels" xml:space="preserve">
+    <value>Loading models…</value>
+  </data>
+  <data name="LoadingProviders" xml:space="preserve">
+    <value>Loading providers…</value>
+    <comment>Web: Loading providers…</comment>
+  </data>
+  <data name="LoadingProviderSkills" xml:space="preserve">
+    <value>Loading provider skills…</value>
+  </data>
+  <data name="LoadingSavedImages" xml:space="preserve">
+    <value>Loading saved images…</value>
+  </data>
+  <data name="LoadingSkills" xml:space="preserve">
+    <value>Loading skills…</value>
+    <comment>Web: Loading skills…</comment>
+  </data>
+  <data name="LoadingSpeech" xml:space="preserve">
+    <value>Loading speech…</value>
+    <comment>Web: Loading speech…</comment>
+  </data>
+  <data name="LoadingSpeechModels" xml:space="preserve">
+    <value>Loading speech models…</value>
+  </data>
+  <data name="LoadingVersions" xml:space="preserve">
+    <value>Loading versions…</value>
+    <comment>Web: Loading versions…</comment>
+  </data>
+  <data name="LoadingVideos" xml:space="preserve">
+    <value>Loading videos…</value>
+  </data>
+  <data name="LoadMore" xml:space="preserve">
+    <value>Load more</value>
+    <comment>Web: Load more</comment>
+  </data>
+  <data name="LoadSKILLMd" xml:space="preserve">
+    <value>Load SKILL.md</value>
+    <comment>Web: Load SKILL.md</comment>
+  </data>
+  <data name="Local" xml:space="preserve">
+    <value>Local</value>
+    <comment>Web: Local</comment>
+  </data>
+  <data name="LogOut" xml:space="preserve">
+    <value>Log out</value>
+    <comment>Web: Log out</comment>
+  </data>
+  <data name="MainNavigation" xml:space="preserve">
+    <value>Main navigation</value>
+  </data>
+  <data name="ManifestPreview" xml:space="preserve">
+    <value>Manifest preview</value>
+  </data>
+  <data name="MarkupImage" xml:space="preserve">
+    <value>Markup image</value>
+    <comment>Web: Markup image</comment>
+  </data>
+  <data name="MaxImagesPerCall" xml:space="preserve">
+    <value>Max images per call</value>
+    <comment>Web: Max images per call</comment>
+  </data>
+  <data name="MaxVideosPerRequest" xml:space="preserve">
+    <value>Max videos per request</value>
+    <comment>Web: Max videos per request</comment>
+  </data>
+  <data name="MCPImageN0" xml:space="preserve">
+    <value>MCP image {0:N0}</value>
+  </data>
+  <data name="MCPResourceCatalog" xml:space="preserve">
+    <value>MCP resource catalog</value>
+    <comment>Web: MCP resource catalog</comment>
+  </data>
+  <data name="MediaURL" xml:space="preserve">
+    <value>Media URL</value>
+  </data>
+  <data name="MessageAgeDayOne" xml:space="preserve">
+    <value>{0} day ago</value>
+  </data>
+  <data name="MessageAgeDayOther" xml:space="preserve">
+    <value>{0} days ago</value>
+  </data>
+  <data name="MessageAgeHourOne" xml:space="preserve">
+    <value>{0} hr ago</value>
+  </data>
+  <data name="MessageAgeHourOther" xml:space="preserve">
+    <value>{0} hr ago</value>
+  </data>
+  <data name="MessageAgeMinuteOne" xml:space="preserve">
+    <value>{0} min ago</value>
+  </data>
+  <data name="MessageAgeMinuteOther" xml:space="preserve">
+    <value>{0} min ago</value>
+  </data>
+  <data name="MessageAgeMonthOne" xml:space="preserve">
+    <value>{0} month ago</value>
+  </data>
+  <data name="MessageAgeMonthOther" xml:space="preserve">
+    <value>{0} months ago</value>
+  </data>
+  <data name="MessageAgeWeekOne" xml:space="preserve">
+    <value>{0} week ago</value>
+  </data>
+  <data name="MessageAgeWeekOther" xml:space="preserve">
+    <value>{0} weeks ago</value>
+  </data>
+  <data name="MessageAgeYearOne" xml:space="preserve">
+    <value>{0} year ago</value>
+  </data>
+  <data name="MessageAgeYearOther" xml:space="preserve">
+    <value>{0} years ago</value>
+  </data>
+  <data name="Metadata" xml:space="preserve">
+    <value>Metadata</value>
+    <comment>Web: Metadata</comment>
+  </data>
+  <data name="Method" xml:space="preserve">
+    <value>Method</value>
+    <comment>Web: Method</comment>
+  </data>
+  <data name="Model" xml:space="preserve">
+    <value>Model</value>
+    <comment>Web: Model</comment>
+  </data>
+  <data name="ModelCapabilities" xml:space="preserve">
+    <value>Model capabilities</value>
+    <comment>Web: Model capabilities</comment>
+  </data>
+  <data name="ModelContext" xml:space="preserve">
+    <value>Model Context</value>
+    <comment>Web: Model Context</comment>
+  </data>
+  <data name="Models" xml:space="preserve">
+    <value>Models</value>
+    <comment>Web: Models</comment>
+  </data>
+  <data name="Moderation" xml:space="preserve">
+    <value>Moderation</value>
+    <comment>Web: Moderation</comment>
+  </data>
+  <data name="MorePages" xml:space="preserve">
+    <value>More pages</value>
+    <comment>Web: More pages</comment>
+  </data>
+  <data name="MoveContextEditDown" xml:space="preserve">
+    <value>Move context edit {0} down</value>
+  </data>
+  <data name="MoveContextEditUp" xml:space="preserve">
+    <value>Move context edit {0} up</value>
+  </data>
+  <data name="MyImages" xml:space="preserve">
+    <value>My images</value>
+    <comment>Web: My images</comment>
+  </data>
+  <data name="MySpeech" xml:space="preserve">
+    <value>My speech</value>
+    <comment>Web: My speech</comment>
+  </data>
+  <data name="MyVideos" xml:space="preserve">
+    <value>My videos</value>
+    <comment>Web: My videos</comment>
+  </data>
+  <data name="N0OfN0" xml:space="preserve">
+    <value>{0:N0} of {1:N0}</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>Name</value>
+    <comment>Web: Name</comment>
+  </data>
+  <data name="New" xml:space="preserve">
+    <value>New</value>
+    <comment>Web: New</comment>
+  </data>
+  <data name="NewChat" xml:space="preserve">
+    <value>New chat</value>
+    <comment>Web: New chat</comment>
+  </data>
+  <data name="NextActivity" xml:space="preserve">
+    <value>Next activity</value>
+    <comment>Web: Next activity</comment>
+  </data>
+  <data name="NoAgentBackendIsConfiguredForTheCurrentConnection" xml:space="preserve">
+    <value>No agent backend is configured for the current connection.</value>
+  </data>
+  <data name="NoAgentRouteAvailable" xml:space="preserve">
+    <value>No agent route available</value>
+  </data>
+  <data name="NoAgentsAvailable" xml:space="preserve">
+    <value>No agents available.</value>
+  </data>
+  <data name="NoAppAgentsFound" xml:space="preserve">
+    <value>No app agents found.</value>
+  </data>
+  <data name="NoAppAgentsMatchYourSearch" xml:space="preserve">
+    <value>No app agents match your search.</value>
+  </data>
+  <data name="NoCentralAgentsFound" xml:space="preserve">
+    <value>No central agents found.</value>
+  </data>
+  <data name="NoChatRouteIsAvailableForThisAgent" xml:space="preserve">
+    <value>No chat route is available for this agent.</value>
+  </data>
+  <data name="NoCompatibleDirectModelIsAvailableForThisAgent" xml:space="preserve">
+    <value>No compatible Direct model is available for this agent.</value>
+  </data>
+  <data name="NoCompatibleGatewayModelIsAvailableForThisAgent" xml:space="preserve">
+    <value>No compatible Gateway model is available for this agent.</value>
+  </data>
+  <data name="NoConversationsFound" xml:space="preserve">
+    <value>No conversations found.</value>
+  </data>
+  <data name="NoDirectModelsFoundForTheConfiguredProviderKeys" xml:space="preserve">
+    <value>No Direct models found for the configured provider keys.</value>
+  </data>
+  <data name="NoFileSelected" xml:space="preserve">
+    <value>No file selected</value>
+  </data>
+  <data name="NoGeneratedSpeechYet" xml:space="preserve">
+    <value>No generated speech yet.</value>
+  </data>
+  <data name="NoHostedAgentsMatchYourSearch" xml:space="preserve">
+    <value>No hosted agents match your search.</value>
+  </data>
+  <data name="NoLocalSkillsYet" xml:space="preserve">
+    <value>No local skills yet.</value>
+    <comment>Web: No local skills yet.</comment>
+  </data>
+  <data name="NoMatchingSkills" xml:space="preserve">
+    <value>No matching skills.</value>
+    <comment>Web: No matching skills.</comment>
+  </data>
+  <data name="NoModelsDiscoveredCheckYourConnectionAccountOrProviderKeys" xml:space="preserve">
+    <value>No models discovered. Check your connection, account, or provider keys.</value>
+  </data>
+  <data name="NoModelsMatchTheseFilters" xml:space="preserve">
+    <value>No models match these filters.</value>
+    <comment>Web: No models match these filters.</comment>
+  </data>
+  <data name="NoMoreSkills" xml:space="preserve">
+    <value>No more skills</value>
+  </data>
+  <data name="NoPNGMaskSelected" xml:space="preserve">
+    <value>No PNG mask selected</value>
+  </data>
+  <data name="NoProvidersAvailable" xml:space="preserve">
+    <value>No providers available.</value>
+    <comment>Web: No providers available.</comment>
+  </data>
+  <data name="NoProvidersHaveAvailableModels" xml:space="preserve">
+    <value>No providers have available models.</value>
+    <comment>Web: No providers have available models.</comment>
+  </data>
+  <data name="NoProvidersMatchYourSearch" xml:space="preserve">
+    <value>No matches found.</value>
+    <comment>Web: No matches found.</comment>
+  </data>
+  <data name="NoResourceFilesYet" xml:space="preserve">
+    <value>No resource files yet.</value>
+  </data>
+  <data name="NoSkillsFound" xml:space="preserve">
+    <value>No skills found.</value>
+    <comment>Web: No skills found.</comment>
+  </data>
+  <data name="NoSpeechModelsAreAvailableOnThisGateway" xml:space="preserve">
+    <value>No speech models are available on this Gateway.</value>
+  </data>
+  <data name="NotAvailableInThisVersion" xml:space="preserve">
+    <value>Not available in this version</value>
+  </data>
+  <data name="NoVideoModelsAreAvailable" xml:space="preserve">
+    <value>No video models are available.</value>
+    <comment>Web: No video models are available.</comment>
+  </data>
+  <data name="NoVideosYet" xml:space="preserve">
+    <value>No videos yet.</value>
+    <comment>Web: No videos yet.</comment>
+  </data>
+  <data name="NumberOfImages" xml:space="preserve">
+    <value>Number of images</value>
+    <comment>Web: Number of images</comment>
+  </data>
+  <data name="NumberOfVideos" xml:space="preserve">
+    <value>Number of videos</value>
+    <comment>Web: Number of videos</comment>
+  </data>
+  <data name="Off" xml:space="preserve">
+    <value>Off</value>
+    <comment>Web: Off</comment>
+  </data>
+  <data name="Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="OpenGeneratedImagePreview" xml:space="preserve">
+    <value>Open generated image preview · {0}</value>
+  </data>
+  <data name="OpenImagesFolder" xml:space="preserve">
+    <value>Open images folder</value>
+  </data>
+  <data name="OpenWorld" xml:space="preserve">
+    <value>Open world</value>
+    <comment>Web: Open world</comment>
+  </data>
+  <data name="Other" xml:space="preserve">
+    <value>Other</value>
+    <comment>Web: Other</comment>
+  </data>
+  <data name="Output" xml:space="preserve">
+    <value>Output</value>
+    <comment>Web: Output</comment>
+  </data>
+  <data name="OutputCompression" xml:space="preserve">
+    <value>Output compression</value>
+    <comment>Web: Output compression</comment>
+  </data>
+  <data name="OutputFormat" xml:space="preserve">
+    <value>Output format</value>
+    <comment>Web: Output format</comment>
+  </data>
+  <data name="OutputSchema" xml:space="preserve">
+    <value>Output schema</value>
+    <comment>Web: Output schema</comment>
+  </data>
+  <data name="Owner" xml:space="preserve">
+    <value>Owner</value>
+    <comment>Web: Owner</comment>
+  </data>
+  <data name="Pin" xml:space="preserve">
+    <value>Pin</value>
+    <comment>Web: Pin</comment>
+  </data>
+  <data name="Pinned" xml:space="preserve">
+    <value>Pinned</value>
+    <comment>Web: Pinned</comment>
+  </data>
+  <data name="Play" xml:space="preserve">
+    <value>Play {0}</value>
+  </data>
+  <data name="Playback" xml:space="preserve">
+    <value>Playback: {0}</value>
+  </data>
+  <data name="Plugins" xml:space="preserve">
+    <value>Plugins</value>
+  </data>
+  <data name="Policy" xml:space="preserve">
+    <value>Policy</value>
+    <comment>Web: Policy</comment>
+  </data>
+  <data name="PreviousActivity" xml:space="preserve">
+    <value>Previous activity</value>
+    <comment>Web: Previous activity</comment>
+  </data>
+  <data name="Properties" xml:space="preserve">
+    <value>Properties</value>
+    <comment>Web: Properties</comment>
+  </data>
+  <data name="Provider" xml:space="preserve">
+    <value>Provider: {0}</value>
+  </data>
+  <data name="Provider7ceee" xml:space="preserve">
+    <value>Provider</value>
+    <comment>Web: Provider</comment>
+  </data>
+  <data name="ProviderAvailability" xml:space="preserve">
+    <value>Provider availability</value>
+    <comment>Web: Provider availability</comment>
+  </data>
+  <data name="Providers" xml:space="preserve">
+    <value>Providers</value>
+    <comment>Web: Providers</comment>
+  </data>
+  <data name="Quality" xml:space="preserve">
+    <value>Quality</value>
+    <comment>Web: Quality</comment>
+  </data>
+  <data name="ReadLocalSettingsFailed" xml:space="preserve">
+    <value>Windows could not read the local settings.</value>
+  </data>
+  <data name="ReadOnly" xml:space="preserve">
+    <value>Read-only</value>
+    <comment>Web: Read-only</comment>
+  </data>
+  <data name="Realtime" xml:space="preserve">
+    <value>Realtime</value>
+    <comment>Web: Realtime</comment>
+  </data>
+  <data name="Reasoning" xml:space="preserve">
+    <value>Reasoning</value>
+    <comment>Web: Reasoning</comment>
+  </data>
+  <data name="ReasoningEffort" xml:space="preserve">
+    <value>Reasoning effort</value>
+    <comment>Web: Reasoning effort</comment>
+  </data>
+  <data name="ReasoningLevel" xml:space="preserve">
+    <value>Reasoning level</value>
+    <comment>Web: Reasoning level</comment>
+  </data>
+  <data name="Recent" xml:space="preserve">
+    <value>Recent</value>
+    <comment>Web: Recent</comment>
+  </data>
+  <data name="RefreshConnection" xml:space="preserve">
+    <value>Refresh connection</value>
+  </data>
+  <data name="RefreshRegistry" xml:space="preserve">
+    <value>Refresh registry</value>
+    <comment>Web: Refresh registry</comment>
+  </data>
+  <data name="Registry" xml:space="preserve">
+    <value>Registry</value>
+    <comment>Web: Registry</comment>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Remove {0}</value>
+    <comment>Web: Remove {{name}}</comment>
+  </data>
+  <data name="RemoveContextEdit" xml:space="preserve">
+    <value>Remove context edit {0}</value>
+  </data>
+  <data name="RemoveContextRule" xml:space="preserve">
+    <value>Remove context rule {0}</value>
+  </data>
+  <data name="RemoveDomainSecret" xml:space="preserve">
+    <value>Remove domain secret {0}</value>
+  </data>
+  <data name="Removee9639" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Web: Remove</comment>
+  </data>
+  <data name="RemoveHeader" xml:space="preserve">
+    <value>Remove header</value>
+  </data>
+  <data name="ReplyStopped" xml:space="preserve">
+    <value>Reply stopped.</value>
+  </data>
+  <data name="Reranking" xml:space="preserve">
+    <value>Reranking</value>
+    <comment>Web: Reranking</comment>
+  </data>
+  <data name="Resolution" xml:space="preserve">
+    <value>Resolution</value>
+    <comment>Web: Resolution</comment>
+  </data>
+  <data name="ResourceFiles" xml:space="preserve">
+    <value>Resource files</value>
+  </data>
+  <data name="ResourcePath" xml:space="preserve">
+    <value>Resource path</value>
+    <comment>Web: Resource path</comment>
+  </data>
+  <data name="ResourceSearch" xml:space="preserve">
+    <value>Resource search</value>
+    <comment>Web: Resource search</comment>
+  </data>
+  <data name="ResourceSearchdc73a" xml:space="preserve">
+    <value>Resource Search</value>
+  </data>
+  <data name="ResponseFormat" xml:space="preserve">
+    <value>Response format</value>
+    <comment>Web: Response format</comment>
+  </data>
+  <data name="RestoreDefaults" xml:space="preserve">
+    <value>Restore defaults</value>
+    <comment>Web: Restore defaults</comment>
+  </data>
+  <data name="Retry" xml:space="preserve">
+    <value>Retry</value>
+    <comment>Web: Retry</comment>
+  </data>
+  <data name="RetryProviderSkills" xml:space="preserve">
+    <value>Retry provider skills</value>
+  </data>
+  <data name="RetrySKILLMd" xml:space="preserve">
+    <value>Retry SKILL.md</value>
+  </data>
+  <data name="RetrySkillsCatalog" xml:space="preserve">
+    <value>Retry skills catalog</value>
+  </data>
+  <data name="RetryVersions" xml:space="preserve">
+    <value>Retry versions</value>
+    <comment>Web: Retry versions</comment>
+  </data>
+  <data name="ReviewToolResult" xml:space="preserve">
+    <value>Review tool result</value>
+    <comment>Web: Review tool result</comment>
+  </data>
+  <data name="Route" xml:space="preserve">
+    <value>Route</value>
+    <comment>Web: Route</comment>
+  </data>
+  <data name="RouteDecision" xml:space="preserve">
+    <value>Route decision</value>
+    <comment>Web: Route decision</comment>
+  </data>
+  <data name="Routes" xml:space="preserve">
+    <value>Routes</value>
+    <comment>Web: Routes</comment>
+  </data>
+  <data name="RouteUrl" xml:space="preserve">
+    <value>{0} URL</value>
+    <comment>Web: {{route}} URL</comment>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Save</value>
+    <comment>Web: Save</comment>
+  </data>
+  <data name="SaveACopy" xml:space="preserve">
+    <value>Save a copy</value>
+  </data>
+  <data name="SaveACopyOf" xml:space="preserve">
+    <value>Save a copy of {0}</value>
+  </data>
+  <data name="SavedG" xml:space="preserve">
+    <value>Saved {0:g}</value>
+  </data>
+  <data name="SaveImage" xml:space="preserve">
+    <value>Save image…</value>
+  </data>
+  <data name="SaveLocalSettingsFailed" xml:space="preserve">
+    <value>Windows could not save the local settings.</value>
+  </data>
+  <data name="SaveNewVersion" xml:space="preserve">
+    <value>Save new version</value>
+  </data>
+  <data name="Search" xml:space="preserve">
+    <value>Search {0}</value>
+    <comment>Web: Search {{label}}</comment>
+  </data>
+  <data name="Search6d7a3" xml:space="preserve">
+    <value>Search...</value>
+    <comment>Web: Search...</comment>
+  </data>
+  <data name="SearchAgents" xml:space="preserve">
+    <value>Search agents</value>
+    <comment>Web: Search agents</comment>
+  </data>
+  <data name="SearchChats" xml:space="preserve">
+    <value>Search chats</value>
+    <comment>Web: Search chats</comment>
+  </data>
+  <data name="SearchImageModels" xml:space="preserve">
+    <value>Search image models</value>
+  </data>
+  <data name="SearchMCPServers" xml:space="preserve">
+    <value>Search MCP servers</value>
+    <comment>Web: Search MCP servers</comment>
+  </data>
+  <data name="SearchModels" xml:space="preserve">
+    <value>Search models</value>
+    <comment>Web: Search models</comment>
+  </data>
+  <data name="SearchProviders" xml:space="preserve">
+    <value>Search providers</value>
+    <comment>Web: Search providers</comment>
+  </data>
+  <data name="SearchSkills" xml:space="preserve">
+    <value>Search skills</value>
+    <comment>Web: Search skills</comment>
+  </data>
+  <data name="SearchSpeechModels" xml:space="preserve">
+    <value>Search speech models</value>
+  </data>
+  <data name="SearchVideoModels" xml:space="preserve">
+    <value>Search video models</value>
+  </data>
+  <data name="Seed" xml:space="preserve">
+    <value>Seed</value>
+    <comment>Web: Seed</comment>
+  </data>
+  <data name="SelectAgent" xml:space="preserve">
+    <value>Select agent</value>
+  </data>
+  <data name="SelectASkill" xml:space="preserve">
+    <value>Select a skill</value>
+    <comment>Web: Select a skill</comment>
+  </data>
+  <data name="SelectImageModel" xml:space="preserve">
+    <value>Select image model</value>
+  </data>
+  <data name="SelectModel" xml:space="preserve">
+    <value>Select a model</value>
+    <comment>Web: Select a model</comment>
+  </data>
+  <data name="SelectSpeechModel" xml:space="preserve">
+    <value>Select speech model</value>
+  </data>
+  <data name="SelectVideoModel" xml:space="preserve">
+    <value>Select video model</value>
+  </data>
+  <data name="SendMessage" xml:space="preserve">
+    <value>Send</value>
+    <comment>Web: Send</comment>
+  </data>
+  <data name="ServerURL" xml:space="preserve">
+    <value>Server URL</value>
+    <comment>Web: Server URL</comment>
+  </data>
+  <data name="ServerURLFor" xml:space="preserve">
+    <value>Server URL for {0}</value>
+  </data>
+  <data name="SetAsDefault" xml:space="preserve">
+    <value>Set as default</value>
+    <comment>Web: Set as default</comment>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>Settings</value>
+    <comment>Web: Settings</comment>
+  </data>
+  <data name="SettingsSections" xml:space="preserve">
+    <value>Settings sections</value>
+    <comment>Web: Settings sections</comment>
+  </data>
+  <data name="ShareResult" xml:space="preserve">
+    <value>Share result</value>
+  </data>
+  <data name="ShellSkills" xml:space="preserve">
+    <value>Shell skills</value>
+    <comment>Web: Shell skills</comment>
+  </data>
+  <data name="ShowContextSize" xml:space="preserve">
+    <value>Show context size</value>
+    <comment>Web: Show context size</comment>
+  </data>
+  <data name="ShowDecisions" xml:space="preserve">
+    <value>Show decisions</value>
+    <comment>Web: Show decisions</comment>
+  </data>
+  <data name="ShowingTheFirstSearchToNarrowTheList" xml:space="preserve">
+    <value>Showing the first 50. Search to narrow the list.</value>
+  </data>
+  <data name="ShowMetrics" xml:space="preserve">
+    <value>Show metrics</value>
+    <comment>Web: Show metrics</comment>
+  </data>
+  <data name="ShowProviderLogo" xml:space="preserve">
+    <value>Show provider logo</value>
+    <comment>Web: Show provider logo</comment>
+  </data>
+  <data name="ShowTokensPerMessage" xml:space="preserve">
+    <value>Show tokens per message</value>
+    <comment>Web: Show tokens per message</comment>
+  </data>
+  <data name="SignInAgain" xml:space="preserve">
+    <value>Sign in again</value>
+    <comment>Web: Sign in again</comment>
+  </data>
+  <data name="SignInToChangeYourAssignments" xml:space="preserve">
+    <value>Sign in to change your assignments.</value>
+  </data>
+  <data name="SignInToSeeYourChatHistory" xml:space="preserve">
+    <value>Sign in to see your chat history.</value>
+  </data>
+  <data name="SignInToViewYourSavedImages" xml:space="preserve">
+    <value>Sign in to view your saved images.</value>
+  </data>
+  <data name="SignInWithMicrosoft" xml:space="preserve">
+    <value>Sign in with Microsoft</value>
+  </data>
+  <data name="SignInWithMicrosoftToBrowseHostedAgents" xml:space="preserve">
+    <value>Sign in with Microsoft to browse hosted agents.</value>
+  </data>
+  <data name="SignInWithMicrosoftToStartChatting" xml:space="preserve">
+    <value>Sign in with Microsoft to start chatting.</value>
+    <comment>Web: Sign in with Microsoft to start chatting.</comment>
+  </data>
+  <data name="SkillDetailsSections" xml:space="preserve">
+    <value>Skill details sections</value>
+  </data>
+  <data name="SkillEditor" xml:space="preserve">
+    <value>Skill editor</value>
+    <comment>Web: Skill editor</comment>
+  </data>
+  <data name="SkillID" xml:space="preserve">
+    <value>Skill ID</value>
+    <comment>Web: Skill ID</comment>
+  </data>
+  <data name="SKILLMdContents" xml:space="preserve">
+    <value>SKILL.md contents</value>
+  </data>
+  <data name="Skills" xml:space="preserve">
+    <value>Skills</value>
+    <comment>Web: Skills</comment>
+  </data>
+  <data name="SkillSources" xml:space="preserve">
+    <value>Skill sources</value>
+    <comment>Web: Skill sources</comment>
+  </data>
+  <data name="SkillVersion" xml:space="preserve">
+    <value>Skill version</value>
+  </data>
+  <data name="Speech" xml:space="preserve">
+    <value>Speech</value>
+    <comment>Web: Speech</comment>
+  </data>
+  <data name="SpeechSettings" xml:space="preserve">
+    <value>Speech settings</value>
+    <comment>Web: Speech settings</comment>
+  </data>
+  <data name="SpeechSettingsSections" xml:space="preserve">
+    <value>Speech settings sections</value>
+    <comment>Web: Speech settings sections</comment>
+  </data>
+  <data name="SpeechText" xml:space="preserve">
+    <value>Speech text</value>
+    <comment>Web: Speech text</comment>
+  </data>
+  <data name="StartChat" xml:space="preserve">
+    <value>Start chat: {0}</value>
+  </data>
+  <data name="StopImageGeneration" xml:space="preserve">
+    <value>Stop image generation</value>
+  </data>
+  <data name="StopReply" xml:space="preserve">
+    <value>Stop</value>
+    <comment>Web: Stop</comment>
+  </data>
+  <data name="StopSpeechGeneration" xml:space="preserve">
+    <value>Stop speech generation</value>
+  </data>
+  <data name="StreamFormat" xml:space="preserve">
+    <value>Stream format</value>
+    <comment>Web: Stream format</comment>
+  </data>
+  <data name="Structured" xml:space="preserve">
+    <value>Structured</value>
+    <comment>Web: Structured</comment>
+  </data>
+  <data name="Style" xml:space="preserve">
+    <value>Style</value>
+    <comment>Web: Style</comment>
+  </data>
+  <data name="SVGModel" xml:space="preserve">
+    <value>SVG model</value>
+    <comment>Web: SVG model</comment>
+  </data>
+  <data name="System" xml:space="preserve">
+    <value>System</value>
+    <comment>Web: System</comment>
+  </data>
+  <data name="SystemContext" xml:space="preserve">
+    <value>System context</value>
+    <comment>Web: System context</comment>
+  </data>
+  <data name="Tags" xml:space="preserve">
+    <value>Tags</value>
+    <comment>Web: Tags</comment>
+  </data>
+  <data name="TestConnection" xml:space="preserve">
+    <value>Test connection</value>
+  </data>
+  <data name="Text" xml:space="preserve">
+    <value>Text</value>
+    <comment>Web: Text</comment>
+  </data>
+  <data name="TheAssistantRequestedDeletionOfFromYourLocalHistoryThisCannotBeUn" xml:space="preserve">
+    <value>The assistant requested deletion of “{0}” from your local history. This cannot be undone.</value>
+  </data>
+  <data name="TheCentralAgentCatalogIsUnavailable" xml:space="preserve">
+    <value>The central agent catalog is unavailable.</value>
+  </data>
+  <data name="TheGatewayReturnedNoModelsCheckYourProviderKeys" xml:space="preserve">
+    <value>The Gateway returned no models. Check your provider keys.</value>
+  </data>
+  <data name="TheRemoteGatewayReturnedNoModels" xml:space="preserve">
+    <value>The remote Gateway returned no models.</value>
+  </data>
+  <data name="TheServiceFinishedWithoutAReply" xml:space="preserve">
+    <value>The service finished without a reply.</value>
+  </data>
+  <data name="TheseSettingsAreSavedButNotUsedOnThisRoute" xml:space="preserve">
+    <value>These settings are saved but not used on this route.</value>
+  </data>
+  <data name="ThisAgentHasNoInstructions" xml:space="preserve">
+    <value>This agent has no instructions.</value>
+  </data>
+  <data name="ThisAgentHasNoReadableDefinitionChooseTheAgentsRouteToRunIt" xml:space="preserve">
+    <value>This agent has no readable definition. Choose the Agents route to run it.</value>
+  </data>
+  <data name="ThisAgentHasNoReadableDefinitionForTheSelectedRoute" xml:space="preserve">
+    <value>This agent has no readable definition for the selected route.</value>
+  </data>
+  <data name="ThisAgentIsNotAvailableSelectAnotherAgent" xml:space="preserve">
+    <value>This agent is not available. Select another agent.</value>
+  </data>
+  <data name="ThisAgentNeedsACompatibleModel" xml:space="preserve">
+    <value>This agent needs a compatible model.</value>
+  </data>
+  <data name="ThisWorkflowIsNotAvailableOnWindowsYet" xml:space="preserve">
+    <value>This workflow is not available on Windows yet.</value>
+  </data>
+  <data name="TimeToFirstToken" xml:space="preserve">
+    <value>Time to first token</value>
+    <comment>Web: Time to first token</comment>
+  </data>
+  <data name="ToggleChatHistory" xml:space="preserve">
+    <value>Show chat history</value>
+    <comment>Web: Show chat history</comment>
+  </data>
+  <data name="TokensPerSecond" xml:space="preserve">
+    <value>Tokens per second</value>
+    <comment>Web: Tokens per second</comment>
+  </data>
+  <data name="ToolChoice" xml:space="preserve">
+    <value>Tool choice</value>
+    <comment>Web: Tool choice</comment>
+  </data>
+  <data name="ToolDetails" xml:space="preserve">
+    <value>Tool details</value>
+    <comment>Web: Tool details</comment>
+  </data>
+  <data name="ToolOutput" xml:space="preserve">
+    <value>Tool output</value>
+    <comment>Web: Tool output</comment>
+  </data>
+  <data name="Tools" xml:space="preserve">
+    <value>Tools</value>
+    <comment>Web: Tools</comment>
+  </data>
+  <data name="ToolSearch" xml:space="preserve">
+    <value>Tool search</value>
+    <comment>Web: Tool search</comment>
+  </data>
+  <data name="Transcription" xml:space="preserve">
+    <value>Transcription</value>
+    <comment>Web: Transcription</comment>
+  </data>
+  <data name="Transcriptions" xml:space="preserve">
+    <value>Transcriptions</value>
+    <comment>Web: Transcriptions</comment>
+  </data>
+  <data name="Unpin" xml:space="preserve">
+    <value>Unpin</value>
+    <comment>Web: Unpin</comment>
+  </data>
+  <data name="URL" xml:space="preserve">
+    <value>URL</value>
+    <comment>Web: URL</comment>
+  </data>
+  <data name="URLUnavailable" xml:space="preserve">
+    <value>URL unavailable</value>
+  </data>
+  <data name="UseAppDefault" xml:space="preserve">
+    <value>Use app default</value>
+  </data>
+  <data name="UseAWholeNumberFromTo" xml:space="preserve">
+    <value>Use a whole number from {0} to {1}.</value>
+  </data>
+  <data name="UseInThisConversation" xml:space="preserve">
+    <value>Use {0} in this conversation</value>
+  </data>
+  <data name="UseMicrosoftSignIn" xml:space="preserve">
+    <value>Use Microsoft sign-in</value>
+  </data>
+  <data name="UserContext" xml:space="preserve">
+    <value>User context</value>
+    <comment>Web: User context</comment>
+  </data>
+  <data name="UseWindowsLanguage" xml:space="preserve">
+    <value>Use Windows language</value>
+  </data>
+  <data name="Version" xml:space="preserve">
+    <value>Version</value>
+    <comment>Web: Version</comment>
+  </data>
+  <data name="VersionIsNowTheDefault" xml:space="preserve">
+    <value>Version {0} is now the default.</value>
+    <comment>Web: Version {{version}} is now the default.</comment>
+  </data>
+  <data name="Versions" xml:space="preserve">
+    <value>Versions</value>
+    <comment>Web: Versions</comment>
+  </data>
+  <data name="Video" xml:space="preserve">
+    <value>Video</value>
+    <comment>Web: Video</comment>
+  </data>
+  <data name="VideoPrompt" xml:space="preserve">
+    <value>Video prompt</value>
+    <comment>Web: Video prompt</comment>
+  </data>
+  <data name="Videos" xml:space="preserve">
+    <value>Videos</value>
+    <comment>Web: Videos</comment>
+  </data>
+  <data name="VideoSettings" xml:space="preserve">
+    <value>Video settings</value>
+    <comment>Web: Video settings</comment>
+  </data>
+  <data name="VideoSettingsSections" xml:space="preserve">
+    <value>Video settings sections</value>
+    <comment>Web: Video settings sections</comment>
+  </data>
+  <data name="Voice" xml:space="preserve">
+    <value>Voice</value>
+    <comment>Web: Voice</comment>
+  </data>
+  <data name="Welcome" xml:space="preserve">
+    <value>Welcome</value>
+    <comment>Web: Welcome</comment>
+  </data>
+  <data name="WindowsCouldNotAddTheSelectedFiles" xml:space="preserve">
+    <value>Windows could not add the selected files.</value>
+  </data>
+  <data name="WindowsCouldNotCopyThe" xml:space="preserve">
+    <value>Windows could not copy the {0}.</value>
+  </data>
+  <data name="WindowsCouldNotDeactivateTheSkill" xml:space="preserve">
+    <value>Windows could not deactivate the skill.</value>
+  </data>
+  <data name="WindowsCouldNotExportThisConversation" xml:space="preserve">
+    <value>Windows could not export this conversation.</value>
+  </data>
+  <data name="WindowsCouldNotReadProviderSettingsTheSavedSettingsWereNotChanged" xml:space="preserve">
+    <value>Windows could not read provider settings. The saved settings were not changed.</value>
+  </data>
+  <data name="WindowsCouldNotReadTheAgentSettings" xml:space="preserve">
+    <value>Windows could not read the agent settings.</value>
+  </data>
+  <data name="WindowsCouldNotReadTheLocalSkillLibraryThisTurnWillNotUseLocalSki" xml:space="preserve">
+    <value>Windows could not read the local skill library. This turn will not use local skills.</value>
+  </data>
+  <data name="WindowsCouldNotSaveProviderSettingsTryAgain" xml:space="preserve">
+    <value>Windows could not save provider settings. Try again.</value>
+  </data>
+  <data name="WindowsCouldNotSaveTheAgentAssignment" xml:space="preserve">
+    <value>Windows could not save the agent assignment.</value>
+  </data>
+  <data name="WindowsCouldNotSaveThisConversation" xml:space="preserve">
+    <value>Windows could not save this conversation.</value>
+  </data>
+  <data name="WindowsCouldntPreviewThisImage" xml:space="preserve">
+    <value>Windows couldn’t preview this image.</value>
+  </data>
+  <data name="YourOrganizationManagesTheRemoteGatewayAndAgents" xml:space="preserve">
+    <value>Your organization manages the remote Gateway and Agents.</value>
+  </data>
+</root>

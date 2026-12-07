@@ -43,7 +43,7 @@ public sealed partial class MainWindow
         var exact = time.ToLocalTime().ToString("F");
         ToolTipService.SetToolTip(label, exact);
         AutomationProperties.SetHelpText(label, exact);
-        label.Text = ChatMessageTime.Relative(time, DateTimeOffset.UtcNow);
+        label.Text = RelativeMessageTime(time, DateTimeOffset.UtcNow);
         label.Visibility = Visibility.Visible;
     }
 
@@ -52,8 +52,14 @@ public sealed partial class MainWindow
         var now = DateTimeOffset.UtcNow;
         foreach (var (label, timestamp) in _messageTimes)
         {
-            var text = ChatMessageTime.Relative(timestamp, now);
+            var text = RelativeMessageTime(timestamp, now);
             if (label.Text != text) label.Text = text;
         }
+    }
+
+    private static string RelativeMessageTime(DateTimeOffset timestamp, DateTimeOffset now)
+    {
+        if (ChatMessageTime.Age(timestamp, now) is not { } age) return L.Text("JustNow");
+        return L.Text($"MessageAge{age.Unit}{(age.Count == 1 ? "One" : "Other")}", age.Count);
     }
 }

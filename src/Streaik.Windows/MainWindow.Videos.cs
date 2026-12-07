@@ -48,9 +48,9 @@ public sealed partial class MainWindow
         var pickerBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 8, 12, 8), Spacing = 4 };
         var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var model = new DropDownButton { MaxWidth = 310, Content = modelCaption };
-        AutomationProperties.SetName(model, "Select video model");
-        var resetModel = new Button { Content = "Use app default" };
-        var clearModel = IconButton("Clear video model selection", Icon.Dismiss);
+        model.Localize(AutomationProperties.NameProperty, "SelectVideoModel");
+        var resetModel = new Button().Localize(ContentControl.ContentProperty, "UseAppDefault");
+        var clearModel = IconButton(L.Ref("ClearVideoModelSelection"), Icon.Dismiss);
         pickerBar.Children.Add(model);
         pickerBar.Children.Add(clearModel);
         Place(page, pickerBar, 0);
@@ -59,10 +59,10 @@ public sealed partial class MainWindow
         panel.Children.Add(heading);
         var attachments = new StackPanel { Spacing = 4 };
         panel.Children.Add(attachments);
-        var prompt = new TextBox { PlaceholderText = "Describe a new video", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
-            MinHeight = 70, MaxHeight = 170, Text = _videoPrompt };
-        AutomationProperties.SetName(prompt, "Video prompt");
-        AutomationProperties.SetHelpText(prompt, "Enter generates a video. Shift+Enter starts a new line.");
+        var prompt = new TextBox {  AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            MinHeight = 70, MaxHeight = 170, Text = _videoPrompt }.Localize(TextBox.PlaceholderTextProperty, "DescribeANewVideo");
+        prompt.Localize(AutomationProperties.NameProperty, "VideoPrompt");
+        prompt.Localize(AutomationProperties.HelpTextProperty, "EnterGeneratesAVideoShiftEnterStartsANewLine");
         var composing = false;
         prompt.TextCompositionStarted += (_, _) => composing = true;
         prompt.TextCompositionEnded += (_, _) => composing = false;
@@ -71,13 +71,13 @@ public sealed partial class MainWindow
 
         var toolbar = new Grid();
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        var add = IconButton("Add video attachments", Icon.Add);
+        var add = IconButton(L.Ref("AddVideoAttachments"), Icon.Add);
         add.Flyout = BuildComposerAttachmentFlyout(AddVideoFilesAsync, AddVideoLinkAsync);
         left.Children.Add(add);
-        var settings = IconButton("Video settings", Icon.Settings, async (_, _) => await ShowVideoSettingsAsync());
+        var settings = IconButton(L.Ref("VideoSettings"), Icon.Settings, async (_, _) => await ShowVideoSettingsAsync());
         left.Children.Add(settings);
         toolbar.Children.Add(left);
-        var send = IconButton("Generate video", Icon.Send, async (_, _) => await SubmitVideoAsync());
+        var send = IconButton(L.Ref("GenerateVideo"), Icon.Send, async (_, _) => await SubmitVideoAsync());
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         send.HorizontalAlignment = HorizontalAlignment.Right;
         toolbar.Children.Add(send);
@@ -95,7 +95,7 @@ public sealed partial class MainWindow
         var status = Caption("");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         panel.Children.Add(status);
-        var title = SettingsHeading("My videos");
+        var title = SettingsHeading(L.Text("MyVideos"));
         title.Margin = new(0, 12, 0, 0);
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
         panel.Children.Add(title);
@@ -115,7 +115,7 @@ public sealed partial class MainWindow
 
         clearModel.Click += (_, _) => SetSelection([]);
         resetModel.Click += (_, _) => SetSelection(null);
-        model.Flyout = ChatPicker("Search video models", () => VideoModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
+        model.Flyout = ChatPicker(L.Text("SearchVideoModels"), () => VideoModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
             () => VideoModelChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
             {
                 if (!CanEditVideoDraft) return;
@@ -150,7 +150,7 @@ public sealed partial class MainWindow
         void Update()
         {
             var choices = VideoModelChoices();
-            modelCaption.Text = choices.Length == 0 ? "Select video model" : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
+            modelCaption.Text = choices.Length == 0 ? L.Text("SelectVideoModel") : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
             AutomationProperties.SetHelpText(model, modelCaption.Text);
             ToolTipService.SetToolTip(model, modelCaption.Text);
             model.IsEnabled = CanEditVideoDraft && VideoModels.Any();
@@ -167,10 +167,10 @@ public sealed partial class MainWindow
                 remove.IsEnabled = CanEditVideoDraft && !_pickingVideoMedia;
             ShowNotice(notice, _videoError);
             ShowNotice(storage, _videoStorageError);
-            status.Text = _connecting ? "Connecting…" : _edition.Gateway is null ? "Connect to a Streaik gateway to generate videos."
-                : !VideoModels.Any() ? "No video models are available." : "";
+            status.Text = _connecting ? L.Text("Connecting") : _edition.Gateway is null ? L.Text("ConnectToAStreaikGatewayToGenerateVideos")
+                : !VideoModels.Any() ? L.Text("NoVideoModelsAreAvailable") : "";
             status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            libraryStatus.Text = _loadingVideos ? "Loading videos…" : "No videos yet.";
+            libraryStatus.Text = _loadingVideos ? L.Text("LoadingVideos") : L.Text("NoVideosYet");
             libraryStatus.Visibility = _loadingVideos || _videoGallery.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -193,7 +193,7 @@ public sealed partial class MainWindow
             var name = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             ToolTipService.SetToolTip(name, label);
             row.Children.Add(name);
-            var remove = IconButton($"Remove {label}", Icon.Dismiss, (_, _) =>
+            var remove = IconButton(L.Ref("Remove", label), Icon.Dismiss, (_, _) =>
             {
                 if (!CanEditVideoDraft || _pickingVideoMedia) return;
                 removeItem();
@@ -255,15 +255,15 @@ public sealed partial class MainWindow
         if (!CanAddVideoMedia || !CanShowSettings) return;
         var session = _videoSession;
         var body = new StackPanel { Spacing = 8 };
-        var url = new TextBox { Header = "Media URL", PlaceholderText = "https://example.com/reference.mp4", MaxLength = 4096 };
+        var url = new TextBox {  PlaceholderText = "https://example.com/reference.mp4", MaxLength = 4096 }.Localize(TextBox.HeaderProperty, "MediaURL");
         var note = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
         body.Children.Add(url);
         body.Children.Add(note);
         VideoLink? reference = null;
-        await ShowSettingsDialogAsync("Add media link", body, 480, 160, dialog =>
+        await ShowSettingsDialogAsync(L.Text("AddLink"), body, 480, 160, dialog =>
         {
-            dialog.PrimaryButtonText = "Add";
-            dialog.CloseButtonText = "Cancel";
+            dialog.PrimaryButtonText = L.Text("Add");
+            dialog.CloseButtonText = L.Text("Cancel");
             dialog.PrimaryButtonClick += (_, args) =>
             {
                 reference = VideoLink.Parse(url.Text);

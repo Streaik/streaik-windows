@@ -142,7 +142,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
 
     private void Output()
     {
-        OptionalCard("output_config", "Output", Option("output_config"), () => new() { ["effort"] = "medium" }, (body, output) =>
+        OptionalCard("output_config", L.Text("Output"), Option("output_config"), () => new() { ["effort"] = "medium" }, (body, output) =>
         {
             var budget = output.At("task_budget");
             Choice(body, "Effort", Child(output, "effort"), ("low", "Low"), ("medium", "Medium"), ("high", "High"),
@@ -152,7 +152,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
                 if (total is null) Child(output, "task_budget").Write(null);
                 else { budget.At("type").Write("tokens"); budget.At("total").Write(total); }
             }), 1);
-            body.JsonInput("Output format", Child(output, "format"));
+            body.JsonInput(L.Text("OutputFormat"), Child(output, "format"));
         });
     }
 
@@ -236,7 +236,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
 
     private void Other()
     {
-        var body = Card("other", "Other");
+        var body = Card("other", L.Text("Other"));
         Choice(body, "Speed", Option("speed"), ("standard", "Standard"), ("fast", "Fast"));
         Choice(body, "Service tier", Option("service_tier"), ("auto", "Automatic"), ("standard_only", "Standard only"));
         Choice(body, "Inference geography", Option("inference_geo"), ("global", "Global"), ("us", "United States"));
@@ -260,7 +260,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
 
     private void Headers()
     {
-        var fields = Card("headers", "Headers");
+        var fields = Card("headers", L.Text("Headers"));
         fields.Choice("Anthropic API version", () => ReadHeader(Draft, VersionHeader) ?? DefaultVersion,
             next => WriteHeader(VersionHeader, next == DefaultVersion ? null : next),
             [(DefaultVersion, $"{DefaultVersion} (default)"), ("2023-06-01", "2023-06-01")], optional: false);

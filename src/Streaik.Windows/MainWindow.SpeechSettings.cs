@@ -24,17 +24,17 @@ public sealed partial class MainWindow
         Place(body, host, 0);
         var footer = new StackPanel { Spacing = 8 };
         var feedback = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
-        var reset = new Button { Content = "Restore defaults" };
+        var reset = new Button().Localize(ContentControl.ContentProperty, "RestoreDefaults");
         footer.Children.Add(feedback);
         footer.Children.Add(reset);
         Place(body, footer, 1);
         var save = false;
         reset.Click += (_, _) => { draft = new() { Route = route }; feedback.IsOpen = false; BuildTabs(); };
         BuildTabs();
-        await ShowSettingsDialogAsync("Speech settings", body, 540, 475, dialog =>
+        await ShowSettingsDialogAsync(L.Text("SpeechSettings"), body, 540, 475, dialog =>
         {
-            dialog.PrimaryButtonText = "Save";
-            dialog.CloseButtonText = "Cancel";
+            dialog.PrimaryButtonText = L.Text("Save");
+            dialog.CloseButtonText = L.Text("Cancel");
             dialog.PrimaryButtonClick += (_, args) =>
             {
                 if (!CurrentSpeechPage(version) || !CanEditSpeech || _speechSettings.Route != route) { args.Cancel = true; return; }
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
                     tabs.Add((ModelPickerPresentation.ProviderLabel(provider), panel));
                 }
             }
-            host.Content = TopSections("Speech settings sections", tabs.ToArray());
+            host.Content = TopSections(L.Text("SpeechSettingsSections"), tabs.ToArray());
         }
 
         FrameworkElement Form(bool compatible, bool general)
@@ -98,9 +98,9 @@ public sealed partial class MainWindow
             {
                 var presets = SpeechSettings.Voices.Append("Custom").ToArray();
                 var custom = options.Voice is { } knownVoice && !SpeechSettings.Voices.Contains(knownVoice);
-                var voice = Choice("Voice", presets, custom ? "Custom" : options.Voice);
-                var customVoice = new TextBox { Header = "Custom voice", MaxLength = 200, Text = custom ? options.Voice! : "",
-                    Visibility = custom ? Visibility.Visible : Visibility.Collapsed };
+                var voice = Choice(L.Text("Voice"), presets, custom ? "Custom" : options.Voice);
+                var customVoice = new TextBox {  MaxLength = 200, Text = custom ? options.Voice! : "",
+                    Visibility = custom ? Visibility.Visible : Visibility.Collapsed }.Localize(TextBox.HeaderProperty, "CustomVoice");
                 voice.SelectionChanged += (_, _) => customVoice.Visibility = voice.SelectedItem is "Custom" ? Visibility.Visible : Visibility.Collapsed;
                 panel.Children.Add(voice);
                 panel.Children.Add(customVoice);
@@ -112,26 +112,26 @@ public sealed partial class MainWindow
                     return null;
                 });
             }
-            else AddText("Voice", options.Voice, 200, voice => Set(value => value with { Voice = voice }));
+            else AddText(L.Text("Voice"), options.Voice, 200, voice => Set(value => value with { Voice = voice }));
 
             var formats = SpeechSettings.Formats.Select(format => format.ToUpperInvariant()).ToArray();
-            var format = Choice(native && general ? "Response format" : "Output format", formats, options.OutputFormat?.ToUpperInvariant());
+            var format = Choice(native && general ? L.Text("ResponseFormat") : L.Text("OutputFormat"), formats, options.OutputFormat?.ToUpperInvariant());
             panel.Children.Add(format);
             inputs.Add(() => { Set(value => value with { OutputFormat = format.SelectedIndex == 0 ? null : (format.SelectedItem as string)?.ToLowerInvariant() }); return null; });
             if (native && general)
             {
-                var stream = Choice("Stream format", ["Audio", "SSE"], options.StreamFormat == "audio" ? "Audio" : options.StreamFormat?.ToUpperInvariant());
+                var stream = Choice(L.Text("StreamFormat"), ["Audio", "SSE"], options.StreamFormat == "audio" ? "Audio" : options.StreamFormat?.ToUpperInvariant());
                 panel.Children.Add(stream);
                 inputs.Add(() => { Set(value => value with { StreamFormat = stream.SelectedIndex == 0 ? null : (stream.SelectedItem as string)?.ToLowerInvariant() }); return null; });
             }
-            if (!compatible) AddText("Language", options.Language, 35, language => Set(value => value with { Language = language }));
-            AddText("Instructions", options.Instructions, 4096, instructions => Set(value => value with { Instructions = instructions }), multiline: true);
+            if (!compatible) AddText(L.Text("Language"), options.Language, 35, language => Set(value => value with { Language = language }));
+            AddText(L.Text("Instructions"), options.Instructions, 4096, instructions => Set(value => value with { Instructions = instructions }), multiline: true);
             return panel;
 
             void AddText(string label, string? initial, int limit, Action<string?> set, bool multiline = false)
             {
-                var field = new TextBox { Header = label, Text = initial ?? "", MaxLength = limit, PlaceholderText = "Default", AcceptsReturn = multiline,
-                    TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap, MinHeight = multiline ? 100 : 0 };
+                var field = new TextBox { Header = label, Text = initial ?? "", MaxLength = limit,  AcceptsReturn = multiline,
+                    TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap, MinHeight = multiline ? 100 : 0 }.Localize(TextBox.PlaceholderTextProperty, "Default");
                 panel.Children.Add(field);
                 inputs.Add(() => { set(field.Text.Trim() is { Length: > 0 } text ? text : null); return null; });
             }

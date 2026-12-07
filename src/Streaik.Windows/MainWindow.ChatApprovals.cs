@@ -17,16 +17,16 @@ public sealed partial class MainWindow
         var isResult = request.Result is not null;
         var content = new StackPanel { Spacing = 10 };
         content.Children.Add(BodyText(request.Server is { Length: > 0 } server ? $"{request.Name} · {server}" : request.Name));
-        content.Children.Add(BodyText(isResult ? "Allow this completed tool result to be sent to the model?" : "Allow the assistant to run this tool with the input below?"));
-        content.Children.Add(JsonBlock("Input", request.Input));
+        content.Children.Add(BodyText(isResult ? L.Text("AllowThisCompletedToolResultToBeSentToTheModel") : L.Text("AllowTheAssistantToRunThisToolWithTheInputBelow")));
+        content.Children.Add(JsonBlock(L.Text("Input"), request.Input));
         if (request.Result is { } result) content.Children.Add(JsonBlock("Result", result));
 
         var dialog = new ContentDialog
         {
-            XamlRoot = root, RequestedTheme = Shell.RequestedTheme, Title = isResult ? "Review tool result" : "Approve tool call",
-            PrimaryButtonText = isResult ? "Share result" : "Allow", CloseButtonText = "Decline", DefaultButton = ContentDialogButton.Close,
+            XamlRoot = root, RequestedTheme = Shell.RequestedTheme, Title = isResult ? L.Text("ReviewToolResult") : L.Text("ApproveToolCall"),
+            PrimaryButtonText = isResult ? L.Text("ShareResult") : L.Text("Allow"),  DefaultButton = ContentDialogButton.Close,
             Content = new ScrollViewer { Content = content, MaxHeight = 440, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
-        };
+        }.Localize(ContentDialog.CloseButtonTextProperty, "Decline");
         _settingsDialog = dialog;
         using var stop = token.Register(() => DispatcherQueue.TryEnqueue(() =>
         {

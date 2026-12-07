@@ -45,8 +45,8 @@ public sealed partial class MainWindow
             AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level3);
             labels.Children.Add(_title);
             labels.Children.Add(_status);
-            _previous = IconButton("Previous activity", Icon.ChevronLeft, (_, _) => Select(-1));
-            _next = IconButton("Next activity", Icon.ChevronRight, (_, _) => Select(1));
+            _previous = IconButton(L.Ref("PreviousActivity"), Icon.ChevronLeft, (_, _) => Select(-1));
+            _next = IconButton(L.Ref("NextActivity"), Icon.ChevronRight, (_, _) => Select(1));
             _count.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetLiveSetting(_count, AutomationLiveSetting.Polite);
             _pager.Children.Add(_previous);
@@ -60,7 +60,7 @@ public sealed partial class MainWindow
             layout.Children.Add(header);
             layout.Children.Add(_body);
             Root = new() { Style = (Style)Application.Current.Resources["ChatActivityRailStyle"], Child = layout };
-            AutomationProperties.SetName(Root, "Assistant activity");
+            Root.Localize(AutomationProperties.NameProperty, "AssistantActivity");
         }
 
         public void Update(IReadOnlyList<ActivityPage> pages, bool settled)
@@ -93,7 +93,7 @@ public sealed partial class MainWindow
         {
             var index = PageIndex();
             var page = _pages[index];
-            _count.Text = $"{index + 1:N0} of {_pages.Count:N0}";
+            _count.Text = L.Text("N0OfN0", (index + 1), _pages.Count);
             _previous.IsEnabled = index > 0;
             _next.IsEnabled = index < _pages.Count - 1;
             _pager.Visibility = _pages.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -140,19 +140,19 @@ public sealed partial class MainWindow
     {
         var result = ToolOutputView.From(page.Output);
         var panels = new Dictionary<string, Func<FrameworkElement>>();
-        if (page.Input.ValueKind != JsonValueKind.Undefined) panels.Add("Input", () => JsonViewer.ForValue(page.Input, "Tool input"));
-        if (result.Structured.ValueKind != JsonValueKind.Undefined) panels.Add("Structured", () => JsonViewer.ForValue(result.Structured, "Structured tool output"));
+        if (page.Input.ValueKind != JsonValueKind.Undefined) panels.Add(L.Text("Input"), () => JsonViewer.ForValue(page.Input, "Tool input"));
+        if (result.Structured.ValueKind != JsonValueKind.Undefined) panels.Add(L.Text("Structured"), () => JsonViewer.ForValue(result.Structured, "Structured tool output"));
         if (result.Csv.Count != 0) panels.Add("CSV", () => CsvPanel(result.Csv));
-        if (result.Text.Count != 0) panels.Add("Text", () => JsonViewer.ForText(string.Join("\n\n", result.Text), "Tool result text"));
-        if (result.Images.Count != 0) panels.Add("Images", () => ImagePanel(result.Images));
-        if (result.Output.ValueKind != JsonValueKind.Undefined) panels.Add("Output", () => JsonViewer.ForValue(result.Output, "Tool output"));
+        if (result.Text.Count != 0) panels.Add(L.Text("Text"), () => JsonViewer.ForText(string.Join("\n\n", result.Text), "Tool result text"));
+        if (result.Images.Count != 0) panels.Add(L.Text("Images"), () => ImagePanel(result.Images));
+        if (result.Output.ValueKind != JsonValueKind.Undefined) panels.Add(L.Text("Output"), () => JsonViewer.ForValue(result.Output, L.Text("ToolOutput")));
 
         if (page.Error is null && panels.Count == 0) return null;
         var layout = new StackPanel { Spacing = 4 };
         if (page.Error is { } error) layout.Children.Add(SelectableText(error));
         if (panels.Count == 0) return layout;
 
-        var tabs = FilterTabs("Tool details", panels.Keys.Select(label => (label, label)));
+        var tabs = FilterTabs(L.Text("ToolDetails"), panels.Keys.Select(label => (label, label)));
         tabs.Height = 46;
         var show = selected is not null && panels.ContainsKey(selected) ? selected : panels.ContainsKey("CSV") ? "CSV" : panels.Keys.First();
         tabs.SelectedItem = tabs.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == show);
@@ -182,7 +182,7 @@ public sealed partial class MainWindow
         if (files.Count == 1) return CsvPreview(files[0]);
         var panel = new StackPanel { Spacing = 4 };
         var picker = new ComboBox { ItemsSource = files.Select((file, i) => file.Name ?? $"attachment-{i + 1}.csv").ToArray(), SelectedIndex = 0 };
-        AutomationProperties.SetName(picker, "CSV attachment");
+        picker.Localize(AutomationProperties.NameProperty, "CSVAttachment");
         var preview = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = CsvPreview(files[0]) };
         picker.SelectionChanged += (_, _) => { if (picker.SelectedIndex >= 0) preview.Content = CsvPreview(files[picker.SelectedIndex]); };
         panel.Children.Add(picker);
@@ -263,7 +263,7 @@ public sealed partial class MainWindow
                 else bitmap.DecodePixelHeight = (int)Math.Min(decoder.PixelHeight, 840u);
                 await bitmap.SetSourceAsync(stream);
                 var preview = new Image { Source = bitmap, MaxHeight = 280, HorizontalAlignment = HorizontalAlignment.Left };
-                AutomationProperties.SetName(preview, $"MCP image {index + 1:N0}");
+                AutomationProperties.SetName(preview, L.Text("MCPImageN0", (index + 1)));
                 host.Content = preview;
             }
             catch (Exception error) when (error is FormatException or ArgumentException or InvalidOperationException

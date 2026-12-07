@@ -67,12 +67,12 @@ internal sealed partial class OpenAIChatSettingsForm
                 right => right.Integer("Partial images", image.At("partial_images"), 0, 3));
             fields.Pair(left => left.Integer("Image output compression", image.At("output_compression"), 0, 100),
                 right => right.Choice("Image complexity", image.At("complexity"), Levels));
-            fields.When(() => format.Text == "gif", gif => gif.Pair(left => left.Integer("Frame count", image.At("frame_count"), 1),
-                right => right.Integer("Frame duration (ms)", image.At("frame_duration_ms"), 1)));
+            fields.When(() => format.Text == "gif", gif => gif.Pair(left => left.Integer(L.Text("FrameCount"), image.At("frame_count"), 1),
+                right => right.Integer(L.Text("FrameDurationMs"), image.At("frame_duration_ms"), 1)));
 
             var svg = image.At("svg");
             fields.Toggle("Configure SVG generation", () => svg.Object is not null, on => svg.Write(on ? new JsonObject() : null));
-            fields.When(() => svg.Object is not null, active => active.Pair(left => left.Text("SVG model", svg.At("model")), right =>
+            fields.When(() => svg.Object is not null, active => active.Pair(left => left.Text(L.Text("SVGModel"), svg.At("model")), right =>
             {
                 var reasoning = svg.At("reasoning");
                 var effort = reasoning.At("effort");

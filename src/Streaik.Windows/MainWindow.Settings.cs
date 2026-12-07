@@ -24,9 +24,9 @@ public sealed partial class MainWindow
     {
         if (!CanShowSettings) return;
         var refreshActions = new List<Action>();
-        var sections = new List<(string Label, Icon Icon, FrameworkElement Content)> { ("General", Icon.Settings, BuildGeneralSettings()) };
+        var sections = new List<(string Key, Icon Icon, FrameworkElement Content)> { ("General", Icon.Settings, BuildGeneralSettings()) };
 #if STREAIK_BYOK
-        sections.Add(("API keys", Icon.Key, BuildKeySettings(refreshActions)));
+        sections.Add(("ApiKeys", Icon.Key, BuildKeySettings(refreshActions)));
 #else
         sections.Add(("Account", Icon.Person, BuildAccountSettings(refreshActions)));
 #endif
@@ -40,19 +40,26 @@ public sealed partial class MainWindow
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowSettingsDialogAsync("Settings", UserSettingsSections(sections), 650, 440);
+            await ShowSettingsDialogAsync("", UserSettingsSections(sections), 650, 440,
+                dialog => dialog.Localize(ContentDialog.TitleProperty, "Settings"));
         }
         finally { _refreshSettingsConnectionActions = null; }
     }
 
-    private static NavigationView UserSettingsSections(List<(string Label, Icon Icon, FrameworkElement Content)> items)
+    private static NavigationView UserSettingsSections(List<(string Key, Icon Icon, FrameworkElement Content)> items)
     {
-        var sections = SectionNavigation("Settings sections", NavigationViewPaneDisplayMode.Left);
+        var sections = SectionNavigation("", NavigationViewPaneDisplayMode.Left).Localize(AutomationProperties.NameProperty, "SettingsSections");
         sections.OpenPaneLength = 156;
         sections.CompactPaneLength = 48;
         sections.IsPaneOpen = true;
-        foreach (var (label, icon, panel) in items)
-            AddSection(sections, label, SettingsScroll(panel), FluentIconOf(icon));
+        foreach (var (key, icon, panel) in items)
+        {
+            var label = L.Ref(key);
+            var item = new NavigationViewItem { Tag = SettingsScroll(panel), Icon = FluentIconOf(icon) };
+            item.Localize(ContentControl.ContentProperty, label).Localize(AutomationProperties.NameProperty, label)
+                .Localize(ToolTipService.ToolTipProperty, label);
+            sections.MenuItems.Add(item);
+        }
         sections.Content = SectionContent(sections);
         sections.SizeChanged += (_, args) =>
         {
@@ -68,22 +75,67 @@ public sealed partial class MainWindow
 
     private FrameworkElement BuildGeneralSettings()
     {
-        var general = SettingsPanel("General");
-        var theme = new ComboBox { ItemsSource = new[] { "System", "Light", "Dark" }, SelectedItem = _preferences.Theme };
-        if (theme.SelectedIndex < 0) theme.SelectedIndex = 0;
-        AutomationProperties.SetName(theme, "Color mode");
+        var general = SettingsPanel(L.Ref("General"));
+        var languageIssue = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = false }
+            .Localize(InfoBar.MessageProperty, "SaveLocalSettingsFailed");
+        var language = new ComboBox().Localize(AutomationProperties.NameProperty, "Language");
+        language.Items.Add(new ComboBoxItem().Localize(ContentControl.ContentProperty, "UseWindowsLanguage"));
+        language.Items.Add(new ComboBoxItem { Tag = UiLanguage.English, Content = "English", Language = UiLanguage.English });
+        language.Items.Add(new ComboBoxItem { Tag = UiLanguage.Dutch, Content = "Nederlands", Language = UiLanguage.Dutch });
+        language.Items.Add(new ComboBoxItem { Tag = UiLanguage.Spanish, Content = "Español", Language = UiLanguage.Spanish });
+        var selected = UiLanguage.Normalize(_preferences.Language);
+        language.SelectedItem = language.Items.OfType<ComboBoxItem>().First(item => (string?)item.Tag == selected);
+        var restoring = false;
+        language.SelectionChanged += (_, args) =>
+        {
+            if (restoring || language.SelectedItem is not ComboBoxItem item) return;
+            var previous = _preferences.Language;
+            _preferences.Language = item.Tag as string;
+            try { _state.Save(_preferences); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                _preferences.Language = previous;
+                restoring = true;
+                language.SelectedItem = args.RemovedItems.FirstOrDefault();
+                restoring = false;
+                languageIssue.IsOpen = true;
+                return;
+            }
+            languageIssue.IsOpen = false;
+            L.Use(_preferences.Language);
+            Shell.Language = L.Language;
+            if (_settingsDialog is { } dialog) dialog.Language = L.Language;
+            RefreshStatusLanguage();
+            RefreshChatControls();
+            RefreshMessageTimes();
+            _refreshImagePage?.Invoke();
+            _refreshVideoPage?.Invoke();
+            _refreshSettingsConnectionActions?.Invoke();
+        };
+        general.Children.Add(PreferenceCard("Language", language));
+        general.Children.Add(languageIssue);
+
+        var theme = new ComboBox().Localize(AutomationProperties.NameProperty, "ColorMode");
+        foreach (var mode in new[] { "System", "Light", "Dark" })
+            theme.Items.Add(new ComboBoxItem { Tag = mode }.Localize(ContentControl.ContentProperty, mode));
+        theme.SelectedItem = theme.Items.OfType<ComboBoxItem>().FirstOrDefault(item => (string?)item.Tag == _preferences.Theme) ?? theme.Items[0];
         theme.SelectionChanged += (_, _) =>
         {
-            if (theme.SelectedItem is not string value || value == _preferences.Theme) return;
+            if (theme.SelectedItem is not ComboBoxItem { Tag: string value } || value == _preferences.Theme) return;
             _preferences.Theme = value;
             ApplyTheme();
             SavePreferences();
         };
-        var colorMode = new SettingsCard { Header = "Color mode", Content = theme };
-        colorMode.SizeChanged += (_, args) => colorMode.ContentAlignment = args.NewSize.Width < 280
-            ? ContentAlignment.Vertical : ContentAlignment.Right;
-        general.Children.Add(colorMode);
+        general.Children.Add(PreferenceCard("ColorMode", theme));
         return general;
+
+        static SettingsCard PreferenceCard(string key, ComboBox input)
+        {
+            var card = new SettingsCard { Content = input }.Localize(SettingsCard.HeaderProperty, key);
+            card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 320
+                ? ContentAlignment.Vertical : ContentAlignment.Right;
+            return card;
+        }
     }
 
     private FrameworkElement BuildRouteSettings(List<Action> refreshActions)
@@ -105,14 +157,14 @@ public sealed partial class MainWindow
         {
             var routes = CurrentRoutes();
             if ((routes.Configured & id) == 0) continue;
-            var toggle = LabelSwitch(label, routes.Has(id));
+            var toggle = LabelSwitch(L.Ref(label), routes.Has(id));
             var row = new StackPanel { Spacing = 4 };
             row.Children.Add(toggle);
             TextBox? url = null;
             if (urlRoute != InferenceRoute.None && (_edition.Routes.Configured & urlRoute) != 0)
             {
-                url = new TextBox { IsReadOnly = true, PlaceholderText = "URL unavailable" };
-                AutomationProperties.SetName(url, $"{label} URL");
+                url = new TextBox { IsReadOnly = true,  }.Localize(TextBox.PlaceholderTextProperty, "URLUnavailable");
+                url.Localize(AutomationProperties.NameProperty, "RouteUrl", L.Ref(label));
                 row.Children.Add(url);
             }
             panel.Children.Add(row);
@@ -145,7 +197,7 @@ public sealed partial class MainWindow
             };
         }
 #if STREAIK_BYOK
-        var retry = new Button { Content = "Refresh connection", HorizontalAlignment = HorizontalAlignment.Left };
+        var retry = new Button {  HorizontalAlignment = HorizontalAlignment.Left }.Localize(ContentControl.ContentProperty, "RefreshConnection");
 #if STREAIK_BUNDLED
         panel.Children.Add(retry);
 #else
@@ -177,13 +229,13 @@ public sealed partial class MainWindow
         var output = _preferences.ToolOutput;
         panel.Children.Add(Group("Input",
             Setting("Dictate", _preferences.Dictate, value => _preferences.Dictate = value),
-            Setting("Show context size", _preferences.ShowContextSize, value => _preferences.ShowContextSize = value, refresh: true)));
+            Setting("ShowContextSize", _preferences.ShowContextSize, value => _preferences.ShowContextSize = value, refresh: true)));
         panel.Children.Add(Group("Output",
-            Setting("Show tokens per message", _preferences.ShowMessageTokens, value => _preferences.ShowMessageTokens = value, refresh: true),
-            Setting("Show provider logo", _preferences.ShowProviderLogo, value => _preferences.ShowProviderLogo = value, refresh: true),
-            Setting("Show metrics", _preferences.ShowMetrics, value => _preferences.ShowMetrics = value, refresh: true),
-            Setting("Show decisions", _preferences.ShowDecisions, value => _preferences.ShowDecisions = value, refresh: true)));
-        panel.Children.Add(Group("Tool output",
+            Setting("ShowTokensPerMessage", _preferences.ShowMessageTokens, value => _preferences.ShowMessageTokens = value, refresh: true),
+            Setting("ShowProviderLogo", _preferences.ShowProviderLogo, value => _preferences.ShowProviderLogo = value, refresh: true),
+            Setting("ShowMetrics", _preferences.ShowMetrics, value => _preferences.ShowMetrics = value, refresh: true),
+            Setting("ShowDecisions", _preferences.ShowDecisions, value => _preferences.ShowDecisions = value, refresh: true)));
+        panel.Children.Add(Group("ToolOutput",
             Setting("Text", output.Text, value => output.Text = value),
             Setting("Links", output.Links, value => output.Links = value),
             Setting("Images", output.Images, value => output.Images = value),
@@ -192,10 +244,10 @@ public sealed partial class MainWindow
             Setting("Documents", output.Documents, value => output.Documents = value)));
         return panel;
 
-        StackPanel Group(string title, params ToggleSwitch[] toggles)
+        StackPanel Group(string key, params ToggleSwitch[] toggles)
         {
             var group = new StackPanel();
-            var heading = BodyText(title);
+            var heading = BodyText(L.Ref(key));
             heading.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
             AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
             group.Children.Add(heading);
@@ -203,9 +255,9 @@ public sealed partial class MainWindow
             return group;
         }
 
-        ToggleSwitch Setting(string label, bool enabled, Action<bool> update, bool refresh = false)
+        ToggleSwitch Setting(string key, bool enabled, Action<bool> update, bool refresh = false)
         {
-            var toggle = LabelSwitch(label, enabled);
+            var toggle = LabelSwitch(L.Ref(key), enabled);
             toggle.Toggled += (_, _) =>
             {
                 update(toggle.IsOn);
@@ -218,8 +270,8 @@ public sealed partial class MainWindow
 
     private FrameworkElement BuildAttachmentPreferences()
     {
-        var panel = SettingsPanel("Attachments");
-        var toggle = LabelSwitch("Convert files to text", _preferences.ConvertAttachmentsToText);
+        var panel = SettingsPanel(L.Ref("Attachments"));
+        var toggle = LabelSwitch(L.Ref("ConvertFilesToText"), _preferences.ConvertAttachmentsToText);
         toggle.Toggled += (_, _) =>
         {
             _preferences.ConvertAttachmentsToText = toggle.IsOn;
@@ -232,9 +284,12 @@ public sealed partial class MainWindow
     private FrameworkElement BuildDecisionSettings(List<Action> refreshActions)
     {
         var panel = new StackPanel { Spacing = 12 };
-        var execution = new ComboBox { Header = "Execution", ItemsSource = new[] { "Client", "Hosted" }, SelectedIndex = (int)_preferences.DecisionExecution };
-        AutomationProperties.SetName(execution, "Execution");
-        var route = LabelSwitch("Route decision", _preferences.RouteDecision);
+        var execution = new ComboBox().Localize(ComboBox.HeaderProperty, "Execution");
+        execution.Items.Add(new ComboBoxItem().Localize(ContentControl.ContentProperty, "Client"));
+        execution.Items.Add(new ComboBoxItem().Localize(ContentControl.ContentProperty, "Hosted"));
+        execution.SelectedIndex = (int)_preferences.DecisionExecution;
+        execution.Localize(AutomationProperties.NameProperty, "Execution");
+        var route = LabelSwitch(L.Ref("RouteDecision"), _preferences.RouteDecision);
         execution.SelectionChanged += (_, _) =>
         {
             if (!CanChangeConnection || execution.SelectedIndex < 0) return;
@@ -267,6 +322,10 @@ public sealed partial class MainWindow
         return toggle;
     }
 
+    private static ToggleSwitch LabelSwitch(LocalizedText label, bool enabled) => LabelSwitch("", enabled)
+        .Localize(AutomationProperties.NameProperty, label).Localize(ToggleSwitch.OnContentProperty, label)
+        .Localize(ToggleSwitch.OffContentProperty, label);
+
     private static Grid CompactToolSwitches(IReadOnlyList<ToggleSwitch> switches)
     {
         var grid = new Grid { ColumnSpacing = 8 };
@@ -295,8 +354,8 @@ public sealed partial class MainWindow
     private async Task ShowChatSettingsAsync()
     {
         if (!CanShowSettings) return;
-        var panel = SettingsPanel("General");
-        var tools = SettingsPanel("Tools");
+        var panel = SettingsPanel(L.Ref("General"));
+        var tools = SettingsPanel(L.Ref("Tools"));
         var switches = new List<ToggleSwitch>();
         foreach (var plugin in LocalPlugins.All)
         {
@@ -319,7 +378,7 @@ public sealed partial class MainWindow
             ItemsSource = new[] { "Automatic", "None" }, IsEnabled = supported && _turn is null,
             SelectedIndex = _preferences.ToolChoice == ChatToolChoice.None ? 1 : 0
         };
-        AutomationProperties.SetName(choices, "Tool choice");
+        choices.Localize(AutomationProperties.NameProperty, "ToolChoice");
         choices.SelectionChanged += (_, _) =>
         {
             if (!supported || _turn is not null || choices.SelectedIndex < 0) return;
@@ -329,12 +388,12 @@ public sealed partial class MainWindow
         };
         if (supported)
         {
-            var card = new SettingsCard { Header = "Tool choice", Content = choices };
+            var card = new SettingsCard {  Content = choices }.Localize(SettingsCard.HeaderProperty, "ToolChoice");
             card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 280
                 ? ContentAlignment.Vertical : ContentAlignment.Right;
             panel.Children.Add(card);
         }
-        else panel.Children.Add(BodyText("Hosted agents manage their own tool choice."));
+        else panel.Children.Add(BodyText(L.Ref("HostedAgentsManageTheirOwnToolChoice")));
         void RefreshGeneral()
         {
             choices.IsEnabled = supported && CanChangeConnection;
@@ -356,8 +415,9 @@ public sealed partial class MainWindow
         if (!CanShowSettings || Shell.XamlRoot is not { } root) return;
         var dialog = new ContentDialog
         {
-            XamlRoot = root, Title = title, Content = body, CloseButtonText = "Close", RequestedTheme = Shell.RequestedTheme
+            XamlRoot = root, Title = title, Content = body, RequestedTheme = Shell.RequestedTheme, Language = L.Language
         };
+        dialog.Localize(ContentDialog.CloseButtonTextProperty, "Close");
         dialog.Resources["ContentDialogMaxWidth"] = preferredWidth + 48;
         dialog.Resources["ContentDialogMinWidth"] = 0d;
         configure?.Invoke(dialog);
@@ -386,9 +446,16 @@ public sealed partial class MainWindow
         return panel;
     }
 
-    private static TextBlock SettingsHeading(string title)
+    private static StackPanel SettingsPanel(LocalizedText title)
     {
-        var heading = BodyText(title);
+        return new StackPanel { Spacing = 10, Children = { SettingsHeading(title) } };
+    }
+
+    private static TextBlock SettingsHeading(string title) => StyleSettingsHeading(BodyText(title));
+    private static TextBlock SettingsHeading(LocalizedText title) => StyleSettingsHeading(BodyText(title));
+
+    private static TextBlock StyleSettingsHeading(TextBlock heading)
+    {
         heading.Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"];
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
         return heading;
@@ -411,11 +478,11 @@ public sealed partial class MainWindow
 #if !STREAIK_BYOK
     private FrameworkElement BuildAccountSettings(List<Action> refreshActions)
     {
-        var panel = SettingsPanel("Account");
-        var identity = new SettingsCard { Header = "Microsoft Entra", Description = "Your organization manages the remote Gateway and Agents." };
+        var panel = SettingsPanel(L.Ref("Account"));
+        var identity = new SettingsCard { Header = "Microsoft Entra",  }.Localize(SettingsCard.DescriptionProperty, "YourOrganizationManagesTheRemoteGatewayAndAgents");
         var profile = BodyText("");
         var signIn = new Button { HorizontalAlignment = HorizontalAlignment.Left };
-        var signOut = new Button { Content = "Log out", HorizontalAlignment = HorizontalAlignment.Left };
+        var signOut = new Button {  HorizontalAlignment = HorizontalAlignment.Left }.Localize(ContentControl.ContentProperty, "LogOut");
         signIn.Click += async (_, _) => await ConnectAsync(_edition.SignInAsync);
         signOut.Click += async (_, _) => await ConnectAsync(_ => _edition.SignOutAsync());
         var actions = new StackPanel { Spacing = 8 };
@@ -432,7 +499,7 @@ public sealed partial class MainWindow
             var signedIn = _edition.Profile is not null;
             profile.Text = (signedIn ? $"Signed in as {_edition.AccountLabel}." : "Not signed in.")
                 + (_status.Length == 0 ? "" : $"\n{_status}");
-            var label = signedIn ? "Sign in again" : "Sign in with Microsoft";
+            var label = L.Text(signedIn ? "SignInAgain" : "SignInWithMicrosoft");
             if (signIn.Content is not TextBlock text || text.Text != label)
             {
                 signIn.Content = BodyText(label);

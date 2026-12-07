@@ -74,7 +74,7 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
 
     private void Reasoning()
     {
-        OptionalCard("reasoning", "Reasoning", "Configure reasoning", Option("reasoning"),
+        OptionalCard("reasoning", L.Text("Reasoning"), "Configure reasoning", Option("reasoning"),
             () => new() { ["effort"] = "medium", ["context"] = "auto", ["mode"] = "standard", ["summary"] = "auto" }, (fields, reasoning) =>
             {
                 ChoicePair(fields, ("Reasoning effort", reasoning.At("effort"), Efforts), ("Reasoning summary", reasoning.At("summary"), Summaries));
@@ -107,13 +107,13 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
                     row.Panel.Children.Add(actions);
                     row.Button("Move up", () => Move(index, index - 1), actions).IsEnabled = index > 0;
                     row.Button("Move down", () => Move(index, index + 1), actions).IsEnabled = index + 1 < entries.Count;
-                    var remove = row.Button("Remove", () => Change(() =>
+                    var remove = row.Button(L.Text("Removee9639"), () => Change(() =>
                     {
                         entries.RemoveAt(index);
                         if (entries.Count == 0) rules.Write(null);
                         revision++;
                     }), actions);
-                    AutomationProperties.SetName(remove, $"Remove context rule {index + 1}");
+                    AutomationProperties.SetName(remove, L.Text("RemoveContextRule", (index + 1)));
                 });
             }
 
@@ -143,7 +143,7 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
 
     private void Moderation()
     {
-        OptionalCard("moderation", "Moderation", "Enable moderation", Option("moderation"),
+        OptionalCard("moderation", L.Text("Moderation"), "Enable moderation", Option("moderation"),
             () => JsonNode.Parse("""{"model":"omni-moderation-latest","policy":{"input":{"mode":"score"},"output":{"mode":"score"}}}""")!.AsObject(), (fields, moderation) =>
             {
                 fields.Text("Moderation model", moderation.At("model"));
@@ -180,7 +180,7 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
 
     private void Other()
     {
-        var fields = Card("other", "Other");
+        var fields = Card("other", L.Text("Other"));
         var text = Option("text");
         var verbosity = text.At("verbosity");
         ChoicePair(fields, ("Service tier", Option("service_tier"), Tiers), ("Text verbosity", new(() => verbosity.Read(), next =>

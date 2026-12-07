@@ -14,12 +14,12 @@ public sealed partial class MainWindow
     {
         var panel = new StackPanel { Spacing = 10 };
         if (showTitle) panel.Children.Add(SettingsHeading(title));
-        var name = new TextBox { Header = "Name", Text = server?.Title ?? "", MaxLength = 160 };
-        var url = new TextBox { Header = "Server URL", Text = server?.Remote.Endpoint ?? "", MaxLength = 2048,
-            IsReadOnly = server is not null, IsSpellCheckEnabled = false };
+        var name = new TextBox {  Text = server?.Title ?? "", MaxLength = 160 }.Localize(TextBox.HeaderProperty, "Name");
+        var url = new TextBox {  Text = server?.Remote.Endpoint ?? "", MaxLength = 2048,
+            IsReadOnly = server is not null, IsSpellCheckEnabled = false }.Localize(TextBox.HeaderProperty, "ServerURL");
         var fields = new StackPanel { Spacing = 8 };
         var rows = new StackPanel { Spacing = 6 };
-        var account = new CheckBox { Content = "Use Microsoft sign-in", IsChecked = server?.UseAppAccount ?? true };
+        var account = new CheckBox {  IsChecked = server?.UseAppAccount ?? true }.Localize(ContentControl.ContentProperty, "UseMicrosoftSignIn");
         var status = BodyText("");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         panel.Children.Add(name);
@@ -27,16 +27,16 @@ public sealed partial class MainWindow
         panel.Children.Add(account);
         panel.Children.Add(fields);
         fields.Children.Add(rows);
-        var add = IconButton("Add header", Icon.Add);
+        var add = IconButton(L.Ref("AddHeader"), Icon.Add);
         fields.Children.Add(add);
 
         var submissions = new Grid { RowSpacing = 6 };
         submissions.RowDefinitions.Add(new() { Height = GridLength.Auto });
         submissions.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        var test = new Button { Content = "Test connection" };
-        var cancel = new Button { Content = "Cancel" };
-        var commit = new Button { Content = server is null ? "Add" : title.StartsWith("Install", StringComparison.Ordinal) ? "Install" : "Save",
+        var test = new Button().Localize(ContentControl.ContentProperty, "TestConnection");
+        var cancel = new Button().Localize(ContentControl.ContentProperty, "Cancel");
+        var commit = new Button { Content = server is null ? L.Text("Add") : title.StartsWith("Install", StringComparison.Ordinal) ? L.Text("Install") : L.Text("Save"),
             Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         actions.Children.Add(test); actions.Children.Add(cancel); actions.Children.Add(commit);
         Place(submissions, status, 0); Place(submissions, actions, 1);
@@ -100,7 +100,7 @@ public sealed partial class MainWindow
             try
             {
                 var candidate = Draft();
-                Report("Connecting…");
+                Report(L.Text("Connecting"));
                 await CheckMcpAsync(candidate, token);
                 if (!token.IsCancellationRequested) Report("Connection verified.");
             }
@@ -135,13 +135,13 @@ public sealed partial class MainWindow
         void AddRow(string header, string value)
         {
             if (custom.Count >= McpCatalog.HeaderLimit) return;
-            var key = new TextBox { Header = "Header name", Text = header, MaxLength = 128, IsSpellCheckEnabled = false, MinWidth = 0 };
+            var key = new TextBox {  Text = header, MaxLength = 128, IsSpellCheckEnabled = false, MinWidth = 0 }.Localize(TextBox.HeaderProperty, "HeaderName");
             var secret = Password("Header value", value);
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new() { Width = new(1.5, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            var remove = IconButton("Remove header", Icon.Delete, (_, _) => { custom.Remove((key, secret)); rows.Children.Remove(row); Refresh(); });
+            var remove = IconButton(L.Ref("RemoveHeader"), Icon.Delete, (_, _) => { custom.Remove((key, secret)); rows.Children.Remove(row); Refresh(); });
             remove.VerticalAlignment = VerticalAlignment.Bottom;
             Grid.SetColumn(secret, 1); Grid.SetColumn(remove, 2);
             row.Children.Add(key); row.Children.Add(secret); row.Children.Add(remove);

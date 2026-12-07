@@ -21,8 +21,8 @@ public sealed partial class MainWindow
 
     private FrameworkElement BuildPage(string id)
     {
-        var title = MainPages.Concat(MorePages).First(p => p.Id == id).Label;
-        var heading = BodyText(title);
+        var title = MainPages.Concat(MorePages).First(p => p.Id == id).LabelKey;
+        var heading = BodyText(L.Ref(title));
         heading.Style = (Style)Application.Current.Resources["TitleTextBlockStyle"];
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         if (id is "models" or "providers") return BuildCardCatalog(id, heading);
@@ -42,7 +42,7 @@ public sealed partial class MainWindow
             "files" => ("Local file library", "Importing and reusing files is not wired yet."),
             _ => ("Plugins", "Plugin discovery and management are not wired yet.")
         };
-        panel.Children.Add(SettingsGroup(header, "Not available in this version", BodyText(detail)));
+        panel.Children.Add(SettingsGroup(header, L.Text("NotAvailableInThisVersion"), BodyText(detail)));
         return CenterColumn(new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalContentAlignment = HorizontalAlignment.Stretch }, 960);

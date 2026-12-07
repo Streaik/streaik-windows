@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         if (!CanChangeConnection || _edition.Profile is not { } profile || _chatMcpProfile != profile) return false;
         try { _state.SaveChatMcpSettings(profile, options); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        { SetStatus("Could not save Model Context settings."); return false; }
+        { SetStatus(L.Text("CouldNotSaveModelContextSettings")); return false; }
         _chatMcpSettings = options;
         RefreshChatControls();
         return true;
@@ -258,15 +258,15 @@ public sealed partial class MainWindow
                 configuration.Children.Add(Toggle("Namespaces", current.UseNamespaces, value => Update(current with { UseNamespaces = value })));
             var modes = active.Target == ChatTarget.Direct || _agentMode ? new[] { "Client" }
                 : ChatMcpSettings.ProviderSupported(active.Protocol) ? ["Client", "Hosted", "Provider"] : ["Client", "Hosted"];
-            context.Children.Add(Choice("Execution", modes, (int)execution, index => Update(current with { Execution = (McpExecution)index }, true)));
+            context.Children.Add(Choice(L.Text("Execution"), modes, (int)execution, index => Update(current with { Execution = (McpExecution)index }, true)));
             if (execution == McpExecution.Client)
             {
-                context.Children.Add(SettingsHeading("Policy"));
+                context.Children.Add(SettingsHeading(L.Text("Policy")));
                 context.Children.Add(CompactToolSwitches(new ToggleSwitch[] {
-                    Toggle("Open world", current.Policy.OpenWorld, value => Update(current with { Policy = current.Policy with { OpenWorld = value } })),
-                    Toggle("Destructive", current.Policy.Destructive, value => Update(current with { Policy = current.Policy with { Destructive = value } })),
-                    Toggle("Read-only", current.Policy.ReadOnly, value => Update(current with { Policy = current.Policy with { ReadOnly = value } })),
-                    Toggle("Idempotent", current.Policy.Idempotent, value => Update(current with { Policy = current.Policy with { Idempotent = value } })) }));
+                    Toggle(L.Text("OpenWorld"), current.Policy.OpenWorld, value => Update(current with { Policy = current.Policy with { OpenWorld = value } })),
+                    Toggle(L.Text("Destructive"), current.Policy.Destructive, value => Update(current with { Policy = current.Policy with { Destructive = value } })),
+                    Toggle(L.Text("ReadOnly"), current.Policy.ReadOnly, value => Update(current with { Policy = current.Policy with { ReadOnly = value } })),
+                    Toggle(L.Text("Idempotent"), current.Policy.Idempotent, value => Update(current with { Policy = current.Policy with { Idempotent = value } })) }));
             }
             foreach (var entry in connected)
             {
@@ -276,7 +276,7 @@ public sealed partial class MainWindow
                 server.Children.Add(SettingsHeading(entry.Server.Title));
                 if (execution != McpExecution.Client)
                 {
-                    server.Children.Add(Toggle("Read-only", options.ReadOnly, enabled => SaveOption(value => value with { ReadOnly = enabled })));
+                    server.Children.Add(Toggle(L.Text("ReadOnly"), options.ReadOnly, enabled => SaveOption(value => value with { ReadOnly = enabled })));
                     if (ChatMcpSettings.ProviderSupported(active.Protocol))
                         server.Children.Add(Choice("Approval", ["Default", "Always", "Never"], options.Approval == "always" ? 1 : options.Approval == "never" ? 2 : 0,
                             index => SaveOption(value => value with { Approval = index == 0 ? null : index == 1 ? "always" : "never" })));
@@ -284,7 +284,7 @@ public sealed partial class MainWindow
                 if (execution == McpExecution.Hosted)
                 {
                     var method = options.AllowedCallers is [var one] ? one == "direct" ? 1 : 2 : 0;
-                    server.Children.Add(Choice("Method", ["Any", "Direct", "Programmatic"], method,
+                    server.Children.Add(Choice(L.Text("Method"), ["Any", "Direct", "Programmatic"], method,
                         index => SaveOption(value => value with { AllowedCallers = index == 0 ? null : [index == 1 ? "direct" : "programmatic"] })));
                     server.Children.Add(Toggle("search", options.DeferLoading ?? (current.ToolSearch is { Enabled: true, Hosted: true }),
                         enabled => SaveOption(value => value with { DeferLoading = enabled })));
@@ -305,7 +305,7 @@ public sealed partial class MainWindow
                         });
                         fields.Items.Add(toggle);
                     }
-                    server.Children.Add(new DropDownButton { Content = "Allowed tools", Flyout = fields, IsEnabled = CanChangeConnection });
+                    server.Children.Add(new DropDownButton {  Flyout = fields, IsEnabled = CanChangeConnection }.Localize(ContentControl.ContentProperty, "AllowedTools"));
                 }
                 if (execution != McpExecution.Client) continue;
                 var configured = (entry.Discovery?.Tools ?? []).Where(tool => current.Policy.Allows(tool) &&
@@ -317,11 +317,11 @@ public sealed partial class MainWindow
                     var settings = current.Tools.GetValueOrDefault(key) ?? new();
                     var fields = new StackPanel { Spacing = 6 };
                     if (caps.Method)
-                        fields.Children.Add(Choice("Method", ["Any", "Direct", "Programmatic"], settings.Method == "direct" ? 1 : settings.Method == "programmatic" ? 2 : 0,
+                        fields.Children.Add(Choice(L.Text("Method"), ["Any", "Direct", "Programmatic"], settings.Method == "direct" ? 1 : settings.Method == "programmatic" ? 2 : 0,
                             index => SaveTool(value => value with { Method = index == 1 ? "direct" : index == 2 ? "programmatic" : null })));
                     if (caps.Search && current.ToolSearch is { Enabled: true } && (!current.ToolSearch.Hosted || active.Target == ChatTarget.Direct))
                         fields.Children.Add(Toggle("search", settings.Search, enabled => SaveTool(value => value with { Search = enabled })));
-                    if (fields.Children.Count == 0) fields.Children.Add(JsonViewer.ForText(definition.Schema.GetRawText(), "Input schema"));
+                    if (fields.Children.Count == 0) fields.Children.Add(JsonViewer.ForText(definition.Schema.GetRawText(), L.Text("InputSchema")));
                     var row = new Expander { Header = definition.Title ?? definition.Name, HorizontalAlignment = HorizontalAlignment.Stretch,
                         HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = fields };
                     configuration.Children.Add(row);
@@ -342,8 +342,8 @@ public sealed partial class MainWindow
                     Update(current with { Servers = copy });
                 }
             }
-            SearchCard("Tool search", current.ToolSearch, value => Update(current with { ToolSearch = value }, true));
-            SearchCard("Resource search", current.ResourceSearch, value => Update(current with { ResourceSearch = value }, true));
+            SearchCard(L.Text("ToolSearch"), current.ToolSearch, value => Update(current with { ToolSearch = value }, true));
+            SearchCard(L.Text("ResourceSearch"), current.ResourceSearch, value => Update(current with { ResourceSearch = value }, true));
             if (configuration.Children.Count == 0) configuration.Children.Add(Caption("No client tools"));
         }
 
@@ -355,11 +355,11 @@ public sealed partial class MainWindow
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-            row.Children.Add(Choice("Execution", modes, modes.Length == 2 && settings.Hosted ? 1 : 0, index => save(settings with { Hosted = index == 1 })));
+            row.Children.Add(Choice(L.Text("Execution"), modes, modes.Length == 2 && settings.Hosted ? 1 : 0, index => save(settings with { Hosted = index == 1 })));
             var models = _models.Where(item => item.Type is null or "model" or "language" && ChatDecisions.QualifiedProvider(item.Id) is not null)
                 .Select(item => item.Id).Distinct(StringComparer.Ordinal).Take(512).ToList();
             if (settings.Model is { } saved && !models.Contains(saved)) models.Insert(0, saved);
-            var modelChoice = Choice("Model", ["Default", .. models], settings.Model is null ? 0 : models.IndexOf(settings.Model) + 1,
+            var modelChoice = Choice(L.Text("Model"), ["Default", .. models], settings.Model is null ? 0 : models.IndexOf(settings.Model) + 1,
                 index => save(settings with { Model = index == 0 ? null : models[index - 1] }));
             Grid.SetColumn(modelChoice, 1);
             row.Children.Add(modelChoice);

@@ -10,7 +10,7 @@ internal sealed partial class OpenAIChatSettingsForm
 
     private void ToolSearch()
     {
-        OptionalCard("tool_search", "Tool search", "Tool search", Tool("tool_search"), () => new(), (fields, search) =>
+        OptionalCard("tool_search", L.Text("ToolSearch"), L.Text("ToolSearch"), Tool("tool_search"), () => new(), (fields, search) =>
         {
             var mode = search.At("execution");
             fields.Choice("Tool search execution", () => mode.Text ?? "hosted", next =>
@@ -48,7 +48,7 @@ internal sealed partial class OpenAIChatSettingsForm
     private void AllowedCallers(ChatProviderFields fields, NativeField tool)
     {
         var callers = tool.At("allowed_callers");
-        fields.When(() => IsProgrammatic, active => active.Group("Allowed callers", group => group.Pair(
+        fields.When(() => IsProgrammatic, active => active.Group(L.Text("AllowedCallers"), group => group.Pair(
             left => left.Toggle("Direct calls", () => callers.HasMember("direct"), on => callers.ToggleMember("direct", on)),
             right => right.Toggle("Programmatic calls", () => callers.HasMember("programmatic"), on => callers.ToggleMember("programmatic", on)))));
     }
@@ -104,7 +104,7 @@ internal sealed partial class OpenAIChatSettingsForm
                     if (_context.Skills is not null)
                     {
                         if (option.Object is not null) ShellSkills(active, environment.At("skills"), environment.Object);
-                        else active.Choice("Shell skills", () => null, _ => { }, [], defaultLabel: "Select a skill");
+                        else active.Choice(L.Text("ShellSkills"), () => null, _ => { }, [], defaultLabel: "Select a skill");
                     }
                 }
             });
@@ -158,7 +158,7 @@ internal sealed partial class OpenAIChatSettingsForm
                             if (entries.Count == 0) secrets.Write(null);
                             revision++;
                         }));
-                        AutomationProperties.SetName(remove, $"Remove domain secret {index + 1}");
+                        AutomationProperties.SetName(remove, L.Text("RemoveDomainSecret", (index + 1)));
                     });
                 }
             });

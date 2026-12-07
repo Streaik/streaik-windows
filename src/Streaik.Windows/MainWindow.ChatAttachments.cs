@@ -22,7 +22,7 @@ public sealed partial class MainWindow
 
     private Button BuildChatAttachmentMenu()
     {
-        _attachmentMenu = IconButton("Add attachments or model context", Icon.Add);
+        _attachmentMenu = IconButton(L.Ref("AddAttachmentsOrModelContext"), Icon.Add);
         _attachmentMenu.Flyout = BuildComposerAttachmentFlyout(() => LoadChatFilesAsync(PickChatFilesAsync),
             AddChatLinkAsync, ShowModelContextPickerAsync);
         return _attachmentMenu;
@@ -35,7 +35,7 @@ public sealed partial class MainWindow
             HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Visibility = Visibility.Collapsed };
-        AutomationProperties.SetName(_attachmentStrip, "Draft attachments");
+        _attachmentStrip.Localize(AutomationProperties.NameProperty, "DraftAttachments");
         return _attachmentStrip;
     }
 
@@ -50,8 +50,8 @@ public sealed partial class MainWindow
             dismiss.VerticalAlignment = VerticalAlignment.Center;
             content.Children.Add(dismiss);
             var badge = new Button { Content = content, CornerRadius = new(12), Padding = new(7, 3, 7, 3) };
-            AutomationProperties.SetName(badge, $"Remove {item.Name}");
-            ToolTipService.SetToolTip(badge, $"Remove {item.Name}");
+            AutomationProperties.SetName(badge, L.Text("Remove", item.Name));
+            ToolTipService.SetToolTip(badge, L.Text("Remove", item.Name));
             badge.Click += (_, _) =>
             {
                 if (!CanEditChatAttachments) return;
@@ -163,7 +163,7 @@ public sealed partial class MainWindow
         }
         catch (Exception error)
         {
-            if (Current()) SetStatus(error is ClientFailure ? Problem(error) : "Windows could not add the selected files.");
+            if (Current()) SetStatus(error is ClientFailure ? Problem(error) : L.Text("WindowsCouldNotAddTheSelectedFiles"));
         }
         finally
         {
@@ -181,22 +181,22 @@ public sealed partial class MainWindow
         if (!CanEditChatAttachments || !CanShowSettings || Shell.XamlRoot is not { } root) return;
         if (_chatAttachments.Count == ChatAttachments.CountLimit) { SetStatus(AttachmentCountError); return; }
         var conversation = _conversation;
-        var url = new TextBox { Header = "URL", PlaceholderText = "https://example.com", MaxLength = 4096 };
+        var url = new TextBox {  PlaceholderText = "https://example.com", MaxLength = 4096 }.Localize(TextBox.HeaderProperty, "URL");
         var validation = Caption("");
         validation.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(validation, AutomationLiveSetting.Polite);
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(url);
         body.Children.Add(validation);
-        var dialog = new ContentDialog { XamlRoot = root, RequestedTheme = Shell.RequestedTheme, Title = "Add link", Content = body,
-            PrimaryButtonText = "Add", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        var dialog = new ContentDialog { XamlRoot = root, RequestedTheme = Shell.RequestedTheme,  Content = body,
+              DefaultButton = ContentDialogButton.Primary }.Localize(ContentDialog.CloseButtonTextProperty, "Cancel").Localize(ContentDialog.PrimaryButtonTextProperty, "Add").Localize(ContentDialog.TitleProperty, "AddLink");
         ChatLinkAttachment? attachment = null;
         dialog.PrimaryButtonClick += (_, args) =>
         {
             attachment = ChatAttachments.Link(url.Text);
             args.Cancel = attachment is null;
             if (!args.Cancel) return;
-            validation.Text = "Enter an HTTP or HTTPS URL without credentials.";
+            validation.Text = L.Text("EnterAnHTTPOrHTTPSURLWithoutCredentials");
             validation.Visibility = Visibility.Visible;
             url.Focus(FocusState.Programmatic);
         };

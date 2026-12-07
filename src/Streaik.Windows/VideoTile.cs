@@ -113,7 +113,7 @@ internal sealed class NativeVideoPlayer : Grid
         _asset = asset;
         Height = 160;
         Background = (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"];
-        AutomationProperties.SetName(_element, "Generated video");
+        _element.Localize(AutomationProperties.NameProperty, "GeneratedVideo");
         Children.Add(_element);
         _play = MainWindow.IconButton(label, Icon.Play, async (_, _) => await PlayAsync());
         _play.HorizontalAlignment = HorizontalAlignment.Center;

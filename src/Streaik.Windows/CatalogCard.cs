@@ -102,7 +102,7 @@ public sealed class CatalogCard : Grid
         var metadata = new Grid { ColumnSpacing = 8 };
         if (item.ModelLimits is { } limits)
         {
-            if (limits.ContextWindow is int window) AddMetadata(TokenBadge(Icon.TextWordCount, "Context window", window), GridLength.Auto);
+            if (limits.ContextWindow is int window) AddMetadata(TokenBadge(Icon.TextWordCount, L.Text("ContextWindow"), window), GridLength.Auto);
             if (limits.MaxTokens is int limit) AddMetadata(TokenBadge(Icon.ArrowRight, "Max output", limit), GridLength.Auto);
             var tokenBadgeCount = metadata.Children.Count;
             if (tokenBadgeCount > 0) metadata.SizeChanged += (_, e) =>
@@ -121,14 +121,14 @@ public sealed class CatalogCard : Grid
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(isModel || item.IconOnlyDetails
-            ? MainWindow.IconButton($"Details: {item.Title}", Icon.Info, (_, _) => item.ShowDetails())
-            : ActionButton("Details", item.Title, item.ShowDetails));
+            ? MainWindow.IconButton(L.Ref("Details", item.Title), Icon.Info, (_, _) => item.ShowDetails())
+            : ActionButton(L.Text("Detailsdc3de"), item.Title, item.ShowDetails));
         if (item.StartChat is { } start) actions.Children.Add(isModel
-            ? MainWindow.IconButton($"Start chat: {item.Title}", Icon.Chat, (_, _) => start())
+            ? MainWindow.IconButton(L.Ref("StartChat", item.Title), Icon.Chat, (_, _) => start())
             : ActionButton("Start chat", item.Title, start));
         if (isModel) actions.Children.Add(CopyModelIdButton(item.Id));
-        if (item.Edit is { } edit) actions.Children.Add(MainWindow.IconButton($"Edit: {item.Title}", Icon.Edit, (_, _) => edit()));
-        if (item.Delete is { } delete) actions.Children.Add(MainWindow.IconButton($"Delete: {item.Title}", Icon.Delete, (_, _) => delete()));
+        if (item.Edit is { } edit) actions.Children.Add(MainWindow.IconButton(L.Ref("Edit", item.Title), Icon.Edit, (_, _) => edit()));
+        if (item.Delete is { } delete) actions.Children.Add(MainWindow.IconButton(L.Ref("Delete", item.Title), Icon.Delete, (_, _) => delete()));
         Grid.SetRow(actions, 3);
         layout.Children.Add(actions);
         return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = layout };
@@ -163,7 +163,7 @@ public sealed class CatalogCard : Grid
 
     private static Button CopyModelIdButton(string id)
     {
-        var button = MainWindow.IconButton($"Copy model ID: {id}", Icon.Copy);
+        var button = MainWindow.IconButton(L.Ref("CopyModelID", id), Icon.Copy);
         var tip = new TextBlock { Text = $"Copy model ID\n{id}", TextWrapping = TextWrapping.Wrap };
         ToolTipService.SetToolTip(button, tip);
         button.Click += (_, _) =>
@@ -174,12 +174,12 @@ public sealed class CatalogCard : Grid
                 data.SetText(id);
                 Clipboard.SetContent(data);
                 tip.Text = $"Copy model ID\n{id}";
-                AutomationProperties.SetItemStatus(button, "Copied");
+                button.Localize(AutomationProperties.ItemStatusProperty, "Copied");
             }
             catch (Exception error) when (error is COMException or UnauthorizedAccessException)
             {
                 tip.Text = $"Windows could not copy the model ID.\n{id}";
-                AutomationProperties.SetItemStatus(button, "Copy failed");
+                button.Localize(AutomationProperties.ItemStatusProperty, "CopyFailed");
             }
         };
         return button;

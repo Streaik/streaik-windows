@@ -16,7 +16,15 @@ The updater verifies the indexed provider records against the source manifest an
 
 Provider/model cards and reply headers use Google’s favicon service, like Streaik Web. Only the public provider homepage origin is used for the lookup. Offline, the directory is still browsable: cards show initials and replies keep the full model ID. The full ID also remains available in the abbreviated label’s tooltip. Old replies without per-turn identity still show **Assistant**.
 
+## UI localization
+
+All editions package the native string catalogs in [Strings](../src/Streaik.Windows/Strings). Add a stable key to the English, Dutch, and Spanish catalogs. For shared copy, use the web translation as-is and add its `Web: …` source key in the English resource comment. Map named web placeholders to numbered .NET placeholders in English order. The Windows build is independent of the web checkout.
+
+Run the client tests for language resolution, persistence, and resource format checks. With Node.js 24+ and a sibling web checkout, run `node tools/check-web-localization.mjs` from the Windows repo to check that shared translations match.
+
 ## Windows smoke checklist
+
+- On a fresh profile, **Settings → General → Language** should select **Use Windows language**. Switch through all three languages and check that the open dialog and app chrome update immediately, with any chat draft preserved. Restart with an explicit choice and confirm it persists, then return to the Windows language. Check the same flow from portable output and check an unsupported Windows display language falls back to English.
 
 - In Cloud BYOK, Bundled BYOK with its runtimes disabled, and Entra before sign-in, open **Providers**. It should default to **All**, with no provider count above the cards. Search by name and ID (for example, **Fireworks AI** and **fireworks**), then clear the search. **Available** should show no cards while disconnected; switching tabs should use the same keyboard behavior and selection indicator as **Models**.
 - With **Available** selected, add or remove a BYOK key or sign in or out of Entra. The list should refresh without resetting the tab or search. Verify that providers with at least one discovered model appear only once and providers without models remain discoverable under **All**.

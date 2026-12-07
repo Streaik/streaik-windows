@@ -14,13 +14,13 @@ public sealed partial class MainWindow
     {
         const string chooseProvider = "Choose a provider";
         var panel = new StackPanel { Spacing = 10 };
-        var add = IconButton("Add API key", Icon.Add);
+        var add = IconButton(L.Ref("AddAPIKey"), Icon.Add);
         var rows = new StackPanel { Visibility = Visibility.Collapsed };
         var editor = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
         var picker = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
         var secret = new PasswordBox { PasswordRevealMode = PasswordRevealMode.Hidden, MaxLength = 8192, MinWidth = 0 };
-        var save = new Button { Content = "Save", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
-        var cancel = new Button { Content = "Cancel" };
+        var save = new Button {  Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.Localize(ContentControl.ContentProperty, "Save");
+        var cancel = new Button().Localize(ContentControl.ContentProperty, "Cancel");
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(save);
         buttons.Children.Add(cancel);
@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         var status = BodyText("");
         status.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
-        panel.Children.Add(KeySettingsRow(SettingsHeading("API keys"), add));
+        panel.Children.Add(KeySettingsRow(SettingsHeading(L.Text("ApiKeys")), add));
         panel.Children.Add(rows);
         panel.Children.Add(editor);
         panel.Children.Add(status);
@@ -42,15 +42,15 @@ public sealed partial class MainWindow
         Button? opener = null;
         var updating = false;
 
-        var search = new TextBox { PlaceholderText = "Search providers" };
-        AutomationProperties.SetName(search, "Search providers");
+        var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "SearchProviders");
+        search.Localize(AutomationProperties.NameProperty, "SearchProviders");
         var choices = new ListView
         {
             DisplayMemberPath = nameof(ProviderProfile.Name), SelectionMode = ListViewSelectionMode.None,
             IsItemClickEnabled = true, MaxHeight = 240
         };
-        AutomationProperties.SetName(choices, "Providers");
-        var noMatches = BodyText("No matching providers");
+        choices.Localize(AutomationProperties.NameProperty, "Providers");
+        var noMatches = BodyText(L.Ref("NoProvidersMatchYourSearch"));
         var pickerPanel = new StackPanel { Spacing = 6 };
         pickerPanel.Children.Add(search);
         pickerPanel.Children.Add(choices);
@@ -104,9 +104,9 @@ public sealed partial class MainWindow
                 foreach (var (id, name) in saved.Select(id => (Id: id, Name: ProviderName(id)))
                     .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Id, StringComparer.Ordinal))
                 {
-                    var edit = IconButton($"Edit {name} key", Icon.Edit);
+                    var edit = IconButton(L.Ref("EditKey", name), Icon.Edit);
                     edit.Click += (_, _) => OpenEditor(edit, id);
-                    var delete = IconButton($"Delete {name} key", Icon.Delete, async (_, _) => await UpdateKeyAsync(id, null));
+                    var delete = IconButton(L.Ref("DeleteKey", name), Icon.Delete, async (_, _) => await UpdateKeyAsync(id, null));
                     rowActions.Add(id, (edit, delete));
                     var actions = new StackPanel { Orientation = Orientation.Horizontal };
                     actions.Children.Add(edit);
@@ -147,7 +147,7 @@ public sealed partial class MainWindow
             var provider = selectedId is { } id ? ProviderName(id) : null;
             picker.Visibility = adding ? Visibility.Visible : Visibility.Collapsed;
             picker.Content = BodyText(provider ?? chooseProvider);
-            AutomationProperties.SetName(picker, provider is null ? chooseProvider : $"Provider: {provider}");
+            AutomationProperties.SetName(picker, provider is null ? chooseProvider : L.Text("Provider", provider));
             var keyLabel = adding ? "API key" : $"{provider} API key";
             secret.Header = keyLabel;
             AutomationProperties.SetName(secret, keyLabel);

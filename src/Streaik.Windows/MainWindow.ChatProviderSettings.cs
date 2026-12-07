@@ -49,20 +49,20 @@ public sealed partial class MainWindow
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             sections.Add((registration.Label, new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Error,
-                Message = "Windows could not read provider settings. The saved settings were not changed." }));
+                 }.Localize(InfoBar.MessageProperty, "WindowsCouldNotReadProviderSettingsTheSavedSettingsWereNotChanged")));
             await ShowWithoutProviderAsync();
             return;
         }
         var host = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var panel = new StackPanel { Spacing = 10 };
-        var reset = new Button { Content = "Defaults" };
+        var reset = new Button().Localize(ContentControl.ContentProperty, "Defaults");
         var feedback = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
         if (route is { } selectedRoute && !ChatProviderSettings.Supports(provider, selectedRoute.Protocol))
         {
             var paths = Enum.GetValues<ChatProtocol>().Where(protocol => ChatProviderSettings.Supports(provider, protocol))
                 .Select(protocol => "/" + protocol.Path());
             panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational,
-                Title = "These settings are saved but not used on this route.", Message = "Supported routes: " + string.Join(", ", paths) });
+                 Message = "Supported routes: " + string.Join(", ", paths) }.Localize(InfoBar.TitleProperty, "TheseSettingsAreSavedButNotUsedOnThisRoute"));
         }
         panel.Children.Add(feedback);
         panel.Children.Add(host);
@@ -99,10 +99,10 @@ public sealed partial class MainWindow
         _refreshSettingsConnectionActions = Refresh;
         try
         {
-            await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", sections.ToArray()), 620, 545, value =>
+            await ShowSettingsDialogAsync(L.Text("ChatSettings"), TopSections(L.Text("ChatSettingsSections"), sections.ToArray()), 620, 545, value =>
             {
                 dialog = value;
-                dialog.PrimaryButtonText = "Save";
+                dialog.PrimaryButtonText = L.Text("Save");
                 dialog.PrimaryButtonClick += (_, args) =>
                 {
                     if (!Current() || busy || !dirty) { args.Cancel = true; return; }
@@ -113,7 +113,7 @@ public sealed partial class MainWindow
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                     {
                         args.Cancel = true;
-                        feedback.Message = "Windows could not save provider settings. Try again.";
+                        feedback.Message = L.Text("WindowsCouldNotSaveProviderSettingsTryAgain");
                         feedback.IsOpen = true;
                         feedback.StartBringIntoView();
                         return;
@@ -136,13 +136,13 @@ public sealed partial class MainWindow
             reset.IsEnabled = Current() && !busy;
             host.IsEnabled = Current();
             if (dialog is null) return;
-            dialog.CloseButtonText = dirty ? "Cancel" : "Close";
+            dialog.CloseButtonText = dirty ? L.Text("Cancel") : L.Text("Close");
             dialog.IsPrimaryButtonEnabled = Current() && dirty && !busy;
         }
 
         async Task ShowWithoutProviderAsync()
         {
-            try { await ShowSettingsDialogAsync("Chat settings", TopSections("Chat settings sections", sections.ToArray()), 550, 420); }
+            try { await ShowSettingsDialogAsync(L.Text("ChatSettings"), TopSections(L.Text("ChatSettingsSections"), sections.ToArray()), 550, 420); }
             finally { lifetime.Cancel(); }
         }
     }

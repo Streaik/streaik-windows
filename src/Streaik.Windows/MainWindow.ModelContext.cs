@@ -36,7 +36,7 @@ public sealed partial class MainWindow
             VerticalContentAlignment = VerticalAlignment.Stretch };
         using var catalog = new ModelContextView(this, null, _conversation.Id, content, _lifetime.Token);
         content.Content = catalog.Root;
-        await ShowSettingsDialogAsync("Model Context", content, 800, 560);
+        await ShowSettingsDialogAsync(L.Text("ModelContext"), content, 800, 560);
     }
 
     private bool ManagedMcp(McpServer server) => server.UseAppAccount && server.Values.Count == 0 && server.ExtraHeaders.Length == 0
@@ -146,15 +146,15 @@ public sealed partial class MainWindow
 
             Root = new Grid { Padding = heading is null ? new(0, 4, 0, 0) : new(20, 16, 20, 12), RowSpacing = 8 };
             for (int i = 0; i < 7; i++) Root.RowDefinitions.Add(new() { Height = i == 5 ? new(1, GridUnitType.Star) : GridLength.Auto });
-            _add = IconButton("Add by URL", Icon.Add, async (_, _) => await EditAsync(null, false));
-            _refresh = IconButton("Refresh registry", Icon.ArrowClockwise, async (_, _) => await LoadRegistryAsync(reset: true));
+            _add = IconButton(L.Ref("AddByURL"), Icon.Add, async (_, _) => await EditAsync(null, false));
+            _refresh = IconButton(L.Ref("RefreshRegistry"), Icon.ArrowClockwise, async (_, _) => await LoadRegistryAsync(reset: true));
             var toolbar = new Grid { ColumnSpacing = 8 };
             toolbar.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             toolbar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             Grid.SetColumn(_refresh, 1); toolbar.Children.Add(_refresh);
-            _search = new TextBox { PlaceholderText = "Search…", MinWidth = 0 };
-            AutomationProperties.SetName(_search, "Search MCP servers");
-            _tabs = FilterTabs("Model Context sections", new[] { ("installed", "Installed"), ("registry", "Registry") });
+            _search = new TextBox {  MinWidth = 0 }.Localize(TextBox.PlaceholderTextProperty, "Search6d7a3");
+            _search.Localize(AutomationProperties.NameProperty, "SearchMCPServers");
+            _tabs = FilterTabs(L.Ref("ModelContext"), new[] { ("installed", "Installed"), ("registry", "Registry") });
             if (heading is not null)
             {
                 _add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
@@ -171,7 +171,7 @@ public sealed partial class MainWindow
             _message = LiveText();
             _status = LiveText();
             _scroll = host.CatalogScroll("Model Context", McpCard.MeasureHeight(), out _cards, "McpCardTemplate", 2);
-            _more = new Button { Content = "Load more", HorizontalAlignment = HorizontalAlignment.Center };
+            _more = new Button {  HorizontalAlignment = HorizontalAlignment.Center }.Localize(ContentControl.ContentProperty, "LoadMore");
             _more.Click += async (_, _) => await LoadRegistryAsync();
             Place(Root, toolbar, 0); Place(Root, _search, 1); Place(Root, _tabs, 2);
             Place(Root, _message, 3); Place(Root, _status, 4); Place(Root, _scroll, 5); Place(Root, _more, 6);
@@ -257,7 +257,7 @@ public sealed partial class MainWindow
             _more.Visibility = registry && _sources.Any(source => source.Next is not null) ? Visibility.Visible : Visibility.Collapsed;
             _more.IsEnabled = !_loading;
             Show(_message, _libraryError ?? (registry ? _registryConfigurationError ?? (_sources.Length == 0 ? "No registry configured. You can still add a server by URL."
-                : _loading ? "Loading MCP servers…" : _sources.Any(source => source.Failed) ? "Could not load the MCP registry." : Empty("No servers in the registry."))
+                : _loading ? "Loading MCP servers…" : _sources.Any(source => source.Failed) ? L.Text("CouldNotLoadTheMCPRegistry") : Empty("No servers in the registry."))
                 : Empty("No MCP servers installed.")));
             Show(_status, _operation);
             if (resetScroll) _scroll.ChangeView(null, 0, null, disableAnimation: true);
@@ -272,8 +272,8 @@ public sealed partial class MainWindow
             {
                 var actions = Actions();
                 actions.Children.Add(CopyButton(server.Remote.Endpoint));
-                actions.Children.Add(IconButton($"Edit {server.Title}", Icon.Edit, async (_, _) => await EditAsync(server, false)));
-                actions.Children.Add(IconButton($"Remove {server.Title}", Icon.Delete, (_, _) => Remove(server.Id)));
+                actions.Children.Add(IconButton(L.Ref("Edit523b1", server.Title), Icon.Edit, async (_, _) => await EditAsync(server, false)));
+                actions.Children.Add(IconButton(L.Ref("Remove", server.Title), Icon.Delete, (_, _) => Remove(server.Id)));
                 AddLinks(actions, listing);
                 return actions;
             }, _host.LoadMcpArtworkAsync);
@@ -291,7 +291,7 @@ public sealed partial class MainWindow
                     var picker = new ComboBox { ItemsSource = item.Remotes.Select(remote => remote.Endpoint).ToArray(),
                         HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                         SelectedItem = _chosen.GetValueOrDefault(item.Name) ?? preferred?.Endpoint };
-                    AutomationProperties.SetName(picker, $"Server URL for {item.Title}");
+                    AutomationProperties.SetName(picker, L.Text("ServerURLFor", item.Title));
                     picker.SelectionChanged += (_, _) =>
                     {
                         if (picker.SelectedItem is not string url) return;
@@ -313,8 +313,8 @@ public sealed partial class MainWindow
                         var installed = _installed.FirstOrDefault(server => server.Remote.Endpoint == remote.Endpoint);
                         actions.Children.Add(CopyButton(remote.Endpoint));
                         actions.Children.Add(installed is null
-                            ? IconButton($"Install {item.Title}", Icon.Add, async (_, _) => await InstallAsync(item, remote))
-                            : IconButton($"Remove {item.Title}", Icon.Delete, (_, _) => Remove(installed.Id)));
+                            ? IconButton(L.Ref("Installbd624", item.Title), Icon.Add, async (_, _) => await InstallAsync(item, remote))
+                            : IconButton(L.Ref("Remove", item.Title), Icon.Delete, (_, _) => Remove(installed.Id)));
                     }
                     AddLinks(actions, item);
                 }
@@ -324,7 +324,7 @@ public sealed partial class MainWindow
         {
             bool Selected() => _host._mcpSelections.TryGetValue(chat, out var ids) && ids.ContainsKey(server.Id);
             var toggle = new ToggleSwitch { OnContent = null, OffContent = null, MinWidth = 0, IsOn = Selected(), IsEnabled = Editable && (ready || Selected()) };
-            AutomationProperties.SetName(toggle, $"Use {server.Title} in this conversation");
+            AutomationProperties.SetName(toggle, L.Text("UseInThisConversation", server.Title));
             var changing = false;
             toggle.Toggled += async (_, _) =>
             {
@@ -439,7 +439,7 @@ public sealed partial class MainWindow
             text.Text = message ?? "";
             text.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
         }
-        private Button CopyButton(string endpoint) => IconButton("Copy server URL", Icon.Copy, (_, _) =>
+        private Button CopyButton(string endpoint) => IconButton(L.Ref("CopyServerURL"), Icon.Copy, (_, _) =>
         {
             try { var text = new DataPackage(); text.SetText(endpoint); Clipboard.SetContent(text); Report("URL copied."); }
             catch (Exception error) when (error is COMException or UnauthorizedAccessException) { Report("Could not copy the URL."); }

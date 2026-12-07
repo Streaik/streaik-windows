@@ -1,0 +1,1341 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="Account" xml:space="preserve">
+    <value>Cuenta</value>
+  </data>
+  <data name="AccountMenu" xml:space="preserve">
+    <value>Menú de cuenta</value>
+  </data>
+  <data name="ActiveChatContext" xml:space="preserve">
+    <value>Contexto activo del chat</value>
+  </data>
+  <data name="Add" xml:space="preserve">
+    <value>Añadir</value>
+  </data>
+  <data name="AddAPIKey" xml:space="preserve">
+    <value>Añadir clave de API</value>
+  </data>
+  <data name="AddAProviderKeyInSettingsAPIKeysToBrowseAgents" xml:space="preserve">
+    <value>Añade una clave de proveedor en Configuración → Claves de API para explorar agentes.</value>
+  </data>
+  <data name="AddAProviderKeyInSettingsAPIKeysToStartChatting" xml:space="preserve">
+    <value>Añade una clave de proveedor en Configuración → Claves de API para empezar a chatear.</value>
+  </data>
+  <data name="AddAttachments" xml:space="preserve">
+    <value>Añadir archivos adjuntos</value>
+  </data>
+  <data name="AddAttachmentsOrModelContext" xml:space="preserve">
+    <value>Añadir al mensaje</value>
+  </data>
+  <data name="AddByURL" xml:space="preserve">
+    <value>Añadir por URL</value>
+  </data>
+  <data name="AddHeader" xml:space="preserve">
+    <value>Añadir encabezado</value>
+  </data>
+  <data name="AddingSkill" xml:space="preserve">
+    <value>Añadiendo skill…</value>
+  </data>
+  <data name="AddLink" xml:space="preserve">
+    <value>Enlace</value>
+  </data>
+  <data name="AddOrReplaceFile" xml:space="preserve">
+    <value>Añadir o reemplazar archivo</value>
+  </data>
+  <data name="AddReferenceFilesUsingPathsRelativeToTheSkillFolderFilesAreStored" xml:space="preserve">
+    <value>Añade archivos de referencia con rutas relativas a la carpeta de la skill. Windows los guarda con la skill, pero no los ejecuta.</value>
+  </data>
+  <data name="AddSkill" xml:space="preserve">
+    <value>Añadir skill</value>
+  </data>
+  <data name="AddVideoAttachments" xml:space="preserve">
+    <value>Añadir adjuntos al vídeo</value>
+  </data>
+  <data name="AgentDetailsSections" xml:space="preserve">
+    <value>Secciones de detalles del agente</value>
+  </data>
+  <data name="Agents" xml:space="preserve">
+    <value>Agents</value>
+  </data>
+  <data name="AgentSources" xml:space="preserve">
+    <value>Fuentes de agentes</value>
+  </data>
+  <data name="All" xml:space="preserve">
+    <value>Todos</value>
+  </data>
+  <data name="Allow" xml:space="preserve">
+    <value>Permitir</value>
+  </data>
+  <data name="AllowedCallers" xml:space="preserve">
+    <value>Invocadores permitidos</value>
+  </data>
+  <data name="AllowedTools" xml:space="preserve">
+    <value>Herramientas permitidas</value>
+  </data>
+  <data name="AllowTheAssistantToRunThisToolWithTheInputBelow" xml:space="preserve">
+    <value>¿Permitir que el asistente ejecute esta herramienta con la entrada de abajo?</value>
+  </data>
+  <data name="AllowThisCompletedToolResultToBeSentToTheModel" xml:space="preserve">
+    <value>¿Permitir que este resultado de la herramienta se envíe al modelo?</value>
+  </data>
+  <data name="ApiKeys" xml:space="preserve">
+    <value>Claves de API</value>
+  </data>
+  <data name="ApproveToolCall" xml:space="preserve">
+    <value>Aprobar la llamada a la herramienta</value>
+  </data>
+  <data name="AskAnything" xml:space="preserve">
+    <value>Pregunta lo que quieras</value>
+  </data>
+  <data name="AspectRatio" xml:space="preserve">
+    <value>Relación de aspecto</value>
+  </data>
+  <data name="Assistant" xml:space="preserve">
+    <value>Asistente</value>
+  </data>
+  <data name="AssistantActivity" xml:space="preserve">
+    <value>Actividad del asistente</value>
+  </data>
+  <data name="Attachments" xml:space="preserve">
+    <value>Archivos adjuntos</value>
+  </data>
+  <data name="Audio" xml:space="preserve">
+    <value>Audio</value>
+  </data>
+  <data name="Automatic" xml:space="preserve">
+    <value>Automático</value>
+  </data>
+  <data name="Available" xml:space="preserve">
+    <value>Disponibles</value>
+  </data>
+  <data name="Background" xml:space="preserve">
+    <value>Fondo</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="CanMakeMistakesCheckImportantInformation" xml:space="preserve">
+    <value>{0} puede cometer errores. Verifica la información importante.</value>
+  </data>
+  <data name="Central" xml:space="preserve">
+    <value>Central</value>
+  </data>
+  <data name="Chart" xml:space="preserve">
+    <value>Gráfico</value>
+  </data>
+  <data name="Chat" xml:space="preserve">
+    <value>Chat</value>
+  </data>
+  <data name="ChatHistoryTool" xml:space="preserve">
+    <value>Herramienta de historial de chats</value>
+  </data>
+  <data name="ChatMessages" xml:space="preserve">
+    <value>Mensajes del chat</value>
+  </data>
+  <data name="ChatSettings" xml:space="preserve">
+    <value>Configuración del chat</value>
+  </data>
+  <data name="ChatSettingsSections" xml:space="preserve">
+    <value>Secciones de la configuración del chat</value>
+  </data>
+  <data name="ChatSkillsAreAvailableOnlyOnGatewayChatRoutes" xml:space="preserve">
+    <value>Las skills de chat solo están disponibles en las rutas de chat de la puerta de enlace.</value>
+  </data>
+  <data name="ChooseAGatewaySourceFromTheRouteMenu" xml:space="preserve">
+    <value>Elige un origen de la puerta de enlace en el menú Ruta.</value>
+  </data>
+  <data name="ChooseFile" xml:space="preserve">
+    <value>Elegir archivo…</value>
+  </data>
+  <data name="ChooseFilebf753" xml:space="preserve">
+    <value>Elegir archivo para {0}</value>
+  </data>
+  <data name="ChooseImage" xml:space="preserve">
+    <value>Elegir imagen…</value>
+  </data>
+  <data name="ChooseImage67f02" xml:space="preserve">
+    <value>Elegir imagen para {0}</value>
+  </data>
+  <data name="ClearAgentSelection" xml:space="preserve">
+    <value>Borrar selección de agentes</value>
+  </data>
+  <data name="ClearImageModelSelection" xml:space="preserve">
+    <value>Quitar la selección del modelo de imágenes</value>
+  </data>
+  <data name="ClearModelSelection" xml:space="preserve">
+    <value>Borrar selección de modelos</value>
+  </data>
+  <data name="ClearSpeechModelSelection" xml:space="preserve">
+    <value>Quitar la selección del modelo de voz</value>
+  </data>
+  <data name="ClearVideoModelSelection" xml:space="preserve">
+    <value>Quitar la selección del modelo de vídeo</value>
+  </data>
+  <data name="Client" xml:space="preserve">
+    <value>Cliente</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Cerrar</value>
+  </data>
+  <data name="Cloud" xml:space="preserve">
+    <value>Nube</value>
+  </data>
+  <data name="ColorMode" xml:space="preserve">
+    <value>Modo de color</value>
+  </data>
+  <data name="Compatibility" xml:space="preserve">
+    <value>Compatibilidad</value>
+  </data>
+  <data name="Complexity" xml:space="preserve">
+    <value>Complejidad</value>
+  </data>
+  <data name="Connecting" xml:space="preserve">
+    <value>Conectando...</value>
+  </data>
+  <data name="ConnectToAGatewayToEnableSkills" xml:space="preserve">
+    <value>Conéctate a una puerta de enlace para habilitar las skills.</value>
+  </data>
+  <data name="ConnectToAnAgentBackendToBrowseCentralAgents" xml:space="preserve">
+    <value>Conéctate a un servicio de agentes para explorar los agentes centrales.</value>
+  </data>
+  <data name="ConnectToAStreaikGatewayToGenerateVideos" xml:space="preserve">
+    <value>Conéctate a una puerta de enlace de Streaik para generar vídeos.</value>
+  </data>
+  <data name="ConnectToTheGatewayToGenerateSpeech" xml:space="preserve">
+    <value>Conéctate a la puerta de enlace para generar voz.</value>
+  </data>
+  <data name="Context" xml:space="preserve">
+    <value>Contexto</value>
+  </data>
+  <data name="ContextSections" xml:space="preserve">
+    <value>Secciones de contexto</value>
+  </data>
+  <data name="ContextWindow" xml:space="preserve">
+    <value>Ventana de contexto</value>
+  </data>
+  <data name="ConversationCost" xml:space="preserve">
+    <value>Coste de la conversación: {0}</value>
+  </data>
+  <data name="ConversationCostEstimatedFromReportedPrices" xml:space="preserve">
+    <value>Coste de la conversación · estimación según los precios indicados</value>
+  </data>
+  <data name="ConversationExported" xml:space="preserve">
+    <value>Conversación exportada.</value>
+  </data>
+  <data name="ConvertFilesToText" xml:space="preserve">
+    <value>Convertir archivos a texto</value>
+  </data>
+  <data name="Copied" xml:space="preserve">
+    <value>Copiado</value>
+  </data>
+  <data name="Copied0cdbd" xml:space="preserve">
+    <value>Se copió {0}</value>
+  </data>
+  <data name="Copy" xml:space="preserve">
+    <value>Copiar {0}</value>
+  </data>
+  <data name="CopyFailed" xml:space="preserve">
+    <value>No se pudo copiar</value>
+  </data>
+  <data name="CopyModelID" xml:space="preserve">
+    <value>Copiar ID del modelo: {0}</value>
+  </data>
+  <data name="CopyServerURL" xml:space="preserve">
+    <value>Copiar URL del servidor</value>
+  </data>
+  <data name="CouldNotLoadAllSkills" xml:space="preserve">
+    <value>No se pudieron cargar todas las skills.</value>
+  </data>
+  <data name="CouldNotLoadProviderSkills" xml:space="preserve">
+    <value>No se pudieron cargar las skills de los proveedores.</value>
+  </data>
+  <data name="CouldNotLoadTheMCPRegistry" xml:space="preserve">
+    <value>No se pudo cargar el registro de MCP.</value>
+  </data>
+  <data name="CouldNotSaveModelContextSettings" xml:space="preserve">
+    <value>No se pudo guardar la configuración del contexto del modelo.</value>
+  </data>
+  <data name="Create" xml:space="preserve">
+    <value>Crear</value>
+  </data>
+  <data name="CreateSkill" xml:space="preserve">
+    <value>Crear skill</value>
+  </data>
+  <data name="CSVAttachment" xml:space="preserve">
+    <value>Archivo CSV adjunto</value>
+  </data>
+  <data name="CurrentPage" xml:space="preserve">
+    <value>Página actual</value>
+  </data>
+  <data name="CustomVoice" xml:space="preserve">
+    <value>Voz personalizada</value>
+  </data>
+  <data name="Dark" xml:space="preserve">
+    <value>Oscuro</value>
+  </data>
+  <data name="Decision" xml:space="preserve">
+    <value>Decisión</value>
+  </data>
+  <data name="Decisions" xml:space="preserve">
+    <value>Decisiones</value>
+  </data>
+  <data name="Decline" xml:space="preserve">
+    <value>Rechazar</value>
+  </data>
+  <data name="Default" xml:space="preserve">
+    <value>Predeterminado</value>
+  </data>
+  <data name="Defaults" xml:space="preserve">
+    <value>Valores predeterminados</value>
+  </data>
+  <data name="DefaultVersion" xml:space="preserve">
+    <value>Versión predeterminada</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Eliminar: {0}</value>
+  </data>
+  <data name="Deletea92ec" xml:space="preserve">
+    <value>Eliminar {0}</value>
+  </data>
+  <data name="DeleteConversation" xml:space="preserve">
+    <value>¿Eliminar la conversación?</value>
+  </data>
+  <data name="Deletef6fdb" xml:space="preserve">
+    <value>Eliminar</value>
+  </data>
+  <data name="DeleteKey" xml:space="preserve">
+    <value>Eliminar la clave de {0}</value>
+  </data>
+  <data name="DeleteSkill" xml:space="preserve">
+    <value>Eliminar skill</value>
+  </data>
+  <data name="DeleteTheLocalSkillAndAllItsVersions" xml:space="preserve">
+    <value>¿Eliminar la skill local «{0}» y todas sus versiones?</value>
+  </data>
+  <data name="DescribeANewImage" xml:space="preserve">
+    <value>Describe una imagen nueva</value>
+  </data>
+  <data name="DescribeANewVideo" xml:space="preserve">
+    <value>Describe un vídeo nuevo</value>
+  </data>
+  <data name="DescribeWhatTheSkillDoesAndWhenToUseIt" xml:space="preserve">
+    <value>Describe qué hace la skill y cuándo usarla</value>
+  </data>
+  <data name="Description" xml:space="preserve">
+    <value>Descripción</value>
+  </data>
+  <data name="Destructive" xml:space="preserve">
+    <value>Destructiva</value>
+  </data>
+  <data name="Details" xml:space="preserve">
+    <value>Detalles: {0}</value>
+  </data>
+  <data name="Detailsdc3de" xml:space="preserve">
+    <value>Detalles</value>
+  </data>
+  <data name="Dictate" xml:space="preserve">
+    <value>Dictar</value>
+  </data>
+  <data name="Direct" xml:space="preserve">
+    <value>Directa</value>
+  </data>
+  <data name="Documents" xml:space="preserve">
+    <value>Documentos</value>
+  </data>
+  <data name="Done" xml:space="preserve">
+    <value>Listo</value>
+  </data>
+  <data name="DraftAttachments" xml:space="preserve">
+    <value>Adjuntos del borrador</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>Duración (segundos)</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>Editar: {0}</value>
+  </data>
+  <data name="Edit523b1" xml:space="preserve">
+    <value>Editar {0}</value>
+  </data>
+  <data name="EditingTheDefaultVersionSavingCreatesANewVersion" xml:space="preserve">
+    <value>Estás editando la versión predeterminada ({0}). Al guardar se crea una nueva versión.</value>
+  </data>
+  <data name="EditKey" xml:space="preserve">
+    <value>Editar la clave de {0}</value>
+  </data>
+  <data name="EditMask" xml:space="preserve">
+    <value>Máscara de edición</value>
+  </data>
+  <data name="EditSkill" xml:space="preserve">
+    <value>Editar skill</value>
+  </data>
+  <data name="Embedding" xml:space="preserve">
+    <value>Representación vectorial</value>
+  </data>
+  <data name="EnterAnHTTPOrHTTPSURLWithoutCredentials" xml:space="preserve">
+    <value>Introduce una URL HTTP o HTTPS sin credenciales.</value>
+  </data>
+  <data name="EnterGeneratesAVideoShiftEnterStartsANewLine" xml:space="preserve">
+    <value>Pulsa Intro para generar un vídeo. Pulsa Mayús+Intro para empezar una nueva línea.</value>
+  </data>
+  <data name="EnterGeneratesImagesShiftEnterStartsANewLine" xml:space="preserve">
+    <value>Pulsa Intro para generar imágenes. Pulsa Mayús+Intro para empezar una nueva línea.</value>
+  </data>
+  <data name="EnterGeneratesSpeechShiftEnterStartsANewLine" xml:space="preserve">
+    <value>Pulsa Intro para generar voz. Pulsa Mayús+Intro para empezar una nueva línea.</value>
+  </data>
+  <data name="EnterSendsTheMessageShiftEnterStartsANewLine" xml:space="preserve">
+    <value>Pulsa Intro para enviar el mensaje. Pulsa Mayús+Intro para empezar una nueva línea.</value>
+  </data>
+  <data name="EnterTextToGenerateSpeech" xml:space="preserve">
+    <value>Introduce texto para generar voz</value>
+  </data>
+  <data name="EstimatedCostActualCostsMayVary" xml:space="preserve">
+    <value>Coste estimado. Los costes reales pueden variar.</value>
+  </data>
+  <data name="Execution" xml:space="preserve">
+    <value>Ejecución</value>
+  </data>
+  <data name="ExportConversation" xml:space="preserve">
+    <value>Exportar conversación…</value>
+  </data>
+  <data name="File" xml:space="preserve">
+    <value>Archivo</value>
+  </data>
+  <data name="Files" xml:space="preserve">
+    <value>Archivos</value>
+  </data>
+  <data name="FirstFrame" xml:space="preserve">
+    <value>Primer fotograma</value>
+  </data>
+  <data name="Format" xml:space="preserve">
+    <value>Formato</value>
+  </data>
+  <data name="FrameCount" xml:space="preserve">
+    <value>Cantidad de fotogramas</value>
+  </data>
+  <data name="FrameDurationMs" xml:space="preserve">
+    <value>Duración del fotograma (ms)</value>
+  </data>
+  <data name="FramesPerSecond" xml:space="preserve">
+    <value>Fotogramas por segundo</value>
+  </data>
+  <data name="Gateway" xml:space="preserve">
+    <value>Puerta de enlace</value>
+  </data>
+  <data name="General" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="GenerateAudio" xml:space="preserve">
+    <value>Generar audio</value>
+  </data>
+  <data name="GeneratedImage" xml:space="preserve">
+    <value>Imagen generada · {0}</value>
+  </data>
+  <data name="GeneratedImagesAreSavedHereAutomatically" xml:space="preserve">
+    <value>Las imágenes generadas se guardan aquí automáticamente.</value>
+  </data>
+  <data name="GeneratedVideo" xml:space="preserve">
+    <value>Vídeo generado</value>
+  </data>
+  <data name="GenerateImages" xml:space="preserve">
+    <value>Generar imágenes</value>
+  </data>
+  <data name="GenerateSpeech" xml:space="preserve">
+    <value>Generar voz</value>
+  </data>
+  <data name="GenerateVideo" xml:space="preserve">
+    <value>Generar vídeo</value>
+  </data>
+  <data name="GeneratingImage" xml:space="preserve">
+    <value>Generando imagen</value>
+  </data>
+  <data name="GeneratingSpeech" xml:space="preserve">
+    <value>Generando voz…</value>
+  </data>
+  <data name="HeaderName" xml:space="preserve">
+    <value>Nombre del encabezado</value>
+  </data>
+  <data name="Headers" xml:space="preserve">
+    <value>Encabezados</value>
+  </data>
+  <data name="Hosted" xml:space="preserve">
+    <value>Alojada</value>
+  </data>
+  <data name="HostedAgentsManageTheirOwnToolChoice" xml:space="preserve">
+    <value>Los agentes alojados gestionan su propia selección de herramientas.</value>
+  </data>
+  <data name="Idempotent" xml:space="preserve">
+    <value>Idempotente</value>
+  </data>
+  <data name="Image" xml:space="preserve">
+    <value>[Imagen]</value>
+  </data>
+  <data name="ImagePreview" xml:space="preserve">
+    <value>Vista previa de la imagen</value>
+  </data>
+  <data name="ImagePrompt" xml:space="preserve">
+    <value>Instrucción de imagen</value>
+  </data>
+  <data name="Images" xml:space="preserve">
+    <value>Imágenes</value>
+  </data>
+  <data name="ImageSettings" xml:space="preserve">
+    <value>Ajustes de imagen</value>
+  </data>
+  <data name="ImageSettingsSections" xml:space="preserve">
+    <value>Secciones de ajustes de imagen</value>
+  </data>
+  <data name="ImageSize" xml:space="preserve">
+    <value>Tamaño de imagen</value>
+  </data>
+  <data name="Import" xml:space="preserve">
+    <value>Importar</value>
+  </data>
+  <data name="ImportingText" xml:space="preserve">
+    <value>Importando texto…</value>
+  </data>
+  <data name="ImportTextFiles" xml:space="preserve">
+    <value>Importar archivos de texto</value>
+  </data>
+  <data name="Input" xml:space="preserve">
+    <value>Entrada</value>
+  </data>
+  <data name="InputFidelity" xml:space="preserve">
+    <value>Fidelidad de entrada</value>
+  </data>
+  <data name="InputSchema" xml:space="preserve">
+    <value>Esquema de entrada</value>
+  </data>
+  <data name="Install" xml:space="preserve">
+    <value>Instalar</value>
+  </data>
+  <data name="Installbd624" xml:space="preserve">
+    <value>Instalar {0}</value>
+  </data>
+  <data name="Installed" xml:space="preserve">
+    <value>Instalados</value>
+  </data>
+  <data name="Instructions" xml:space="preserve">
+    <value>Instrucciones</value>
+  </data>
+  <data name="JustNow" xml:space="preserve">
+    <value>Ahora mismo</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Idioma</value>
+  </data>
+  <data name="LastFrame" xml:space="preserve">
+    <value>Último fotograma</value>
+  </data>
+  <data name="License" xml:space="preserve">
+    <value>Licencia</value>
+  </data>
+  <data name="Light" xml:space="preserve">
+    <value>Claro</value>
+  </data>
+  <data name="Links" xml:space="preserve">
+    <value>Enlaces</value>
+  </data>
+  <data name="LiveSpeechPlayback" xml:space="preserve">
+    <value>Reproducción de voz en directo</value>
+  </data>
+  <data name="LoadingAgent" xml:space="preserve">
+    <value>Cargando agente…</value>
+  </data>
+  <data name="LoadingCentralAgents" xml:space="preserve">
+    <value>Cargando agentes centrales…</value>
+  </data>
+  <data name="LoadingModels" xml:space="preserve">
+    <value>Cargando modelos…</value>
+  </data>
+  <data name="LoadingProviders" xml:space="preserve">
+    <value>Cargando proveedores…</value>
+  </data>
+  <data name="LoadingProviderSkills" xml:space="preserve">
+    <value>Cargando skills del proveedor…</value>
+  </data>
+  <data name="LoadingSavedImages" xml:space="preserve">
+    <value>Cargando imágenes guardadas…</value>
+  </data>
+  <data name="LoadingSkills" xml:space="preserve">
+    <value>Cargando skills…</value>
+  </data>
+  <data name="LoadingSpeech" xml:space="preserve">
+    <value>Cargando voz…</value>
+  </data>
+  <data name="LoadingSpeechModels" xml:space="preserve">
+    <value>Cargando modelos de voz…</value>
+  </data>
+  <data name="LoadingVersions" xml:space="preserve">
+    <value>Cargando versiones…</value>
+  </data>
+  <data name="LoadingVideos" xml:space="preserve">
+    <value>Cargando vídeos…</value>
+  </data>
+  <data name="LoadMore" xml:space="preserve">
+    <value>Cargar más</value>
+  </data>
+  <data name="LoadSKILLMd" xml:space="preserve">
+    <value>Cargar SKILL.md</value>
+  </data>
+  <data name="Local" xml:space="preserve">
+    <value>Local</value>
+  </data>
+  <data name="LogOut" xml:space="preserve">
+    <value>Cerrar sesión</value>
+  </data>
+  <data name="MainNavigation" xml:space="preserve">
+    <value>Navegación principal</value>
+  </data>
+  <data name="ManifestPreview" xml:space="preserve">
+    <value>Vista previa del manifiesto</value>
+  </data>
+  <data name="MarkupImage" xml:space="preserve">
+    <value>Imagen de anotación</value>
+  </data>
+  <data name="MaxImagesPerCall" xml:space="preserve">
+    <value>Máx. de imágenes por solicitud</value>
+  </data>
+  <data name="MaxVideosPerRequest" xml:space="preserve">
+    <value>Máx. de vídeos por solicitud</value>
+  </data>
+  <data name="MCPImageN0" xml:space="preserve">
+    <value>Imagen MCP {0:N0}</value>
+  </data>
+  <data name="MCPResourceCatalog" xml:space="preserve">
+    <value>Catálogo de recursos MCP</value>
+  </data>
+  <data name="MediaURL" xml:space="preserve">
+    <value>URL del archivo multimedia</value>
+  </data>
+  <data name="MessageAgeDayOne" xml:space="preserve">
+    <value>hace {0} día</value>
+  </data>
+  <data name="MessageAgeDayOther" xml:space="preserve">
+    <value>hace {0} días</value>
+  </data>
+  <data name="MessageAgeHourOne" xml:space="preserve">
+    <value>hace {0} h</value>
+  </data>
+  <data name="MessageAgeHourOther" xml:space="preserve">
+    <value>hace {0} h</value>
+  </data>
+  <data name="MessageAgeMinuteOne" xml:space="preserve">
+    <value>hace {0} min</value>
+  </data>
+  <data name="MessageAgeMinuteOther" xml:space="preserve">
+    <value>hace {0} min</value>
+  </data>
+  <data name="MessageAgeMonthOne" xml:space="preserve">
+    <value>hace {0} mes</value>
+  </data>
+  <data name="MessageAgeMonthOther" xml:space="preserve">
+    <value>hace {0} meses</value>
+  </data>
+  <data name="MessageAgeWeekOne" xml:space="preserve">
+    <value>hace {0} semana</value>
+  </data>
+  <data name="MessageAgeWeekOther" xml:space="preserve">
+    <value>hace {0} semanas</value>
+  </data>
+  <data name="MessageAgeYearOne" xml:space="preserve">
+    <value>hace {0} año</value>
+  </data>
+  <data name="MessageAgeYearOther" xml:space="preserve">
+    <value>hace {0} años</value>
+  </data>
+  <data name="Metadata" xml:space="preserve">
+    <value>Metadatos</value>
+  </data>
+  <data name="Method" xml:space="preserve">
+    <value>Método</value>
+  </data>
+  <data name="Model" xml:space="preserve">
+    <value>Modelo</value>
+  </data>
+  <data name="ModelCapabilities" xml:space="preserve">
+    <value>Capacidades de los modelos</value>
+  </data>
+  <data name="ModelContext" xml:space="preserve">
+    <value>Contexto del modelo</value>
+  </data>
+  <data name="Models" xml:space="preserve">
+    <value>Modelos</value>
+  </data>
+  <data name="Moderation" xml:space="preserve">
+    <value>Moderación</value>
+  </data>
+  <data name="MorePages" xml:space="preserve">
+    <value>Más páginas</value>
+  </data>
+  <data name="MoveContextEditDown" xml:space="preserve">
+    <value>Bajar la edición de contexto {0}</value>
+  </data>
+  <data name="MoveContextEditUp" xml:space="preserve">
+    <value>Subir la edición de contexto {0}</value>
+  </data>
+  <data name="MyImages" xml:space="preserve">
+    <value>Mis imágenes</value>
+  </data>
+  <data name="MySpeech" xml:space="preserve">
+    <value>Mis archivos de voz</value>
+  </data>
+  <data name="MyVideos" xml:space="preserve">
+    <value>Mis vídeos</value>
+  </data>
+  <data name="N0OfN0" xml:space="preserve">
+    <value>{0:N0} de {1:N0}</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>Nombre</value>
+  </data>
+  <data name="New" xml:space="preserve">
+    <value>Nueva</value>
+  </data>
+  <data name="NewChat" xml:space="preserve">
+    <value>Nuevo chat</value>
+  </data>
+  <data name="NextActivity" xml:space="preserve">
+    <value>Actividad siguiente</value>
+  </data>
+  <data name="NoAgentBackendIsConfiguredForTheCurrentConnection" xml:space="preserve">
+    <value>No hay un servicio de agentes configurado para la conexión actual.</value>
+  </data>
+  <data name="NoAgentRouteAvailable" xml:space="preserve">
+    <value>No hay ninguna ruta disponible para el agente</value>
+  </data>
+  <data name="NoAgentsAvailable" xml:space="preserve">
+    <value>No hay agentes disponibles.</value>
+  </data>
+  <data name="NoAppAgentsFound" xml:space="preserve">
+    <value>No se encontraron agentes de la aplicación.</value>
+  </data>
+  <data name="NoAppAgentsMatchYourSearch" xml:space="preserve">
+    <value>Ningún agente de la aplicación coincide con tu búsqueda.</value>
+  </data>
+  <data name="NoCentralAgentsFound" xml:space="preserve">
+    <value>No se encontraron agentes centrales.</value>
+  </data>
+  <data name="NoChatRouteIsAvailableForThisAgent" xml:space="preserve">
+    <value>No hay ninguna ruta de chat disponible para este agente.</value>
+  </data>
+  <data name="NoCompatibleDirectModelIsAvailableForThisAgent" xml:space="preserve">
+    <value>No hay ningún modelo Direct compatible con este agente.</value>
+  </data>
+  <data name="NoCompatibleGatewayModelIsAvailableForThisAgent" xml:space="preserve">
+    <value>No hay ningún modelo de la puerta de enlace compatible con este agente.</value>
+  </data>
+  <data name="NoConversationsFound" xml:space="preserve">
+    <value>No se encontraron conversaciones.</value>
+  </data>
+  <data name="NoDirectModelsFoundForTheConfiguredProviderKeys" xml:space="preserve">
+    <value>No se encontraron modelos Direct para las claves de proveedor configuradas.</value>
+  </data>
+  <data name="NoFileSelected" xml:space="preserve">
+    <value>No se ha seleccionado ningún archivo</value>
+  </data>
+  <data name="NoGeneratedSpeechYet" xml:space="preserve">
+    <value>Todavía no se ha generado voz.</value>
+  </data>
+  <data name="NoHostedAgentsMatchYourSearch" xml:space="preserve">
+    <value>Ningún agente alojado coincide con tu búsqueda.</value>
+  </data>
+  <data name="NoLocalSkillsYet" xml:space="preserve">
+    <value>Aún no hay skills locales.</value>
+  </data>
+  <data name="NoMatchingSkills" xml:space="preserve">
+    <value>No se encontraron skills que coincidan.</value>
+  </data>
+  <data name="NoModelsDiscoveredCheckYourConnectionAccountOrProviderKeys" xml:space="preserve">
+    <value>No se encontraron modelos. Comprueba la conexión, la cuenta o las claves de proveedor.</value>
+  </data>
+  <data name="NoModelsMatchTheseFilters" xml:space="preserve">
+    <value>Ningún modelo coincide con estos filtros.</value>
+  </data>
+  <data name="NoMoreSkills" xml:space="preserve">
+    <value>No hay más skills</value>
+  </data>
+  <data name="NoPNGMaskSelected" xml:space="preserve">
+    <value>No se ha seleccionado una máscara PNG</value>
+  </data>
+  <data name="NoProvidersAvailable" xml:space="preserve">
+    <value>No hay proveedores disponibles.</value>
+  </data>
+  <data name="NoProvidersHaveAvailableModels" xml:space="preserve">
+    <value>Ningún proveedor tiene modelos disponibles.</value>
+  </data>
+  <data name="NoProvidersMatchYourSearch" xml:space="preserve">
+    <value>No se encontraron coincidencias.</value>
+  </data>
+  <data name="NoResourceFilesYet" xml:space="preserve">
+    <value>Todavía no hay archivos de recursos.</value>
+  </data>
+  <data name="NoSkillsFound" xml:space="preserve">
+    <value>No se encontraron skills.</value>
+  </data>
+  <data name="NoSpeechModelsAreAvailableOnThisGateway" xml:space="preserve">
+    <value>No hay modelos de voz disponibles en esta puerta de enlace.</value>
+  </data>
+  <data name="NotAvailableInThisVersion" xml:space="preserve">
+    <value>No disponible en esta versión</value>
+  </data>
+  <data name="NoVideoModelsAreAvailable" xml:space="preserve">
+    <value>No hay modelos de vídeo disponibles.</value>
+  </data>
+  <data name="NoVideosYet" xml:space="preserve">
+    <value>Todavía no hay vídeos.</value>
+  </data>
+  <data name="NumberOfImages" xml:space="preserve">
+    <value>Número de imágenes</value>
+  </data>
+  <data name="NumberOfVideos" xml:space="preserve">
+    <value>Número de vídeos</value>
+  </data>
+  <data name="Off" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="Open" xml:space="preserve">
+    <value>Abrir</value>
+  </data>
+  <data name="OpenGeneratedImagePreview" xml:space="preserve">
+    <value>Abrir vista previa de la imagen generada · {0}</value>
+  </data>
+  <data name="OpenImagesFolder" xml:space="preserve">
+    <value>Abrir carpeta de imágenes</value>
+  </data>
+  <data name="OpenWorld" xml:space="preserve">
+    <value>Mundo abierto</value>
+  </data>
+  <data name="Other" xml:space="preserve">
+    <value>Otros</value>
+  </data>
+  <data name="Output" xml:space="preserve">
+    <value>Salida</value>
+  </data>
+  <data name="OutputCompression" xml:space="preserve">
+    <value>Compresión de salida</value>
+  </data>
+  <data name="OutputFormat" xml:space="preserve">
+    <value>Formato de salida</value>
+  </data>
+  <data name="OutputSchema" xml:space="preserve">
+    <value>Esquema de salida</value>
+  </data>
+  <data name="Owner" xml:space="preserve">
+    <value>Propietario</value>
+  </data>
+  <data name="Pin" xml:space="preserve">
+    <value>Fijar</value>
+  </data>
+  <data name="Pinned" xml:space="preserve">
+    <value>Fijados</value>
+  </data>
+  <data name="Play" xml:space="preserve">
+    <value>Reproducir {0}</value>
+  </data>
+  <data name="Playback" xml:space="preserve">
+    <value>Reproducción: {0}</value>
+  </data>
+  <data name="Plugins" xml:space="preserve">
+    <value>Complementos</value>
+  </data>
+  <data name="Policy" xml:space="preserve">
+    <value>Política</value>
+  </data>
+  <data name="PreviousActivity" xml:space="preserve">
+    <value>Actividad anterior</value>
+  </data>
+  <data name="Properties" xml:space="preserve">
+    <value>Propiedades</value>
+  </data>
+  <data name="Provider" xml:space="preserve">
+    <value>Proveedor: {0}</value>
+  </data>
+  <data name="Provider7ceee" xml:space="preserve">
+    <value>Proveedor</value>
+  </data>
+  <data name="ProviderAvailability" xml:space="preserve">
+    <value>Disponibilidad de proveedores</value>
+  </data>
+  <data name="Providers" xml:space="preserve">
+    <value>Proveedores</value>
+  </data>
+  <data name="Quality" xml:space="preserve">
+    <value>Calidad</value>
+  </data>
+  <data name="ReadLocalSettingsFailed" xml:space="preserve">
+    <value>Windows no pudo leer la configuración local.</value>
+  </data>
+  <data name="ReadOnly" xml:space="preserve">
+    <value>Solo lectura</value>
+  </data>
+  <data name="Realtime" xml:space="preserve">
+    <value>Tiempo real</value>
+  </data>
+  <data name="Reasoning" xml:space="preserve">
+    <value>Razonamiento</value>
+  </data>
+  <data name="ReasoningEffort" xml:space="preserve">
+    <value>Esfuerzo de razonamiento</value>
+  </data>
+  <data name="ReasoningLevel" xml:space="preserve">
+    <value>Nivel de razonamiento</value>
+  </data>
+  <data name="Recent" xml:space="preserve">
+    <value>Recientes</value>
+  </data>
+  <data name="RefreshConnection" xml:space="preserve">
+    <value>Actualizar conexión</value>
+  </data>
+  <data name="RefreshRegistry" xml:space="preserve">
+    <value>Actualizar registro</value>
+  </data>
+  <data name="Registry" xml:space="preserve">
+    <value>Registro</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Quitar {0}</value>
+  </data>
+  <data name="RemoveContextEdit" xml:space="preserve">
+    <value>Quitar la edición de contexto {0}</value>
+  </data>
+  <data name="RemoveContextRule" xml:space="preserve">
+    <value>Quitar la regla de contexto {0}</value>
+  </data>
+  <data name="RemoveDomainSecret" xml:space="preserve">
+    <value>Quitar el secreto de dominio {0}</value>
+  </data>
+  <data name="Removee9639" xml:space="preserve">
+    <value>Quitar</value>
+  </data>
+  <data name="RemoveHeader" xml:space="preserve">
+    <value>Quitar encabezado</value>
+  </data>
+  <data name="ReplyStopped" xml:space="preserve">
+    <value>Se detuvo la respuesta.</value>
+  </data>
+  <data name="Reranking" xml:space="preserve">
+    <value>Reordenación</value>
+  </data>
+  <data name="Resolution" xml:space="preserve">
+    <value>Resolución</value>
+  </data>
+  <data name="ResourceFiles" xml:space="preserve">
+    <value>Archivos de recursos</value>
+  </data>
+  <data name="ResourcePath" xml:space="preserve">
+    <value>Ruta del archivo</value>
+  </data>
+  <data name="ResourceSearch" xml:space="preserve">
+    <value>Buscar recursos</value>
+  </data>
+  <data name="ResourceSearchdc73a" xml:space="preserve">
+    <value>Búsqueda de recursos</value>
+  </data>
+  <data name="ResponseFormat" xml:space="preserve">
+    <value>Formato de respuesta</value>
+  </data>
+  <data name="RestoreDefaults" xml:space="preserve">
+    <value>Restaurar valores predeterminados</value>
+  </data>
+  <data name="Retry" xml:space="preserve">
+    <value>Reintentar</value>
+  </data>
+  <data name="RetryProviderSkills" xml:space="preserve">
+    <value>Volver a cargar las skills del proveedor</value>
+  </data>
+  <data name="RetrySKILLMd" xml:space="preserve">
+    <value>Volver a cargar SKILL.md</value>
+  </data>
+  <data name="RetrySkillsCatalog" xml:space="preserve">
+    <value>Volver a cargar el catálogo de skills</value>
+  </data>
+  <data name="RetryVersions" xml:space="preserve">
+    <value>Volver a cargar versiones</value>
+  </data>
+  <data name="ReviewToolResult" xml:space="preserve">
+    <value>Revisar resultado de la herramienta</value>
+  </data>
+  <data name="Route" xml:space="preserve">
+    <value>Ruta</value>
+  </data>
+  <data name="RouteDecision" xml:space="preserve">
+    <value>Decisión de ruta</value>
+  </data>
+  <data name="Routes" xml:space="preserve">
+    <value>Rutas</value>
+  </data>
+  <data name="RouteUrl" xml:space="preserve">
+    <value>URL de {0}</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Guardar</value>
+  </data>
+  <data name="SaveACopy" xml:space="preserve">
+    <value>Guardar una copia</value>
+  </data>
+  <data name="SaveACopyOf" xml:space="preserve">
+    <value>Guardar una copia de {0}</value>
+  </data>
+  <data name="SavedG" xml:space="preserve">
+    <value>Guardado el {0:g}</value>
+  </data>
+  <data name="SaveImage" xml:space="preserve">
+    <value>Guardar imagen…</value>
+  </data>
+  <data name="SaveLocalSettingsFailed" xml:space="preserve">
+    <value>Windows no pudo guardar la configuración local.</value>
+  </data>
+  <data name="SaveNewVersion" xml:space="preserve">
+    <value>Guardar nueva versión</value>
+  </data>
+  <data name="Search" xml:space="preserve">
+    <value>Buscar: {0}</value>
+  </data>
+  <data name="Search6d7a3" xml:space="preserve">
+    <value>Buscar...</value>
+  </data>
+  <data name="SearchAgents" xml:space="preserve">
+    <value>Buscar agents</value>
+  </data>
+  <data name="SearchChats" xml:space="preserve">
+    <value>Buscar chats</value>
+  </data>
+  <data name="SearchImageModels" xml:space="preserve">
+    <value>Buscar modelos de imágenes</value>
+  </data>
+  <data name="SearchMCPServers" xml:space="preserve">
+    <value>Buscar servidores MCP</value>
+  </data>
+  <data name="SearchModels" xml:space="preserve">
+    <value>Buscar modelos</value>
+  </data>
+  <data name="SearchProviders" xml:space="preserve">
+    <value>Buscar proveedores</value>
+  </data>
+  <data name="SearchSkills" xml:space="preserve">
+    <value>Buscar skills</value>
+  </data>
+  <data name="SearchSpeechModels" xml:space="preserve">
+    <value>Buscar modelos de voz</value>
+  </data>
+  <data name="SearchVideoModels" xml:space="preserve">
+    <value>Buscar modelos de vídeo</value>
+  </data>
+  <data name="Seed" xml:space="preserve">
+    <value>Semilla</value>
+  </data>
+  <data name="SelectAgent" xml:space="preserve">
+    <value>Selecciona un agente</value>
+  </data>
+  <data name="SelectASkill" xml:space="preserve">
+    <value>Selecciona una skill</value>
+  </data>
+  <data name="SelectImageModel" xml:space="preserve">
+    <value>Selecciona un modelo de imágenes</value>
+  </data>
+  <data name="SelectModel" xml:space="preserve">
+    <value>Seleccionar un modelo</value>
+  </data>
+  <data name="SelectSpeechModel" xml:space="preserve">
+    <value>Selecciona un modelo de voz</value>
+  </data>
+  <data name="SelectVideoModel" xml:space="preserve">
+    <value>Selecciona un modelo de vídeo</value>
+  </data>
+  <data name="SendMessage" xml:space="preserve">
+    <value>Enviar</value>
+  </data>
+  <data name="ServerURL" xml:space="preserve">
+    <value>URL del servidor</value>
+  </data>
+  <data name="ServerURLFor" xml:space="preserve">
+    <value>URL del servidor de {0}</value>
+  </data>
+  <data name="SetAsDefault" xml:space="preserve">
+    <value>Establecer como predeterminada</value>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="SettingsSections" xml:space="preserve">
+    <value>Secciones de configuración</value>
+  </data>
+  <data name="ShareResult" xml:space="preserve">
+    <value>Compartir resultado</value>
+  </data>
+  <data name="ShellSkills" xml:space="preserve">
+    <value>Skills de Shell</value>
+  </data>
+  <data name="ShowContextSize" xml:space="preserve">
+    <value>Mostrar el tamaño del contexto</value>
+  </data>
+  <data name="ShowDecisions" xml:space="preserve">
+    <value>Mostrar decisiones</value>
+  </data>
+  <data name="ShowingTheFirstSearchToNarrowTheList" xml:space="preserve">
+    <value>Se muestran los primeros 50. Usa la búsqueda para acotar la lista.</value>
+  </data>
+  <data name="ShowMetrics" xml:space="preserve">
+    <value>Mostrar métricas</value>
+  </data>
+  <data name="ShowProviderLogo" xml:space="preserve">
+    <value>Mostrar el logotipo del proveedor</value>
+  </data>
+  <data name="ShowTokensPerMessage" xml:space="preserve">
+    <value>Mostrar tokens por mensaje</value>
+  </data>
+  <data name="SignInAgain" xml:space="preserve">
+    <value>Volver a iniciar sesión</value>
+  </data>
+  <data name="SignInToChangeYourAssignments" xml:space="preserve">
+    <value>Inicia sesión para cambiar tus asignaciones.</value>
+  </data>
+  <data name="SignInToSeeYourChatHistory" xml:space="preserve">
+    <value>Inicia sesión para ver el historial de chats.</value>
+  </data>
+  <data name="SignInToViewYourSavedImages" xml:space="preserve">
+    <value>Inicia sesión para ver las imágenes guardadas.</value>
+  </data>
+  <data name="SignInWithMicrosoft" xml:space="preserve">
+    <value>Iniciar sesión con Microsoft</value>
+  </data>
+  <data name="SignInWithMicrosoftToBrowseHostedAgents" xml:space="preserve">
+    <value>Inicia sesión con Microsoft para explorar los agentes alojados.</value>
+  </data>
+  <data name="SignInWithMicrosoftToStartChatting" xml:space="preserve">
+    <value>Inicia sesión con Microsoft para empezar a chatear.</value>
+  </data>
+  <data name="SkillDetailsSections" xml:space="preserve">
+    <value>Secciones de detalles de la skill</value>
+  </data>
+  <data name="SkillEditor" xml:space="preserve">
+    <value>Editor de habilidades</value>
+  </data>
+  <data name="SkillID" xml:space="preserve">
+    <value>ID de la skill</value>
+  </data>
+  <data name="SKILLMdContents" xml:space="preserve">
+    <value>Contenido de SKILL.md</value>
+  </data>
+  <data name="Skills" xml:space="preserve">
+    <value>Skills</value>
+  </data>
+  <data name="SkillSources" xml:space="preserve">
+    <value>Fuentes de skills</value>
+  </data>
+  <data name="SkillVersion" xml:space="preserve">
+    <value>Versión de la skill</value>
+  </data>
+  <data name="Speech" xml:space="preserve">
+    <value>Voz</value>
+  </data>
+  <data name="SpeechSettings" xml:space="preserve">
+    <value>Configuración de voz</value>
+  </data>
+  <data name="SpeechSettingsSections" xml:space="preserve">
+    <value>Secciones de configuración de voz</value>
+  </data>
+  <data name="SpeechText" xml:space="preserve">
+    <value>Texto para voz</value>
+  </data>
+  <data name="StartChat" xml:space="preserve">
+    <value>Iniciar chat: {0}</value>
+  </data>
+  <data name="StopImageGeneration" xml:space="preserve">
+    <value>Detener la generación de imágenes</value>
+  </data>
+  <data name="StopReply" xml:space="preserve">
+    <value>Detener</value>
+  </data>
+  <data name="StopSpeechGeneration" xml:space="preserve">
+    <value>Detener la generación de voz</value>
+  </data>
+  <data name="StreamFormat" xml:space="preserve">
+    <value>Formato de transmisión</value>
+  </data>
+  <data name="Structured" xml:space="preserve">
+    <value>Estructurado</value>
+  </data>
+  <data name="Style" xml:space="preserve">
+    <value>Estilo</value>
+  </data>
+  <data name="SVGModel" xml:space="preserve">
+    <value>Modelo de SVG</value>
+  </data>
+  <data name="System" xml:space="preserve">
+    <value>Sistema</value>
+  </data>
+  <data name="SystemContext" xml:space="preserve">
+    <value>Contexto del sistema</value>
+  </data>
+  <data name="Tags" xml:space="preserve">
+    <value>Etiquetas</value>
+  </data>
+  <data name="TestConnection" xml:space="preserve">
+    <value>Probar conexión</value>
+  </data>
+  <data name="Text" xml:space="preserve">
+    <value>Texto</value>
+  </data>
+  <data name="TheAssistantRequestedDeletionOfFromYourLocalHistoryThisCannotBeUn" xml:space="preserve">
+    <value>El asistente ha solicitado eliminar «{0}» de tu historial local. Esta acción no se puede deshacer.</value>
+  </data>
+  <data name="TheCentralAgentCatalogIsUnavailable" xml:space="preserve">
+    <value>El catálogo central de agentes no está disponible.</value>
+  </data>
+  <data name="TheGatewayReturnedNoModelsCheckYourProviderKeys" xml:space="preserve">
+    <value>La puerta de enlace no devolvió ningún modelo. Comprueba las claves de proveedor.</value>
+  </data>
+  <data name="TheRemoteGatewayReturnedNoModels" xml:space="preserve">
+    <value>La puerta de enlace remota no devolvió ningún modelo.</value>
+  </data>
+  <data name="TheServiceFinishedWithoutAReply" xml:space="preserve">
+    <value>El servicio terminó sin responder.</value>
+  </data>
+  <data name="TheseSettingsAreSavedButNotUsedOnThisRoute" xml:space="preserve">
+    <value>Esta configuración se guarda, pero no se utiliza en esta ruta.</value>
+  </data>
+  <data name="ThisAgentHasNoInstructions" xml:space="preserve">
+    <value>Este agente no tiene instrucciones.</value>
+  </data>
+  <data name="ThisAgentHasNoReadableDefinitionChooseTheAgentsRouteToRunIt" xml:space="preserve">
+    <value>Este agente no tiene una definición legible. Elige la ruta Agents para ejecutarlo.</value>
+  </data>
+  <data name="ThisAgentHasNoReadableDefinitionForTheSelectedRoute" xml:space="preserve">
+    <value>Este agente no tiene una definición legible para la ruta seleccionada.</value>
+  </data>
+  <data name="ThisAgentIsNotAvailableSelectAnotherAgent" xml:space="preserve">
+    <value>Este agente no está disponible. Selecciona otro agente.</value>
+  </data>
+  <data name="ThisAgentNeedsACompatibleModel" xml:space="preserve">
+    <value>Este agente necesita un modelo compatible.</value>
+  </data>
+  <data name="ThisWorkflowIsNotAvailableOnWindowsYet" xml:space="preserve">
+    <value>Este flujo de trabajo aún no está disponible en Windows.</value>
+  </data>
+  <data name="TimeToFirstToken" xml:space="preserve">
+    <value>Tiempo hasta el primer token</value>
+  </data>
+  <data name="ToggleChatHistory" xml:space="preserve">
+    <value>Mostrar historial de chats</value>
+  </data>
+  <data name="TokensPerSecond" xml:space="preserve">
+    <value>Tokens por segundo</value>
+  </data>
+  <data name="ToolChoice" xml:space="preserve">
+    <value>Selección de herramientas</value>
+  </data>
+  <data name="ToolDetails" xml:space="preserve">
+    <value>Detalles de la herramienta</value>
+  </data>
+  <data name="ToolOutput" xml:space="preserve">
+    <value>Resultado de herramientas</value>
+  </data>
+  <data name="Tools" xml:space="preserve">
+    <value>Herramientas</value>
+  </data>
+  <data name="ToolSearch" xml:space="preserve">
+    <value>Buscar herramientas</value>
+  </data>
+  <data name="Transcription" xml:space="preserve">
+    <value>Transcripción</value>
+  </data>
+  <data name="Transcriptions" xml:space="preserve">
+    <value>Transcripciones</value>
+  </data>
+  <data name="Unpin" xml:space="preserve">
+    <value>Desfijar</value>
+  </data>
+  <data name="URL" xml:space="preserve">
+    <value>URL</value>
+  </data>
+  <data name="URLUnavailable" xml:space="preserve">
+    <value>URL no disponible</value>
+  </data>
+  <data name="UseAppDefault" xml:space="preserve">
+    <value>Usar el valor predeterminado de la aplicación</value>
+  </data>
+  <data name="UseAWholeNumberFromTo" xml:space="preserve">
+    <value>Usa un número entero entre {0} y {1}.</value>
+  </data>
+  <data name="UseInThisConversation" xml:space="preserve">
+    <value>Usar {0} en esta conversación</value>
+  </data>
+  <data name="UseMicrosoftSignIn" xml:space="preserve">
+    <value>Usar el inicio de sesión de Microsoft</value>
+  </data>
+  <data name="UserContext" xml:space="preserve">
+    <value>Contexto del usuario</value>
+  </data>
+  <data name="UseWindowsLanguage" xml:space="preserve">
+    <value>Usar el idioma de Windows</value>
+  </data>
+  <data name="Version" xml:space="preserve">
+    <value>Versión</value>
+  </data>
+  <data name="VersionIsNowTheDefault" xml:space="preserve">
+    <value>La versión {0} es ahora la predeterminada.</value>
+  </data>
+  <data name="Versions" xml:space="preserve">
+    <value>Versiones</value>
+  </data>
+  <data name="Video" xml:space="preserve">
+    <value>Vídeo</value>
+  </data>
+  <data name="VideoPrompt" xml:space="preserve">
+    <value>Instrucción para el vídeo</value>
+  </data>
+  <data name="Videos" xml:space="preserve">
+    <value>Vídeos</value>
+  </data>
+  <data name="VideoSettings" xml:space="preserve">
+    <value>Ajustes de vídeo</value>
+  </data>
+  <data name="VideoSettingsSections" xml:space="preserve">
+    <value>Secciones de ajustes de vídeo</value>
+  </data>
+  <data name="Voice" xml:space="preserve">
+    <value>Voz</value>
+  </data>
+  <data name="Welcome" xml:space="preserve">
+    <value>Bienvenido</value>
+  </data>
+  <data name="WindowsCouldNotAddTheSelectedFiles" xml:space="preserve">
+    <value>Windows no pudo añadir los archivos seleccionados.</value>
+  </data>
+  <data name="WindowsCouldNotCopyThe" xml:space="preserve">
+    <value>Windows no pudo copiar {0}.</value>
+  </data>
+  <data name="WindowsCouldNotDeactivateTheSkill" xml:space="preserve">
+    <value>Windows no pudo desactivar la skill.</value>
+  </data>
+  <data name="WindowsCouldNotExportThisConversation" xml:space="preserve">
+    <value>Windows no pudo exportar esta conversación.</value>
+  </data>
+  <data name="WindowsCouldNotReadProviderSettingsTheSavedSettingsWereNotChanged" xml:space="preserve">
+    <value>Windows no pudo leer la configuración del proveedor. La configuración guardada no se ha modificado.</value>
+  </data>
+  <data name="WindowsCouldNotReadTheAgentSettings" xml:space="preserve">
+    <value>Windows no pudo leer la configuración del agente.</value>
+  </data>
+  <data name="WindowsCouldNotReadTheLocalSkillLibraryThisTurnWillNotUseLocalSki" xml:space="preserve">
+    <value>Windows no pudo leer la biblioteca local de skills. No se usarán skills locales en este turno.</value>
+  </data>
+  <data name="WindowsCouldNotSaveProviderSettingsTryAgain" xml:space="preserve">
+    <value>Windows no pudo guardar la configuración del proveedor. Vuelve a intentarlo.</value>
+  </data>
+  <data name="WindowsCouldNotSaveTheAgentAssignment" xml:space="preserve">
+    <value>Windows no pudo guardar la asignación del agente.</value>
+  </data>
+  <data name="WindowsCouldNotSaveThisConversation" xml:space="preserve">
+    <value>Windows no pudo guardar esta conversación.</value>
+  </data>
+  <data name="WindowsCouldntPreviewThisImage" xml:space="preserve">
+    <value>Windows no pudo mostrar la vista previa de esta imagen.</value>
+  </data>
+  <data name="YourOrganizationManagesTheRemoteGatewayAndAgents" xml:space="preserve">
+    <value>Tu organización administra la puerta de enlace remota y los agentes.</value>
+  </data>
+</root>

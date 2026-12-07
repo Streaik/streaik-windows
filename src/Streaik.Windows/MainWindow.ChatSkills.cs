@@ -85,7 +85,7 @@ public sealed partial class MainWindow
         }
         catch (Exception error) when (error is ClientFailure or IOException or UnauthorizedAccessException)
         {
-            SetStatus("Windows could not deactivate the skill.");
+            SetStatus(L.Text("WindowsCouldNotDeactivateTheSkill"));
             return false;
         }
     }
@@ -99,20 +99,20 @@ public sealed partial class MainWindow
 
     private (FrameworkElement Panel, Action Refresh) BuildChatSkillsSettings(string? profile, AgentChatRoute? route, CancellationToken token)
     {
-        var panel = SettingsPanel("Skills");
+        var panel = SettingsPanel(L.Ref("Skills"));
         var supported = !_agentMode && route?.Target == ChatTarget.Gateway;
         var gateway = supported ? _edition.Gateway : null;
         var preferences = new ChatSkillPreferences();
         IReadOnlyList<LocalSkill> local = [];
         var central = new Dictionary<string, CentralSkill>(StringComparer.Ordinal);
-        var search = new TextBox { PlaceholderText = "Search..." };
-        AutomationProperties.SetName(search, "Search skills");
+        var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "Search6d7a3");
+        search.Localize(AutomationProperties.NameProperty, "SearchSkills");
         var controls = new StackPanel { Spacing = 8 };
         var results = new StackPanel { Spacing = 4 };
         var empty = BodyText("");
-        var progress = BodyText("Loading skills…");
+        var progress = BodyText(L.Ref("LoadingSkills"));
         var feedback = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = true };
-        var retry = new Button { Content = "Retry provider skills", Visibility = Visibility.Collapsed };
+        var retry = new Button {  Visibility = Visibility.Collapsed }.Localize(ContentControl.ContentProperty, "RetryProviderSkills");
         ComboBox? execution = null;
         var initialized = false;
         var loading = false;
@@ -120,8 +120,8 @@ public sealed partial class MainWindow
         if (gateway is not null && profile is not null)
         {
             execution = new ComboBox { ItemsSource = new[] { "Default", "Client", "Hosted" }, SelectedIndex = 0 };
-            AutomationProperties.SetName(execution, "Execution");
-            var card = new SettingsCard { Header = "Execution", Content = execution };
+            execution.Localize(AutomationProperties.NameProperty, "Execution");
+            var card = new SettingsCard {  Content = execution }.Localize(SettingsCard.HeaderProperty, "Execution");
             card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 340
                 ? ContentAlignment.Vertical : ContentAlignment.Right;
             controls.Children.Add(card);
@@ -136,8 +136,8 @@ public sealed partial class MainWindow
                 }
             };
         }
-        else panel.Children.Add(BodyText(supported ? "Connect to a gateway to enable skills."
-            : "Chat skills are available only on Gateway chat routes."));
+        else panel.Children.Add(BodyText(supported ? L.Text("ConnectToAGatewayToEnableSkills")
+            : L.Text("ChatSkillsAreAvailableOnlyOnGatewayChatRoutes")));
         panel.Children.Add(controls);
         panel.Children.Add(search);
         panel.Children.Add(feedback);
@@ -205,7 +205,7 @@ public sealed partial class MainWindow
         {
             if (gateway is null || loading || token.IsCancellationRequested) return;
             loading = true;
-            progress.Text = "Loading provider skills…";
+            progress.Text = L.Text("LoadingProviderSkills");
             progress.Visibility = Visibility.Visible;
             retry.Visibility = Visibility.Collapsed;
             if (feedback.Message == "Could not load provider skills.") feedback.IsOpen = false;
@@ -229,7 +229,7 @@ public sealed partial class MainWindow
             {
                 if (!token.IsCancellationRequested)
                 {
-                    Report("Could not load provider skills.");
+                    Report(L.Text("CouldNotLoadProviderSkills"));
                     retry.Visibility = Visibility.Visible;
                 }
             }
@@ -278,7 +278,7 @@ public sealed partial class MainWindow
                         return true;
                     });
             empty.Visibility = results.Children.Count == 0 && !loading && retry.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-            empty.Text = words.Length == 0 ? "No skills found." : "No matching skills.";
+            empty.Text = words.Length == 0 ? L.Text("NoSkillsFound") : L.Text("NoMatchingSkills");
         }
 
         bool SetCentralEnabled(string id, bool enabled) => Save(preferences with
@@ -312,7 +312,7 @@ public sealed partial class MainWindow
         try { local = _state.ReadSkills(profile); }
         catch (Exception error) when (error is ClientFailure or IOException or UnauthorizedAccessException)
         {
-            SetStatus("Windows could not read the local skill library. This turn will not use local skills.");
+            SetStatus(L.Text("WindowsCouldNotReadTheLocalSkillLibraryThisTurnWillNotUseLocalSki"));
             local = [];
         }
         var ids = preferences.SelectedIds();

@@ -80,7 +80,7 @@ internal sealed partial class AnthropicChatSettingsForm
                 if (id == "web_fetch" && !FetchCacheSupported(next)) tool.At("use_cache").Write(null);
             }, Labeled(versions), optional: false);
             var callers = tool.At("allowed_callers");
-            body.Group("Allowed callers", group =>
+            body.Group(L.Text("AllowedCallers"), group =>
             {
                 foreach (var caller in AllowedCallers) group.Toggle(caller, () => callers.HasMember(caller), on => callers.ToggleMember(caller, on));
             });

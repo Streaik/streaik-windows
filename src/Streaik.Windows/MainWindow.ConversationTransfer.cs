@@ -28,9 +28,9 @@ public sealed partial class MainWindow
             picker.FileTypeChoices.Add("Conversation JSON", new List<string> { ".json" });
             if (await picker.PickSaveFileAsync() is not { } file || _closed || _edition.Profile != profile) return;
             await FileIO.WriteTextAsync(file, PortableConversations.Write(conversation));
-            if (!_closed) SetHistoryTransferStatus("Conversation exported.");
+            if (!_closed) SetHistoryTransferStatus(L.Text("ConversationExported"));
         }
-        catch (Exception e) when (IsTransferError(e)) { if (!_closed) SetHistoryTransferStatus("Windows could not export this conversation."); }
+        catch (Exception e) when (IsTransferError(e)) { if (!_closed) SetHistoryTransferStatus(L.Text("WindowsCouldNotExportThisConversation")); }
         finally { _transferring = false; }
     }
 

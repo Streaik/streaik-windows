@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         Place(body, host, 0);
         var footer = new StackPanel { Spacing = 8 };
         var feedback = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
-        var reset = new Button { Content = "Restore defaults" };
+        var reset = new Button().Localize(ContentControl.ContentProperty, "RestoreDefaults");
         footer.Children.Add(feedback);
         footer.Children.Add(reset);
         Place(body, footer, 1);
@@ -44,11 +44,11 @@ public sealed partial class MainWindow
         BuildSections();
         try
         {
-            await ShowSettingsDialogAsync("Video settings", body, 540, 545, modal =>
+            await ShowSettingsDialogAsync(L.Text("VideoSettings"), body, 540, 545, modal =>
             {
                 dialog = modal;
-                modal.PrimaryButtonText = "Save";
-                modal.CloseButtonText = "Cancel";
+                modal.PrimaryButtonText = L.Text("Save");
+                modal.CloseButtonText = L.Text("Cancel");
                 modal.PrimaryButtonClick += (_, args) =>
                 {
                     if (!Current() || pickingFrame) { args.Cancel = true; return; }
@@ -79,33 +79,33 @@ public sealed partial class MainWindow
         {
             read.Clear();
             var general = new StackPanel { Spacing = 10 };
-            general.Children.Add(SettingsHeading("Format"));
-            AddFormat("Resolution", draft.Resolution, VideoSettings.Resolutions, value => draft = draft with { Resolution = value },
+            general.Children.Add(SettingsHeading(L.Text("Format")));
+            AddFormat(L.Text("Resolution"), draft.Resolution, VideoSettings.Resolutions, value => draft = draft with { Resolution = value },
                 VideoSettings.NormalizeResolution, "Enter a resolution like 1280x720, or leave it blank.");
-            AddFormat("Aspect ratio", draft.AspectRatio, VideoSettings.AspectRatios, value => draft = draft with { AspectRatio = value },
+            AddFormat(L.Text("AspectRatio"), draft.AspectRatio, VideoSettings.AspectRatios, value => draft = draft with { AspectRatio = value },
                 value => VideoSettings.ValidAspectRatio(value) ? value : null, "Enter an aspect ratio like 16:9, or leave it blank.");
-            general.Children.Add(SettingsHeading("Output"));
-            AddNumber("Number of videos", draft.Count, 1, VideoSettings.MaxCount, whole: true, n => draft = draft with { Count = (int?)n }, "1");
-            AddNumber("Max videos per request", draft.MaxVideosPerCall, 1, VideoSettings.MaxCount, whole: true, n => draft = draft with { MaxVideosPerCall = (int?)n });
-            general.Children.Add(SettingsHeading("Properties"));
-            AddNumber("Duration (seconds)", draft.Duration, 0.001, double.MaxValue, whole: false, n => draft = draft with { Duration = n });
-            AddNumber("Frames per second", draft.Fps, 0.001, double.MaxValue, whole: false, n => draft = draft with { Fps = n });
-            AddNumber("Seed", draft.Seed, int.MinValue, int.MaxValue, whole: true, n => draft = draft with { Seed = (int?)n });
-            var audio = new ComboBox { Header = "Generate audio", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { "Default", "On", "Off" },
-                SelectedIndex = draft.GenerateAudio switch { true => 1, false => 2, _ => 0 } };
+            general.Children.Add(SettingsHeading(L.Text("Output")));
+            AddNumber(L.Text("NumberOfVideos"), draft.Count, 1, VideoSettings.MaxCount, whole: true, n => draft = draft with { Count = (int?)n }, "1");
+            AddNumber(L.Text("MaxVideosPerRequest"), draft.MaxVideosPerCall, 1, VideoSettings.MaxCount, whole: true, n => draft = draft with { MaxVideosPerCall = (int?)n });
+            general.Children.Add(SettingsHeading(L.Text("Properties")));
+            AddNumber(L.Text("DurationSeconds"), draft.Duration, 0.001, double.MaxValue, whole: false, n => draft = draft with { Duration = n });
+            AddNumber(L.Text("FramesPerSecond"), draft.Fps, 0.001, double.MaxValue, whole: false, n => draft = draft with { Fps = n });
+            AddNumber(L.Text("Seed"), draft.Seed, int.MinValue, int.MaxValue, whole: true, n => draft = draft with { Seed = (int?)n });
+            var audio = new ComboBox {  HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { "Default", "On", "Off" },
+                SelectedIndex = draft.GenerateAudio switch { true => 1, false => 2, _ => 0 } }.Localize(ComboBox.HeaderProperty, "GenerateAudio");
             general.Children.Add(audio);
             read.Add(() => { draft = draft with { GenerateAudio = audio.SelectedIndex switch { 1 => true, 2 => false, _ => null } }; return null; });
 
             var frames = new StackPanel { Spacing = 12 };
             frames.Children.Add(Caption("Use image files to guide the start or end of the video. Frames and composer attachments share a 10 MB limit."));
-            frames.Children.Add(FrameField("First frame", () => first, () => last, file => first = file));
-            frames.Children.Add(FrameField("Last frame", () => last, () => first, file => last = file));
-            host.Content = TopSections("Video settings sections", [("General", general), ("Frames", frames)]);
+            frames.Children.Add(FrameField(L.Text("FirstFrame"), () => first, () => last, file => first = file));
+            frames.Children.Add(FrameField(L.Text("LastFrame"), () => last, () => first, file => last = file));
+            host.Content = TopSections(L.Text("VideoSettingsSections"), [("General", general), ("Frames", frames)]);
 
             void AddFormat(string label, string? initial, IReadOnlyList<string> choices, Action<string?> set, Func<string, string?> parse, string error)
             {
                 var field = new ComboBox { Header = label, IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch,
-                    ItemsSource = choices, PlaceholderText = "Default", Text = initial ?? "" };
+                    ItemsSource = choices,  Text = initial ?? "" }.Localize(ComboBox.PlaceholderTextProperty, "Default");
                 general.Children.Add(field);
                 read.Add(() =>
                 {
@@ -137,13 +137,13 @@ public sealed partial class MainWindow
         {
             var panel = new StackPanel { Spacing = 6 };
             panel.Children.Add(SettingsHeading(label));
-            var name = Caption(current()?.Name ?? "No file selected");
+            var name = Caption(current()?.Name ?? L.Text("NoFileSelected"));
             AutomationProperties.SetLiveSetting(name, AutomationLiveSetting.Polite);
             panel.Children.Add(name);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var choose = new Button { Content = "Choose image…" };
-            AutomationProperties.SetName(choose, $"Choose {label.ToLowerInvariant()} image");
-            var remove = IconButton($"Remove {label.ToLowerInvariant()}", Icon.Dismiss);
+            var choose = new Button().Localize(ContentControl.ContentProperty, "ChooseImage");
+            AutomationProperties.SetName(choose, L.Text("ChooseImage67f02", label.ToLowerInvariant()));
+            var remove = IconButton(L.Ref("Remove", label.ToLowerInvariant()), Icon.Dismiss);
             actions.Children.Add(choose);
             actions.Children.Add(remove);
             panel.Children.Add(actions);
@@ -178,7 +178,7 @@ public sealed partial class MainWindow
 
             void Refresh()
             {
-                name.Text = current()?.Name ?? "No file selected";
+                name.Text = current()?.Name ?? L.Text("NoFileSelected");
                 remove.Visibility = current() is null ? Visibility.Collapsed : Visibility.Visible;
             }
         }
