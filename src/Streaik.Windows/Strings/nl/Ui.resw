@@ -1356,6 +1356,11 @@
   <data name="AgentSkillsLoading" xml:space="preserve"><value>Skills laden…</value></data>
   <data name="AgentSkillsUnsupported" xml:space="preserve"><value>De gekoppelde skills hebben een niet-ondersteunde indeling en worden niet gewijzigd.</value></data>
   <data name="NoAvailableAgentSkills" xml:space="preserve"><value>Geen skills beschikbaar.</value></data>
+  <data name="NoAgentSkillsMatchSearch" xml:space="preserve"><value>Geen geladen skills komen overeen met je zoekopdracht.</value></data>
+  <data name="AgentProviderModels" xml:space="preserve"><value>Modelinstellingen voor {0}</value></data>
+  <data name="AgentProviderNoBulkSettings" xml:space="preserve"><value>Geen gezamenlijke instellingen om te bewerken. Selecteer een model om de configuratie te bekijken.</value></data>
+  <data name="AgentProviderBulkHint" xml:space="preserve"><value>Dit formulier toont de waarden van het eerste model. Wijzigingen gelden voor alle modellen van deze provider van het geselecteerde type.</value></data>
+  <data name="AgentProviderModelType" xml:space="preserve"><value>Modeltype: {0}</value></data>
   <data name="AgentAudioFormatInvalid" xml:space="preserve"><value>Voer een audio-MIME-type in, bijvoorbeeld audio/mpeg.</value></data>
   <data name="AgentAudioFormatRequired" xml:space="preserve"><value>Stel een audio-indeling in voordat je een samplefrequentie opgeeft.</value></data>
   <data name="AgentDetailsTab" xml:space="preserve"><value>Details</value></data>

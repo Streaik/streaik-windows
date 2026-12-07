@@ -77,9 +77,9 @@ public sealed partial class MainWindow
 
     private sealed partial class AgentForm
     {
-        private const string General = "General", Details = "AgentDetailsTab", Realtime = "Realtime", ModelContext = "ModelContext",
+        private const string General = "General", ModelsSection = "Models", Details = "AgentDetailsTab", Realtime = "Realtime", ModelContext = "ModelContext",
             Skills = "Skills", Tools = "Tools", Configuration = "Configuration";
-        private static readonly string[] Sections = [General, Details, Realtime, ModelContext, Skills, Tools, Configuration];
+        private static readonly string[] Sections = [General, ModelsSection, Details, Realtime, ModelContext, Skills, Tools, Configuration];
         private readonly MainWindow _window;
         private readonly AppAgentEntry? _entry;
         private readonly CatalogItem? _hosted;
@@ -133,6 +133,7 @@ public sealed partial class MainWindow
             _requiredInputs.Clear();
             foreach (var panel in _sections.Values) panel.Children.Clear();
             BuildGeneral(_sections[General]);
+            BuildModels(_sections[ModelsSection]);
             BuildDetails(_sections[Details]);
             BuildRealtime(_sections[Realtime]);
             BuildModelContext(_sections[ModelContext]);
@@ -190,17 +191,33 @@ public sealed partial class MainWindow
             Required("Description", "description", lines: 2, fallback: _hosted?.Description);
             Required("Instructions", "instructions", lines: 5);
             StringField(panel, "ArgumentHint", _data, "argumentHint", trim: true);
-            var models = Group(panel, "Models");
-            var rows = new StackPanel { Spacing = 6 };
-            models.Children.Add(rows);
-            var initial = Models(_data);
-            RefreshModels();
 
             void Required(string label, string key, int lines = 1, string? fallback = null, bool editable = true)
             {
                 if (Field(panel, label, NonEmpty(Text(_data[key])) ?? fallback ?? "", apply: null, lines, editable) is { } input)
                     _requiredInputs.Add(key, (input, input.Text, _data[key]?.DeepClone()));
             }
+        }
+
+        private void BuildModels(StackPanel panel)
+        {
+            var rows = new StackPanel { Spacing = 6 };
+            panel.Children.Add(rows);
+            var removed = new List<JsonObject>();
+            var available = Array.Empty<CatalogItem>();
+            Button? add = null;
+            if (_edit)
+            {
+                add = new Button { Content = L.Text("AddModel"), Flyout = AgentModelPicker(() => available, model =>
+                {
+                    var saved = removed.FindIndex(item => Matches(item, model));
+                    var next = saved >= 0 ? removed[saved] : ModelData(model);
+                    if (saved >= 0) removed.RemoveAt(saved);
+                    Changed([..Models(_data), next]);
+                }) };
+                panel.Children.Add(add);
+            }
+            RefreshModels();
 
             void RefreshModels()
             {
@@ -212,23 +229,27 @@ public sealed partial class MainWindow
                     var model = list[i];
                     var id = Text(model["id"]);
                     var type = Text(model["type"]);
-                    var known = _catalog.FirstOrDefault(item => item.Id == id && (type.Length == 0 || item.Type == type));
-                    var row = Group(rows, known is null ? id : ModelName(known), raw: true);
+                    var row = Group(rows, ModelPickerPresentation.Label(AgentCatalogModel(model)), raw: true);
+                    if (id.Length > 0) ToolTipService.SetToolTip(row, id);
                     if (type.Length > 0) row.Children.Add(BodyText(type));
                     if (!_edit) continue;
                     var actions = new StackPanel { Spacing = 6, Orientation = Orientation.Horizontal };
                     row.Children.Add(actions);
                     ActionButton(actions, "MoveUp", () => Move(index, index - 1)).IsEnabled = i > 0;
                     ActionButton(actions, "MoveDown", () => Move(index, index + 1)).IsEnabled = i + 1 < list.Length;
-                    ActionButton(actions, "Remove", () => Changed(list.Where((_, j) => j != index).ToArray()));
+                    ActionButton(actions, "Remove", () =>
+                    {
+                        removed.Add(model);
+                        Changed(list.Where((_, j) => j != index).ToArray());
+                    });
                 }
-                if (!_edit) { if (list.Length == 0) Empty(rows, "NoAgentModels"); return; }
-                var available = _catalog.Where(model => !model.Tags.Contains("realtime") && model.Type is
+                if (list.Length == 0) Empty(rows, "NoAgentModels");
+                if (add is null) return;
+                available = _catalog.Where(model => !model.Tags.Contains("realtime") && model.Type is
                     ("language" or "decision" or "transcription" or "image" or "video" or "speech" or "text-to-speech")
                     && !list.Any(saved => Matches(saved, model))).ToArray();
+                add.Visibility = available.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
                 if (available.Length == 0) Empty(rows, "NoAvailableAgentModels");
-                else Choice(rows, "AddModel", "", [("", L.Text("ChooseModel")), ..available.Select((model, i) => (i.ToString(CultureInfo.InvariantCulture), ModelName(model)))],
-                    key => { if (key.Length > 0) { var added = available[int.Parse(key, CultureInfo.InvariantCulture)]; Changed([..list, initial.FirstOrDefault(model => Matches(model, added)) ?? ModelData(added)]); } });
 
                 void Move(int from, int to) { (list[to], list[from]) = (list[from], list[to]); Changed(list); }
             }
@@ -238,6 +259,16 @@ public sealed partial class MainWindow
 
         private static bool Matches(JsonObject saved, CatalogItem model) => Text(saved["id"]) == model.Id
             && (Text(saved["type"]) is "" || Text(saved["type"]) == model.Type);
+
+        private CatalogItem AgentCatalogModel(JsonObject model)
+        {
+            var id = Text(model["id"]);
+            var type = Text(model["type"]);
+            var catalog = _catalog.FirstOrDefault(item => item.Id == id && item.Type == (type.Length == 0 ? "language" : type))
+                ?? (type.Length == 0 ? _catalog.FirstOrDefault(item => item.Id == id) : null)
+                ?? new CatalogItem(id, id, null, [], type.Length == 0 ? "language" : type);
+            return string.IsNullOrEmpty(catalog.Type) ? catalog with { Type = "language" } : catalog;
+        }
 
         private static JsonObject ModelData(CatalogItem model) => new() { ["id"] = model.Id, ["type"] = model.Type };
         private static string ModelName(CatalogItem model) => model.Id == model.Name ? model.Id : $"{model.Name} ({model.Id})";

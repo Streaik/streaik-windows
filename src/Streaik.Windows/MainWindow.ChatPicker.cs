@@ -35,22 +35,7 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(list, groupModels ? L.Text("Models") : L.Text("Agents"));
         var source = new CollectionViewSource { IsSourceGrouped = true };
         if (groupModels)
-        {
-            list.ItemTemplate = (DataTemplate)XamlReader.Load("""
-                <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Id}" />
-                </DataTemplate>
-                """);
-            list.GroupStyle.Add(new GroupStyle { HeaderTemplate = (DataTemplate)XamlReader.Load("""
-                <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-                    <TextBlock Text="{Binding Key}" FontWeight="SemiBold" Margin="12,12,0,4" />
-                </DataTemplate>
-                """) });
-            filter.KeyDown += (_, args) =>
-            {
-                if (args.Key == VirtualKey.Down && list.Focus(FocusState.Keyboard)) args.Handled = true;
-            };
-        }
+            ConfigureGroupedModelList(filter, list);
         else list.DisplayMemberPath = nameof(CatalogItem.Name);
         var summary = Caption("");
         var done = new Button {  HorizontalAlignment = HorizontalAlignment.Right }.Localize(ContentControl.ContentProperty, "Done");
@@ -99,10 +84,10 @@ public sealed partial class MainWindow
         {
             if (updating) return;
             var term = filter.Text.Trim();
-            bool Matches(CatalogItem item) => item.Name.Contains(term, groupModels ? StringComparison.CurrentCultureIgnoreCase : StringComparison.OrdinalIgnoreCase)
+            bool Matches(CatalogItem item) => item.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || item.Id.Contains(term, StringComparison.OrdinalIgnoreCase);
             var ids = multiple || groupModels ? selected() : [];
-            var groups = groupModels ? ModelGroups() : [];
+            var groups = providerType is { } type ? GroupPickerModels(ProviderFilters.VisibleChoices(type, entries(), ids), term) : [];
             var results = groupModels ? groups.SelectMany(group => group).ToArray()
                 : entries().Where(Matches).Take(51).ToArray();
             var visible = groupModels ? results : results.Take(50).ToArray();
@@ -133,19 +118,72 @@ public sealed partial class MainWindow
                 0 => L.Text("NoProvidersMatchYourSearch"), 51 when !groupModels => L.Text("ShowingTheFirstSearchToNarrowTheList"), _ => ""
             };
             summary.Visibility = summary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-
-            ModelPickerGroup[] ModelGroups() => ProviderFilters.VisibleChoices(providerType!.Value, entries(), ids)
-                .GroupBy(ModelPickerPresentation.ProviderId, StringComparer.OrdinalIgnoreCase)
-                .Select(group =>
-                {
-                    var name = ModelPickerPresentation.ProviderLabel(group.Key);
-                    var providerMatches = name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
-                        || group.Key?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
-                    return new ModelPickerGroup(name, group.Select(item => item with { Name = ModelPickerPresentation.Label(item) })
-                        .Where(item => providerMatches || Matches(item)));
-                }).Where(group => group.Count != 0).OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
     }
+
+    private static Flyout AgentModelPicker(Func<IEnumerable<CatalogItem>> entries, Action<CatalogItem> choose)
+    {
+        var filter = new TextBox { PlaceholderText = L.Text("SearchModels") };
+        AutomationProperties.SetName(filter, L.Text("SearchModels"));
+        var list = new ListView { MaxHeight = 360, SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true };
+        AutomationProperties.SetName(list, L.Text("Models"));
+        ConfigureGroupedModelList(filter, list);
+        var source = new CollectionViewSource { IsSourceGrouped = true };
+        var empty = Caption(L.Text("NoModelsMatchTheseFilters"));
+        var panel = new StackPanel { Width = 300, Spacing = 8 };
+        panel.Children.Add(filter);
+        panel.Children.Add(list);
+        panel.Children.Add(empty);
+        var flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        flyout.Opening += (_, _) => { filter.Text = ""; Update(); };
+        flyout.Opened += (_, _) => filter.Focus(FocusState.Programmatic);
+        filter.TextChanged += (_, _) => Update();
+        list.ItemClick += (_, args) =>
+        {
+            if (args.ClickedItem is not CatalogItem item) return;
+            flyout.Hide();
+            choose(item);
+        };
+        return flyout;
+
+        void Update()
+        {
+            var groups = GroupPickerModels(entries(), filter.Text.Trim());
+            source.Source = groups;
+            list.ItemsSource = source.View;
+            empty.Visibility = groups.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private static void ConfigureGroupedModelList(TextBox filter, ListView list)
+    {
+        list.ItemTemplate = (DataTemplate)XamlReader.Load("""
+            <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Id}" />
+            </DataTemplate>
+            """);
+        list.GroupStyle.Add(new GroupStyle { HeaderTemplate = (DataTemplate)XamlReader.Load("""
+            <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <TextBlock Text="{Binding Key}" FontWeight="SemiBold" Margin="12,12,0,4" />
+            </DataTemplate>
+            """) });
+        filter.KeyDown += (_, args) =>
+        {
+            if (args.Key == VirtualKey.Down && list.Focus(FocusState.Keyboard)) args.Handled = true;
+        };
+    }
+
+    private static ModelPickerGroup[] GroupPickerModels(IEnumerable<CatalogItem> models, string term) => models
+        .GroupBy(ModelPickerPresentation.ProviderId, StringComparer.OrdinalIgnoreCase)
+        .Select(group =>
+        {
+            var name = group.Key is null ? L.Text("Models") : ModelPickerPresentation.ProviderLabel(group.Key);
+            var providerMatches = name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+                || group.Key?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+            return new ModelPickerGroup(name, group.Select(item => item with { Name = ModelPickerPresentation.Label(item) })
+                .Where(item => providerMatches || item.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+                    || item.Id.Contains(term, StringComparison.OrdinalIgnoreCase)));
+        }).Where(group => group.Count != 0).OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase).ToArray();
 
     public sealed class ModelPickerGroup(string key, IEnumerable<CatalogItem> models) : List<CatalogItem>(models)
     {

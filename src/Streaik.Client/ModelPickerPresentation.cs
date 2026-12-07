@@ -1,6 +1,6 @@
 namespace Streaik.Client;
 
-/// <summary>Presentation for Gateway models only. Catalog IDs remain unchanged for routing.</summary>
+/// <summary>Model labels and provider groups for display. Catalog IDs remain unchanged for routing.</summary>
 public static class ModelPickerPresentation
 {
     public static string Label(CatalogItem model)

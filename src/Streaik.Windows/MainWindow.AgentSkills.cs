@@ -21,12 +21,18 @@ public sealed partial class MainWindow
         {
             var tool = ToolsOfType("skills").FirstOrDefault();
             JsonObject EnsureTool() => tool ??= AddTool("skills");
-            Choice(panel, "Execution", Text(tool?["execution"]), ExecutionChoices(), value =>
+            var controls = Columns(panel, 2);
+            var execution = new StackPanel { MinWidth = 0 };
+            AddColumn(controls, execution, 0);
+            Choice(execution, "Execution", Text(tool?["execution"]), ExecutionChoices(), value =>
                 Set(EnsureTool(), "execution", NonEmpty(value)));
+            var search = Input("SearchSkills", "", 1);
+            AddColumn(controls, search, 1);
             var rows = new StackPanel { Spacing = 6 };
             panel.Children.Add(rows);
             if (tool?["skills"] is { } value && value is not JsonArray)
             {
+                search.Visibility = Visibility.Collapsed;
                 Empty(rows, "AgentSkillsUnsupported");
                 return;
             }
@@ -46,6 +52,7 @@ public sealed partial class MainWindow
             var more = new Button();
             more.Click += (_, _) => _ = LoadPageAsync();
             panel.Children.Add(more);
+            search.TextChanged += (_, _) => RenderRows();
             RenderRows();
             if (!initialized)
             {
@@ -188,10 +195,20 @@ public sealed partial class MainWindow
                     var name = NonEmpty(Text(entry["name"])) ?? id ?? NonEmpty(Text(entry["type"])) ?? L.Text(Skills);
                     combined.Add(new(name, Text(entry["description"]), entry, RemoteId: id));
                 }
-                foreach (var row in combined.OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)) RenderRow(row);
-                if (combined.Count == 0 && initialized && !loadingPage && !pageFailed)
-                    Empty(rows, _edit ? "NoAvailableAgentSkills" : "NoAgentSkills");
+                var term = search.Text.Trim();
+                var matches = combined.Where(skill => term.Length == 0 || Match(skill.Name) || Match(skill.Description) || Match(skill.RemoteId))
+                    .OrderBy(skill => skill.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+                for (var index = 0; index < matches.Length; index += 2)
+                {
+                    var pair = Columns(rows, 2);
+                    AddColumn(pair, RenderSkill(matches[index]), 0);
+                    if (index + 1 < matches.Length) AddColumn(pair, RenderSkill(matches[index + 1]), 1);
+                }
+                if (matches.Length == 0 && initialized && !loadingPage && !pageFailed)
+                    Empty(rows, term.Length > 0 ? "NoAgentSkillsMatchSearch" : _edit ? "NoAvailableAgentSkills" : "NoAgentSkills");
                 UpdateStatus();
+
+                bool Match(string? text) => text?.Contains(term, StringComparison.CurrentCultureIgnoreCase) == true;
             }
 
             void UpdateStatus()
@@ -203,18 +220,22 @@ public sealed partial class MainWindow
                 more.Visibility = _edit && CurrentGateway() && (pageFailed || cursor is not null) ? Visibility.Visible : Visibility.Collapsed;
             }
 
-            void RenderRow(SkillRow skill)
+            StackPanel RenderSkill(SkillRow skill)
             {
                 var entry = skill.Entry;
                 var editable = initialized && !_attachingSkill;
                 var toggle = LabelToggle(skill.Name, entry is not null, editable ? ToggleAttachment : null, showHeader: false);
-                rows.Children.Add(new SettingsCard { Header = skill.Name, Description = skill.Description, Content = toggle });
-                if (entry is null || skill.RemoteId is not { } id) return;
+                var column = new StackPanel { MinWidth = 0, Spacing = 4 };
+                var title = new TextBlock { Text = skill.Name, TextWrapping = TextWrapping.Wrap, MaxLines = 2,
+                    TextTrimming = TextTrimming.CharacterEllipsis };
+                ToolTipService.SetToolTip(title, skill.Name);
+                column.Children.Add(new SettingsCard { Header = title, Content = toggle, MinWidth = 0 });
+                if (entry is null || skill.RemoteId is not { } id) return column;
 
                 var inline = IsInline(entry);
                 var canEmbed = CurrentGateway() && OpenAIShellSkills.TryCentralId(id, out _, out _);
                 string Version() => inline ? origins.GetValueOrDefault(entry)?.Version ?? "" : Text(entry["version"]);
-                var options = Columns(rows, 2);
+                var options = Columns(column, 2);
                 options.Margin = new(12, 0, 12, 4);
                 var attachment = new StackPanel();
                 var version = new StackPanel();
@@ -235,6 +256,8 @@ public sealed partial class MainWindow
                         if (inline && canEmbed) EmbedRemote(value);
                         else if (!inline) Set(entry, "version", NonEmpty(value));
                     }, enabled: editable && (!inline || canEmbed));
+
+                return column;
 
                 void EmbedRemote(string versionValue)
                 {

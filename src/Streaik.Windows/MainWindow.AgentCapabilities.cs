@@ -11,8 +11,6 @@ public sealed partial class MainWindow
 {
     private sealed partial class AgentForm
     {
-        private readonly List<NavigationViewItem> _providerTabs = [];
-
         private IEnumerable<JsonObject> ToolItems() => (_data["tools"] as JsonArray)?.OfType<JsonObject>() ?? [];
         private IEnumerable<JsonObject> ToolsOfType(string type) => ToolItems().Where(tool => Text(tool["type"]) == type);
 
@@ -154,9 +152,10 @@ public sealed partial class MainWindow
                     model.Children.Clear();
                     if (type == "date_time")
                     {
-                        if (tool is { } clock)
-                            Choice(execution, "Execution", Text(clock["execution"]) == "server" ? "server" : "client",
-                                [("client", L.Text("Client")), ("server", L.Text("Hosted"))], value => Set(clock, "execution", value));
+                        if (_edit || tool is not null)
+                            Choice(execution, "Execution", Text(tool?["execution"]) == "server" ? "server" : "client",
+                                [("client", L.Text("Client")), ("server", L.Text("Hosted"))],
+                                value => { if (tool is { } clock) Set(clock, "execution", value); }, enabled: tool is not null);
                         return;
                     }
                     if (!_edit && tool is null) return;
@@ -222,49 +221,6 @@ public sealed partial class MainWindow
             });
             Choice(panel, "ToolSearch", FlagKey(Flag(tool["defer_loading"] ?? inherit?["defer_loading"])), DefaultFlags(),
                 value => Set(ensure?.Invoke() ?? tool, "defer_loading", ParseFlag(value)));
-        }
-
-        private void RefreshProviders()
-        {
-            var selected = _tabs.SelectedItem as NavigationViewItem;
-            var previousProvider = selected is not null && _providerTabs.Contains(selected) ? selected.Content as string : null;
-            if (previousProvider is not null) _tabs.SelectedItem = _tabs.MenuItems[0];
-            foreach (var tab in _providerTabs) _tabs.MenuItems.Remove(tab);
-            _providerTabs.Clear();
-            foreach (var group in Models(_data).Where(model => Text(model["type"]) is "" or "language")
-                .Select(model => (Model: model, Provider: ChatProviderSettings.ProviderId(Text(model["id"]))))
-                .Where(item => item.Provider is not null).GroupBy(item => item.Provider!, StringComparer.Ordinal))
-            {
-                var registration = ChatProviderForms.Find(group.Key);
-                if (registration is null && !group.Any(item => item.Model["providerMetadata"] is JsonObject { Count: > 0 })) continue;
-                var label = registration?.Label ?? ProviderDirectory.Find(group.Key)?.Name ?? group.Key;
-                var panel = new StackPanel { Spacing = 10 };
-                foreach (var (model, _) in group)
-                {
-                    var id = Text(model["id"]);
-                    var catalog = _catalog.FirstOrDefault(item => item.Type == "language" && item.Id == id)
-                        ?? new CatalogItem(id, id, null, [group.Key], "language");
-                    var options = model["providerMetadata"] as JsonObject;
-                    var section = Group(panel, ModelName(catalog), raw: true);
-                    if (registration is null || !_edit)
-                    {
-                        if (options is not { Count: > 0 }) Empty(section, "NoAgentSettings");
-                        else Display(section, "Configuration", string.Join(" · ", options.Select(pair => pair.Key)));
-                        continue;
-                    }
-                    IChatProviderForm? form = null;
-                    form = registration.Create(new(catalog, options is null ? new() : (JsonObject)options.DeepClone(), () =>
-                    {
-                        if (form is null) return;
-                        Set(model, "providerMetadata", form.Draft.Count == 0 ? null : form.Draft.DeepClone());
-                    }, _token, AllowTransientSecrets: false));
-                    section.Children.Add(form.View);
-                }
-                AddSection(_tabs, label, SettingsScroll(panel));
-                var tab = (NavigationViewItem)_tabs.MenuItems[^1];
-                _providerTabs.Add(tab);
-                if (label == previousProvider) _tabs.SelectedItem = tab;
-            }
         }
 
         private void Toggle(StackPanel panel, string label, bool value, Action<bool>? change)

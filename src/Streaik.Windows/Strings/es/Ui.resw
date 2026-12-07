@@ -1356,6 +1356,11 @@
   <data name="AgentSkillsLoading" xml:space="preserve"><value>Cargando habilidades…</value></data>
   <data name="AgentSkillsUnsupported" xml:space="preserve"><value>Las habilidades adjuntas tienen un formato no compatible y no se modificarán.</value></data>
   <data name="NoAvailableAgentSkills" xml:space="preserve"><value>No hay habilidades disponibles.</value></data>
+  <data name="NoAgentSkillsMatchSearch" xml:space="preserve"><value>Ninguna habilidad cargada coincide con tu búsqueda.</value></data>
+  <data name="AgentProviderModels" xml:space="preserve"><value>Configuración de modelos de {0}</value></data>
+  <data name="AgentProviderNoBulkSettings" xml:space="preserve"><value>No hay ajustes para editar en conjunto. Selecciona un modelo para ver su configuración.</value></data>
+  <data name="AgentProviderBulkHint" xml:space="preserve"><value>Este formulario muestra los valores del primer modelo. Los cambios se aplican a todos los modelos de este proveedor del tipo seleccionado.</value></data>
+  <data name="AgentProviderModelType" xml:space="preserve"><value>Tipo de modelo: {0}</value></data>
   <data name="AgentAudioFormatInvalid" xml:space="preserve"><value>Introduce un tipo MIME de audio, como audio/mpeg.</value></data>
   <data name="AgentAudioFormatRequired" xml:space="preserve"><value>Configura un formato de audio antes de indicar una frecuencia de muestreo.</value></data>
   <data name="AgentDetailsTab" xml:space="preserve"><value>Detalles</value></data>
