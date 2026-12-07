@@ -102,6 +102,18 @@ public sealed partial class MainWindow
     private CatalogItem[] AgentChoices() => PickedItems(ChatAgentOptions(), _agentCandidates,
         ActiveChatRoute?.Target != ChatTarget.Direct && SelectorFor(AppAgentRole.SelectAgent) is not null);
 
+    private void StartAgentChat(string key, AgentChatRoute? requestedRoute = null)
+    {
+        if (_closed || !CanChangeConnection) return;
+        _agentMode = true;
+        _selectedAgentKey = key;
+        _requestedAgentRoute = requestedRoute;
+        LoadChatAgentDetails();
+        ResetConversation();
+        ShowPage("chat");
+        _prompt.Focus(FocusState.Programmatic);
+    }
+
     private void SelectChatAgent(string? key)
     {
         if (!CanChangeConnection) return;

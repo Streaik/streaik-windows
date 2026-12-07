@@ -57,6 +57,9 @@
   <data name="Agents" xml:space="preserve">
     <value>Agents</value>
   </data>
+  <data name="AgentSearchPlaceholder" xml:space="preserve">
+    <value>Buscar...</value>
+  </data>
   <data name="AgentSources" xml:space="preserve">
     <value>Fuentes de agentes</value>
   </data>
@@ -707,6 +710,9 @@
   </data>
   <data name="NoAgentsAvailable" xml:space="preserve">
     <value>No hay agentes disponibles.</value>
+  </data>
+  <data name="NoAgentsMatchYourSearch" xml:space="preserve">
+    <value>Ningún agente coincide con tu búsqueda.</value>
   </data>
   <data name="NoAppAgentsFound" xml:space="preserve">
     <value>No se encontraron agentes de la aplicación.</value>
@@ -1424,4 +1430,28 @@
   <data name="SpeechModel" xml:space="preserve"><value>Modelo de voz</value></data>
   <data name="Speed" xml:space="preserve"><value>Velocidad</value></data>
   <data name="TranscriptionModel" xml:space="preserve"><value>Modelo de transcripción</value></data>
+  <data name="OpenAgentImages" xml:space="preserve">
+    <value>Abrir Imágenes con {0}</value>
+  </data>
+  <data name="OpenAgentVideos" xml:space="preserve">
+    <value>Abrir Vídeos con {0}</value>
+  </data>
+  <data name="OpenAgentSpeech" xml:space="preserve">
+    <value>Abrir Voz con {0}</value>
+  </data>
+  <data name="OpenAgentTranscriptions" xml:space="preserve">
+    <value>Abrir Transcripciones con {0}</value>
+  </data>
+  <data name="OpenAgentWorkflow" xml:space="preserve">
+    <value>Elegir un flujo de trabajo para {0}</value>
+  </data>
+  <data name="UnavailableAgentWorkflow" xml:space="preserve">
+    <value>{0} — {1}</value>
+  </data>
+  <data name="NoCompatibleAgentWorkflowModels" xml:space="preserve">
+    <value>Ninguno de los modelos de este agente está disponible para este flujo de trabajo.</value>
+  </data>
+  <data name="NoRunnableAgentModels" xml:space="preserve">
+    <value>Este agente no tiene un modelo para chatear o generar contenido multimedia.</value>
+  </data>
 </root>

@@ -57,6 +57,9 @@
   <data name="Agents" xml:space="preserve">
     <value>Agents</value>
   </data>
+  <data name="AgentSearchPlaceholder" xml:space="preserve">
+    <value>Zoeken...</value>
+  </data>
   <data name="AgentSources" xml:space="preserve">
     <value>Bronnen van agents</value>
   </data>
@@ -707,6 +710,9 @@
   </data>
   <data name="NoAgentsAvailable" xml:space="preserve">
     <value>Geen agents beschikbaar.</value>
+  </data>
+  <data name="NoAgentsMatchYourSearch" xml:space="preserve">
+    <value>Geen agents komen overeen met je zoekopdracht.</value>
   </data>
   <data name="NoAppAgentsFound" xml:space="preserve">
     <value>Geen app-agents gevonden.</value>
@@ -1424,4 +1430,28 @@
   <data name="SpeechModel" xml:space="preserve"><value>Spraakmodel</value></data>
   <data name="Speed" xml:space="preserve"><value>Snelheid</value></data>
   <data name="TranscriptionModel" xml:space="preserve"><value>Transcriptiemodel</value></data>
+  <data name="OpenAgentImages" xml:space="preserve">
+    <value>Afbeeldingen openen met {0}</value>
+  </data>
+  <data name="OpenAgentVideos" xml:space="preserve">
+    <value>Video's openen met {0}</value>
+  </data>
+  <data name="OpenAgentSpeech" xml:space="preserve">
+    <value>Spraak openen met {0}</value>
+  </data>
+  <data name="OpenAgentTranscriptions" xml:space="preserve">
+    <value>Transcripties openen met {0}</value>
+  </data>
+  <data name="OpenAgentWorkflow" xml:space="preserve">
+    <value>Een workflow kiezen voor {0}</value>
+  </data>
+  <data name="UnavailableAgentWorkflow" xml:space="preserve">
+    <value>{0} — {1}</value>
+  </data>
+  <data name="NoCompatibleAgentWorkflowModels" xml:space="preserve">
+    <value>Geen van de modellen van deze agent is beschikbaar voor deze workflow.</value>
+  </data>
+  <data name="NoRunnableAgentModels" xml:space="preserve">
+    <value>Deze agent heeft geen model voor gesprekken of het genereren van media.</value>
+  </data>
 </root>

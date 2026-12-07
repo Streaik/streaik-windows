@@ -51,23 +51,19 @@ public sealed partial class MainWindow
     private void StartCatalogChat(ChatTarget target, CatalogItem item)
     {
         if (!CanChangeConnection) return;
-        var hosted = target == ChatTarget.Agents;
-        _agentMode = hosted;
-        if (hosted)
+        if (target == ChatTarget.Agents)
         {
-            _selectedAgentKey = RemoteAgentPrefix + item.Id;
-            _requestedAgentRoute = new(ChatTarget.Agents, ChatProtocol.ApiChat);
+            StartAgentChat(RemoteAgentPrefix + item.Id, new(ChatTarget.Agents, ChatProtocol.ApiChat));
+            return;
         }
+        _agentMode = false;
         ResetConversation();
-        if (!hosted)
-        {
-            _selectedModelId = item.Id;
-            _restoredModelRoute = target == ChatTarget.Direct && Direct is { } direct
-                && direct.Routes(new[] { item }) is [var first, ..]
-                ? new(ChatTarget.Direct, direct.Supports(item, ModelChatRoute.Protocol) ? ModelChatRoute.Protocol : first)
-                : new(ChatTarget.Gateway, _preferences.GatewayProtocol);
-            ResetWelcome();
-        }
+        _selectedModelId = item.Id;
+        _restoredModelRoute = target == ChatTarget.Direct && Direct is { } direct
+            && direct.Routes(new[] { item }) is [var first, ..]
+            ? new(ChatTarget.Direct, direct.Supports(item, ModelChatRoute.Protocol) ? ModelChatRoute.Protocol : first)
+            : new(ChatTarget.Gateway, _preferences.GatewayProtocol);
+        ResetWelcome();
         LoadChatAgentDetails();
         ShowPage("chat");
         _prompt.Focus(FocusState.Programmatic);

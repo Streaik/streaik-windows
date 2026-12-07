@@ -35,7 +35,8 @@ public sealed partial class MainWindow
     private SpeechLivePreview? _speechPreview;
     private MediaPlayerElement? _speechLiveElement;
 
-    private IEnumerable<CatalogItem> SpeechModels => _models.Where(model => model.Type == "speech" && ChatDecisions.QualifiedProvider(model.Id) is not null);
+    private IEnumerable<CatalogItem> SpeechModels => _models.Where(model => model.Type is "speech" or "text-to-speech"
+        && ChatDecisions.QualifiedProvider(model.Id) is not null);
     private CatalogItem[] SpeechChoices()
     {
         var multiple = SelectorFor(AppAgentRole.SelectModel) is not null;

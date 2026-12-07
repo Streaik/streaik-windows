@@ -153,7 +153,7 @@ public sealed partial class MainWindow
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "SearchAgents");
+        var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "AgentSearchPlaceholder");
         search.Localize(AutomationProperties.NameProperty, "SearchAgents");
         var header = new Grid { ColumnSpacing = 8 };
         header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
@@ -165,28 +165,20 @@ public sealed partial class MainWindow
         Grid.SetColumn(add, 1);
         header.Children.Add(add);
         var panel = new StackPanel { Spacing = 12 };
-        var localSection = new StackPanel { Spacing = 12 };
-        var centralSection = new StackPanel { Spacing = 12 };
-        panel.Children.Add(localSection);
-        panel.Children.Add(centralSection);
-        var defaultAgents = new Grid { RowSpacing = 12, ColumnSpacing = 12 };
-        var personal = new Grid { RowSpacing = 12, ColumnSpacing = 12 };
-        var personalHeading = Section(L.Text("LocalAgents"));
         var libraryStatus = BodyText(_agentLibraryIssue ?? "");
         AutomationProperties.SetLiveSetting(libraryStatus, AutomationLiveSetting.Polite);
-        libraryStatus.Visibility = _agentLibraryIssue is null ? Visibility.Collapsed : Visibility.Visible;
-        localSection.Children.Add(libraryStatus);
-        localSection.Children.Add(personalHeading);
-        localSection.Children.Add(personal);
-        localSection.Children.Add(Section(L.Text("AppAgents")));
-        if (_agentConfigIssue is { } issue) localSection.Children.Add(BodyText(issue));
-        localSection.Children.Add(defaultAgents);
-        var hosted = new Grid { RowSpacing = 12, ColumnSpacing = 12 };
+        panel.Children.Add(libraryStatus);
+        var configStatus = BodyText(_agentConfigIssue ?? "");
+        panel.Children.Add(configStatus);
         var centralStatus = BodyText("");
         AutomationProperties.SetLiveSetting(centralStatus, AutomationLiveSetting.Polite);
-        centralSection.Children.Add(Section("Hosted agents"));
-        centralSection.Children.Add(centralStatus);
-        centralSection.Children.Add(hosted);
+        panel.Children.Add(centralStatus);
+        var empty = BodyText("");
+        AutomationProperties.SetLiveSetting(empty, AutomationLiveSetting.Polite);
+        panel.Children.Add(empty);
+        var grid = new Grid { RowSpacing = 12, ColumnSpacing = 12 };
+        panel.Children.Add(grid);
+        var modelCatalog = _models.Concat(_directModels).ToLookup(model => model.Id, StringComparer.Ordinal);
         var scroll = new ScrollViewer { Content = panel, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -199,7 +191,7 @@ public sealed partial class MainWindow
         panel.SizeChanged += (_, e) =>
         {
             var next = Math.Clamp((int)(e.NewSize.Width - 28) / 284, 1, 3);
-            if (next != columns) { columns = next; Arrange(personal); Arrange(defaultAgents); Arrange(hosted); }
+            if (next != columns) { columns = next; Arrange(); }
         };
         add.Click += async (_, _) =>
         {
@@ -217,8 +209,11 @@ public sealed partial class MainWindow
         {
             add.IsEnabled = CanChangeConnection && _agentLibraryIssue is null;
             var source = SelectedFilter(tabs);
-            localSection.Visibility = source == "central" ? Visibility.Collapsed : Visibility.Visible;
-            centralSection.Visibility = source == "local" ? Visibility.Collapsed : Visibility.Visible;
+            var showLocal = source != "central";
+            var hasDirectoryRoute = _edition.Routes.AgentDirectoryRoute != InferenceRoute.None;
+            var showCentral = source == "central" || (source == "all" && hasDirectoryRoute);
+            libraryStatus.Visibility = showLocal && _agentLibraryIssue is not null ? Visibility.Visible : Visibility.Collapsed;
+            configStatus.Visibility = showLocal && _agentConfigIssue is not null ? Visibility.Visible : Visibility.Collapsed;
             centralStatus.Text = _connecting ? L.Text("LoadingCentralAgents") : _edition.AgentDirectory is null
 #if STREAIK_BYOK
                 ? L.Text("AddAProviderKeyInSettingsAPIKeysToBrowseAgents")
@@ -227,9 +222,8 @@ public sealed partial class MainWindow
 #endif
                 : !_agentCatalogReady ? L.Text("TheCentralAgentCatalogIsUnavailable")
                 : _agents.Count == 0 ? L.Text("NoCentralAgentsFound") : "";
-            if (_edition.Routes.AgentDirectoryRoute == InferenceRoute.None)
+            if (!hasDirectoryRoute)
             {
-                centralSection.Visibility = source == "central" ? Visibility.Visible : Visibility.Collapsed;
 #if !STREAIK_BYOK
                 centralStatus.Text = _edition.Profile is null ? L.Text("SignInWithMicrosoftToBrowseHostedAgents")
                     : L.Text("NoAgentBackendIsConfiguredForTheCurrentConnection");
@@ -237,30 +231,38 @@ public sealed partial class MainWindow
                 centralStatus.Text = L.Text("NoAgentBackendIsConfiguredForTheCurrentConnection");
 #endif
             }
-            centralStatus.Visibility = centralStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            centralStatus.Visibility = showCentral && centralStatus.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             var query = search.Text.Trim();
             bool Match(string? text) => text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
-            personal.Children.Clear(); defaultAgents.Children.Clear(); hosted.Children.Clear();
-            if (localSection.Visibility == Visibility.Visible)
+            var cards = new List<CatalogCardData>();
+            if (showLocal)
             {
                 foreach (var entry in _effectiveAppAgents.Defaults.Where(a => Match(a.Id) || Match(a.Definition.Name) || Match(a.Definition.Description)
                     || a.Definition.ConfiguredModels.Any(m => Match(m.Id)) || AgentFields.Tags(a.Definition).Any(Match)))
-                    (entry.IsLocal ? personal : defaultAgents).Children.Add(new CatalogCard { MinHeight = 192,
-                        DataContext = new CatalogCardData(entry.Definition.Name, entry.Id, null, entry.Definition.Description,
-                            AgentSource(entry), ModelLabel(entry), null, async () => await OpenAsync(entry, edit: false),
-                            IconOnlyDetails: true, Edit: _agentLibraryIssue is null && CanChangeConnection ? async () => await OpenAsync(entry, edit: true) : null) });
-                if (defaultAgents.Children.Count == 0) defaultAgents.Children.Add(BodyText(query.Length > 0 ? L.Text("NoAppAgentsMatchYourSearch") : L.Text("NoAppAgentsFound")));
+                {
+                    var ids = entry.Definition.ConfiguredModels.Select(model => (model.Id, Provider: AgentProvider(model.Id))).ToArray();
+                    var brand = ids.Select(model => model.Provider).FirstOrDefault(provider => provider?.FaviconUri() is not null);
+                    var models = string.Join(" · ", ids.Select(model => model.Provider is null ? model.Id : model.Id[(model.Id.IndexOf('/') + 1)..]));
+                    var targets = AgentLaunchTarget.Resolve(entry.Definition, modelCatalog);
+                    cards.Add(new(entry.Definition.Name, entry.Id, null, models, null, "", brand,
+                        async () => await OpenAsync(entry, edit: false), IconOnlyDetails: true,
+                        Edit: _agentLibraryIssue is null && CanChangeConnection ? async () => await OpenAsync(entry, edit: true) : null,
+                        LaunchControl: () => BuildAgentLaunchControl(entry, targets)));
+                }
             }
-            personalHeading.Visibility = personal.Visibility = personal.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (centralSection.Visibility == Visibility.Visible && centralStatus.Text.Length == 0)
+            if (showCentral && centralStatus.Text.Length == 0)
             {
                 foreach (var item in _agents.Where(a => Match(a.Id) || Match(a.Name) || Match(a.Description) || a.Tags.Any(Match)))
-                    hosted.Children.Add(new CatalogCard { MinHeight = 192, DataContext = new CatalogCardData(item.Name, item.Id,
-                        null, item.Description, L.Text("HostedAgent"), string.Join(" · ", item.Tags), null, async () => await ShowAgentDialogAsync(hosted: item),
-                        () => StartCatalogChat(ChatTarget.Agents, item), IconOnlyDetails: true) });
-                if (hosted.Children.Count == 0) hosted.Children.Add(BodyText(L.Ref("NoHostedAgentsMatchYourSearch")));
+                    cards.Add(new(item.Name, item.Id, null, item.Description, null, string.Join(" · ", item.Tags), AgentProvider(item.Id),
+                        async () => await ShowAgentDialogAsync(hosted: item), () => StartCatalogChat(ChatTarget.Agents, item), IconOnlyDetails: true));
             }
-            Arrange(personal); Arrange(defaultAgents); Arrange(hosted);
+            grid.Children.Clear();
+            foreach (var card in cards.OrderBy(card => card.Title, StringComparer.CurrentCultureIgnoreCase))
+                grid.Children.Add(new CatalogCard { MinHeight = 160, DataContext = card });
+            empty.Visibility = cards.Count == 0 && (showLocal || centralStatus.Visibility == Visibility.Collapsed)
+                ? Visibility.Visible : Visibility.Collapsed;
+            empty.Text = query.Length > 0 ? L.Text("NoAgentsMatchYourSearch") : L.Text("NoAgentsAvailable");
+            Arrange();
             if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);
         }
 
@@ -269,7 +271,7 @@ public sealed partial class MainWindow
             if (await ShowAgentDialogAsync(entry, edit: edit) && !_closed && _page == "agents") Update(resetScroll: false);
         }
 
-        void Arrange(Grid grid)
+        void Arrange()
         {
             grid.ColumnDefinitions.Clear(); grid.RowDefinitions.Clear();
             for (var i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
@@ -383,15 +385,11 @@ public sealed partial class MainWindow
 
     private sealed record AgentOption(string? Key, string Label);
 
-    private static TextBlock Section(string text)
+    private static ProviderProfile? AgentProvider(string id)
     {
-        var heading = BodyText(text);
-        heading.Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"];
-        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
-        return heading;
+        var slash = id.IndexOf('/');
+        return slash > 0 && slash < id.Length - 1 ? ProviderDirectory.Find(id[..slash]) : null;
     }
-
-    private static string ModelLabel(AppAgentEntry agent) => string.Join(" · ", agent.Definition.ConfiguredModels.Select(m => m.Id));
 
     private static string AgentSource(AppAgentEntry? entry) => L.Text(entry is null ? "HostedAgent" : entry.IsLocal ? "LocalAgent" : entry.IsOverride ? "AppAgentLocalOverride" : "AppAgent");
 

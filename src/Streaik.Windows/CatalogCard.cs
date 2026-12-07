@@ -11,8 +11,8 @@ using Icon = FluentIcons.Common.Icon;
 namespace Streaik.Windows;
 
 internal sealed record CatalogCardData(string Title, string Id, string? Subtitle, string? Description,
-    string Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
-    Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null);
+    string? Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
+    Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 
@@ -85,14 +85,18 @@ public sealed class CatalogCard : Grid
         header.Children.Add(identity);
         layout.Children.Add(header);
 
-        var badge = Text(item.Kind, "CaptionTextBlockStyle", 1);
-        badge.MaxWidth = 120;
-        var kind = new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = badge };
+        var kind = item.Kind is { Length: > 0 } label
+            ? new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = Text(label, "CaptionTextBlockStyle", 1) }
+            : null;
+        if (kind?.Child is TextBlock badge) badge.MaxWidth = 120;
         var body = new StackPanel { Spacing = 6 };
         if (isModel)
         {
-            kind.HorizontalAlignment = HorizontalAlignment.Left;
-            body.Children.Add(kind);
+            if (kind is not null)
+            {
+                kind.HorizontalAlignment = HorizontalAlignment.Left;
+                body.Children.Add(kind);
+            }
         }
         else if (item.Subtitle is not null) body.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 1));
         if (!string.IsNullOrWhiteSpace(item.Description)) body.Children.Add(Text(item.Description, "BodyTextBlockStyle", 3));
@@ -113,23 +117,26 @@ public sealed class CatalogCard : Grid
                 for (var i = 0; i < tokenBadgeCount; i++) ((FrameworkElement)metadata.Children[i]).MaxWidth = badgeWidth;
             };
         }
-        else AddMetadata(kind, GridLength.Auto);
+        else if (kind is not null) AddMetadata(kind, GridLength.Auto);
         if (item.Hint.Length > 0)
             AddMetadata(Text(item.Hint, "CaptionTextBlockStyle", 1), new(1, GridUnitType.Star));
-        Grid.SetRow(metadata, 2);
-        layout.Children.Add(metadata);
+        if (metadata.Children.Count > 0)
+        {
+            Grid.SetRow(metadata, 2);
+            layout.Children.Add(metadata);
+        }
+        else layout.RowDefinitions.RemoveAt(2);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(isModel || item.IconOnlyDetails
             ? MainWindow.IconButton(L.Ref("Details", item.Title), Icon.Info, (_, _) => item.ShowDetails())
             : ActionButton(L.Text("Detailsdc3de"), item.Title, item.ShowDetails));
-        if (item.StartChat is { } start) actions.Children.Add(isModel
-            ? MainWindow.IconButton(L.Ref("StartChat", item.Title), Icon.Chat, (_, _) => start())
-            : ActionButton("Start chat", item.Title, start));
+        if (item.StartChat is { } start) actions.Children.Add(MainWindow.IconButton(L.Ref("StartChat", item.Title), Icon.Chat, (_, _) => start()));
+        if (item.LaunchControl is { } createLaunchControl) actions.Children.Add(createLaunchControl());
         if (isModel) actions.Children.Add(CopyModelIdButton(item.Id));
         if (item.Edit is { } edit) actions.Children.Add(MainWindow.IconButton(L.Ref("Edit", item.Title), Icon.Edit, (_, _) => edit()));
         if (item.Delete is { } delete) actions.Children.Add(MainWindow.IconButton(L.Ref("Delete", item.Title), Icon.Delete, (_, _) => delete()));
-        Grid.SetRow(actions, 3);
+        Grid.SetRow(actions, layout.RowDefinitions.Count - 1);
         layout.Children.Add(actions);
         return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = layout };
 
