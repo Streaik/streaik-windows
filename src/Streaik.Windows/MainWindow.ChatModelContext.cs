@@ -286,7 +286,7 @@ public sealed partial class MainWindow
                     var method = options.AllowedCallers is [var one] ? one == "direct" ? 1 : 2 : 0;
                     server.Children.Add(Choice("Method", ["Any", "Direct", "Programmatic"], method,
                         index => SaveOption(value => value with { AllowedCallers = index == 0 ? null : [index == 1 ? "direct" : "programmatic"] })));
-                    server.Children.Add(Toggle("Search", options.DeferLoading ?? (current.ToolSearch is { Enabled: true, Hosted: true }),
+                    server.Children.Add(Toggle("search", options.DeferLoading ?? (current.ToolSearch is { Enabled: true, Hosted: true }),
                         enabled => SaveOption(value => value with { DeferLoading = enabled })));
                 }
                 context.Children.Add(server);
@@ -320,7 +320,7 @@ public sealed partial class MainWindow
                         fields.Children.Add(Choice("Method", ["Any", "Direct", "Programmatic"], settings.Method == "direct" ? 1 : settings.Method == "programmatic" ? 2 : 0,
                             index => SaveTool(value => value with { Method = index == 1 ? "direct" : index == 2 ? "programmatic" : null })));
                     if (caps.Search && current.ToolSearch is { Enabled: true } && (!current.ToolSearch.Hosted || active.Target == ChatTarget.Direct))
-                        fields.Children.Add(Toggle("Search", settings.Search, enabled => SaveTool(value => value with { Search = enabled })));
+                        fields.Children.Add(Toggle("search", settings.Search, enabled => SaveTool(value => value with { Search = enabled })));
                     if (fields.Children.Count == 0) fields.Children.Add(JsonViewer.ForText(definition.Schema.GetRawText(), "Input schema"));
                     var row = new Expander { Header = definition.Title ?? definition.Name, HorizontalAlignment = HorizontalAlignment.Stretch,
                         HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = fields };
@@ -342,8 +342,8 @@ public sealed partial class MainWindow
                     Update(current with { Servers = copy });
                 }
             }
-            SearchCard("Tool Search", current.ToolSearch, value => Update(current with { ToolSearch = value }, true));
-            SearchCard("Resource Search", current.ResourceSearch, value => Update(current with { ResourceSearch = value }, true));
+            SearchCard("Tool search", current.ToolSearch, value => Update(current with { ToolSearch = value }, true));
+            SearchCard("Resource search", current.ResourceSearch, value => Update(current with { ResourceSearch = value }, true));
             if (configuration.Children.Count == 0) configuration.Children.Add(Caption("No client tools"));
         }
 
@@ -352,12 +352,18 @@ public sealed partial class MainWindow
             search.Children.Add(Toggle(title, settings.Enabled, enabled => save(settings with { Enabled = enabled })));
             if (!settings.Enabled) return;
             var modes = active.Target == ChatTarget.Gateway ? new[] { "Client", "Hosted" } : ["Client"];
-            search.Children.Add(Choice("Execution", modes, modes.Length == 2 && settings.Hosted ? 1 : 0, index => save(settings with { Hosted = index == 1 })));
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            row.Children.Add(Choice("Execution", modes, modes.Length == 2 && settings.Hosted ? 1 : 0, index => save(settings with { Hosted = index == 1 })));
             var models = _models.Where(item => item.Type is null or "model" or "language" && ChatDecisions.QualifiedProvider(item.Id) is not null)
                 .Select(item => item.Id).Distinct(StringComparer.Ordinal).Take(512).ToList();
             if (settings.Model is { } saved && !models.Contains(saved)) models.Insert(0, saved);
-            search.Children.Add(Choice("Model", ["Default", .. models], settings.Model is null ? 0 : models.IndexOf(settings.Model) + 1,
-                index => save(settings with { Model = index == 0 ? null : models[index - 1] })));
+            var modelChoice = Choice("Model", ["Default", .. models], settings.Model is null ? 0 : models.IndexOf(settings.Model) + 1,
+                index => save(settings with { Model = index == 0 ? null : models[index - 1] }));
+            Grid.SetColumn(modelChoice, 1);
+            row.Children.Add(modelChoice);
+            search.Children.Add(row);
         }
 
         ToggleSwitch Toggle(string label, bool initial, Action<bool> change)

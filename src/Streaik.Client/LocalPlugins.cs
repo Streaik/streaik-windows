@@ -43,7 +43,7 @@ public static class LocalPlugins
                 [Query with { MinLength = 0 }, Provider with { Required = false }, Type, Limit(true)], (a, c) => Models(a, c, true)),
             Tool("local_ai_models_list_by_provider", "List Gateway models by provider, optionally filtered by type.", [Provider, Type, Limit()], (a, c) => Models(a, c, false))
         ]),
-        new("local-conversations", "Chat History", "Allow the selected model to request text from this profile’s local conversations. Deletion requires confirmation.", [
+        new("local-conversations", "Chat history", "Allow the selected model to request text from this profile’s local conversations. Deletion requires confirmation.", [
             Tool("local_conversations_list_all", "List local conversation summaries for the current profile.", [], (_, c) => ListHistory(c)),
             Tool("local_conversations_search_text", "Search local conversations. All query words must occur in the same text part.",
                 [Query, Limit()], (a, c) => SearchHistory(a, c)),
