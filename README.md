@@ -26,9 +26,9 @@ Connect directly to AI providers or run a complete AI gateway and Agent runtime 
 - **Authentication** with BYOK and Microsoft Entra
 - **Native Windows UI** with light, dark and high-contrast themes
 
-## Windows editions
+## Editions
 
-| | Standard | Lite |
+| Streaik | Standard | Lite |
 |---|---|---|
 | Provider direct | ✓ | ✓ |
 | Cloud gateway | ✓ | ✓ |
