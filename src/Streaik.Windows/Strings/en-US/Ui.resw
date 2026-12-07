@@ -1627,6 +1627,14 @@
   <data name="AgentIconUrlInvalid" xml:space="preserve"><value>Enter an HTTPS image URL without credentials.</value></data>
   <data name="AgentProfileChanged" xml:space="preserve"><value>The connection or profile changed. Close this dialog and try again.</value></data>
   <data name="AgentRequiredFields" xml:space="preserve"><value>Name, description, and instructions are required.</value></data>
+  <data name="AgentCardMoreActions" xml:space="preserve"><value>More actions for {0}</value><comment>Web: More actions for {{title}}</comment></data>
+  <data name="DeleteLocalAgent" xml:space="preserve"><value>Delete agent</value><comment>Web: Delete agent</comment></data>
+  <data name="DeleteLocalAgentConfirmation" xml:space="preserve"><value>Delete the local agent “{0}”?</value></data>
+  <data name="AgentDeleteFailed" xml:space="preserve"><value>Windows could not delete the local agent.</value></data>
+  <data name="AgentImportSelectFiles" xml:space="preserve"><value>Select up to {0} agent JSON files, not folders.</value></data>
+  <data name="AgentImportInvalidFile" xml:space="preserve"><value>No agents imported. Check the agent definition in “{0}”.</value></data>
+  <data name="AgentImportTooLarge" xml:space="preserve"><value>No agents imported. The selected files are too large.</value></data>
+  <data name="AgentImportFailed" xml:space="preserve"><value>Windows could not import the agents.</value></data>
   <data name="AgentSampleRateInvalid" xml:space="preserve"><value>Sample rate must be a positive whole number.</value></data>
   <data name="AgentServerInvalid" xml:space="preserve"><value>Enter a server name and a valid MCP URL without credentials.</value></data>
   <data name="AgentServerNameTaken" xml:space="preserve"><value>A server with this name is already configured.</value></data>

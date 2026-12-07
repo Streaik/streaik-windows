@@ -41,22 +41,13 @@ public sealed partial class MainWindow
                     { args.Cancel = true; form.Error(L.Text("AgentProfileChanged")); return; }
                     if (!edit) { switchToEdit = true; return; }
                     if (!form.TryBuild(out var definition)) { args.Cancel = true; return; }
-                    AppAgentLibrary library;
                     try
                     {
-                        library = profile is null ? _guestAgentLibrary = Save(_guestAgentLibrary)
-                            : _state.ChangeAgentLibrary(profile, Save);
+                        ChangeAgentLibrary(profile, library => library.Save(_appAgentCatalog, entry, definition!));
+                        saved = true;
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or ClientFailure or JsonException)
                     { args.Cancel = true; form.Error(L.Text("SaveAgentFailed")); return; }
-
-                    _effectiveAppAgents = library.Apply(_appAgentCatalog);
-                    _chatAgentSelection = null;
-                    CancelAppAgentRequests();
-                    RefreshChatControls();
-                    saved = true;
-
-                    AppAgentLibrary Save(AppAgentLibrary library) => library.Save(_appAgentCatalog, entry, definition!);
                 };
             });
         var load = hosted is null ? Task.CompletedTask : LoadHostedAsync(hosted.Id);

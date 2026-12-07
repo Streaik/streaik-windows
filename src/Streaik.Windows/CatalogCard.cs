@@ -12,7 +12,8 @@ namespace Streaik.Windows;
 
 internal sealed record CatalogCardData(string Title, string Id, string? Subtitle, string? Description,
     string? Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
-    Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null);
+    Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
+    Action? HeaderDelete = null);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 
@@ -83,6 +84,21 @@ public sealed class CatalogCard : Grid
         else if (!isModel) identity.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 1));
         Grid.SetColumn(identity, 1);
         header.Children.Add(identity);
+        if (item.HeaderDelete is { } deleteFromHeader)
+        {
+            header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            var options = MainWindow.IconButton(L.Ref("AgentCardMoreActions", item.Title), Icon.MoreVertical);
+            options.Width = 32;
+            options.Height = 32;
+            options.VerticalAlignment = VerticalAlignment.Top;
+            var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+            var remove = new MenuFlyoutItem { Icon = MainWindow.FluentIconOf(Icon.Delete) }.Localize(MenuFlyoutItem.TextProperty, "Deletef6fdb");
+            remove.Click += (_, _) => deleteFromHeader();
+            menu.Items.Add(remove);
+            options.Flyout = menu;
+            Grid.SetColumn(options, 2);
+            header.Children.Add(options);
+        }
         layout.Children.Add(header);
 
         var kind = item.Kind is { Length: > 0 } label

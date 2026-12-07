@@ -11,7 +11,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private const Icon SkillsIcon = Icon.Star;
+    private const Icon SkillsIcon = Icon.BookOpen;
     private ComposerSkills? _composerSkills;
 
     // Keep only badge labels and IDs in memory; reading the full local library on every prompt change is unnecessary.

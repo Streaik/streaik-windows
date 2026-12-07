@@ -40,6 +40,12 @@
                 <Setter Property="CornerRadius" Value="4" />
                 <Setter Property="Padding" Value="8,3" />
             </Style>
+            <Style x:Key="AgentDropOutlineStyle" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="2" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Margin" Value="4" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
     {
         if (_closed || !CanChangeConnection) return;
         _connecting = true;
+        _cancelAgentImport?.Invoke();
         _refreshMcpPage?.Invoke();
         _refreshSkillsConnection?.Invoke();
         _refreshImagePage?.Invoke();
@@ -439,6 +440,8 @@ public sealed partial class MainWindow : Window
         }
         _refreshImagePage = _refreshImageReferences = null;
         _refreshVideoPage = _refreshVideoReferences = null;
+        _cancelAgentImport?.Invoke();
+        _cancelAgentImport = null;
         _leaveSkillsPage?.Invoke();
         _leaveSkillsPage = _refreshSkillsConnection = null;
         _leaveMcpPage?.Invoke();
@@ -565,7 +568,7 @@ public sealed partial class MainWindow : Window
         _ => "The operation did not complete. Check the configuration and try again."
     };
 
-    private static FluentIcon FluentIconOf(Icon icon) => new() { Icon = icon, FontSize = 18 };
+    internal static FluentIcon FluentIconOf(Icon icon) => new() { Icon = icon, FontSize = 18 };
 
     internal static Button IconButton(string label, Icon icon, RoutedEventHandler? onClick = null)
     {

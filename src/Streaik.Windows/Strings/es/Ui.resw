@@ -1363,6 +1363,14 @@
   <data name="AgentIconUrlInvalid" xml:space="preserve"><value>Introduce una URL de imagen HTTPS sin credenciales.</value></data>
   <data name="AgentProfileChanged" xml:space="preserve"><value>Ha cambiado la conexión o el perfil. Cierra este diálogo y vuelve a intentarlo.</value></data>
   <data name="AgentRequiredFields" xml:space="preserve"><value>El nombre, la descripción y las instrucciones son obligatorios.</value></data>
+  <data name="AgentCardMoreActions" xml:space="preserve"><value>Más acciones para {0}</value></data>
+  <data name="DeleteLocalAgent" xml:space="preserve"><value>Eliminar agente</value></data>
+  <data name="DeleteLocalAgentConfirmation" xml:space="preserve"><value>¿Eliminar el agente local «{0}»?</value></data>
+  <data name="AgentDeleteFailed" xml:space="preserve"><value>Windows no pudo eliminar el agente local.</value></data>
+  <data name="AgentImportSelectFiles" xml:space="preserve"><value>Selecciona hasta {0} archivos JSON de agentes, no carpetas.</value></data>
+  <data name="AgentImportInvalidFile" xml:space="preserve"><value>No se importó ningún agente. Revisa la definición del agente en «{0}».</value></data>
+  <data name="AgentImportTooLarge" xml:space="preserve"><value>No se importó ningún agente. Los archivos seleccionados son demasiado grandes.</value></data>
+  <data name="AgentImportFailed" xml:space="preserve"><value>Windows no pudo importar los agentes.</value></data>
   <data name="AgentSampleRateInvalid" xml:space="preserve"><value>La frecuencia de muestreo debe ser un número entero positivo.</value></data>
   <data name="AgentServerInvalid" xml:space="preserve"><value>Introduce un nombre de servidor y una URL de MCP válida sin credenciales.</value></data>
   <data name="AgentServerNameTaken" xml:space="preserve"><value>Ya hay un servidor configurado con este nombre.</value></data>

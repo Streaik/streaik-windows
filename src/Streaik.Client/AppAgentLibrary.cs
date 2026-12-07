@@ -26,11 +26,30 @@ public sealed record AppAgentLibrary(Dictionary<string, AppAgentDefinition> Loca
         return this with { Overrides = new(Overrides, StringComparer.Ordinal) { [entry.Id] = definition with { Name = bundled.Definition.Name } } };
     }
 
+    public AppAgentLibrary Import(IReadOnlyList<AppAgentDefinition> definitions)
+    {
+        if (definitions.Count is 0 or > AppAgentImport.CountLimit || definitions.Any(definition => !ValidDefinition(definition)))
+            throw new ClientFailure("Invalid agent import batch.");
+
+        var local = new Dictionary<string, AppAgentDefinition>(Local, StringComparer.Ordinal);
+        foreach (var definition in definitions)
+            while (!local.TryAdd(Guid.NewGuid().ToString("N"), definition)) { }
+        return this with { Local = local };
+    }
+
+    public AppAgentLibrary DeleteLocal(AppAgentEntry entry)
+    {
+        if (!entry.IsLocal || !Local.ContainsKey(entry.Id)) throw new ClientFailure("This local agent is no longer available.");
+        var local = new Dictionary<string, AppAgentDefinition>(Local, StringComparer.Ordinal);
+        local.Remove(entry.Id);
+        return this with { Local = local };
+    }
+
     internal bool IsValid() => Local is not null && Overrides is not null
         && Local.All(entry => Guid.TryParseExact(entry.Key, "N", out _) && ValidDefinition(entry.Value))
         && Overrides.All(entry => AppAgentCatalog.ValidId(entry.Key) && ValidDefinition(entry.Value));
 
-    private static bool ValidDefinition(AppAgentDefinition? definition) => definition is not null
+    internal static bool ValidDefinition(AppAgentDefinition? definition) => definition is not null
         && !string.IsNullOrWhiteSpace(definition.Name) && !string.IsNullOrWhiteSpace(definition.Description)
         && !string.IsNullOrWhiteSpace(definition.Instructions)
         && (definition.Model is null || !string.IsNullOrWhiteSpace(definition.Model.Id))

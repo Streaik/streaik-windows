@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
+using Windows.Storage;
 using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
@@ -21,6 +22,7 @@ public sealed partial class MainWindow
     private Conversation? _welcomeAttempt;
     private readonly Dictionary<string, CancellationTokenSource> _nameRequests = new(StringComparer.Ordinal);
     private (Conversation Chat, string Model, string Instructions)? _chatAgentSelection;
+    private Action? _cancelAgentImport;
 
     private void LoadAgentCatalog()
     {
@@ -162,9 +164,19 @@ public sealed partial class MainWindow
         header.Children.Add(heading);
         var add = IconButton(L.Ref("AddAgent"), Icon.Add);
         add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        var create = new MenuFlyoutItem { Icon = FluentIconOf(Icon.Add) }.Localize(MenuFlyoutItem.TextProperty, "New");
+        var import = new MenuFlyoutItem { Icon = new SymbolIcon(Symbol.OpenFile) }.Localize(MenuFlyoutItem.TextProperty, "Import");
+        menu.Items.Add(create);
+        menu.Items.Add(import);
+        add.Flyout = menu;
         Grid.SetColumn(add, 1);
         header.Children.Add(add);
         var panel = new StackPanel { Spacing = 12 };
+        var importStatus = BodyText("");
+        AutomationProperties.SetLiveSetting(importStatus, AutomationLiveSetting.Polite);
+        SetStatusText(importStatus, null);
+        panel.Children.Add(importStatus);
         var libraryStatus = BodyText(_agentLibraryIssue ?? "");
         AutomationProperties.SetLiveSetting(libraryStatus, AutomationLiveSetting.Polite);
         panel.Children.Add(libraryStatus);
@@ -187,27 +199,73 @@ public sealed partial class MainWindow
         Place(page, search, 1);
         Place(page, tabs, 2);
         Place(page, scroll, 3);
+        var surface = CenterColumn(page, 1120);
+        var profile = _edition.Profile;
+        CancellationTokenSource? importing = null;
         var columns = 1;
+        _cancelAgentImport = () => importing?.Cancel();
+        WireAgentFileDrop(surface, () => CanMutate() && CanShowSettings, ImportAsync);
         panel.SizeChanged += (_, e) =>
         {
             var next = Math.Clamp((int)(e.NewSize.Width - 28) / 284, 1, 3);
             if (next != columns) { columns = next; Arrange(); }
         };
-        add.Click += async (_, _) =>
+        create.Click += async (_, _) =>
         {
-            if (!await ShowAgentDialogAsync(edit: true) || _closed || _page != "agents") return;
-            if (SelectedFilter(tabs) == "central") tabs.SelectedItem = tabs.MenuItems.OfType<NavigationViewItem>().First(item => item.Tag is "local");
-            search.Text = "";
-            Update(resetScroll: true);
+            if (CanMutate() && await ShowAgentDialogAsync(edit: true) && IsActive()) ShowLocalResults();
         };
+        import.Click += async (_, _) => await ImportAsync(PickAgentFilesAsync);
         tabs.SelectionChanged += (_, _) => Update(resetScroll: true);
         search.TextChanged += (_, _) => Update(resetScroll: true);
         Update(resetScroll: false);
-        return CenterColumn(page, 1120);
+        return surface;
+
+        bool IsActive() => !_closed && profile == _edition.Profile && PageHost.Children.Contains(surface);
+        bool CanEditAgents() => CanChangeConnection && _agentLibraryIssue is null && importing is null;
+        bool CanMutate() => IsActive() && CanEditAgents();
+
+        void ShowLocalResults()
+        {
+            if (SelectedFilter(tabs) == "central") tabs.SelectedItem = tabs.MenuItems.OfType<NavigationViewItem>().First(item => item.Tag is "local");
+            search.Text = "";
+            Update(resetScroll: true);
+        }
+
+        async Task ImportAsync(Func<Task<IReadOnlyList<IStorageItem>>> select)
+        {
+            if (!CanMutate() || !CanShowSettings) return;
+            using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            var token = request.Token;
+            importing = request;
+            add.IsEnabled = false;
+            SetStatusText(importStatus, null);
+            try
+            {
+                var items = await select();
+                token.ThrowIfCancellationRequested();
+                if (items.Count == 0) return;
+                var definitions = await ReadAgentFilesAsync(items, token);
+                token.ThrowIfCancellationRequested();
+                if (!IsActive() || !CanChangeConnection) return;
+                ChangeAgentLibrary(profile, library => library.Import(definitions));
+                ShowLocalResults();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception error) when (IsAgentFileFailure(error) || error is ClientFailure or JsonException)
+            {
+                if (IsActive() && !token.IsCancellationRequested)
+                    SetStatusText(importStatus, error is ClientFailure failure ? failure.Message : L.Text("AgentImportFailed"));
+            }
+            finally
+            {
+                importing = null;
+                if (IsActive()) add.IsEnabled = CanEditAgents();
+            }
+        }
 
         void Update(bool resetScroll)
         {
-            add.IsEnabled = CanChangeConnection && _agentLibraryIssue is null;
+            add.IsEnabled = CanEditAgents();
             var source = SelectedFilter(tabs);
             var showLocal = source != "central";
             var hasDirectoryRoute = _edition.Routes.AgentDirectoryRoute != InferenceRoute.None;
@@ -247,7 +305,8 @@ public sealed partial class MainWindow
                     cards.Add(new(entry.Definition.Name, entry.Id, null, models, null, "", brand,
                         async () => await OpenAsync(entry, edit: false), IconOnlyDetails: true,
                         Edit: _agentLibraryIssue is null && CanChangeConnection ? async () => await OpenAsync(entry, edit: true) : null,
-                        LaunchControl: () => BuildAgentLaunchControl(entry, targets)));
+                        LaunchControl: () => BuildAgentLaunchControl(entry, targets),
+                        HeaderDelete: entry.IsLocal && _agentLibraryIssue is null && CanChangeConnection ? async () => await DeleteAsync(entry) : null));
                 }
             }
             if (showCentral && centralStatus.Text.Length == 0)
@@ -268,7 +327,14 @@ public sealed partial class MainWindow
 
         async Task OpenAsync(AppAgentEntry entry, bool edit)
         {
-            if (await ShowAgentDialogAsync(entry, edit: edit) && !_closed && _page == "agents") Update(resetScroll: false);
+            if (!IsActive() || importing is not null || (edit && !CanMutate())) return;
+            if (await ShowAgentDialogAsync(entry, edit: edit) && IsActive()) Update(resetScroll: false);
+        }
+
+        async Task DeleteAsync(AppAgentEntry entry)
+        {
+            if (!CanMutate() || !CanShowSettings || FindLocalAgent(entry.Key) is not { IsLocal: true } current) return;
+            if (await ConfirmDeleteLocalAgentAsync(current, profile, CanMutate) && IsActive()) Update(resetScroll: false);
         }
 
         void Arrange()
