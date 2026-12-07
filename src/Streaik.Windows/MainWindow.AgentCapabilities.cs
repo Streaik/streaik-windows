@@ -1,6 +1,6 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
 using static Streaik.Client.AgentFields;
@@ -12,7 +12,6 @@ public sealed partial class MainWindow
     private sealed partial class AgentForm
     {
         private readonly List<NavigationViewItem> _providerTabs = [];
-        private bool _attachingSkill;
 
         private IEnumerable<JsonObject> ToolItems() => (_data["tools"] as JsonArray)?.OfType<JsonObject>() ?? [];
         private IEnumerable<JsonObject> ToolsOfType(string type) => ToolItems().Where(tool => Text(tool["type"]) == type);
@@ -29,36 +28,36 @@ public sealed partial class MainWindow
 
         private void BuildModelContext(StackPanel panel)
         {
-            var capabilities = Group(panel, "Capabilities");
+            var elicitationPanel = Group(panel, "Elicitation");
             var client = _data["mcpClient"] as JsonObject ?? new();
             var cap = client["capabilities"] as JsonObject ?? new();
             var elicitation = cap["elicitation"] as JsonObject ?? new();
             var formSetting = elicitation["form"] as JsonObject ?? new();
-            var enabled = cap["elicitation"] is JsonObject;
-            var modes = new StackPanel { Spacing = 4 };
-            Toggle(capabilities, "Elicitation", enabled, value =>
+            var modes = Columns(elicitationPanel, 2);
+            AddColumn(modes, LabelToggle(L.Text("Form"), elicitation["form"] is JsonObject, value =>
             {
-                Set(cap, "elicitation", value ? elicitation : null);
+                Set(elicitation, "form", value ? formSetting : null);
+                SetChild(cap, "elicitation", elicitation);
                 SetChild(client, "capabilities", cap);
                 SetChild(_data, "mcpClient", client);
-                modes.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
-            });
-            Toggle(modes, "Form", elicitation["form"] is JsonObject, value => Set(elicitation, "form", value ? formSetting : null));
-            Toggle(modes, "URL", elicitation["url"] is JsonObject, change: null);
-            modes.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-            capabilities.Children.Add(modes);
+            }), 0);
+            AddColumn(modes, LabelToggle(L.Text("URL"), elicitation["url"] is JsonObject, change: null), 1);
+            if (_edit) _commit.Add(() => PruneEmptyElicitation(_data));
+
             var policy = client["policy"] as JsonObject ?? new();
             var policyPanel = Group(panel, "Policy");
+            Grid? row = null;
+            var index = 0;
             foreach (var (key, label) in new[] { ("openWorldHint", "OpenWorld"), ("destructiveHint", "Destructive"),
                 ("readOnlyHint", "ReadOnly"), ("idempotentHint", "Idempotent") })
             {
-                var initial = Flag(policy[key]);
-                Choice(policyPanel, label, FlagKey(initial), DefaultFlags(), value =>
+                if (index % 2 == 0) row = Columns(policyPanel, 2);
+                AddColumn(row!, LabelToggle(L.Text(label), Flag(policy[key]) == true, value =>
                 {
-                    Set(policy, key, ParseFlag(value));
+                    policy[key] = value;
                     SetChild(client, "policy", policy);
                     SetChild(_data, "mcpClient", client);
-                });
+                }), index++ % 2);
             }
 
             var servers = Group(panel, "Servers");
@@ -129,157 +128,44 @@ public sealed partial class MainWindow
             else Set(server, "allowed_tools", names);
         }
 
-        private void BuildSkills(StackPanel panel)
-        {
-            var saved = Group(panel, "AttachedSkills");
-            var rows = new StackPanel { Spacing = 8 };
-            var tool = ToolsOfType("skills").FirstOrDefault();
-            JsonObject EnsureTool() => tool ??= AddTool("skills");
-            Choice(saved, "Execution", Text(tool?["execution"]), ExecutionChoices(), value => Set(EnsureTool(), "execution", NonEmpty(value)));
-            saved.Children.Add(rows);
-            Refresh();
-            if (!_edit) return;
-            var local = Group(panel, "Local");
-            var central = Group(panel, "Central");
-            var profile = _window._edition.Profile;
-            var gateway = _window._edition.Gateway;
-            var localRows = new StackPanel { Spacing = 6 };
-            var centralRows = new StackPanel { Spacing = 6 };
-            local.Children.Add(localRows);
-            central.Children.Add(centralRows);
-            IReadOnlyList<LocalSkill>? localSkills = null;
-            ActionButton(local, "BrowseLocalSkills", async () =>
-            {
-                try
-                {
-                    localSkills ??= profile is null ? _window._guestSkills : await Task.Run(() => _window._state.ReadSkills(profile), _token);
-                    if (!Current()) return;
-                    localRows.Children.Clear();
-                    var choices = localSkills.ToDictionary(skill => skill.Id.ToString("N"));
-                    if (choices.Count == 0) { Empty(localRows, "NoLocalSkills"); return; }
-                    Choice(localRows, "ChooseSkill", "", [("", L.Text("ChooseSkill")), ..choices.Select(pair => (pair.Key, pair.Value.Current.Draft.Name))], key =>
-                    {
-                        if (choices.TryGetValue(key, out var skill)) AddLocalSkill(skill);
-                    });
-                }
-                catch (OperationCanceledException) when (_token.IsCancellationRequested) { }
-                catch (Exception error) when (error is ClientFailure or IOException or UnauthorizedAccessException)
-                { if (Current()) Error(Problem(error)); }
-            });
-
-            if (gateway is null) { Empty(central, "AgentSkillsRequireGateway"); return; }
-            var available = new Dictionary<string, CentralSkill>(StringComparer.Ordinal);
-            var cursors = new HashSet<string>(StringComparer.Ordinal);
-            string? cursor = null;
-            Button? browse = null;
-            browse = ActionButton(central, "BrowseCentralSkills", async () =>
-            {
-                browse!.IsEnabled = false;
-                try
-                {
-                    var page = await gateway.ListSkillsAsync(cursor, _token);
-                    if (!Current() || gateway != _window._edition.Gateway) return;
-                    foreach (var item in page.Skills)
-                        if (OpenAIShellSkills.TryCentralId(item.Id, out _, out _)) available[item.Id] = item;
-                    centralRows.Children.Clear();
-                    if (available.Count == 0) Empty(centralRows, "NoAgentSettings");
-                    else Choice(centralRows, "ChooseSkill", "", [("", L.Text("ChooseSkill")), ..available.Select(pair => (pair.Key, pair.Value.Name))], id =>
-                    {
-                        if (available.ContainsKey(id) && !SkillsList().Any(entry => Text(entry["skill_id"]) == id))
-                        {
-                            Append(new() { ["type"] = "skill_reference", ["skill_id"] = id, ["version"] = "latest" });
-                            Refresh();
-                        }
-                    });
-                    cursor = page.NextCursor;
-                    browse.Content = L.Text("LoadMore");
-                    browse.Visibility = cursor is not null && cursors.Add(cursor) ? Visibility.Visible : Visibility.Collapsed;
-                }
-                catch (OperationCanceledException) when (_token.IsCancellationRequested) { }
-                catch (Exception error) when (error is ClientFailure or IOException or HttpRequestException or JsonException or OperationCanceledException)
-                { if (Current()) Error(Problem(error)); }
-                finally { if (Current()) browse.IsEnabled = true; }
-            });
-
-            bool Current() => !_token.IsCancellationRequested && !_window._closed && _window._edition.Profile == profile;
-
-            async void AddLocalSkill(LocalSkill localSkill)
-            {
-                var skill = localSkill.Current.Draft;
-                if (_attachingSkill || SkillsList().Any(entry => Text(entry["name"]) == skill.Name)) return;
-                _attachingSkill = true;
-                Status(L.Text("AttachingAgentSkill"));
-                try
-                {
-                    var item = await Task.Run(() => OpenAIShellSkills.InlineLocalAsync(skill, _token), _token);
-                    if (!Current()) return;
-                    Append(item);
-                    Refresh();
-                    Status("");
-                }
-                catch (OperationCanceledException) when (_token.IsCancellationRequested) { }
-                catch (Exception error) when (error is ClientFailure or IOException or UnauthorizedAccessException)
-                { if (Current()) Error(Problem(error)); }
-                finally { _attachingSkill = false; }
-            }
-
-            IEnumerable<JsonObject> SkillsList() => (tool?["skills"] as JsonArray)?.OfType<JsonObject>() ?? [];
-
-            void Append(JsonObject item)
-            {
-                var target = EnsureTool();
-                if (target["skills"] is not JsonArray items) target["skills"] = items = new();
-                items.Add(item);
-            }
-
-            void Refresh()
-            {
-                rows.Children.Clear();
-                foreach (var entry in SkillsList())
-                {
-                    var type = Text(entry["type"]);
-                    var name = NonEmpty(Text(entry["name"])) ?? NonEmpty(Text(entry["skill_id"])) ?? type;
-                    var row = Group(rows, name, raw: true);
-                    Display(row, "Description", Text(entry["description"]));
-                    if (type == "skill_reference")
-                    {
-                        Choice(row, "Version", Text(entry["version"]), [("", L.Text("Default")), ("latest", L.Text("Latest"))],
-                            value => Set(entry, "version", NonEmpty(value)));
-                    }
-                    else Display(row, "Attachment", type == "inline" ? L.Text("Inline") : type);
-                    if (_edit) ActionButton(row, "Remove", () => { (entry.Parent as JsonArray)?.Remove(entry); Refresh(); });
-                }
-                if (rows.Children.Count == 0) Empty(rows, "NoAgentSkills");
-            }
-        }
-
         private void BuildTools(StackPanel panel)
         {
+            var models = _catalog.Where(model => model.Type == "decision").DistinctBy(model => model.Id)
+                .Select(model => (model.Id, ModelName(model))).ToArray();
             foreach (var (type, title) in new[] { ("tool_search", "ToolSearch"), ("resource_search", "ResourceSearch") })
             {
                 var tool = ToolsOfType(type).FirstOrDefault();
-                var group = Group(panel, title);
-                var controls = new StackPanel { Spacing = 8 };
-                Toggle(group, "Enabled", tool is not null, value =>
+                var row = Columns(panel, 3);
+                var execution = new StackPanel { MinWidth = 0 };
+                var model = new StackPanel { MinWidth = 0 };
+                AddColumn(row, LabelToggle(L.Text(title), tool is not null, value =>
                 {
                     if (value) tool ??= AddTool(type);
                     else { foreach (var existing in ToolsOfType(type).ToArray()) RemoveTool(existing); tool = null; }
                     RenderControls();
-                });
-                group.Children.Add(controls);
+                }), 0);
+                AddColumn(row, execution, 1);
+                AddColumn(row, model, 2);
                 RenderControls();
 
                 void RenderControls()
                 {
-                    controls.Children.Clear();
-                    if (tool is { } configured) Choice(controls, "Execution", Text(configured["execution"]), ExecutionChoices(),
-                        value => Set(configured, "execution", NonEmpty(value)));
+                    execution.Children.Clear();
+                    model.Children.Clear();
+                    if (!_edit && tool is null) return;
+                    Choice(execution, "Execution", Text(tool?["execution"]), ExecutionChoices(),
+                        value => { if (tool is { } configured) Set(configured, "execution", NonEmpty(value)); }, enabled: tool is not null);
+                    var savedModel = Text(tool?["model"]);
+                    var picker = Choice(model, "Model", savedModel, [("", L.Text("Default")), ..models],
+                        value => { if (tool is { } configured) Set(configured, "model", NonEmpty(value)); }, enabled: tool is not null);
+                    // Display a saved model missing from the decision catalog, but only offer decision models for new selections.
+                    if (savedModel.Length > 0 && !models.Any(item => item.Id == savedModel) && picker?.SelectedItem is ComboBoxItem unavailable)
+                        unavailable.IsEnabled = false;
                 }
             }
             if (!_edit)
                 foreach (var tool in ToolItems().Where(tool => Text(tool["type"]) is not ("tool_search" or "resource_search" or "mcp" or "skills" or "function" or "read_resource")))
                     Display(panel, "Tools", Text(tool["type"]));
-            else Empty(panel, "AgentToolRuntimeHint");
         }
 
         private void RefreshConfiguration() => BuildConfiguration(_sections[Configuration]);
@@ -380,6 +266,29 @@ public sealed partial class MainWindow
             var toggle = new ToggleSwitch { Header = L.Text(label), IsOn = value, IsEnabled = change is not null };
             if (change is not null) toggle.Toggled += (_, _) => change(toggle.IsOn);
             panel.Children.Add(toggle);
+        }
+
+        private ToggleSwitch LabelToggle(string label, bool value, Action<bool>? change, bool showHeader = true)
+        {
+            var toggle = new ToggleSwitch { Header = showHeader ? label : null, OnContent = null, OffContent = null,
+                MinWidth = 0, IsOn = value, IsEnabled = _edit && change is not null, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(toggle, label);
+            if (_edit && change is not null) toggle.Toggled += (_, _) => change(toggle.IsOn);
+            return toggle;
+        }
+
+        private static Grid Columns(StackPanel panel, int count)
+        {
+            var row = new Grid { ColumnSpacing = 12 };
+            for (var index = 0; index < count; index++) row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            panel.Children.Add(row);
+            return row;
+        }
+
+        private static void AddColumn(Grid row, FrameworkElement element, int index)
+        {
+            Grid.SetColumn(element, index);
+            row.Children.Add(element);
         }
 
         private static bool? Flag(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<bool>(out var flag) ? flag : null;

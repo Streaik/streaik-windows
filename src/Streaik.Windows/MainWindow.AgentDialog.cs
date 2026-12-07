@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -6,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
+using Windows.System;
 using static Streaik.Client.AgentFields;
 
 namespace Streaik.Windows;
@@ -27,12 +29,12 @@ public sealed partial class MainWindow
         var form = new AgentForm(this, entry, hosted, edit, lifetime.Token);
         var saved = false;
         var switchToEdit = false;
-        var task = ShowSettingsDialogAsync(edit ? L.Text(entry is null ? "CreateAgent" : "EditAgent") : entry?.Definition.Name ?? hosted?.Name ?? "",
+        var task = ShowSettingsDialogAsync(edit ? L.Text(entry is null ? "CreateAgent" : "AgentEditAction") : entry?.Definition.Name ?? hosted?.Name ?? "",
             form.View, 750, 540, dialog =>
             {
                 if (!edit && (entry is null || !CanChangeConnection || _agentLibraryIssue is not null)) return;
                 if (edit) dialog.CloseButtonText = L.Text("Cancel");
-                dialog.PrimaryButtonText = L.Text(edit ? "Save" : "Edit");
+                dialog.PrimaryButtonText = L.Text(edit ? "Save" : "AgentEditAction");
                 dialog.PrimaryButtonClick += (_, args) =>
                 {
                     if (_closed || !CanChangeConnection || profile != _edition.Profile)
@@ -193,7 +195,6 @@ public sealed partial class MainWindow
                 Display(panel, "Source", AgentSource(_entry));
             }
             Required("Name", "name", fallback: _hosted?.Name, editable: _entry?.IsLocal != false);
-            if (_edit && _entry is { IsLocal: false }) panel.Children.Add(BodyText(L.Text("BundledAgentEditHint")));
             if (_edit && _window._edition.Profile is null) panel.Children.Add(BodyText(L.Text("GuestAgentEditHint")));
             Required("Description", "description", lines: 2, fallback: _hosted?.Description);
             Required("Instructions", "instructions", lines: 5);
@@ -261,11 +262,81 @@ public sealed partial class MainWindow
                 .Select(route => (route.Path(), "/" + route.Path()));
             var transport = Text(_data["transport"]);
             Choice(panel, "Route", transport.TrimStart('/'), [("", L.Text("Default")), ..routes], value => Set(_data, "transport", NonEmpty(value)));
-            var tags = Group(panel, "Tags");
-            var saved = Strings(_data["tags"]);
-            if (saved.Length == 0) saved = _hosted?.Tags ?? [];
-            StringList(tags, "Tags", saved, values => _data["tags"] = ArrayOf(values));
+            BuildTags(Group(panel, "Tags"));
             BuildIcons(Group(panel, "Icons"));
+        }
+
+        private void BuildTags(StackPanel panel)
+        {
+            var tags = Strings(_data["tags"]).ToList();
+            if (tags.Count == 0 && _hosted is not null) tags.AddRange(_hosted.Tags);
+            var chips = new ObservableCollection<FrameworkElement>();
+            var list = new ItemsRepeater
+            {
+                ItemsSource = chips,
+                Layout = new LinedFlowLayout { LineHeight = 34, LineSpacing = 6, MinItemSpacing = 6 }
+            };
+            panel.Children.Add(list);
+            var input = Input("AgentTag", "", 1);
+            input.Header = null;
+            input.PlaceholderText = L.Text("AgentTag");
+            var add = new Button { Content = L.Text("AddAgentTag"), IsEnabled = false, VerticalAlignment = VerticalAlignment.Center };
+            foreach (var tag in tags) chips.Add(Chip(tag));
+            if (!_edit) { if (tags.Count == 0) Empty(panel, "NoAgentSettings"); return; }
+
+            var addRow = new Grid { ColumnSpacing = 8 };
+            addRow.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            addRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            addRow.Children.Add(input);
+            Grid.SetColumn(add, 1);
+            addRow.Children.Add(add);
+            panel.Children.Add(addRow);
+            add.Click += (_, _) => AddTag();
+            input.TextChanged += (_, _) => add.IsEnabled = CanAdd();
+            input.KeyDown += (_, args) =>
+            {
+                if (args.Key != VirtualKey.Enter) return;
+                args.Handled = true;
+                AddTag();
+            };
+
+            bool CanAdd() => input.Text.Trim() is { Length: > 0 } tag && !tags.Contains(tag, StringComparer.OrdinalIgnoreCase);
+
+            void AddTag()
+            {
+                if (!CanAdd()) return;
+                var tag = input.Text.Trim();
+                tags.Add(tag);
+                chips.Add(Chip(tag));
+                _data["tags"] = ArrayOf(tags);
+                input.Text = "";
+                input.Focus(FocusState.Programmatic);
+            }
+
+            FrameworkElement Chip(string tag)
+            {
+                var text = new TextBlock { Text = tag, MaxWidth = 240, TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center };
+                if (!_edit) return new Border { Child = text, Padding = new(8, 4, 8, 4) };
+                var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                content.Children.Add(text);
+                content.Children.Add(new TextBlock { Text = "×", VerticalAlignment = VerticalAlignment.Center });
+                var chip = new Button { Content = content, Padding = new(10, 4, 8, 4), CornerRadius = new(16) };
+                var removeLabel = L.Text("Remove", tag);
+                AutomationProperties.SetName(chip, removeLabel);
+                ToolTipService.SetToolTip(chip, removeLabel);
+                chip.Click += (_, _) =>
+                {
+                    var index = chips.IndexOf(chip);
+                    if (index < 0) return;
+                    input.Focus(FocusState.Programmatic);
+                    chips.RemoveAt(index);
+                    tags.RemoveAt(index);
+                    _data["tags"] = ArrayOf(tags);
+                    add.IsEnabled = CanAdd();
+                };
+                return chip;
+            }
         }
 
         private void BuildIcons(StackPanel panel)
@@ -413,16 +484,18 @@ public sealed partial class MainWindow
             return box;
         }
 
-        private void Choice(StackPanel panel, string label, string value, (string Key, string Label)[] choices, Action<string> change)
+        private ComboBox? Choice(StackPanel panel, string label, string value, (string Key, string Label)[] choices,
+            Action<string> change, bool enabled = true)
         {
-            if (!_edit) { Display(panel, label, choices.FirstOrDefault(item => item.Key == value).Label ?? value); return; }
-            var box = new ComboBox { Header = L.Text(label), HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
+            if (!_edit) { Display(panel, label, choices.FirstOrDefault(item => item.Key == value).Label ?? value); return null; }
+            var box = new ComboBox { Header = L.Text(label), HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0, IsEnabled = enabled };
             AutomationProperties.SetName(box, L.Text(label));
             if (!choices.Any(item => item.Key == value)) choices = [..choices, (value, value)];
             foreach (var choice in choices) box.Items.Add(new ComboBoxItem { Content = choice.Label, Tag = choice.Key });
             box.SelectedIndex = Array.FindIndex(choices, item => item.Key == value);
             box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem { Tag: string selected }) change(selected); };
             panel.Children.Add(box);
+            return box;
         }
 
         private static void Display(StackPanel panel, string label, string value)

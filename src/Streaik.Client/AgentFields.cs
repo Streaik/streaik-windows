@@ -41,6 +41,15 @@ public static class AgentFields
         else data[key] = value;
     }
 
+    public static void PruneEmptyElicitation(JsonObject data)
+    {
+        if (data["mcpClient"] is not JsonObject client || client["capabilities"] is not JsonObject capabilities
+            || capabilities["elicitation"] is JsonObject elicitation && (elicitation["form"] is JsonObject || elicitation["url"] is JsonObject)
+            || !capabilities.Remove("elicitation")) return;
+        if (capabilities.Count == 0) client.Remove("capabilities");
+        if (client.Count == 0) data.Remove("mcpClient");
+    }
+
     public static AppAgentDefinition ToDefinition(JsonObject data) => data.Deserialize<AppAgentDefinition>(ChatWire.Json)
         ?? throw new JsonException("Invalid agent definition.");
 }

@@ -388,10 +388,13 @@ try
         {"name":"Local fixture","description":"Local description","instructions":"Initial instructions",
          "model":{"id":"fixture/chat","providerMetadata":{"legacy":true}},
          "models":[{"id":"fixture/chat","providerMetadata":{"future_option":123}},{"id":"fixture/other"}],
-         "speech":{"future_speech":{"mode":"fixture"}},"tools":[{"type":"future_tool","config":{"key":42}}]}
+         "speech":{"future_speech":{"mode":"fixture"}},"tags":["release notes","new"],
+         "mcpClient":{"capabilities":{"elicitation":{},"otherCapability":{}},"policy":{"readOnlyHint":true}},
+         "tools":[{"type":"future_tool","config":{"key":42}},{"type":"tool_search","execution":"client","model":"fixture/decision"},{"type":"resource_search"}]}
         """)!.AsObject();
     var edited = AgentFields.Read(AgentFields.ToDefinition(original));
     edited["instructions"] = "Edited instructions";
+    AgentFields.PruneEmptyElicitation(edited);
     AgentFields.SetModels(edited, AgentFields.Models(edited).Reverse().ToArray());
     var local = state.ChangeAgentLibrary("BYOK", library => library.Save(custom, null, AgentFields.ToDefinition(edited)))
         .Apply(custom).Defaults.Single(agent => agent.IsLocal);
@@ -407,8 +410,21 @@ try
         && savedLocal.Definition.ConfiguredModels.Select(model => model.Id).SequenceEqual(["fixture/other", "fixture/chat"])
         && JsonNode.DeepEquals(savedData["model"], original["model"])
         && JsonNode.DeepEquals(savedData["models"]?[1], original["models"]?[0])
+        && AgentFields.Tags(savedLocal.Definition).SequenceEqual(["release notes", "new"])
+        && JsonNode.DeepEquals(savedData["mcpClient"], JsonNode.Parse("""{"capabilities":{"otherCapability":{}},"policy":{"readOnlyHint":true}}"""))
         && JsonNode.DeepEquals(savedData["speech"], original["speech"]) && JsonNode.DeepEquals(savedData["tools"], original["tools"]),
-        "Restart, role selection, and model reordering must preserve local identity and unedited wire fields.");
+        "Restart must preserve agent identity, tags, search settings, and unrelated fields, without re-advertising empty elicitation.");
+    foreach (var mode in new[] { "form", "url" })
+    {
+        var elicitation = new JsonObject { [mode] = new JsonObject() };
+        var capabilities = new JsonObject { ["elicitation"] = elicitation };
+        var data = new JsonObject { ["mcpClient"] = new JsonObject { ["capabilities"] = capabilities } };
+        AgentFields.PruneEmptyElicitation(data);
+        Check(capabilities["elicitation"] == elicitation, $"Elicitation with {mode} must be preserved.");
+        elicitation.Remove(mode);
+        AgentFields.PruneEmptyElicitation(data);
+        Check(data.Count == 0, "Removing the last elicitation mode must also remove empty parent objects.");
+    }
     var overridden = effective.Resolve(AppAgentRole.Welcome, new Dictionary<string, AppAgentChoice>())!;
     Check(overridden.IsOverride && overridden.Key == customWelcome.Key && overridden.Definition.Name == customWelcome.Definition.Name
         && overridden.Definition.Instructions == "Local override" && bundled.Local.Count == 1 && restarted.ReadAgentLibrary("other").Local.Count == 0,

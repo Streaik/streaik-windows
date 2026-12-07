@@ -5,8 +5,13 @@ using Streaik.Tools;
 
 namespace Streaik.Client;
 
+public sealed record AgentSkillOrigin(string Id, string? Version);
+
 public static class OpenAIShellSkills
 {
+    private const string OriginKey = "streaik-agent-skill-id", VersionKey = "streaik-agent-skill-version";
+    public const string Latest = "latest";
+
     public static bool TryCentralId(string id, out string provider, out string skill)
     {
         var parts = id.Split('/', 3);
@@ -18,6 +23,34 @@ public static class OpenAIShellSkills
     }
 
     public static JsonObject Reference(string id) => new() { ["type"] = "skill_reference", ["skill_id"] = id };
+
+    public static Task<JsonObject> InlineAgentAsync(SkillDraft draft, AgentSkillOrigin origin, CancellationToken ct)
+    {
+        var metadata = draft.Metadata is null ? new(StringComparer.Ordinal) : new Dictionary<string, string>(draft.Metadata, StringComparer.Ordinal);
+        metadata[OriginKey] = origin.Id;
+        if (origin.Version is { Length: > 0 } version) metadata[VersionKey] = version;
+        else metadata.Remove(VersionKey);
+        return InlineLocalAsync(draft with { Metadata = metadata }, ct);
+    }
+
+    public static async Task<AgentSkillOrigin?> EmbeddedAgentOriginAsync(JsonObject entry, CancellationToken ct)
+    {
+        if (AgentFields.Text(entry["type"]) != "inline" || entry["source"] is not JsonObject source
+            || AgentFields.Text(source["type"]) != "base64" || AgentFields.Text(source["media_type"]) != "application/zip"
+            || AgentFields.Text(source["data"]) is not { Length: > 0 } data
+            || data.Length > (LocalSkills.BundleLimit + 2) / 3 * 4) return null;
+        try
+        {
+            using var archive = new MemoryStream(Convert.FromBase64String(data));
+            var bundle = await SkillImport.ReadAsync(archive, "skill.zip", LocalSkills.BundleLimit, ct);
+            if (bundle.Drafts is [var draft] && draft.Metadata is { } metadata && metadata.TryGetValue(OriginKey, out var id)
+                && (id.StartsWith("local:", StringComparison.Ordinal) || TryCentralId(id, out _, out _)))
+                return new(id, metadata.GetValueOrDefault(VersionKey));
+        }
+        catch (Exception error) when (error is FormatException or ClientFailure or IOException)
+        { /* A legacy or unreadable attachment can still be displayed and removed. */ }
+        return null;
+    }
 
     public static async Task<JsonObject> InlineLocalAsync(SkillDraft draft, CancellationToken ct)
     {

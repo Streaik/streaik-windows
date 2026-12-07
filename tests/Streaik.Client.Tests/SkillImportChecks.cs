@@ -144,6 +144,22 @@ internal static class SkillImportChecks
         await RejectAsync(() => api.ReadSkillManifestAsync("openai/skill_123", "../content", token));
         Require(requests.Count == 5, "An invalid skill version reached the gateway.");
 
+        const string id = "openai/skill_123";
+        var embedded = await api.EmbedAgentSkillAsync(id, OpenAIShellSkills.Latest, null, token);
+        Require(requests.Skip(5).SequenceEqual([rootPath + "/versions?limit=50", rootPath + "/versions/2/content"]),
+            "Embedding the latest skill must fetch a concrete version.");
+        Require(await OpenAIShellSkills.EmbeddedAgentOriginAsync(embedded, token) == new AgentSkillOrigin(id, OpenAIShellSkills.Latest),
+            "The portable attachment must retain its linked skill ID and logical version after embedding.");
+        Require(embedded["skill_id"] is null && embedded["version"] is null,
+            "Skill provenance must not change the portable agent tool schema.");
+        var defaultAttachment = await api.EmbedAgentSkillAsync(id, null, null, token);
+        Require(requests[^1] == rootPath + "/content"
+            && await OpenAIShellSkills.EmbeddedAgentOriginAsync(defaultAttachment, token) == new AgentSkillOrigin(id, null),
+            "Embedding the default skill must leave its version unset.");
+        defaultAttachment["source"]!["data"] = "not base64";
+        Require(await OpenAIShellSkills.EmbeddedAgentOriginAsync(defaultAttachment, token) is null,
+            "Unreadable embedded attachments must be handled as legacy rows.");
+
         ByteArrayContent ZipResponse(HttpRequestMessage request)
         {
             Require(request.Headers.Accept.Any(value => value.MediaType == "application/zip"), "The client did not request a ZIP preview.");

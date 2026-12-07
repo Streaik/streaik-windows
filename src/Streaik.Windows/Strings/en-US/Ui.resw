@@ -1606,6 +1606,13 @@
   <data name="AddIcon" xml:space="preserve"><value>Add icon</value></data>
   <data name="AddModel" xml:space="preserve"><value>Add model</value></data>
   <data name="AddServer" xml:space="preserve"><value>Add server</value></data>
+  <data name="AddAgentTag" xml:space="preserve"><value>Add tag</value></data>
+  <data name="AgentTag" xml:space="preserve"><value>New tag</value></data>
+  <data name="AgentSkillLink" xml:space="preserve"><value>Link</value></data>
+  <data name="AgentSkillEmbed" xml:space="preserve"><value>Embed</value></data>
+  <data name="AgentSkillsLoading" xml:space="preserve"><value>Loading skills…</value></data>
+  <data name="AgentSkillsUnsupported" xml:space="preserve"><value>The saved skill attachments use an unsupported format and will not be changed.</value></data>
+  <data name="NoAvailableAgentSkills" xml:space="preserve"><value>No skills available.</value></data>
   <data name="AgentAudioFormatInvalid" xml:space="preserve"><value>Enter an audio MIME type, such as audio/mpeg.</value></data>
   <data name="AgentAudioFormatRequired" xml:space="preserve"><value>Set an audio format before specifying a sample rate.</value></data>
   <data name="AgentDetailsTab" xml:space="preserve"><value>Details</value></data>
@@ -1638,7 +1645,7 @@
   <data name="Configuration" xml:space="preserve"><value>Configuration</value></data>
   <data name="CreateAgent" xml:space="preserve"><value>Create agent</value></data>
   <data name="Created" xml:space="preserve"><value>Created</value></data>
-  <data name="EditAgent" xml:space="preserve"><value>Edit agent</value></data>
+  <data name="AgentEditAction" xml:space="preserve"><value>Edit</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Elicitation</value></data>
   <data name="EmbeddedIcon" xml:space="preserve"><value>Embedded icon</value></data>
   <data name="Enabled" xml:space="preserve"><value>Enabled</value></data>

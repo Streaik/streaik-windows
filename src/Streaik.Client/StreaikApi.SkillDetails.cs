@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Streaik.Client;
 
@@ -39,6 +40,16 @@ public sealed partial class StreaikApi
         var result = await Task.Run(() => SkillImport.ReadAsync(archive, "skill.zip", LocalSkills.BundleLimit, token), token);
         if (result.Drafts is not [var skill]) throw new ClientFailure("Expected one skill in the provider ZIP.");
         return skill;
+    }
+
+    public async Task<JsonObject> EmbedAgentSkillAsync(string id, string? version, string? latestVersion, CancellationToken token)
+    {
+        var concrete = version;
+        if (concrete == OpenAIShellSkills.Latest)
+            concrete = latestVersion is { Length: > 0 } && latestVersion != OpenAIShellSkills.Latest ? latestVersion
+                : (await ListSkillVersionsAsync(id, null, token)).Versions.FirstOrDefault()?.Version;
+        var draft = await ReadSkillManifestAsync(id, concrete, token);
+        return await Task.Run(() => OpenAIShellSkills.InlineAgentAsync(draft, new(id, version), token), token);
     }
 
     private async Task DownloadSkillArchiveAsync(string id, string? version, MemoryStream archive, CancellationToken token)

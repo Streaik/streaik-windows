@@ -1342,6 +1342,13 @@
   <data name="AddIcon" xml:space="preserve"><value>Pictogram toevoegen</value></data>
   <data name="AddModel" xml:space="preserve"><value>Model toevoegen</value></data>
   <data name="AddServer" xml:space="preserve"><value>Server toevoegen</value></data>
+  <data name="AddAgentTag" xml:space="preserve"><value>Tag toevoegen</value></data>
+  <data name="AgentTag" xml:space="preserve"><value>Nieuwe tag</value></data>
+  <data name="AgentSkillLink" xml:space="preserve"><value>Koppelen</value></data>
+  <data name="AgentSkillEmbed" xml:space="preserve"><value>Insluiten</value></data>
+  <data name="AgentSkillsLoading" xml:space="preserve"><value>Skills laden…</value></data>
+  <data name="AgentSkillsUnsupported" xml:space="preserve"><value>De gekoppelde skills hebben een niet-ondersteunde indeling en worden niet gewijzigd.</value></data>
+  <data name="NoAvailableAgentSkills" xml:space="preserve"><value>Geen skills beschikbaar.</value></data>
   <data name="AgentAudioFormatInvalid" xml:space="preserve"><value>Voer een audio-MIME-type in, bijvoorbeeld audio/mpeg.</value></data>
   <data name="AgentAudioFormatRequired" xml:space="preserve"><value>Stel een audio-indeling in voordat je een samplefrequentie opgeeft.</value></data>
   <data name="AgentDetailsTab" xml:space="preserve"><value>Details</value></data>
@@ -1374,7 +1381,7 @@
   <data name="Configuration" xml:space="preserve"><value>Configuratie</value></data>
   <data name="CreateAgent" xml:space="preserve"><value>Agent maken</value></data>
   <data name="Created" xml:space="preserve"><value>Aangemaakt</value></data>
-  <data name="EditAgent" xml:space="preserve"><value>Agent bewerken</value></data>
+  <data name="AgentEditAction" xml:space="preserve"><value>Bewerken</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Elicitation</value></data>
   <data name="EmbeddedIcon" xml:space="preserve"><value>Ingesloten pictogram</value></data>
   <data name="Enabled" xml:space="preserve"><value>Ingeschakeld</value></data>
