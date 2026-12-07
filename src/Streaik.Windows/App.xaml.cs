@@ -7,8 +7,12 @@ namespace Streaik.Windows;
 public partial class App : Application
 {
     internal static readonly string ExecutableName = typeof(App).Assembly.GetName().Name!;
-    internal static readonly string DisplayName = typeof(App).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-        .FirstOrDefault(a => a.Key == "StreaikDisplayName")?.Value ?? "Streaik";
+    internal static readonly string DisplayName = ReadMetadata("StreaikDisplayName") ?? "Streaik";
+    internal static readonly string? BuildStamp = ReadMetadata("StreaikBuildStamp");
+
+    private static string? ReadMetadata(string key) => typeof(App).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .FirstOrDefault(attribute => attribute.Key == key)?.Value;
+
     internal static AppAgentCatalog LoadAppAgents()
     {
         using var stream = typeof(App).Assembly.GetManifestResourceStream("Streaik.AppAgents.json");

@@ -146,12 +146,23 @@ public sealed partial class MainWindow
         EnableChatFileDrop(_dock);
         _chatBody.Children.Add(_dock);
 
+        var footer = new Grid { Margin = new(16, 0, 16, 8), ColumnSpacing = 8 };
+        footer.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var disclaimer = new TextBlock { TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center,
-            TextAlignment = TextAlignment.Center, Margin = new(16, 0, 16, 8) }
+            TextAlignment = TextAlignment.Center }
             .Localize(TextBlock.TextProperty, "CanMakeMistakesCheckImportantInformation", App.DisplayName);
         disclaimer.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
-        Grid.SetRow(disclaimer, 2);
-        _chat.Children.Add(disclaimer);
+        footer.Children.Add(disclaimer);
+        if (App.BuildStamp is { Length: > 0 } stamp)
+        {
+            var version = new TextBlock { Text = stamp, VerticalAlignment = VerticalAlignment.Bottom,
+                Style = (Style)Application.Current.Resources["ChatTimestampStyle"] };
+            Grid.SetColumn(version, 1);
+            footer.Children.Add(version);
+        }
+        Grid.SetRow(footer, 2);
+        _chat.Children.Add(footer);
         InitializeMessageTimeRefresh();
         RenderTurns();
     }

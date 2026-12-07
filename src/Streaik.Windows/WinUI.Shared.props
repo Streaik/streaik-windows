@@ -67,6 +67,16 @@
     <PackageReference Include="Microsoft.Identity.Client" Version="4.93.0" />
   </ItemGroup>
   <Import Project="Byok.Endpoints.targets" Condition="('$(StreaikEdition)' == 'Byok' or '$(StreaikEdition)' == 'LiteByok') and '$(StreaikIncludeShell)' == 'true'" />
+  <Target Name="StampStreaikBuild" BeforeTargets="GetAssemblyAttributes"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(StreaikIncludeShell)' == 'true'">
+    <PropertyGroup>
+      <!-- The universal sortable format is culture-invariant: yyyy-MM-dd HH:mm:ssZ. -->
+      <_StreaikBuildUtc>$([System.DateTime]::UtcNow.ToString('u'))</_StreaikBuildUtc>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="StreaikBuildStamp" Value="$(_StreaikBuildUtc.Substring(2, 8).Replace('-', '')).$(_StreaikBuildUtc.Substring(11, 5).Replace(':', ''))" />
+    </ItemGroup>
+  </Target>
   <Target Name="ValidateEdition" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(StreaikEdition)' != 'Byok' and '$(StreaikEdition)' != 'LiteByok' and '$(StreaikEdition)' != 'Entra'" Text="Unsupported Streaik edition." />
     <Error Condition="'$(StreaikEdition)' == 'Entra' and ('$(StreaikGatewayUrl)' != '' or '$(StreaikAgentBackendUrl)' != '')" Text="StreaikGatewayUrl and StreaikAgentBackendUrl apply only to LiteByok and Byok. Entra endpoints belong in entra.json." />
