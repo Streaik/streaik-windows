@@ -16,6 +16,7 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
     <EnableDefaultItems>false</EnableDefaultItems>
     <StreaikIncludeShell Condition="'$(StreaikIncludeShell)' == ''">true</StreaikIncludeShell>

@@ -21,15 +21,15 @@ public sealed partial class MainWindow
     private string? _transcriptionError, _transcriptionPreview;
     private Action? _refreshTranscriptionPage, _renderTranscriptionFiles, _renderTranscriptions;
 
-    private IEnumerable<CatalogItem> TranscriptionModels => _models.Where(model => _transcriptionSettings.Route.SupportsFile(model));
+    private IEnumerable<CatalogItem> TranscriptionModels => _models.Where(model => _transcriptionSettings.Route.SupportsFile(model) || model.SupportsRealtime());
     private bool CanEditTranscriptions => !_closed && _page == "transcriptions" && !_connecting && _transcriptionRun is null && !_pickingTranscriptionFiles;
     private bool CurrentTranscriptionsPage(int version) => !_closed && _page == "transcriptions" && _transcriptionsPageVersion == version;
 
     private CatalogItem? TranscriptionChoice()
     {
-        var selection = _transcriptionSettings.Model;
-        return selection is not null ? TranscriptionModels.FirstOrDefault(model => model.Id == selection)
-            : ProviderFilters.VisibleChoices(ModelProviderType.Transcription, TranscriptionModels, []).FirstOrDefault();
+        if (_transcriptionSettings.Model is { } selection) return TranscriptionModels.FirstOrDefault(model => model.Id == selection);
+        var choices = ProviderFilters.VisibleChoices(ModelProviderType.Transcription, TranscriptionModels, []);
+        return choices.FirstOrDefault(model => _transcriptionSettings.Route.SupportsFile(model)) ?? choices.FirstOrDefault();
     }
 
     private void ResetTranscriptionsForProfile()
@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         _transcriptionsPageVersion++;
         _transcriptionRun?.Cancel();
         _pickingTranscriptionFiles = false;
-        _transcriptionPreview = null;
+        _transcriptionPreview = _realtimePreview = null;
         _refreshTranscriptionPage = _renderTranscriptionFiles = _renderTranscriptions = null;
     }
 
@@ -127,7 +127,7 @@ public sealed partial class MainWindow
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
         var dictate = IconButton(L.Ref("Dictate"), Icon.Mic);
         var realtime = IconButton(L.Ref("TranscriptionRealtime"), Icon.Timer);
-        dictate.IsEnabled = realtime.IsEnabled = false;
+        dictate.IsEnabled = false;
         var send = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await RunTranscriptionAsync());
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         var stop = IconButton(L.Ref("StopTranscription"), Icon.Stop);
@@ -155,8 +155,10 @@ public sealed partial class MainWindow
         completed.Children.Add(search);
         completed.Children.Add(cards);
         var tabs = SectionNavigation(L.Text("Transcriptions"));
+        var realtimePreview = BodyText("");
+        realtimePreview.IsTextSelectionEnabled = true;
         AddSection(tabs, L.Text("CompletedTranscriptions"), completed);
-        AddSection(tabs, L.Text("TranscriptionRealtime"), new Grid());
+        AddSection(tabs, L.Text("TranscriptionRealtime"), realtimePreview);
         panel.Children.Add(tabs);
         panel.Children.Add(SectionContent(tabs));
         Place(page, CenterColumn(new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled,
@@ -170,7 +172,8 @@ public sealed partial class MainWindow
             if (count != columns) { columns = count; ArrangeCards(); }
         };
         search.TextChanged += (_, _) => RenderCards();
-        stop.Click += (_, _) => { _transcriptionRun?.Cancel(); Update(); };
+        realtime.Click += async (_, _) => await RunRealtimeTranscriptionAsync(version, () => tabs.SelectedItem = tabs.MenuItems[1]);
+        stop.Click += (_, _) => { (_realtimeStop ?? _transcriptionRun)?.Cancel(); Update(); };
         picker.Flyout = ChatPicker(L.Text("SearchTranscriptionModels"), () => TranscriptionModels, () => false,
             () => TranscriptionChoice() is { } choice ? [choice.Id] : [], (_, added, _) =>
             {
@@ -205,25 +208,30 @@ public sealed partial class MainWindow
             var choice = TranscriptionChoice();
             var available = _edition.Gateway is not null;
             var running = _transcriptionRun is not null;
+            var supportsFile = choice is not null && _transcriptionSettings.Route.SupportsFile(choice);
             modelCaption.Text = choice is null ? L.Text("SelectTranscriptionModel") : ModelPickerPresentation.Label(choice);
-            ToolTipService.SetToolTip(picker, $"{modelCaption.Text}\n/{_transcriptionSettings.Route.Path()}");
+            ToolTipService.SetToolTip(picker, choice?.SupportsRealtime() == true && !supportsFile
+                ? modelCaption.Text : $"{modelCaption.Text}\n/{_transcriptionSettings.Route.Path()}");
             picker.IsEnabled = CanChangeConnection && CanEditTranscriptions && available && TranscriptionModels.Any();
             clear.IsEnabled = picker.IsEnabled;
             clear.Visibility = choice is null ? Visibility.Collapsed : Visibility.Visible;
             add.IsEnabled = CanEditTranscriptions;
             foreach (var button in removeButtons) button.IsEnabled = CanEditTranscriptions;
             settings.IsEnabled = CanEditTranscriptions && choice?.Id.StartsWith("openai/", StringComparison.Ordinal) == true;
-            send.IsEnabled = CanChangeConnection && CanEditTranscriptions && available && choice is not null && !_loadingTranscriptions
+            realtime.IsEnabled = CanStartRealtimeTranscription(choice);
+            send.IsEnabled = CanChangeConnection && CanEditTranscriptions && available && supportsFile && !_loadingTranscriptions
                 && _transcriptionLibrary is not null && _transcriptionFiles.Count > 0;
             send.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
             stop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-            stop.IsEnabled = _transcriptionRun is { IsCancellationRequested: false };
+            stop.IsEnabled = _transcriptionRun is { IsCancellationRequested: false } && _realtimeStop?.IsCancellationRequested != true;
             busy.IsActive = running || _loadingTranscriptions;
             busy.Visibility = busy.IsActive ? Visibility.Visible : Visibility.Collapsed;
             error.Message = _transcriptionError ?? "";
             error.IsOpen = _transcriptionError is not null;
             preview.Text = _transcriptionPreview ?? "";
             preview.Visibility = preview.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            realtimePreview.Text = _realtimePreview ?? "";
+            realtimePreview.Visibility = realtimePreview.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void RenderFiles()
@@ -327,7 +335,8 @@ public sealed partial class MainWindow
     private async Task RunTranscriptionAsync()
     {
         if (!CanEditTranscriptions || !CanChangeConnection || _loadingTranscriptions || _transcriptionLibrary is not { } library
-            || _edition.Gateway is not { } gateway || TranscriptionChoice() is not { } model || _transcriptionFiles.Count == 0) return;
+            || _edition.Gateway is not { } gateway || TranscriptionChoice() is not { } model || _transcriptionFiles.Count == 0
+            || !_transcriptionSettings.Route.SupportsFile(model)) return;
         var settings = _transcriptionSettings;
         var version = _transcriptionsPageVersion;
         using var run = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);

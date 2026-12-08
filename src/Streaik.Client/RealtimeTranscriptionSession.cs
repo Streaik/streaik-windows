@@ -1,0 +1,272 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using static Streaik.Client.RealtimeTranscriptionRequest;
+
+namespace Streaik.Client;
+
+public interface IPcmAudioSource
+{
+    /// <summary>Starts mono, signed 16-bit little-endian PCM capture at the requested rate.</summary>
+    ValueTask<IPcmAudioCapture> StartAsync(int sampleRate, CancellationToken cancellationToken);
+}
+
+public interface IPcmAudioCapture : IAsyncDisposable
+{
+    /// <summary>Stops collecting new audio, allowing the reader to drain any already captured PCM.</summary>
+    void Stop();
+    IAsyncEnumerable<ReadOnlyMemory<byte>> ReadAsync(CancellationToken cancellationToken);
+}
+
+public sealed record RealtimeTranscriptionUpdate(Transcript Confirmed, string Partial);
+
+internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTranscriptionRequest request)
+{
+    private const int OpenAIMinimumBytes = 4800; // 100 ms of 24 kHz mono PCM16
+    private const int MaxMessage = 4_000_000;
+    private const int MaxTranscript = 2_000_000;
+    private readonly byte[] receiveBuffer = new byte[8192];
+    private readonly StringBuilder confirmed = new();
+    private readonly StringBuilder partial = new();
+    private string? committedOpenAIItem;
+    private string? completedOpenAIItem;
+    private int ending;
+    private bool Ending => Volatile.Read(ref ending) != 0;
+    private bool IsOpenAI => request.Provider == "openai";
+    private bool IsGoogle => request.Provider == "google";
+
+    internal async Task<Transcript> RunAsync(IPcmAudioSource source, CancellationToken stop, CancellationToken cancellationToken,
+        CancellationToken startup, IProgress<RealtimeTranscriptionUpdate>? preview = null, Action? onListening = null)
+    {
+        await ConfigureAsync(startup).ConfigureAwait(false);
+        var capture = await source.StartAsync(IsOpenAI ? 24000 : 16000, startup).ConfigureAwait(false);
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var onStop = stop.Register(() => run.CancelAfter(TimeSpan.FromSeconds(15)));
+        var receive = ReceiveAsync(preview, run.Token);
+        var send = SendAudioAsync(capture, stop, run.Token, onListening);
+        try
+        {
+            if (await Task.WhenAny(receive, send).ConfigureAwait(false) == receive) await receive.ConfigureAwait(false);
+            if (await send.ConfigureAwait(false))
+            {
+                if (IsGoogle)
+                {
+                    // Google finals can arrive independently from turnComplete. Give the final tail time to arrive.
+                    try { await receive.WaitAsync(TimeSpan.FromMilliseconds(2500), run.Token).ConfigureAwait(false); }
+                    catch (TimeoutException)
+                    {
+                        await run.CancelAsync().ConfigureAwait(false);
+                        await receive.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    }
+                    if (partial.Length > 0) throw new ClientFailure("Google did not finish the last microphone segment.");
+                }
+                else await receive.ConfigureAwait(false);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            return Snapshot();
+        }
+        finally
+        {
+            if (!receive.IsCompleted || !send.IsCompleted)
+            {
+                await run.CancelAsync().ConfigureAwait(false);
+                socket.Abort();
+            }
+            // Observe the other pump without replacing the original failure.
+            await Task.WhenAll(send, receive).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    private async Task ConfigureAsync(CancellationToken token)
+    {
+        if (IsOpenAI) return; // The ephemeral secret already binds the transcription session configuration.
+        if (IsGoogle)
+        {
+            await SendAsync(new() { ["setup"] = request.GoogleSetup() }, token).ConfigureAwait(false);
+            while (true)
+            {
+                using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
+                CheckError(packet.RootElement);
+                if (Field(packet.RootElement, "setupComplete").ValueKind == JsonValueKind.Object) return;
+            }
+        }
+
+        var created = false;
+        while (true)
+        {
+            using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
+            var root = packet.RootElement;
+            CheckError(root);
+            if (!created && ReadString(root, "type") == "session.created")
+            {
+                created = true;
+                await SendAsync(request.MistralUpdate(), token).ConfigureAwait(false);
+            }
+            else if (created && ReadString(root, "type") == "session.updated")
+            {
+                var session = Field(root, "session");
+                var format = Field(session, "audio_format");
+                if (ReadString(format, "encoding") != "pcm_s16le" || !EqualsInt(format, "sample_rate", 16000)
+                    || !EqualsInt(session, "target_streaming_delay_ms", 480))
+                    throw new ClientFailure("Mistral returned incompatible microphone settings.");
+                return;
+            }
+        }
+    }
+
+    private async Task<bool> SendAudioAsync(IPcmAudioCapture capture, CancellationToken stop, CancellationToken token, Action? onListening)
+    {
+        var sent = 0;
+        await using (capture.ConfigureAwait(false))
+        using (stop.Register(capture.Stop))
+        using (token.Register(capture.Stop))
+        {
+            token.ThrowIfCancellationRequested();
+            if (!stop.IsCancellationRequested) onListening?.Invoke();
+            await foreach (var frame in capture.ReadAsync(token).WithCancellation(token).ConfigureAwait(false))
+            {
+                if (frame.IsEmpty) continue;
+                if (frame.Length % 2 != 0 || frame.Length > 128_000) throw new ClientFailure("The microphone returned an invalid audio frame.");
+                await SendFrameAsync(frame, token).ConfigureAwait(false);
+                sent = Math.Min(OpenAIMinimumBytes, sent + frame.Length);
+            }
+        }
+        token.ThrowIfCancellationRequested();
+        if (!stop.IsCancellationRequested) throw new ClientFailure("The microphone stopped unexpectedly.");
+        if (sent == 0) return false;
+        if (IsOpenAI && sent < OpenAIMinimumBytes)
+            await SendFrameAsync(new byte[OpenAIMinimumBytes - sent], token).ConfigureAwait(false);
+        Volatile.Write(ref ending, 1);
+        await SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject { ["audioStreamEnd"] = true } }
+            : new() { ["type"] = IsOpenAI ? "input_audio_buffer.commit" : "input_audio.end" }, token).ConfigureAwait(false);
+        return true;
+    }
+
+    private ValueTask SendFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
+    {
+        var audio = Convert.ToBase64String(frame.Span);
+        return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
+        {
+            ["audio"] = new JsonObject { ["data"] = audio, ["mimeType"] = "audio/pcm;rate=16000" }
+        } } : new() { ["type"] = IsOpenAI ? "input_audio_buffer.append" : "input_audio.append", ["audio"] = audio }, token);
+    }
+
+    private async Task ReceiveAsync(IProgress<RealtimeTranscriptionUpdate>? preview, CancellationToken token)
+    {
+        while (true)
+        {
+            using var packet = await ReceivePacketAsync(token).ConfigureAwait(false);
+            if (packet is null)
+            {
+                if (IsGoogle && Ending && socket.CloseStatus == WebSocketCloseStatus.NormalClosure) return;
+                throw Disconnected();
+            }
+            var root = packet.RootElement;
+            CheckError(root);
+            var type = ReadString(root, "type");
+            if (IsGoogle)
+            {
+                var content = Field(root, "serverContent");
+                var final = ReadString(Field(content, "inputTranscription"), "text");
+                var interim = ReadString(Field(content, "interimInputTranscription"), "text");
+                if (final is null && interim is null) continue;
+                if (final is not null)
+                {
+                    AppendConfirmed(final);
+                    partial.Clear();
+                }
+                if (interim is not null) AppendPartial(interim.Trim(), replace: true);
+            }
+            else if (IsOpenAI)
+            {
+                var id = ReadString(root, "item_id");
+                if (string.IsNullOrEmpty(id)) continue;
+                if (type == "input_audio_buffer.committed" && Ending) committedOpenAIItem = id;
+                else if (type == "conversation.item.input_audio_transcription.completed" && id != completedOpenAIItem)
+                {
+                    completedOpenAIItem = id;
+                    AppendConfirmed(ReadString(root, "transcript") ?? throw InvalidEvent());
+                    partial.Clear();
+                }
+                else if (type == "conversation.item.input_audio_transcription.delta" && id != completedOpenAIItem)
+                    AppendPartial(ReadString(root, "delta") ?? throw InvalidEvent());
+                else continue;
+                if (Ending && committedOpenAIItem is not null && committedOpenAIItem == completedOpenAIItem)
+                {
+                    Publish(preview);
+                    return;
+                }
+            }
+            else if (type == "transcription.text.delta") AppendPartial(ReadString(root, "text") ?? throw InvalidEvent());
+            else if (type == "transcription.done")
+            {
+                if (!Ending) throw Disconnected();
+                AppendConfirmed(ReadString(root, "text") ?? throw InvalidEvent());
+                partial.Clear();
+                Publish(preview);
+                return;
+            }
+            else continue;
+
+            Publish(preview);
+        }
+    }
+
+    private void AppendConfirmed(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0) return;
+        if (confirmed.Length + text.Length + 1 > MaxTranscript) throw InvalidEvent();
+        if (confirmed.Length > 0) confirmed.Append(' ');
+        confirmed.Append(text);
+    }
+
+    private void AppendPartial(string text, bool replace = false)
+    {
+        if (replace) partial.Clear();
+        if (partial.Length + text.Length > MaxTranscript) throw InvalidEvent();
+        partial.Append(text);
+    }
+
+    private Transcript Snapshot() => new(confirmed.ToString(), []);
+    private void Publish(IProgress<RealtimeTranscriptionUpdate>? preview) => preview?.Report(new(Snapshot(), partial.ToString().Trim()));
+
+    private async ValueTask SendAsync(JsonObject json, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        await socket.SendAsync(Encoding.UTF8.GetBytes(json.ToJsonString()).AsMemory(), WebSocketMessageType.Text, true, deadline.Token).ConfigureAwait(false);
+    }
+
+    private async ValueTask<JsonDocument?> ReceivePacketAsync(CancellationToken token)
+    {
+        var result = await socket.ReceiveAsync(receiveBuffer.AsMemory(), token).ConfigureAwait(false);
+        if (result.MessageType == WebSocketMessageType.Close) return null;
+        if (result.EndOfMessage) return JsonDocument.Parse(receiveBuffer.AsMemory(0, result.Count));
+        // Google may deliver JSON in binary frames. Reassemble fragmented messages before parsing either form.
+        using var message = new MemoryStream();
+        while (true)
+        {
+            if (result.MessageType == WebSocketMessageType.Close) throw Disconnected();
+            if (message.Length + result.Count > MaxMessage) throw InvalidEvent();
+            message.Write(receiveBuffer, 0, result.Count);
+            if (result.EndOfMessage) return JsonDocument.Parse(message.GetBuffer().AsMemory(0, (int)message.Length));
+            result = await socket.ReceiveAsync(receiveBuffer.AsMemory(), token).ConfigureAwait(false);
+        }
+    }
+
+    private static bool EqualsInt(JsonElement value, string key, int expected) => Field(value, key) is { ValueKind: JsonValueKind.Number } number
+        && number.TryGetInt32(out var actual) && actual == expected;
+
+    private static void CheckError(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object) throw InvalidEvent();
+        if (ReadString(root, "type") is "error" or "conversation.item.input_audio_transcription.failed"
+            || Field(root, "error").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            throw new ClientFailure("The provider rejected the microphone session.");
+    }
+
+    private static ClientFailure InvalidEvent() => new("The provider returned an invalid microphone session event.");
+    private static ClientFailure Disconnected() => new("The microphone session disconnected before finishing.");
+}

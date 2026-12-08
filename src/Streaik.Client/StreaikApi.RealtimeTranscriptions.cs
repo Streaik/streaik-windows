@@ -1,0 +1,64 @@
+using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Text.Json;
+
+namespace Streaik.Client;
+
+public sealed partial class StreaikApi
+{
+    // Never follow a redirect or attach gateway credentials/cookies to the provider connection.
+    private static readonly HttpMessageInvoker RealtimeSocketHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+
+    /// <summary>Streams mono PCM16 from an audio source. Stop finishes the transcript; cancellation abandons it.
+    /// The optional listening callback is not marshalled to the UI thread.</summary>
+    public async Task<Transcript> TranscribeRealtimeAsync(CatalogItem model, IPcmAudioSource source, CancellationToken stop,
+        CancellationToken cancellationToken, IProgress<RealtimeTranscriptionUpdate>? preview = null, Action? onListening = null,
+        string? language = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (RealtimeTranscriptionModels.Provider(model) is not { } provider)
+            throw new ClientFailure("Choose a compatible microphone transcription model.");
+
+        var request = new RealtimeTranscriptionRequest(model, provider, language);
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stop);
+        startup.CancelAfter(TimeSpan.FromSeconds(25));
+        using var socket = new ClientWebSocket();
+        var listening = false;
+        try
+        {
+            var target = await RequestRealtimeTargetAsync(model, request, startup.Token).ConfigureAwait(false);
+            foreach (var protocol in target.Subprotocols) socket.Options.AddSubProtocol(protocol);
+            await socket.ConnectAsync(target.Uri, RealtimeSocketHttp, startup.Token).ConfigureAwait(false);
+            return await new RealtimeTranscriptionSession(socket, request).RunAsync(source, stop, cancellationToken, startup.Token, preview, () =>
+            {
+                listening = true;
+                onListening?.Invoke();
+            }).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested && !listening)
+        { return new("", []); }
+        catch (OperationCanceledException) { throw new ClientFailure("Microphone transcription timed out."); }
+        catch (JsonException) { throw new ClientFailure("The service returned an unreadable microphone session response."); }
+        catch (Exception error) when (error is WebSocketException or HttpRequestException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (stop.IsCancellationRequested && !listening) return new("", []);
+            throw new ClientFailure("The microphone session could not connect or was disconnected.");
+        }
+    }
+
+    internal async Task<RealtimeSocketTarget> RequestRealtimeTargetAsync(CatalogItem model, RealtimeTranscriptionRequest config, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, config.Path)) { Content = JsonContent.Create(config.Body()) };
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.CacheControl = new() { NoStore = true };
+        using var response = await SendAsync(request, new(ApiOperation.Transcription, model, config.Provider), token).ConfigureAwait(false);
+        await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        var bytes = new byte[32 * 1024 + 1];
+        var length = await stream.ReadAtLeastAsync(bytes, bytes.Length, false, token).ConfigureAwait(false);
+        if (length == bytes.Length) throw new ClientFailure("The gateway returned an oversized microphone session credential.");
+        using var document = JsonDocument.Parse(bytes.AsMemory(0, length));
+        return config.ReadTarget(document.RootElement, DateTimeOffset.UtcNow);
+    }
+}

@@ -1,0 +1,127 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Streaik.Client;
+
+public static class RealtimeTranscriptionModels
+{
+    private static readonly Regex OpenAI = new(@"^openai/(?:gpt-live-transcribe|gpt-realtime-whisper)(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?\z", RegexOptions.CultureInvariant);
+
+    public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
+
+    internal static string? Provider(CatalogItem model) => model.Type == "transcription" && model.Tags.Contains("realtime") ? model.Id switch
+    {
+        "google/gemini-3.5-transcribe-live" => "google",
+        "mistral/voxtral-mini-transcribe-realtime-2602" or "mistral/voxtral-mini-transcribe-realtime-3"
+            or "mistral/voxtral-mini-transcribe-realtime-3-0" => "mistral",
+        var id when OpenAI.IsMatch(id) => "openai",
+        _ => null
+    } : null;
+}
+
+internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string provider, string? language)
+{
+    private const string GoogleSocket = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
+    private string? Language { get; } = language?.Trim() is { Length: > 0 } value ? value : null;
+    internal string Provider => provider;
+    internal string Path => provider == "openai" ? "v1/realtime/client_secrets"
+        : $"api/realtime/token/{provider}/{Uri.EscapeDataString(model.Id[(provider.Length + 1)..])}";
+
+    internal JsonObject GoogleSetup() => new()
+    {
+        ["model"] = $"models/{model.Id["google/".Length..]}",
+        ["generationConfig"] = new JsonObject { ["responseModalities"] = new JsonArray("TEXT") },
+        ["inputAudioTranscription"] = new JsonObject
+        {
+            ["languageCodes"] = Language is { } lang ? new JsonArray(lang) : new JsonArray(),
+            ["mode"] = "VERBATIM"
+        }
+    };
+
+    internal JsonObject MistralUpdate() => new()
+    {
+        ["type"] = "session.update",
+        ["session"] = MistralSession()
+    };
+
+    private JsonObject MistralSession()
+    {
+        var session = new JsonObject
+        {
+            ["audio_format"] = new JsonObject { ["encoding"] = "pcm_s16le", ["sample_rate"] = 16000 },
+            ["target_streaming_delay_ms"] = 480
+        };
+        if (Language?.ToLowerInvariant() is { } lang)
+        {
+            if (lang.Length != 2 || lang.Any(c => c is < 'a' or > 'z')) throw new ClientFailure("Use a two-letter transcription language code.");
+            session["language"] = lang;
+        }
+        return session;
+    }
+
+    internal JsonObject Body()
+    {
+        if (provider == "openai")
+        {
+            var transcription = new JsonObject { ["model"] = model.Id };
+            if (Language is { } lang)
+            {
+                if (model.Id.StartsWith("openai/gpt-live-transcribe", StringComparison.Ordinal)) transcription["languages"] = new JsonArray(lang);
+                else transcription["language"] = lang;
+            }
+            return new() { ["session"] = new JsonObject
+            {
+                ["type"] = "transcription",
+                ["audio"] = new JsonObject { ["input"] = new JsonObject
+                {
+                    ["format"] = new JsonObject { ["type"] = "audio/pcm", ["rate"] = 24000 },
+                    ["transcription"] = transcription, ["turn_detection"] = null
+                } }
+            } };
+        }
+        var options = provider == "google" ? new JsonObject { ["uses"] = 1, ["bidiGenerateContentSetup"] = GoogleSetup() }
+            : new JsonObject { ["ttl_seconds"] = 60 };
+        return new() { ["sessionConfig"] = new JsonObject { ["providerOptions"] = new JsonObject { [provider] = options } } };
+    }
+
+    internal RealtimeSocketTarget ReadTarget(JsonElement payload, DateTimeOffset now)
+    {
+        var expiry = Field(payload, "expiresAt");
+        if (expiry.ValueKind is JsonValueKind.Undefined) expiry = Field(payload, "expires_at");
+        if (expiry.ValueKind is not JsonValueKind.Undefined || provider != "openai")
+        {
+            if (expiry.ValueKind != JsonValueKind.Number || !expiry.TryGetInt64(out var seconds)) throw InvalidCredential();
+            if (seconds <= now.ToUnixTimeSeconds()) throw new ClientFailure("The microphone session credential expired. Start again.");
+        }
+        if (provider == "openai" && ReadString(payload, "value") is { } secret && IsProtocolToken(secret))
+            return new(new("wss://api.openai.com/v1/realtime?intent=transcription"), ["realtime", $"openai-insecure-api-key.{secret}"]);
+
+        var url = ReadString(payload, "url");
+        var token = ReadString(payload, "token");
+        if (provider == "google" && url == GoogleSocket && token is { Length: > 0 and <= 4096 }
+            && token.All(c => !char.IsWhiteSpace(c) && !char.IsControl(c)))
+            return new(new($"{GoogleSocket}?access_token={Uri.EscapeDataString(token)}"), []);
+        var mistral = $"wss://api.mistral.ai/v1/audio/transcriptions/realtime?model={Uri.EscapeDataString(model.Id[(provider.Length + 1)..])}";
+        if (provider == "mistral" && url == mistral && token is { Length: > 3 } && token.StartsWith("rt_", StringComparison.Ordinal) && IsProtocolToken(token))
+            return new(new(mistral), ["realtime", token]);
+        throw InvalidCredential();
+    }
+
+    private static bool IsProtocolToken(string token) => token.Length is > 0 and <= 4096
+        && token.All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c));
+
+    private static ClientFailure InvalidCredential() => new("The gateway did not return a valid microphone session credential.");
+
+    internal static JsonElement Field(JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var result) ? result : default;
+
+    internal static string? ReadString(JsonElement value, string name) =>
+        Field(value, name) is { ValueKind: JsonValueKind.String } result ? result.GetString() : null;
+}
+
+internal sealed class RealtimeSocketTarget(Uri uri, string[] subprotocols)
+{
+    internal Uri Uri { get; } = uri;
+    internal string[] Subprotocols { get; } = subprotocols;
+}

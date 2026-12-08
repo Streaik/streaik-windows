@@ -1505,6 +1505,8 @@
   <data name="CopyTranscript" xml:space="preserve"><value>Transcriptie kopiëren</value></data>
   <data name="DeleteTranscriptionFailed" xml:space="preserve"><value>Kan de transcriptie niet verwijderen.</value></data>
   <data name="LoadTranscriptionsFailed" xml:space="preserve"><value>Kan opgeslagen transcripties niet laden.</value></data>
+  <data name="MicrophoneTranscription" xml:space="preserve"><value>Microfoon</value></data>
+  <data name="MicrophoneTranscriptionFailed" xml:space="preserve"><value>Kan de microfoon niet gebruiken.</value></data>
   <data name="MoreActions" xml:space="preserve"><value>Meer acties</value></data>
   <data name="NoSpeechDetected" xml:space="preserve"><value>Geen spraak gedetecteerd.</value></data>
   <data name="OpenTranscriptionFilesFailed" xml:space="preserve"><value>Kan de geselecteerde bestanden niet openen.</value></data>

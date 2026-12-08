@@ -1769,6 +1769,8 @@
   <data name="CopyTranscript" xml:space="preserve"><value>Copy transcript</value></data>
   <data name="DeleteTranscriptionFailed" xml:space="preserve"><value>Could not delete the transcript.</value></data>
   <data name="LoadTranscriptionsFailed" xml:space="preserve"><value>Could not load saved transcriptions.</value></data>
+  <data name="MicrophoneTranscription" xml:space="preserve"><value>Microphone</value></data>
+  <data name="MicrophoneTranscriptionFailed" xml:space="preserve"><value>Could not use the microphone.</value></data>
   <data name="MoreActions" xml:space="preserve"><value>More actions</value></data>
   <data name="NoSpeechDetected" xml:space="preserve"><value>No speech detected.</value></data>
   <data name="OpenTranscriptionFilesFailed" xml:space="preserve"><value>Could not open the selected files.</value></data>

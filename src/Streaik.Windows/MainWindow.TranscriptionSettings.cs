@@ -11,6 +11,7 @@ public sealed partial class MainWindow
         if (!CanShowSettings || !CanEditTranscriptions || TranscriptionChoice() is not { } model || ChatDecisions.QualifiedProvider(model.Id) != "openai") return;
         var version = _transcriptionsPageVersion;
         var route = _transcriptionSettings.Route;
+        var file = route.SupportsFile(model);
         var native = route == TranscriptionRoute.AudioTranscriptions;
         var whisper = model.Id == "openai/whisper-1";
         var diarized = OpenAITranscriptionSettings.IsDiarized(model.Id);
@@ -46,7 +47,7 @@ public sealed partial class MainWindow
             var language = new TextBox { Text = draft.Language ?? "", MaxLength = 35 }.Localize(TextBox.HeaderProperty, "Language");
             language.TextChanged += (_, _) => draft = draft with { Language = Optional(language.Text) };
             form.Children.Add(language);
-            if (!diarized)
+            if (file && !diarized)
             {
                 var prompt = new TextBox { Text = draft.Prompt ?? "", MaxLength = 1000 }.Localize(TextBox.HeaderProperty, "TranscriptionPrompt");
                 prompt.TextChanged += (_, _) => draft = draft with { Prompt = Optional(prompt.Text) };
@@ -58,7 +59,7 @@ public sealed partial class MainWindow
             }
 
             var timestamps = new StackPanel { Spacing = 4 };
-            if (native)
+            if (file && native)
             {
                 var formats = OpenAITranscriptionSettings.Formats(model.Id);
                 var format = new ComboBox { ItemsSource = new[] { $"{L.Text("Default")} ({formats[0]})" }.Concat(formats).ToArray(),
