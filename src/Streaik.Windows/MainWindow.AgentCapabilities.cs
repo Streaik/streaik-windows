@@ -134,40 +134,54 @@ public sealed partial class MainWindow
             {
                 var tool = ToolsOfType(type).FirstOrDefault();
                 if (!_edit && tool is null) continue;
-                var row = Columns(panel, 3);
+                var row = Columns(panel, 4);
                 var execution = new StackPanel { MinWidth = 0 };
                 var model = new StackPanel { MinWidth = 0 };
+                var approval = new StackPanel { MinWidth = 0 };
                 AddColumn(row, LabelToggle(L.Text(title), tool is not null, value =>
                 {
                     if (value) tool ??= AddTool(type);
                     else { foreach (var existing in ToolsOfType(type).ToArray()) RemoveTool(existing); tool = null; }
                     RenderControls();
+                    RefreshConfiguration();
                 }), 0);
                 AddColumn(row, execution, 1);
                 AddColumn(row, model, 2);
+                AddColumn(row, approval, type == "date_time" ? 2 : 3);
                 RenderControls();
 
                 void RenderControls()
                 {
                     execution.Children.Clear();
                     model.Children.Clear();
-                    execution.Visibility = model.Visibility = tool is null ? Visibility.Collapsed : Visibility.Visible;
+                    execution.Visibility = model.Visibility = approval.Visibility = tool is null ? Visibility.Collapsed : Visibility.Visible;
                     if (tool is null) return;
-                    if (type == "date_time")
+                    var mode = Text(tool["execution"]);
+                    Choice(execution, "Execution", type == "date_time" && mode != "server" ? "client" : mode,
+                        type == "date_time" ? [("client", L.Text("Client")), ("server", L.Text("Hosted"))] : ExecutionChoices(), value =>
                     {
-                        Choice(execution, "Execution", Text(tool["execution"]) == "server" ? "server" : "client",
-                            [("client", L.Text("Client")), ("server", L.Text("Hosted"))],
-                            value => { if (tool is { } clock) Set(clock, "execution", value); });
-                        return;
+                        if (tool is null) return;
+                        Set(tool, "execution", NonEmpty(value));
+                        if (approval.Children.FirstOrDefault() is ComboBox field) field.IsEnabled = value == "server";
+                        RefreshConfiguration();
+                    });
+                    if (type != "date_time")
+                    {
+                        var savedModel = Text(tool["model"]);
+                        var picker = Choice(model, "Model", savedModel, [("", L.Text("Default")), ..models],
+                            value => { if (tool is { } configured) Set(configured, "model", NonEmpty(value)); });
+                        // Display an unavailable saved model without offering it as a new selection.
+                        if (savedModel.Length > 0 && !models.Any(item => item.Id == savedModel) && picker?.SelectedItem is ComboBoxItem unavailable)
+                            unavailable.IsEnabled = false;
                     }
-                    Choice(execution, "Execution", Text(tool["execution"]), ExecutionChoices(),
-                        value => { if (tool is { } configured) Set(configured, "execution", NonEmpty(value)); });
-                    var savedModel = Text(tool["model"]);
-                    var picker = Choice(model, "Model", savedModel, [("", L.Text("Default")), ..models],
-                        value => { if (tool is { } configured) Set(configured, "model", NonEmpty(value)); });
-                    // Display a saved model missing from the decision catalog, but only offer decision models for new selections.
-                    if (savedModel.Length > 0 && !models.Any(item => item.Id == savedModel) && picker?.SelectedItem is ComboBoxItem unavailable)
-                        unavailable.IsEnabled = false;
+                    if (type != "tool_search")
+                    {
+                        var saved = Text(tool["require_approval"]);
+                        Choice(approval, "RequireApproval", saved is "always" or "never" ? saved : "",
+                            [("", L.Text("Default")), ("always", L.Text("Always")), ("never", L.Text("Never"))],
+                            value => { if (tool is { } configured && Text(configured["execution"]) == "server") Set(configured, "require_approval", NonEmpty(value)); },
+                            enabled: mode == "server");
+                    }
                 }
             }
             if (!_edit)
@@ -208,6 +222,9 @@ public sealed partial class MainWindow
                 }, server);
             }
             foreach (var tool in ToolsOfType("read_resource")) ToolOptions(Group(panel, "ReadResource"), tool);
+            foreach (var (type, label) in new[] { ("date_time", "DateTimeTool"), ("resource_search", "ResourceSearch"), ("skill_discovery", "SkillDiscovery") })
+            foreach (var tool in ToolsOfType(type).Where(item => Text(item["execution"]) == "server"))
+                ToolOptions(Group(panel, label), tool);
             if (panel.Children.Count == 0) Empty(panel, "NoAgentToolConfiguration");
         }
 
@@ -223,7 +240,7 @@ public sealed partial class MainWindow
                 var next = callers.Where(caller => caller is not ("direct" or "programmatic")).Concat(selected).ToArray();
                 Set(ensure?.Invoke() ?? tool, "allowed_callers", value.Length > 0 || next.Length > 0 ? ArrayOf(next) : null);
             });
-            Choice(panel, "ToolSearch", FlagKey(Flag(tool["defer_loading"] ?? inherit?["defer_loading"])), DefaultFlags(),
+            Choice(panel, "DeferredLoading", FlagKey(Flag(tool["defer_loading"] ?? inherit?["defer_loading"])), DefaultFlags(),
                 value => Set(ensure?.Invoke() ?? tool, "defer_loading", ParseFlag(value)));
         }
 

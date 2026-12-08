@@ -114,8 +114,8 @@ public sealed partial class MainWindow
         _welcome.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(_welcome, AutomationHeadingLevel.Level1);
         _welcomeHeader.Children.Add(_welcome);
-        _welcomeSkeleton = new Border { Width = 216, Height = 22, CornerRadius = new(6), Opacity = .35,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
+        _welcomeSkeleton = new Border { MaxWidth = 280, Height = 28, CornerRadius = new(6), Opacity = .35,
+            HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
             Background = (Brush)Application.Current.Resources["ControlStrongFillColorDefaultBrush"] };
         AutomationProperties.SetAccessibilityView(_welcomeSkeleton, AccessibilityView.Raw);
         _welcomeHeader.Children.Add(_welcomeSkeleton);
@@ -183,9 +183,12 @@ public sealed partial class MainWindow
     private ComboBox BuildReasoningPicker()
     {
         var levels = Enum.GetValues<ChatReasoningLevel>();
-        _reasoning = new ComboBox { Name = "ComposerReasoning", ItemsSource = levels.Select(level => level.ToString()).ToArray(),
-            SelectedIndex = Array.IndexOf(levels, _preferences.Reasoning), MinWidth = 104, VerticalAlignment = VerticalAlignment.Center,
+        _reasoning = new ComboBox { Name = "ComposerReasoning", MinWidth = 104, VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed };
+        foreach (var level in levels)
+            _reasoning.Items.Add(new ComboBoxItem().Localize(ContentControl.ContentProperty,
+                level == ChatReasoningLevel.Default ? "Default" : $"Reasoning{level}"));
+        _reasoning.SelectedIndex = Array.IndexOf(levels, _preferences.Reasoning);
         _reasoning.Localize(AutomationProperties.NameProperty, "ReasoningLevel");
         _reasoning.Localize(ToolTipService.ToolTipProperty, "ReasoningLevel");
         _reasoning.SelectionChanged += (_, _) =>
@@ -424,7 +427,9 @@ public sealed partial class MainWindow
             displayedMessages = conversation.Messages.Count;
             PlaceComposer();
             FollowTranscript();
-            var mcp = _activeMcpTurn = CaptureChatMcp(run.Route, run.Clock);
+            var mcp = _activeMcpTurn = CaptureChatMcp(run.Route, run.Clock, skills);
+            // Gateway and direct turns obtain local tools from the same projection as Configuration.
+            if (run.Route.Target is ChatTarget.Gateway or ChatTarget.Direct) tools = Array.Empty<LocalTool>();
             if (run.Route.Target == ChatTarget.Agents && run.Clock is { Enabled: true, Hosted: false })
                 tools = [.. tools, LocalPlugins.CurrentDateTime];
             var context = CaptureContext(run.Route.Target);

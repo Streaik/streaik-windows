@@ -1252,7 +1252,13 @@
     <value>Tools</value>
   </data>
   <data name="DateTimeTool" xml:space="preserve"><value>Datum en tijd</value></data>
-  <data name="DeferredLoading" xml:space="preserve"><value>Uitgesteld laden</value></data>
+  <data name="DeferredLoading" xml:space="preserve"><value>Zoeken</value></data>
+  <data name="RequireApproval" xml:space="preserve"><value>Goedkeuring vereisen</value></data>
+  <data name="Always" xml:space="preserve"><value>Altijd</value></data>
+  <data name="Never" xml:space="preserve"><value>Nooit</value></data>
+  <data name="ReasoningLow" xml:space="preserve"><value>Laag</value></data>
+  <data name="ReasoningMedium" xml:space="preserve"><value>Medium</value></data>
+  <data name="ReasoningHigh" xml:space="preserve"><value>Hoog</value></data>
   <data name="ToolSearch" xml:space="preserve">
     <value>Tools zoeken</value>
   </data>
@@ -1440,7 +1446,7 @@
   <data name="NoLocalSkills" xml:space="preserve"><value>Geen lokale skills beschikbaar.</value></data>
   <data name="None" xml:space="preserve"><value>Geen</value></data>
   <data name="On" xml:space="preserve"><value>Aan</value></data>
-  <data name="Programmatic" xml:space="preserve"><value>Programmatisch</value></data>
+  <data name="Programmatic" xml:space="preserve"><value>Code</value></data>
   <data name="ReadResource" xml:space="preserve"><value>Bron lezen</value></data>
   <data name="RemoveIcon" xml:space="preserve"><value>Pictogram verwijderen</value></data>
   <data name="SampleRateHz" xml:space="preserve"><value>Samplefrequentie (Hz)</value></data>

@@ -1500,7 +1500,13 @@
     <comment>Web: Tools</comment>
   </data>
   <data name="DateTimeTool" xml:space="preserve"><value>Date time</value></data>
-  <data name="DeferredLoading" xml:space="preserve"><value>Deferred loading</value></data>
+  <data name="DeferredLoading" xml:space="preserve"><value>Search</value></data>
+  <data name="RequireApproval" xml:space="preserve"><value>Require approval</value></data>
+  <data name="Always" xml:space="preserve"><value>Always</value></data>
+  <data name="Never" xml:space="preserve"><value>Never</value></data>
+  <data name="ReasoningLow" xml:space="preserve"><value>Low</value></data>
+  <data name="ReasoningMedium" xml:space="preserve"><value>Medium</value></data>
+  <data name="ReasoningHigh" xml:space="preserve"><value>High</value></data>
   <data name="ToolSearch" xml:space="preserve">
     <value>Tool search</value>
     <comment>Web: Tool search</comment>
@@ -1704,7 +1710,7 @@
   <data name="NoLocalSkills" xml:space="preserve"><value>No local skills available.</value></data>
   <data name="None" xml:space="preserve"><value>None</value></data>
   <data name="On" xml:space="preserve"><value>On</value></data>
-  <data name="Programmatic" xml:space="preserve"><value>Programmatic</value></data>
+  <data name="Programmatic" xml:space="preserve"><value>Code</value></data>
   <data name="ReadResource" xml:space="preserve"><value>Read resource</value></data>
   <data name="RemoveIcon" xml:space="preserve"><value>Remove icon</value></data>
   <data name="SampleRateHz" xml:space="preserve"><value>Sample rate (Hz)</value></data>

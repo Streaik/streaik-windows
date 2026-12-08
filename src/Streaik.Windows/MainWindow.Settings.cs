@@ -413,9 +413,11 @@ public sealed partial class MainWindow
                 else _preferences.LocalPlugins.Remove(plugin.Id);
                 SavePreferences();
                 RefreshChatControls();
+                ChatToolPreferencesChanged?.Invoke();
             };
             switches.Add(toggle);
         }
+        tools.Children.Add(SettingsHeading(L.Text("Local")));
         tools.Children.Add(CompactToolSwitches(switches));
         var supported = ActiveChatRoute is { } route && ChatRoutes.SupportsToolChoice(route.Target);
         var choices = new ComboBox
@@ -430,6 +432,7 @@ public sealed partial class MainWindow
             _preferences.ToolChoice = choices.SelectedIndex == 1 ? ChatToolChoice.None : ChatToolChoice.Automatic;
             SavePreferences();
             RefreshChatControls();
+            ChatToolPreferencesChanged?.Invoke();
         };
         if (supported)
         {

@@ -39,6 +39,7 @@ public sealed record HostedToolOptions(string[]? AllowedCallers = null, bool? De
 public sealed record DateTimeToolSettings(bool Enabled = false, bool Hosted = false)
 {
     public HostedToolOptions? ToolOptions { get; init; }
+    public string? RequireApproval { get; init; }
     public bool IsActiveOn(ChatTarget target) => Enabled && (target == ChatTarget.Gateway || target == ChatTarget.Direct && !Hosted);
 
     public static DateTimeToolSettings ForAgent(AppAgentDefinition? agent) =>
@@ -46,12 +47,16 @@ public sealed record DateTimeToolSettings(bool Enabled = false, bool Hosted = fa
         tools.EnumerateArray().FirstOrDefault(tool => PortableConversations.String(tool, "type") == "date_time") is { ValueKind: JsonValueKind.Object } clock &&
         (PortableConversations.String(clock, "execution") == "server" || PortableConversations.Value(clock, "allowed_callers") is not { ValueKind: JsonValueKind.Array } callers ||
             callers.EnumerateArray().Any(caller => caller.ValueKind == JsonValueKind.String && caller.ValueEquals("direct")))
-        ? new(true, PortableConversations.String(clock, "execution") == "server") { ToolOptions = HostedToolOptions.FromAgent(clock) } : new();
+        ? new(true, PortableConversations.String(clock, "execution") == "server")
+        {
+            ToolOptions = HostedToolOptions.FromAgent(clock), RequireApproval = ChatMcpSettings.HostedApproval(PortableConversations.String(clock, "require_approval"))
+        } : new();
 }
 
 public sealed record McpSearchSettings(bool Enabled = false, bool Hosted = false, string? Model = null)
 {
     public HostedToolOptions? ToolOptions { get; init; }
+    public string? RequireApproval { get; init; }
     public static McpSearchSettings SkillDiscoveryForAgent(AppAgentDefinition? agent)
     {
         if (agent?.Extra?.GetValueOrDefault("tools") is not { ValueKind: JsonValueKind.Array } tools)
@@ -61,7 +66,9 @@ public sealed record McpSearchSettings(bool Enabled = false, bool Hosted = false
                 (PortableConversations.String(tool, "execution") == "server" || !tool.TryGetProperty("allowed_callers", out var callers) || callers.ValueKind == JsonValueKind.Null ||
                     callers.ValueKind == JsonValueKind.Array && callers.EnumerateArray().Any(value => value.ValueKind == JsonValueKind.String && value.ValueEquals("direct"))))
                 return new(true, PortableConversations.String(tool, "execution") == "server", PortableConversations.String(tool, "model"))
-                    { ToolOptions = HostedToolOptions.FromAgent(tool) };
+                {
+                    ToolOptions = HostedToolOptions.FromAgent(tool), RequireApproval = ChatMcpSettings.HostedApproval(PortableConversations.String(tool, "require_approval"))
+                };
         return new();
     }
 }
@@ -80,10 +87,16 @@ public sealed record ChatMcpSettings
     public Dictionary<string, McpToolOptions> Tools { get; init; } = new(StringComparer.Ordinal);
     public bool UseNamespaces { get; init; }
 
+    internal static string? HostedApproval(string? value) => value is "always" or "never" ? value : null;
+
     internal ChatMcpSettings Normalized() => this with
     {
         Execution = Enum.IsDefined(Execution) ? Execution : McpExecution.Client,
-        Policy = Policy ?? new(), DateTime = DateTime ?? new(), ToolSearch = ToolSearch ?? new(), ResourceSearch = ResourceSearch ?? new(), SkillDiscovery = SkillDiscovery ?? new(),
+        Policy = Policy ?? new(),
+        DateTime = DateTime is { } clock ? clock with { RequireApproval = HostedApproval(clock.RequireApproval) } : new(),
+        ToolSearch = ToolSearch is { } tools ? tools with { RequireApproval = null } : new(),
+        ResourceSearch = ResourceSearch is { } resources ? resources with { RequireApproval = HostedApproval(resources.RequireApproval) } : new(),
+        SkillDiscovery = SkillDiscovery is { } skills ? skills with { RequireApproval = HostedApproval(skills.RequireApproval) } : new(),
         Servers = (Servers ?? []).Where(pair => Endpoint(pair.Key) is not null && pair.Value is not null).Take(64)
             .ToDictionary(pair => pair.Key, pair => pair.Value with
             {
@@ -93,8 +106,8 @@ public sealed record ChatMcpSettings
                 AllowedCallers = pair.Value.AllowedCallers?.Where(name => name is "direct" or "programmatic").Distinct().ToArray()
             }, StringComparer.Ordinal),
         Tools = (Tools ?? []).Where(pair => pair.Key is { Length: > 0 and <= 64 } && pair.Value is { } options &&
-            (options.Method is "direct" or "programmatic" || options.Search)).Take(1024).ToDictionary(pair => pair.Key, pair => pair.Value with
-            { Method = pair.Value.Method is "direct" or "programmatic" ? pair.Value.Method : null }, StringComparer.Ordinal)
+            (options.Method is "direct" or "programmatic" or "both" || options.Search)).Take(1024).ToDictionary(pair => pair.Key, pair => pair.Value with
+            { Method = pair.Value.Method is "direct" or "programmatic" or "both" ? pair.Value.Method : null }, StringComparer.Ordinal)
     };
 
     public McpExecution ForRoute(ChatTarget target, ChatProtocol protocol) => target == ChatTarget.Gateway &&
@@ -119,8 +132,8 @@ public sealed record ChatMcpServer(McpServer Server, McpChatDiscovery? Discovery
 /// <summary>One projection for request construction and the Context preview. Credentials are resolved only during serialization.</summary>
 public sealed class ChatMcpTurn
 {
-    private const string ReadName = "read_resource", ResourceSearchName = "client_resource_search";
-    internal const string ToolSearchName = "client_tool_search";
+    public const string ReadName = "read_resource", ResourceSearchName = "client_resource_search";
+    public const string ToolSearchName = "client_tool_search";
     private readonly ChatMcpSettings _settings;
     private readonly List<(string Type, JsonObject Options, ChatMcpServer? Server)> _hosted = [];
     public IReadOnlyList<LocalTool> Tools { get; }
@@ -143,14 +156,22 @@ public sealed class ChatMcpTurn
             : [];
 
     public static (bool ToolSearch, bool ResourceSearch) SearchAvailability(ChatTarget target, ChatProtocol protocol,
-        ChatMcpSettings settings, IEnumerable<ChatMcpServer> selected)
+        ChatMcpSettings settings, IEnumerable<ChatMcpServer> selected, IReadOnlyList<LocalTool>? localTools = null, ChatSkillTurn? skills = null)
     {
+        settings = ForSearchRoute(target, settings);
         var execution = settings.ForRoute(target, protocol);
-        return SearchAvailability(target, execution, settings, ConnectedServers(target, execution, selected));
+        return SearchAvailability(target, execution, settings, ConnectedServers(target, execution, selected), ClientTools(localTools, skills));
     }
 
+    private static ChatMcpSettings ForSearchRoute(ChatTarget target, ChatMcpSettings settings) => target == ChatTarget.Direct
+        ? settings with { ToolSearch = settings.ToolSearch with { Hosted = false }, ResourceSearch = settings.ResourceSearch with { Hosted = false } }
+        : settings;
+
+    private static IEnumerable<LocalTool> ClientTools(IReadOnlyList<LocalTool>? localTools, ChatSkillTurn? skills) =>
+        (localTools ?? []).Concat(skills?.ClientTools ?? []);
+
     private static (bool ToolSearch, bool ResourceSearch) SearchAvailability(ChatTarget target, McpExecution execution,
-        ChatMcpSettings settings, ChatMcpServer[] servers)
+        ChatMcpSettings settings, ChatMcpServer[] servers, IEnumerable<LocalTool> localTools)
     {
         var hostToolSearch = target == ChatTarget.Gateway && settings.ToolSearch.Hosted;
         var hostResourceSearch = target == ChatTarget.Gateway && settings.ResourceSearch.Hosted;
@@ -159,6 +180,11 @@ public sealed class ChatMcpTurn
         var deferredHostedTool = settings.DateTime is { Enabled: true, Hosted: true, ToolOptions.DeferLoading: true } ||
             settings.SkillDiscovery is { Enabled: true, Hosted: true, ToolOptions.DeferLoading: true } ||
             hostResourceSearch && resourceSearch && settings.ResourceSearch is { Enabled: true, ToolOptions.DeferLoading: true };
+        bool Deferred(LocalTool tool) => settings.Tools.GetValueOrDefault(tool.Name)?.Search == true;
+        var deferredLocalTool = !hostToolSearch && (localTools.Any(Deferred) ||
+            settings.DateTime is { Enabled: true, Hosted: false } && Deferred(LocalPlugins.CurrentDateTime) ||
+            execution == McpExecution.Client && (resourceSearch && settings.ResourceSearch.Enabled && settings.Tools.GetValueOrDefault(ResourceSearchName)?.Search == true ||
+                servers.Any(entry => entry.Discovery?.HasResources == true) && settings.Tools.GetValueOrDefault(ReadName)?.Search == true));
         var toolSearch = execution switch
         {
             McpExecution.Hosted when hostToolSearch => servers.Any(entry => ServerOptions(settings, entry.Server) is { DeferLoading: true } config &&
@@ -169,28 +195,29 @@ public sealed class ChatMcpTurn
                 settings.Tools.GetValueOrDefault(ToolName(entry.Server, tool.Name))?.Search == true)),
             _ => false
         };
-        return (toolSearch || hostToolSearch && deferredHostedTool, resourceSearch);
+        return (toolSearch || hostToolSearch && deferredHostedTool || deferredLocalTool, resourceSearch);
     }
 
     public ChatMcpTurn(ChatTarget target, ChatProtocol protocol, ChatMcpSettings value, IEnumerable<ChatMcpServer> selected,
-        Func<bool, string?, string, JsonElement, CancellationToken, Task<JsonElement?>>? search = null)
+        Func<bool, string?, string, JsonElement, CancellationToken, Task<JsonElement?>>? search = null, IReadOnlyList<LocalTool>? localTools = null,
+        ChatSkillTurn? skills = null)
     {
         var tools = new List<LocalTool>();
-        if (target == ChatTarget.Direct)
-            value = value with { ToolSearch = value.ToolSearch with { Hosted = false }, ResourceSearch = value.ResourceSearch with { Hosted = false } };
+        value = ForSearchRoute(target, value);
         _settings = value;
         Tools = tools;
         if (target is not (ChatTarget.Gateway or ChatTarget.Direct)) return;
+        tools.AddRange(ClientTools(localTools, skills));
         if (value.DateTime.IsActiveOn(target))
         {
             if (!value.DateTime.Hosted) tools.Add(LocalPlugins.CurrentDateTime);
-            else _hosted.Add(("date_time", value.DateTime.ToolOptions?.ToWire() ?? new(), null));
+            else _hosted.Add(("date_time", BuiltInOptions(value.DateTime.ToolOptions, value.DateTime.RequireApproval), null));
         }
         if (value.SkillDiscovery is { Enabled: true, Hosted: true } && target == ChatTarget.Gateway)
             AddSearch("skill_discovery", value.SkillDiscovery);
         var execution = value.ForRoute(target, protocol);
         var servers = ConnectedServers(target, execution, selected);
-        var available = SearchAvailability(target, execution, value, servers);
+        var available = SearchAvailability(target, execution, value, servers, tools);
         var searchTools = available.ToolSearch && value.ToolSearch.Enabled;
         var searchResources = available.ResourceSearch && value.ResourceSearch.Enabled;
         if (execution is McpExecution.Hosted or McpExecution.Provider)
@@ -224,8 +251,9 @@ public sealed class ChatMcpTurn
                 }
                 _hosted.Add(("mcp", options, entry));
             }
-            if (searchTools) AddSearch("tool_search", value.ToolSearch);
+            if (searchTools && value.ToolSearch.Hosted) AddSearch("tool_search", value.ToolSearch);
             if (searchResources) AddSearch("resource_search", value.ResourceSearch);
+            if (searchTools && !value.ToolSearch.Hosted) AddClientToolSearch();
             return;
         }
 
@@ -246,19 +274,8 @@ public sealed class ChatMcpTurn
                 });
             }
         }
-        if (searchTools && !value.ToolSearch.Hosted)
-        {
-            var catalog = tools.Select(tool => new { name = tool.Name, title = tool.DisplayName, description = Crop(tool.Description, 512) }).ToArray();
-            tools.Add(new(ToolSearchName, "Find callable tools for a goal.", Schema(new { goal = TextField }, ["goal"]), async (input, _, ct) =>
-            {
-                var goal = Goal(input);
-                var evidence = JsonSerializer.SerializeToElement(catalog.Take(128));
-                var selectedNames = search is null ? null : await search(false, value.ToolSearch.Model, goal, evidence, ct);
-                return new { selectedTools = Match(catalog, item => item.name, item => $"{item.name} {item.title} {item.description}", goal, selectedNames, "selectedToolNames", 10) };
-            }) { ValidateOwnInput = true });
-        }
-
         var resourceServers = servers.Where(entry => entry.Discovery?.HasResources == true).ToDictionary(entry => Id(entry.Server), StringComparer.Ordinal);
+        if (searchTools && !value.ToolSearch.Hosted) AddClientToolSearch();
         if (resourceServers.Count == 0) return;
         if (!searchResources)
             ResourceCatalog = JsonSerializer.SerializeToElement(new { mcpResourceCatalog = new { readTool = ReadName,
@@ -305,12 +322,31 @@ public sealed class ChatMcpTurn
 
         ChatMcpServer? ResourceServer(JsonElement input) => resourceServers.GetValueOrDefault(String(input, "serverId", 40) ?? "");
         ChatMcpServer FindServer(JsonElement input) => ResourceServer(input) ?? throw new ClientFailure("Choose a connected MCP resource server.");
+        void AddClientToolSearch()
+        {
+            tools.Add(new(ToolSearchName, "Find callable tools for a goal.", Schema(new { goal = TextField }, ["goal"]), async (input, _, ct) =>
+            {
+                var goal = Goal(input);
+                var catalog = tools.Where(tool => tool.Name != ToolSearchName).Select(tool => new
+                    { name = tool.Name, title = tool.DisplayName, description = Crop(tool.Description, 512) }).ToArray();
+                var evidence = JsonSerializer.SerializeToElement(catalog.Take(128));
+                var selectedNames = search is null ? null : await search(false, value.ToolSearch.Model, goal, evidence, ct);
+                return new { selectedTools = Match(catalog, item => item.name, item => $"{item.name} {item.title} {item.description}", goal, selectedNames, "selectedToolNames", 10) };
+            }) { ValidateOwnInput = true });
+        }
         void AddSearch(string type, McpSearchSettings settings)
         {
-            var options = type != "tool_search" ? settings.ToolOptions?.ToWire() ?? new() : new JsonObject();
+            var options = type != "tool_search" ? BuiltInOptions(settings.ToolOptions, settings.RequireApproval) : new JsonObject();
             if (settings.Model is { Length: > 0 and <= 512 } model && ChatDecisions.QualifiedProvider(model) is not null) options["model"] = model;
             _hosted.Add((type, options, null));
         }
+    }
+
+    private static JsonObject BuiltInOptions(HostedToolOptions? toolOptions, string? requireApproval)
+    {
+        var options = toolOptions?.ToWire() ?? new();
+        if (ChatMcpSettings.HostedApproval(requireApproval) is { } approval) options["require_approval"] = approval;
+        return options;
     }
 
     public RequestContext? Apply(RequestContext? context) => context is null ? null : context with
@@ -346,7 +382,7 @@ public sealed class ChatMcpTurn
 
     internal string[] DeferredNames(ChatProtocol protocol, string model) => !_settings.ToolSearch.Hosted &&
         _settings.ToolSearch.Enabled && ChatMcpSettings.ToolOptionsSupported(protocol, model).Search
-        ? Tools.Where(tool => _settings.Tools.GetValueOrDefault(tool.Name)?.Search == true).Select(tool => tool.Name).ToArray() : [];
+        ? Tools.Where(tool => tool.Name != ToolSearchName && _settings.Tools.GetValueOrDefault(tool.Name)?.Search == true).Select(tool => tool.Name).ToArray() : [];
 
     internal object AddClientOptions(object payload, ChatProtocol protocol, string model)
     {
@@ -362,8 +398,8 @@ public sealed class ChatMcpTurn
         {
             if (entry["name"] is not JsonValue id || !id.TryGetValue<string>(out var name) || !declared.TryGetValue(name, out var tool)) continue;
             var method = _settings.Tools.GetValueOrDefault(name)?.Method;
-            if (caps.Method && method is "direct" or "programmatic")
-                entry["allowed_callers"] = new JsonArray(JsonValue.Create(method));
+            if (caps.Method && method is "direct" or "programmatic" or "both")
+                entry["allowed_callers"] = method == "both" ? new JsonArray("direct", "programmatic") : new JsonArray(JsonValue.Create(method));
             if (deferred.Contains(name)) entry["defer_loading"] = true;
             if (!_settings.UseNamespaces || !caps.Namespaces || tool.Namespace is not { } group) continue;
             if (!namespaces.TryGetValue(group, out var members)) namespaces.Add(group, members = new());

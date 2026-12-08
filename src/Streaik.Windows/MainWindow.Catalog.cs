@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         var summary = BodyText("");
         summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
-        var scroll = CatalogScroll(heading.Text, providers ? 228 : CatalogCard.MeasureModelItemHeight(), out var cards);
+        var scroll = CatalogScroll(heading.Text, providers ? CatalogCard.MeasureProviderItemHeight() : CatalogCard.MeasureModelItemHeight(), out var cards);
         var results = new Grid { RowSpacing = 8 };
         results.RowDefinitions.Add(new() { Height = GridLength.Auto });
         results.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });

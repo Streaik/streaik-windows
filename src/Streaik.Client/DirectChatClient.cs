@@ -149,7 +149,8 @@ public sealed class DirectChatClient : IDisposable
             throw new ClientFailure("This model does not support the selected Direct route.");
         if (toolChoice == ChatToolChoice.None || toolContext is null) modelContext = null;
         if (modelContext is not null) context = modelContext.Apply(context);
-        IReadOnlyList<LocalTool> tools = toolChoice == ChatToolChoice.None || toolContext is null ? [] : [.. modelContext?.Tools ?? [], .. skills?.ClientTools ?? []];
+        IReadOnlyList<LocalTool> tools = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (modelContext?.Tools ?? [])
+            .Concat(skills?.ClientTools ?? []).DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
         var definitions = tools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));

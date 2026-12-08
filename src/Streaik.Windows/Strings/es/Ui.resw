@@ -1252,7 +1252,13 @@
     <value>Herramientas</value>
   </data>
   <data name="DateTimeTool" xml:space="preserve"><value>Fecha y hora</value></data>
-  <data name="DeferredLoading" xml:space="preserve"><value>Carga diferida</value></data>
+  <data name="DeferredLoading" xml:space="preserve"><value>Buscar</value></data>
+  <data name="RequireApproval" xml:space="preserve"><value>Requerir aprobación</value></data>
+  <data name="Always" xml:space="preserve"><value>Siempre</value></data>
+  <data name="Never" xml:space="preserve"><value>Nunca</value></data>
+  <data name="ReasoningLow" xml:space="preserve"><value>Bajo</value></data>
+  <data name="ReasoningMedium" xml:space="preserve"><value>Medio</value></data>
+  <data name="ReasoningHigh" xml:space="preserve"><value>Alto</value></data>
   <data name="ToolSearch" xml:space="preserve">
     <value>Buscar herramientas</value>
   </data>
@@ -1440,7 +1446,7 @@
   <data name="NoLocalSkills" xml:space="preserve"><value>No hay habilidades locales disponibles.</value></data>
   <data name="None" xml:space="preserve"><value>Ninguno</value></data>
   <data name="On" xml:space="preserve"><value>Activado</value></data>
-  <data name="Programmatic" xml:space="preserve"><value>Programático</value></data>
+  <data name="Programmatic" xml:space="preserve"><value>Código</value></data>
   <data name="ReadResource" xml:space="preserve"><value>Leer recurso</value></data>
   <data name="RemoveIcon" xml:space="preserve"><value>Quitar icono</value></data>
   <data name="SampleRateHz" xml:space="preserve"><value>Frecuencia de muestreo (Hz)</value></data>

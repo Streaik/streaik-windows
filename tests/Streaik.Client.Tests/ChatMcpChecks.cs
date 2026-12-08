@@ -282,9 +282,9 @@ internal static class ChatMcpChecks
         var options = new HostedToolOptions(["programmatic"], true);
         var builtIns = dismissed with
         {
-            DateTime = new(true, true) { ToolOptions = options },
-            ResourceSearch = dismissed.ResourceSearch with { ToolOptions = options },
-            SkillDiscovery = new(true, true) { ToolOptions = options }
+            DateTime = new(true, true) { ToolOptions = options, RequireApproval = "always" },
+            ResourceSearch = dismissed.ResourceSearch with { ToolOptions = options, RequireApproval = "never" },
+            SkillDiscovery = new(true, true) { ToolOptions = options, RequireApproval = "always" }
         };
         var saved = JsonSerializer.Deserialize<ChatMcpSettings>(JsonSerializer.Serialize(builtIns))!;
         var payload = new ChatMcpTurn(target, protocol, saved, [templateOnly]).HostedPreview;
@@ -295,7 +295,19 @@ internal static class ChatMcpChecks
             var wire = entry.GetProperty("options");
             Check(wire.GetProperty("defer_loading").GetBoolean() && wire.GetProperty("allowed_callers")[0].GetString() == "programmatic",
                 "saved hosted built-in options survive persistence and reach the request");
+            var approval = entry.GetProperty("type").GetString() == "resource_search" ? "never" : "always";
+            Check(wire.GetProperty("require_approval").GetString() == approval, "approval survives persistence and reaches hosted built-ins");
         }
+        var clientBuiltIns = saved with
+        {
+            Execution = McpExecution.Client,
+            DateTime = saved.DateTime with { Hosted = false },
+            ResourceSearch = saved.ResourceSearch with { Hosted = false },
+            SkillDiscovery = saved.SkillDiscovery with { Hosted = false }
+        };
+        var clientTurn = new ChatMcpTurn(target, protocol, clientBuiltIns, [templateOnly]);
+        Check(clientTurn.HostedPreview.Length == 0 && clientTurn.Tools.Any(tool => tool.Name == LocalPlugins.CurrentDateTime.Name) &&
+            clientTurn.Tools.Any(tool => tool.Name == ChatMcpTurn.ResourceSearchName), "client execution does not send the saved hosted approval");
         var standalone = saved with { Execution = McpExecution.Client, ToolSearch = new(true, true) };
         Check(new ChatMcpTurn(target, protocol, standalone, []).HostedPreview.Any(item => item.GetProperty("type").GetString() == "tool_search"),
             "deferred hosted built-ins can be searched without connecting an MCP server");
@@ -303,6 +315,20 @@ internal static class ChatMcpChecks
         var descriptor = selected with { Discovery = null };
         Check(ChatMcpTurn.ConnectedServers(target, McpExecution.Provider, [descriptor]).Length == 1 && Available(hosted, descriptor) == (false, false),
             "a provider descriptor can have a connection badge, but does not qualify for hosted search without discovery");
+
+        var localTools = LocalPlugins.Enabled(["local-charts"]);
+        var chart = localTools.Single();
+        var localSettings = (new ChatMcpSettings { ToolSearch = new(true), Tools = new() { [chart.Name] = new("both", Search: true) } }).Normalized();
+        var localTurn = new ChatMcpTurn(ChatTarget.Direct, ChatProtocol.Messages, localSettings, [], localTools: localTools);
+        Check(localTurn.Tools.Any(tool => tool.Name == chart.Name) && localTurn.Tools.Any(tool => tool.Name == ChatMcpTurn.ToolSearchName),
+            "an enabled local plug-in is available for client tool search without any MCP connection");
+        var chartPayload = JsonNode.Parse($$"""{"tools":[{"name":"{{chart.Name}}"}]}""")!;
+        var configured = (JsonObject)localTurn.AddClientOptions(chartPayload, ChatProtocol.Messages, "anthropic/claude-sonnet");
+        Check(configured["tools"]![0]?["allowed_callers"] is JsonArray callers && callers.Select(item => (string?)item).SequenceEqual(["direct", "programmatic"]) &&
+            (bool?)configured["tools"]![0]?["defer_loading"] == true, "local Method and Search settings reach supported provider requests");
+        var disabledLocal = new ChatMcpTurn(ChatTarget.Direct, ChatProtocol.Messages, localSettings, []);
+        Check(disabledLocal.Tools.Count == 0 && disabledLocal.DeferredNames(ChatProtocol.Messages, "anthropic/claude-sonnet").Length == 0,
+            "saved options do not re-enable a disabled local plug-in");
 
         (bool ToolSearch, bool ResourceSearch) Available(ChatMcpSettings value, params ChatMcpServer[] entries) =>
             ChatMcpTurn.SearchAvailability(target, protocol, value, entries);

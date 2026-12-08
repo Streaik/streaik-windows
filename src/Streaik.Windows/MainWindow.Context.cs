@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private async Task ShowContextAsync()
     {
         if (!CanShowSettings) return;
-        var mcp = _activeMcpTurn ?? (_turn is null ? CaptureChatMcp(ActiveChatRoute) : null);
+        var mcp = _activeMcpTurn ?? (_turn is null ? CaptureChatMcp(ActiveChatRoute, preview: true) : null);
         var upcoming = ActiveChatRoute is { } route ? CaptureContext(route.Target) : null;
         var context = _activeRequestContext ?? (mcp is null ? upcoming : mcp.Apply(upcoming));
         const string omitted = "Hosted Agents use their own instructions. Streaik doesn’t send this context on the Agents route.";

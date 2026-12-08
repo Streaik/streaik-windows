@@ -45,6 +45,14 @@ public sealed class CatalogCard : Grid
             NoAction, NoAction, ModelLimits: new(int.MaxValue, int.MaxValue)));
     }
 
+    internal static double MeasureProviderItemHeight()
+    {
+        // Reserve a wrapped title, country, ID, all three description lines, a badge, and the details action.
+        static void NoAction() { }
+        return MeasureItemHeight(new("Ag\nAg", "provider-id", "Country", "Ag\nAg\nAg", "Provider", "Region", null,
+            NoAction, IconOnlyDetails: true));
+    }
+
     private static double MeasureItemHeight(CatalogCardData item)
     {
         var sample = Build(item);
