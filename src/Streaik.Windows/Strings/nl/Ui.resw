@@ -810,6 +810,9 @@
   <data name="OpenImagesFolder" xml:space="preserve">
     <value>Afbeeldingenmap openen</value>
   </data>
+  <data name="OpenVideosFolder" xml:space="preserve">
+    <value>Videomap openen</value>
+  </data>
   <data name="OpenWorld" xml:space="preserve">
     <value>Open wereld</value>
   </data>
@@ -1320,6 +1323,9 @@
   </data>
   <data name="WindowsCouldNotExportThisConversation" xml:space="preserve">
     <value>Windows kon dit gesprek niet exporteren.</value>
+  </data>
+  <data name="WindowsCouldNotOpenTheVideosFolder" xml:space="preserve">
+    <value>Windows kon de videomap niet openen.</value>
   </data>
   <data name="WindowsCouldNotReadProviderSettingsTheSavedSettingsWereNotChanged" xml:space="preserve">
     <value>Windows kon de providerinstellingen niet lezen. De opgeslagen instellingen zijn niet gewijzigd.</value>

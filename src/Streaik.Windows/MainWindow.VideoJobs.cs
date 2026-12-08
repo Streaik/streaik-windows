@@ -153,7 +153,11 @@ public sealed partial class MainWindow
             }, token);
             var finished = job with { Operation = null, Videos = result.Videos, Error = result.Error };
             finished = await SaveVideoJobAsync(session, finished, "Windows could not save the video result. It is available for this session.");
-            if (CurrentVideoSession(session)) SetVideoTile(new(finished));
+            if (CurrentVideoSession(session))
+            {
+                SetVideoTile(new(finished));
+                _refreshVideoPage?.Invoke();
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }

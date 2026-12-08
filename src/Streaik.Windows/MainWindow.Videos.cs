@@ -95,11 +95,18 @@ public sealed partial class MainWindow
         var status = Caption("");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         panel.Children.Add(status);
+        var libraryHeader = new Grid { ColumnSpacing = 12, Margin = new(0, 12, 0, 0) };
+        libraryHeader.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        libraryHeader.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var title = SettingsHeading(L.Text("MyVideos"));
-        title.Margin = new(0, 12, 0, 0);
+        title.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
-        panel.Children.Add(title);
-        var libraryStatus = Caption("");
+        libraryHeader.Children.Add(title);
+        var folder = IconButton(L.Ref("OpenVideosFolder"), Icon.FolderOpen, async (_, _) => await OpenVideoFolderAsync());
+        Grid.SetColumn(folder, 1);
+        libraryHeader.Children.Add(folder);
+        panel.Children.Add(libraryHeader);
+        var libraryStatus = Caption("").Localize(TextBlock.TextProperty, "LoadingVideos");
         AutomationProperties.SetLiveSetting(libraryStatus, AutomationLiveSetting.Polite);
         panel.Children.Add(libraryStatus);
         var gallery = new ListView
@@ -167,11 +174,12 @@ public sealed partial class MainWindow
                 remove.IsEnabled = CanEditVideoDraft && !_pickingVideoMedia;
             ShowNotice(notice, _videoError);
             ShowNotice(storage, _videoStorageError);
-            status.Text = _connecting ? L.Text("Connecting") : _edition.Gateway is null ? L.Text("ConnectToAStreaikGatewayToGenerateVideos")
-                : !VideoModels.Any() ? L.Text("NoVideoModelsAreAvailable") : "";
+            status.Text = _connecting ? L.Text("Connecting") : _edition.Gateway is null ? L.Text("ConnectToAStreaikGatewayToGenerateVideos") : "";
             status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            libraryStatus.Text = _loadingVideos ? L.Text("LoadingVideos") : L.Text("NoVideosYet");
-            libraryStatus.Visibility = _loadingVideos || _videoGallery.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            libraryStatus.Visibility = _loadingVideos ? Visibility.Visible : Visibility.Collapsed;
+            folder.Visibility = _videoSession is not null && _videoGallery.Any(item => item.Job.Videos is { Count: > 0 })
+                ? Visibility.Visible : Visibility.Collapsed;
+            folder.IsEnabled = !_connecting;
         }
 
         void RenderAttachments()
@@ -203,6 +211,23 @@ public sealed partial class MainWindow
             Grid.SetColumn(remove, 1);
             row.Children.Add(remove);
             attachments.Children.Add(row);
+        }
+    }
+
+    private async Task OpenVideoFolderAsync()
+    {
+        if (_videoSession is not { } session || !Current()) return;
+        bool Current() => CurrentVideoSession(session) && !_connecting && _page == "videos";
+        try
+        {
+            var folder = await StorageFolder.GetFolderFromPathAsync(session.Library.Folder);
+            if (Current() && !await Launcher.LaunchFolderAsync(folder)) throw new IOException();
+        }
+        catch (Exception)
+        {
+            if (!Current()) return;
+            _videoError = L.Text("WindowsCouldNotOpenTheVideosFolder");
+            _refreshVideoPage?.Invoke();
         }
     }
 

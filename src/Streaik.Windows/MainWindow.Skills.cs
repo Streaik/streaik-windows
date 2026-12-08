@@ -318,7 +318,7 @@ public sealed partial class MainWindow
                 && !(showCentral && centralError is not null) && !waitingForCentral && (source != "central" || gateway is not null);
             SetStatusText(empty, !showEmpty ? null : query.Length > 0 ? "No skills match your search." : source switch
             {
-                "local" => L.Text("NoLocalSkillsYet"), "central" => "No central skills found.", _ => L.Text("NoSkillsFound")
+                "local" => null, "central" => "No central skills found.", _ => L.Text("NoSkillsFound")
             });
             status.Visibility = new[] { importStatus, localStatus, centralStatus, empty }.Any(text => text.Visibility == Visibility.Visible)
                 ? Visibility.Visible : Visibility.Collapsed;

@@ -810,6 +810,9 @@
   <data name="OpenImagesFolder" xml:space="preserve">
     <value>Abrir carpeta de imágenes</value>
   </data>
+  <data name="OpenVideosFolder" xml:space="preserve">
+    <value>Abrir carpeta de vídeos</value>
+  </data>
   <data name="OpenWorld" xml:space="preserve">
     <value>Mundo abierto</value>
   </data>
@@ -1320,6 +1323,9 @@
   </data>
   <data name="WindowsCouldNotExportThisConversation" xml:space="preserve">
     <value>Windows no pudo exportar esta conversación.</value>
+  </data>
+  <data name="WindowsCouldNotOpenTheVideosFolder" xml:space="preserve">
+    <value>Windows no pudo abrir la carpeta de vídeos.</value>
   </data>
   <data name="WindowsCouldNotReadProviderSettingsTheSavedSettingsWereNotChanged" xml:space="preserve">
     <value>Windows no pudo leer la configuración del proveedor. La configuración guardada no se ha modificado.</value>

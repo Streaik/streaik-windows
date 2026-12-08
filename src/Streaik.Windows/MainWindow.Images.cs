@@ -167,10 +167,10 @@ public sealed partial class MainWindow
         libraryHeader.Children.Add(folder);
         panel.Children.Add(libraryHeader);
         var libraryNotice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
-        var empty = Caption("");
-        AutomationProperties.SetLiveSetting(empty, AutomationLiveSetting.Polite);
+        var libraryStatus = Caption("");
+        AutomationProperties.SetLiveSetting(libraryStatus, AutomationLiveSetting.Polite);
         panel.Children.Add(libraryNotice);
-        panel.Children.Add(empty);
+        panel.Children.Add(libraryStatus);
 
         // The GridView owns the scroll viewport so only realized tiles load thumbnails.
         var gallery = new GridView
@@ -260,12 +260,13 @@ public sealed partial class MainWindow
             send.Visibility = _generating ? Visibility.Collapsed : Visibility.Visible;
             stop.Visibility = _generating ? Visibility.Visible : Visibility.Collapsed;
             stop.IsEnabled = _imageRun?.IsCancellationRequested != true;
+            folder.Visibility = _imageGallery.Any(item => item.Saved is not null) ? Visibility.Visible : Visibility.Collapsed;
             folder.IsEnabled = _imageLibrary is not null && !_connecting;
             libraryNotice.Message = _imageLibraryError ?? "";
             libraryNotice.IsOpen = _imageLibraryError is not null;
-            empty.Text = _loadingImageLibrary ? L.Text("LoadingSavedImages") : _edition.Profile is null ? L.Text("SignInToViewYourSavedImages")
-                : L.Text("GeneratedImagesAreSavedHereAutomatically");
-            empty.Visibility = _imageGallery.Count == 0 && _imageLibraryError is null ? Visibility.Visible : Visibility.Collapsed;
+            libraryStatus.Text = _loadingImageLibrary ? L.Text("LoadingSavedImages") : _edition.Profile is null ? L.Text("SignInToViewYourSavedImages") : "";
+            libraryStatus.Visibility = libraryStatus.Text.Length > 0 && _imageGallery.Count == 0 && _imageLibraryError is null
+                ? Visibility.Visible : Visibility.Collapsed;
             var message = _imageError ?? (_connecting ? "Connecting to the Gateway…" : !available ? "Connect to a Gateway to generate images."
                 : !hasModels ? "No image models are available. Connect an image-capable provider." : issue);
             notice.Message = message ?? "";

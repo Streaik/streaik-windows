@@ -181,9 +181,9 @@ public sealed partial class MainWindow
         panel.Children.Add(libraryTitle);
         var libraryNotice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
         panel.Children.Add(libraryNotice);
-        var empty = Caption("");
-        AutomationProperties.SetLiveSetting(empty, AutomationLiveSetting.Polite);
-        panel.Children.Add(empty);
+        var libraryStatus = Caption("").Localize(TextBlock.TextProperty, "LoadingSpeech");
+        AutomationProperties.SetLiveSetting(libraryStatus, AutomationLiveSetting.Polite);
+        panel.Children.Add(libraryStatus);
         var pendingLabel = BodyText("");
         pendingLabel.VerticalAlignment = VerticalAlignment.Center;
         pendingLabel.HorizontalAlignment = HorizontalAlignment.Center;
@@ -279,8 +279,7 @@ public sealed partial class MainWindow
             status.Visibility = status.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             libraryNotice.Message = _speechLibraryError ?? "";
             libraryNotice.IsOpen = _speechLibraryError is not null;
-            empty.Text = _loadingSpeech ? L.Text("LoadingSpeech") : L.Text("NoGeneratedSpeechYet");
-            empty.Visibility = _loadingSpeech || !busy && _speechClips.Count == 0 && _speechLibraryError is null ? Visibility.Visible : Visibility.Collapsed;
+            libraryStatus.Visibility = _loadingSpeech ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 

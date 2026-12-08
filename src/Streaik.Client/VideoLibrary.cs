@@ -12,6 +12,8 @@ public sealed class VideoLibrary(string folder)
     private sealed record Manifest(int Version, Guid Id, DateTimeOffset StartedAt, string Model, string Prompt,
         string? Operation, SavedAsset[]? Videos, string? Error);
 
+    public string Folder => folder;
+
     public async Task<IReadOnlyList<VideoJob>> ListAsync(CancellationToken token)
     {
         var jobs = new List<VideoJob>();

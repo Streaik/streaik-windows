@@ -970,6 +970,9 @@
   <data name="OpenImagesFolder" xml:space="preserve">
     <value>Open images folder</value>
   </data>
+  <data name="OpenVideosFolder" xml:space="preserve">
+    <value>Open videos folder</value>
+  </data>
   <data name="OpenWorld" xml:space="preserve">
     <value>Open world</value>
     <comment>Web: Open world</comment>
@@ -1584,6 +1587,9 @@
   </data>
   <data name="WindowsCouldNotExportThisConversation" xml:space="preserve">
     <value>Windows could not export this conversation.</value>
+  </data>
+  <data name="WindowsCouldNotOpenTheVideosFolder" xml:space="preserve">
+    <value>Windows could not open the videos folder.</value>
   </data>
   <data name="WindowsCouldNotReadProviderSettingsTheSavedSettingsWereNotChanged" xml:space="preserve">
     <value>Windows could not read provider settings. The saved settings were not changed.</value>

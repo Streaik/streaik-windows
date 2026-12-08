@@ -20,8 +20,8 @@ public sealed partial class MainWindow
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
         for (var i = 0; i < 3; i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        var search = new TextBox { PlaceholderText = L.Text("Search", id) };
-        AutomationProperties.SetName(search, L.Text("Search", id));
+        var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "Search6d7a3");
+        search.Localize(AutomationProperties.NameProperty, providers ? "SearchProviders" : "SearchModels");
         var summary = BodyText("");
         summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
@@ -125,7 +125,7 @@ public sealed partial class MainWindow
         };
         var regions = string.Join(" · ", provider.Regions ?? []);
         return new(provider.Name, provider.Id, country, provider.Description, kind, regions, provider,
-            async () => await ShowCatalogDetailsAsync(provider.Name, provider.Id, provider.Description, kind, country, regions));
+            async () => await ShowCatalogDetailsAsync(provider.Name, provider.Id, provider.Description, kind, country, regions), IconOnlyDetails: true);
     }
 
     private CatalogCardData ModelCard(CatalogItem model)

@@ -343,33 +343,49 @@ public sealed partial class MainWindow
                     Update(current with { Servers = copy });
                 }
             }
-            search.Children.Add(Toggle(L.Text("DateTimeTool"), current.DateTime.Enabled,
-                enabled => Update(current with { DateTime = current.DateTime with { Enabled = enabled } }, true)));
-            if (current.DateTime.Enabled)
-                search.Children.Add(Choice(L.Text("Execution"), [L.Text("Client"), L.Text("Hosted")], current.DateTime.Hosted ? 1 : 0,
+            AddToolRow(L.Text("DateTimeTool"), current.DateTime.Enabled,
+                enabled => Update(current with { DateTime = current.DateTime with { Enabled = enabled } }, true),
+                Choice(L.Text("Execution"), [L.Text("Client"), L.Text("Hosted")], current.DateTime.Hosted ? 1 : 0,
                     index => Update(current with { DateTime = current.DateTime with { Hosted = index == 1 } }, true)));
-            SearchCard(L.Text("ToolSearch"), current.ToolSearch, value => Update(current with { ToolSearch = value }, true));
-            SearchCard(L.Text("ResourceSearch"), current.ResourceSearch, value => Update(current with { ResourceSearch = value }, true));
+            AddSearchToolRow(L.Text("ToolSearch"), current.ToolSearch, value => Update(current with { ToolSearch = value }, true));
+            AddSearchToolRow(L.Text("ResourceSearch"), current.ResourceSearch, value => Update(current with { ResourceSearch = value }, true));
             if (configuration.Children.Count == 0) configuration.Children.Add(Caption("No client tools"));
         }
 
-        void SearchCard(string title, McpSearchSettings settings, Action<McpSearchSettings> save)
+        void AddSearchToolRow(string title, McpSearchSettings settings, Action<McpSearchSettings> save)
         {
-            search.Children.Add(Toggle(title, settings.Enabled, enabled => save(settings with { Enabled = enabled })));
-            if (!settings.Enabled) return;
-            var modes = active.Target == ChatTarget.Gateway ? new[] { "Client", "Hosted" } : ["Client"];
-            var row = new Grid { ColumnSpacing = 8 };
-            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-            row.Children.Add(Choice(L.Text("Execution"), modes, modes.Length == 2 && settings.Hosted ? 1 : 0, index => save(settings with { Hosted = index == 1 })));
+            var modes = active.Target == ChatTarget.Gateway ? new[] { L.Text("Client"), L.Text("Hosted") } : [L.Text("Client")];
+            var executionChoice = Choice(L.Text("Execution"), modes, modes.Length == 2 && settings.Hosted ? 1 : 0,
+                index => save(settings with { Hosted = index == 1 }));
             var models = _models.Where(item => item.Type is null or "model" or "language" && ChatDecisions.QualifiedProvider(item.Id) is not null)
                 .Select(item => item.Id).Distinct(StringComparer.Ordinal).Take(512).ToList();
             if (settings.Model is { } saved && !models.Contains(saved)) models.Insert(0, saved);
-            var modelChoice = Choice(L.Text("Model"), ["Default", .. models], settings.Model is null ? 0 : models.IndexOf(settings.Model) + 1,
+            var modelChoice = Choice(L.Text("Model"), [L.Text("Default"), .. models], settings.Model is null ? 0 : models.IndexOf(settings.Model) + 1,
                 index => save(settings with { Model = index == 0 ? null : models[index - 1] }));
-            Grid.SetColumn(modelChoice, 1);
-            row.Children.Add(modelChoice);
+            AddToolRow(title, settings.Enabled, enabled => save(settings with { Enabled = enabled }), executionChoice, modelChoice);
+        }
+
+        void AddToolRow(string label, bool enabled, Action<bool> change, ComboBox executionChoice, ComboBox? modelChoice = null)
+        {
+            var row = new Grid { ColumnSpacing = 12 };
+            for (var column = 0; column < 3; column++) row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            var toggle = Toggle(label, enabled, change);
+            toggle.Header = label;
+            toggle.OnContent = toggle.OffContent = null;
+            toggle.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(toggle);
+            AddChoice(executionChoice, 1);
+            if (modelChoice is not null) AddChoice(modelChoice, 2);
             search.Children.Add(row);
+
+            void AddChoice(ComboBox choice, int column)
+            {
+                choice.IsEnabled = enabled && choice.IsEnabled;
+                choice.MinWidth = 0;
+                choice.HorizontalAlignment = HorizontalAlignment.Stretch;
+                Grid.SetColumn(choice, column);
+                row.Children.Add(choice);
+            }
         }
 
         ToggleSwitch Toggle(string label, bool initial, Action<bool> change)
@@ -379,7 +395,7 @@ public sealed partial class MainWindow
             toggle.Toggled += (_, _) => change(toggle.IsOn);
             return toggle;
         }
-        FrameworkElement Choice(string label, string[] items, int selected, Action<int> change)
+        ComboBox Choice(string label, string[] items, int selected, Action<int> change)
         {
             var choice = new ComboBox { Header = label, ItemsSource = items, SelectedIndex = selected, IsEnabled = CanChangeConnection && items.Length > 1 };
             AutomationProperties.SetName(choice, label);
