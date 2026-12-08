@@ -5,19 +5,22 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private static MenuFlyout BuildComposerAttachmentFlyout(Func<Task> addFile, Func<Task> addLink, Func<Task>? showModelContext = null)
+    private static MenuFlyout BuildComposerAttachmentFlyout(Func<Task> addFile, Func<Task> addLink,
+        Func<Task>? showModelContext = null, Func<bool>? canAddFile = null)
     {
         var menu = new MenuFlyout();
-        AddItem(L.Text("File"), Icon.Document, addFile);
+        var file = AddItem(L.Text("File"), Icon.Document, addFile);
+        if (canAddFile is not null) menu.Opening += (_, _) => file.IsEnabled = canAddFile();
         AddItem(L.Text("AddLink"), Icon.Link, addLink);
         if (showModelContext is not null) AddItem(L.Text("ModelContext"), Icon.Wrench, showModelContext);
         return menu;
 
-        void AddItem(string label, Icon icon, Func<Task> action)
+        MenuFlyoutItem AddItem(string label, Icon icon, Func<Task> action)
         {
             var item = new MenuFlyoutItem { Text = label, Icon = FluentIconOf(icon) };
             item.Click += async (_, _) => await action();
             menu.Items.Add(item);
+            return item;
         }
     }
 }

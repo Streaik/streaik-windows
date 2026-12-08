@@ -115,6 +115,8 @@ public sealed partial class MainWindow
         _dock.Children.Add(BuildChatProgress());
         _dock.Children.Add(BuildComposerMetadata());
         _dock.Children.Add(BuildChatAttachmentStrip());
+        _attachmentDraftNotice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
+        _dock.Children.Add(_attachmentDraftNotice);
         _prompt = new TextBox {  AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 70, MaxHeight = 170 }.Localize(TextBox.PlaceholderTextProperty, "AskAnything");
         _prompt.Localize(AutomationProperties.NameProperty, "AskAnything");
         _prompt.Localize(AutomationProperties.HelpTextProperty, "EnterSendsTheMessageShiftEnterStartsANewLine");
@@ -198,10 +200,10 @@ public sealed partial class MainWindow
         AutomationProperties.SetHelpText(_model, caption);
         ToolTipService.SetToolTip(_model, $"{caption}\n{ModelChatRoute.Target} · /{ModelChatRoute.Protocol.Path()}");
         RefreshAgentChatControls(route, selected);
-        RefreshChatAttachmentControls();
+        var attachmentDraftValid = RefreshChatAttachmentControls();
         _reasoning.Visibility = route is { } current && ChatRoutes.SupportsReasoning(current.Target) ? Visibility.Visible : Visibility.Collapsed;
         _reasoning.IsEnabled = CanEditChatAttachments;
-        _send.IsEnabled = CanEditChatAttachments && !ChatMcpPending && CanChatOn(route?.Target) && (selected is not null || _agentMode && AgentChoices().Length > 1)
+        _send.IsEnabled = attachmentDraftValid && CanEditChatAttachments && !ChatMcpPending && CanChatOn(route?.Target) && (selected is not null || _agentMode && AgentChoices().Length > 1)
             && (!string.IsNullOrWhiteSpace(_prompt.Text) || _chatAttachments.Count != 0);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
@@ -360,6 +362,8 @@ public sealed partial class MainWindow
         var attachments = _chatAttachments.ToArray();
         if (input.Length == 0 && attachments.Length == 0) return;
         var convert = _preferences.ConvertAttachmentsToText;
+        var uploadsEnabled = _preferences.ChatFileUploadsEnabled;
+        var maxFileMb = _preferences.ChatMaxFileSizeMb;
         var reasoning = _preferences.Reasoning;
 
         var conversation = _conversation;
@@ -391,7 +395,7 @@ public sealed partial class MainWindow
         {
             if (attachments.Length != 0) SetChatProgress("Preparing attachments…");
             List<UIMessagePart> parts = attachments.Length == 0 ? [new TextUIPart { Text = input }] : await Task.Run(
-                () => ChatAttachments.PrepareAsync(input, attachments, convert, token.Token), token.Token);
+                () => ChatAttachments.PrepareAsync(input, attachments, convert, token.Token, uploadsEnabled, maxFileMb), token.Token);
             var messageSent = PortableConversations.Message(Role.user, parts, timestamp: sentAt);
             var history = conversation.Messages.Append(messageSent);
             var skills = _preferences.ToolChoice == ChatToolChoice.None ? null : await CaptureChatSkillsAsync(route, profile, token.Token);
@@ -440,6 +444,7 @@ public sealed partial class MainWindow
             completed = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus(L.Text("ReplyStopped")); }
+        catch (ChatAttachmentLimitFailure failure) when (!_closed) { SetStatus(AttachmentLimitText(failure)); }
         catch (Exception e) when (!_closed) { SetStatus(Problem(e)); }
         catch (Exception) when (_closed) { }
         finally

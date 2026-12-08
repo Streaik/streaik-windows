@@ -32,7 +32,7 @@ public sealed partial class MainWindow
 #endif
         sections.Add(("Routes", Icon.Globe, BuildRouteSettings(refreshActions)));
         sections.Add(("Chat", Icon.Chat, BuildChatPreferences()));
-        sections.Add(("Attachments", Icon.Attach, BuildAttachmentPreferences()));
+        sections.Add(("Attachments", Icon.Attach, BuildAttachmentPreferences(refreshActions)));
         if (_appAgentCatalog.Roles.Length > 0) sections.Add(("Agents", Icon.Bot, BuildAgentSettings(refreshActions)));
         sections.Add(("Decisions", Icon.BrainCircuit, BuildDecisionSettings(refreshActions)));
 
@@ -268,17 +268,61 @@ public sealed partial class MainWindow
         }
     }
 
-    private FrameworkElement BuildAttachmentPreferences()
+    private FrameworkElement BuildAttachmentPreferences(List<Action> refreshActions)
     {
         var panel = SettingsPanel(L.Ref("Attachments"));
-        var toggle = LabelSwitch(L.Ref("ConvertFilesToText"), _preferences.ConvertAttachmentsToText);
+        var uploads = LabelSwitch(L.Ref("ChatFileUploads"), _preferences.ChatFileUploadsEnabled);
+        var toggle = LabelSwitch(L.Ref("ChatConvertToText"), _preferences.ConvertAttachmentsToText);
         toggle.Toggled += (_, _) =>
         {
             _preferences.ConvertAttachmentsToText = toggle.IsOn;
             SavePreferences();
         };
+        var sizeLabel = new Grid { ColumnSpacing = 8 };
+        sizeLabel.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        sizeLabel.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var size = Caption($"{_preferences.ChatMaxFileSizeMb} MB");
+        Grid.SetColumn(size, 1);
+        sizeLabel.Children.Add(BodyText(L.Ref("ChatMaximumFileSize")));
+        sizeLabel.Children.Add(size);
+        var slider = new Slider { Minimum = ChatAttachments.MinFileMb, Maximum = ChatAttachments.MaxFileMb,
+            StepFrequency = 1, SmallChange = 1, LargeChange = 10, Value = _preferences.ChatMaxFileSizeMb }
+            .Localize(AutomationProperties.NameProperty, "ChatMaximumFileSize");
+        uploads.Toggled += (_, _) =>
+        {
+            _preferences.ChatFileUploadsEnabled = uploads.IsOn;
+            Refresh();
+            SaveAndRefreshChat();
+        };
+        slider.ValueChanged += (_, args) =>
+        {
+            var maxFileMb = (int)Math.Round(args.NewValue);
+            if (maxFileMb == _preferences.ChatMaxFileSizeMb) return;
+            _preferences.ChatMaxFileSizeMb = maxFileMb;
+            size.Text = $"{maxFileMb} MB";
+            SaveAndRefreshChat();
+        };
+        var fileSize = new StackPanel { Spacing = 2 };
+        fileSize.Children.Add(sizeLabel);
+        fileSize.Children.Add(slider);
+        panel.Children.Add(uploads);
         panel.Children.Add(toggle);
+        panel.Children.Add(fileSize);
+        refreshActions.Add(Refresh);
         return panel;
+
+        void Refresh()
+        {
+            uploads.IsEnabled = CanChangeConnection;
+            slider.IsEnabled = CanChangeConnection && uploads.IsOn;
+        }
+
+        void SaveAndRefreshChat()
+        {
+            if (_statusResource is { Key: "ChatFileUploadsDisabled" or "ChatFileOverLimit" or "ChatAttachmentsOverLimit" }) SetStatus("");
+            SavePreferences();
+            RefreshChatControls();
+        }
     }
 
     private FrameworkElement BuildDecisionSettings(List<Action> refreshActions)

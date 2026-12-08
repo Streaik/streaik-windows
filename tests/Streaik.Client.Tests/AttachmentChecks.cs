@@ -16,11 +16,23 @@ internal static class AttachmentChecks
         try
         {
             var state = new LocalState(stateDirectory.FullName);
+            File.WriteAllText(Path.Combine(stateDirectory.FullName, "settings.json"), """{"convertAttachmentsToText":false}""");
             var preferences = state.ReadPreferences();
             Require(!preferences.ConvertAttachmentsToText, "Conversion must default to off.");
+            Require(preferences.ChatFileUploadsEnabled && preferences.ChatMaxFileSizeMb == 25, "Older settings must default to uploads on and 25 MB per file.");
             preferences.ConvertAttachmentsToText = true;
+            preferences.ChatFileUploadsEnabled = false;
+            preferences.ChatMaxFileSizeMb = 100;
             state.Save(preferences);
-            Require(state.ReadPreferences().ConvertAttachmentsToText, "The conversion preference did not persist.");
+            var reloaded = state.ReadPreferences();
+            Require(reloaded is { ConvertAttachmentsToText: true, ChatFileUploadsEnabled: false, ChatMaxFileSizeMb: 100 },
+                "Attachment preferences did not persist independently.");
+            preferences.ChatMaxFileSizeMb = 101;
+            state.Save(preferences);
+            Require(state.ReadPreferences().ChatMaxFileSizeMb == 100, "Saved values above 100 MB must clamp.");
+            preferences.ChatMaxFileSizeMb = 0;
+            state.Save(preferences);
+            Require(state.ReadPreferences().ChatMaxFileSizeMb == 1, "Saved values below 1 MB must clamp.");
         }
         finally { stateDirectory.Delete(recursive: true); }
 
@@ -45,14 +57,54 @@ internal static class AttachmentChecks
             "Converted text was lost on round-trip or leaked into the visible prompt, title, or selector.");
         await Reject(() => ChatAttachments.PrepareAsync("", [Inline("broken.json", "{")], true, token), "Could not extract text");
         await Reject(() => ChatAttachments.PrepareAsync("", Enumerable.Repeat<ChatAttachment>(link, 11).ToArray(), false, token), "10 items");
-        await Reject(() => ChatAttachments.PrepareAsync("", [document with { Size = ChatAttachments.ByteLimit }, document], false, token), "10 MB");
-        await Reject(() => ChatAttachments.PrepareAsync("", [document with { Size = 1, OpenRead = _ => Task.FromResult<Stream>(new MemoryStream(new byte[ChatAttachments.ByteLimit + 1])) }], false, token), "10 MB");
+        await VerifyLimitsAsync(document, link, token);
         await Reject(() => ChatAttachments.PrepareAsync("", [document with { OpenRead = _ => throw new IOException("local path") }], false, token), "could not read");
         await Reject(() =>
         {
             ChatAttachments.ValidateForRoute(ChatProtocol.ChatCompletions, [new UIMessage { Id = "unsupported", Role = Role.user, Parts = [raw[0]] }]);
             return Task.CompletedTask;
         }, "/v1/chat/completions");
+    }
+
+    private static async Task VerifyLimitsAsync(ChatFileAttachment document, ChatLinkAttachment link, CancellationToken token)
+    {
+        const int mb = 1024 * 1024;
+        var twentyFive = document with { Size = 25 * mb };
+        var hundred = document with { Size = 100 * mb };
+        ChatAttachments.ValidateDraft([twentyFive, twentyFive, twentyFive, twentyFive, link]);
+        ChatAttachments.ValidateDraft([hundred, link], maxFileMb: 100);
+        ChatAttachments.ValidateDraft(Enumerable.Repeat<ChatAttachment>(link, 10).ToArray(), uploadsEnabled: false);
+        Require(await ChatAttachments.PrepareAsync("", [link], false, token, uploadsEnabled: false) is [FileUIPart { Url: Page }],
+            "Disabling file uploads should not prevent sending links.");
+        await RejectLimit(() => ChatAttachments.PrepareAsync("", [twentyFive with { Size = twentyFive.Size + 1 }], false, token), ChatAttachmentLimit.PerFile, 25);
+        await RejectLimit(() => ChatAttachments.PrepareAsync("", [hundred with { Size = hundred.Size + 1 }], false, token, maxFileMb: 100), ChatAttachmentLimit.PerFile, 100);
+        await RejectLimit(() => ChatAttachments.PrepareAsync("", [twentyFive, twentyFive, twentyFive, twentyFive, document with { Size = 1 }], false, token),
+            ChatAttachmentLimit.Total, 100);
+        await RejectLimit(() => ChatAttachments.PrepareAsync("", [document], true, token, uploadsEnabled: false), ChatAttachmentLimit.UploadsDisabled, 0);
+        await RejectLimit(() => ChatAttachments.PrepareAsync("", [twentyFive], false, token, maxFileMb: 1), ChatAttachmentLimit.PerFile, 1);
+
+        var grew = document with { Size = 1, OpenRead = _ => Task.FromResult<Stream>(new NonSeekingStream(new byte[mb + 1])) };
+        await RejectLimit(() => ChatAttachments.PrepareAsync("", [grew], false, token, maxFileMb: 1), ChatAttachmentLimit.PerFile, 1);
+        // The first file leaves slightly under 100 MB. The second now exceeds that budget, but not the per-file limit.
+        var grewToTotal = document with { Size = 1, OpenRead = _ => Task.FromResult<Stream>(new LengthOnlyStream(100L * mb)) };
+        await RejectLimit(() => ChatAttachments.PrepareAsync("", [document, grewToTotal], false, token, maxFileMb: 100), ChatAttachmentLimit.Total, 100);
+    }
+
+    private sealed class NonSeekingStream(byte[] bytes) : MemoryStream(bytes, writable: false)
+    {
+        public override bool CanSeek => false;
+    }
+
+    private sealed class LengthOnlyStream(long length) : MemoryStream
+    {
+        public override long Length => length;
+    }
+
+    private static async Task RejectLimit(Func<Task> body, ChatAttachmentLimit limit, int mb)
+    {
+        try { await body(); }
+        catch (ChatAttachmentLimitFailure failure) when (failure.Limit == limit && failure.LimitMb == mb) { return; }
+        throw new InvalidOperationException($"Expected {limit} attachment failure ({mb} MB).");
     }
 
     internal static async Task<List<UIMessagePart>> CommonPartsAsync(ChatProtocol protocol, CancellationToken token) =>

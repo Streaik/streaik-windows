@@ -1467,4 +1467,10 @@
   <data name="NoRunnableAgentModels" xml:space="preserve">
     <value>Ninguno de los modelos de este agente está disponible para chatear o generar contenido multimedia.</value>
   </data>
+  <data name="ChatFileUploads" xml:space="preserve"><value>Subir archivos</value></data>
+  <data name="ChatConvertToText" xml:space="preserve"><value>Convertir a texto</value></data>
+  <data name="ChatMaximumFileSize" xml:space="preserve"><value>Tamaño máximo de archivo</value></data>
+  <data name="ChatFileUploadsDisabled" xml:space="preserve"><value>La subida de archivos en el chat está desactivada.</value></data>
+  <data name="ChatFileOverLimit" xml:space="preserve"><value>Elige archivos de hasta {0} MB cada uno.</value></data>
+  <data name="ChatAttachmentsOverLimit" xml:space="preserve"><value>Añade hasta {0} MB de archivos adjuntos por mensaje.</value></data>
 </root>

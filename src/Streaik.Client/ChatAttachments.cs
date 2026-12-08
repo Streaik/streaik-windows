@@ -11,10 +11,28 @@ public sealed record ChatFileAttachment(string Name, string MediaType, long Size
     : ChatAttachment(Name, MediaType);
 public sealed record ChatLinkAttachment(string Name, string MediaType, string Url) : ChatAttachment(Name, MediaType);
 
+public enum ChatAttachmentLimit { UploadsDisabled, PerFile, Total }
+
+public sealed class ChatAttachmentLimitFailure(ChatAttachmentLimit limit, int limitMb = 0) : Exception(limit switch
+{
+    ChatAttachmentLimit.UploadsDisabled => "Chat file uploads are turned off.",
+    ChatAttachmentLimit.PerFile => $"Choose files up to {limitMb} MB each.",
+    _ => $"Add up to {limitMb} MB of attachments per message."
+})
+{
+    public ChatAttachmentLimit Limit { get; } = limit;
+    public int LimitMb { get; } = limitMb;
+}
+
 public static class ChatAttachments
 {
     public const int CountLimit = 10;
-    public const int ByteLimit = 10 * 1024 * 1024;
+    public const int MinFileMb = 1;
+    public const int DefaultFileMb = 25;
+    public const int MaxFileMb = 100;
+    public const int TotalMb = 100;
+    public const int BytesPerMb = 1024 * 1024;
+    private const int TotalByteLimit = TotalMb * BytesPerMb;
     private const string Binary = "application/octet-stream";
     private static readonly Dictionary<string, string> MediaTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -58,25 +76,39 @@ public static class ChatAttachments
     private static string? InferMediaType(string name) => DocumentMediaTypes.InferFromFileName(null, name)
         ?? MediaTypes.GetValueOrDefault(Path.GetExtension(name));
 
-    public static void ValidateDraft(IReadOnlyList<ChatAttachment> attachments)
+    public static int NormalizeFileLimit(int maxFileMb) => Math.Clamp(maxFileMb, MinFileMb, MaxFileMb);
+
+    public static ChatAttachmentLimitFailure? CheckLimits(IReadOnlyList<ChatAttachment> attachments, bool uploadsEnabled, int maxFileMb)
     {
-        if (attachments.Count > CountLimit) throw new ClientFailure($"Attach up to {CountLimit} items per message.");
-        var remaining = (long)ByteLimit;
+        maxFileMb = NormalizeFileLimit(maxFileMb);
+        var fileByteLimit = maxFileMb * BytesPerMb;
+        long total = 0;
         foreach (var file in attachments.OfType<ChatFileAttachment>())
         {
-            if (file.Size <= 0) throw new ClientFailure($"“{file.Name}” is empty.");
-            if (file.Size > remaining) throw TooLarge();
-            remaining -= file.Size;
+            if (!uploadsEnabled) return new(ChatAttachmentLimit.UploadsDisabled);
+            if (file.Size > fileByteLimit) return new(ChatAttachmentLimit.PerFile, maxFileMb);
+            total += Math.Max(0, file.Size);
         }
+        return total > TotalByteLimit ? new(ChatAttachmentLimit.Total, TotalMb) : null;
+    }
+
+    public static void ValidateDraft(IReadOnlyList<ChatAttachment> attachments, bool uploadsEnabled = true, int maxFileMb = DefaultFileMb)
+    {
+        if (attachments.Count > CountLimit) throw new ClientFailure($"Attach up to {CountLimit} items per message.");
+        if (CheckLimits(attachments, uploadsEnabled, maxFileMb) is { } failure) throw failure;
+        foreach (var file in attachments.OfType<ChatFileAttachment>())
+            if (file.Size <= 0) throw new ClientFailure($"“{file.Name}” is empty.");
     }
 
     public static async Task<List<UIMessagePart>> PrepareAsync(string text, IReadOnlyList<ChatAttachment> attachments,
-        bool convert, CancellationToken token)
+        bool convert, CancellationToken token, bool uploadsEnabled = true, int maxFileMb = DefaultFileMb)
     {
-        ValidateDraft(attachments);
+        maxFileMb = NormalizeFileLimit(maxFileMb);
+        ValidateDraft(attachments, uploadsEnabled, maxFileMb);
         var parts = new List<UIMessagePart>();
         if (text.Trim() is { Length: > 0 } prompt) parts.Add(new TextUIPart { Text = prompt });
-        var remaining = ByteLimit;
+        var remaining = TotalByteLimit;
+        var fileByteLimit = maxFileMb * BytesPerMb;
         foreach (var item in attachments)
         {
             token.ThrowIfCancellationRequested();
@@ -88,16 +120,26 @@ public static class ChatAttachments
 
             var file = (ChatFileAttachment)item;
             var media = MediaTypeForFile(file.Name, file.MediaType);
-            var bytes = await ReadAsync(file, remaining, token).ConfigureAwait(false);
+            var bytes = await ReadAsync(file, fileByteLimit, maxFileMb, remaining, token).ConfigureAwait(false);
             remaining -= bytes.Length;
             if (convert && await ConvertToTextAsync(file.Name, media, bytes, token).ConfigureAwait(false) is { } converted)
                 parts.Add(new TextUIPart { Text = $"\n\nFile: {JsonSerializer.Serialize(file.Name)}\n{converted}",
                     ProviderMetadata = new() { ["streaik"] = new Dictionary<string, string> { ["attachmentName"] = file.Name } } });
             else
-                parts.Add(new FileUIPart { Filename = file.Name, MediaType = media,
-                    Url = $"data:{media};base64,{Convert.ToBase64String(bytes.Span)}" });
+                parts.Add(new FileUIPart { Filename = file.Name, MediaType = media, Url = DataUrl(media, bytes) });
         }
         return parts;
+    }
+
+    private static string DataUrl(string media, ReadOnlyMemory<byte> bytes)
+    {
+        var prefix = $"data:{media};base64,";
+        // Write directly into the final URL instead of allocating a second Base64-sized string.
+        return string.Create(prefix.Length + (bytes.Length + 2) / 3 * 4, (Prefix: prefix, Bytes: bytes), static (output, state) =>
+        {
+            state.Prefix.AsSpan().CopyTo(output);
+            Convert.TryToBase64Chars(state.Bytes.Span, output[state.Prefix.Length..], out _);
+        });
     }
 
     // Also accepts text-like formats the web composer converts, without treating unknown binary as text.
@@ -129,8 +171,10 @@ public static class ChatAttachments
         || media is "application/jsonl" or "application/x-ndjson" or "application/yaml" or "application/x-yaml" or "application/yml"
         || media.StartsWith("application/", StringComparison.Ordinal) && (media.EndsWith("+json", StringComparison.Ordinal) || media.EndsWith("+xml", StringComparison.Ordinal));
 
-    private static async Task<ReadOnlyMemory<byte>> ReadAsync(ChatFileAttachment file, int limit, CancellationToken token)
+    private static async Task<ReadOnlyMemory<byte>> ReadAsync(ChatFileAttachment file, int fileByteLimit, int maxFileMb,
+        int remaining, CancellationToken token)
     {
+        var limit = Math.Min(fileByteLimit, remaining);
         try
         {
             await using var input = await file.OpenRead(token).ConfigureAwait(false);
@@ -151,9 +195,10 @@ public static class ChatAttachments
             token.ThrowIfCancellationRequested();
             throw new ClientFailure($"Windows could not read “{file.Name}”. Remove it and attach it again.");
         }
-    }
 
-    private static ClientFailure TooLarge() => new("Attach up to 10 MB of files per message.");
+        ChatAttachmentLimitFailure TooLarge() => fileByteLimit <= remaining
+            ? new(ChatAttachmentLimit.PerFile, maxFileMb) : new(ChatAttachmentLimit.Total, TotalMb);
+    }
 
     public static void ValidateForRoute(ChatProtocol protocol, IEnumerable<UIMessage> messages) => ChatAttachmentWire.Validate(protocol, messages);
 

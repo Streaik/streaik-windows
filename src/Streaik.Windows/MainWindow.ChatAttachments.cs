@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     private Button _attachmentMenu = null!;
     private ScrollViewer _attachmentStrip = null!;
     private StackPanel _attachmentBadges = null!;
+    private InfoBar _attachmentDraftNotice = null!;
     private bool _loadingAttachments;
     private bool CanEditChatAttachments => !_closed && CanChangeConnection && !_loadingAttachments;
 
@@ -24,7 +25,7 @@ public sealed partial class MainWindow
     {
         _attachmentMenu = IconButton(L.Ref("AddAttachmentsOrModelContext"), Icon.Add);
         _attachmentMenu.Flyout = BuildComposerAttachmentFlyout(() => LoadChatFilesAsync(PickChatFilesAsync),
-            AddChatLinkAsync, ShowModelContextPickerAsync);
+            AddChatLinkAsync, ShowModelContextPickerAsync, () => _preferences.ChatFileUploadsEnabled);
         return _attachmentMenu;
     }
 
@@ -86,11 +87,22 @@ public sealed partial class MainWindow
         return row;
     }
 
-    private void RefreshChatAttachmentControls()
+    private bool RefreshChatAttachmentControls()
     {
+        var failure = ChatAttachments.CheckLimits(_chatAttachments, _preferences.ChatFileUploadsEnabled, _preferences.ChatMaxFileSizeMb);
+        _attachmentDraftNotice.Message = failure is null ? "" : AttachmentLimitText(failure).ToString();
+        _attachmentDraftNotice.IsOpen = failure is not null;
         _attachmentMenu.IsEnabled = CanEditChatAttachments;
         foreach (var badge in _attachmentBadges.Children.OfType<Button>()) badge.IsEnabled = CanEditChatAttachments;
+        return failure is null;
     }
+
+    private static LocalizedText AttachmentLimitText(ChatAttachmentLimitFailure failure) => failure.Limit switch
+    {
+        ChatAttachmentLimit.UploadsDisabled => L.Ref("ChatFileUploadsDisabled"),
+        ChatAttachmentLimit.PerFile => L.Ref("ChatFileOverLimit", failure.LimitMb),
+        _ => L.Ref("ChatAttachmentsOverLimit", failure.LimitMb)
+    };
 
     private void ClearChatAttachments()
     {
@@ -110,7 +122,7 @@ public sealed partial class MainWindow
     private void ChatFileDragOver(object sender, DragEventArgs args)
     {
         if (!args.DataView.Contains(StandardDataFormats.StorageItems)) return;
-        var accept = CanEditChatAttachments && _chatAttachments.Count < ChatAttachments.CountLimit;
+        var accept = CanEditChatAttachments && _preferences.ChatFileUploadsEnabled && _chatAttachments.Count < ChatAttachments.CountLimit;
         args.AcceptedOperation = accept ? DataPackageOperation.Copy : DataPackageOperation.None;
         if (accept) args.DragUIOverride.Caption = "Attach files";
         args.Handled = true;
@@ -136,6 +148,7 @@ public sealed partial class MainWindow
     private async Task LoadChatFilesAsync<T>(Func<Task<IReadOnlyList<T>>> select) where T : IStorageItem
     {
         if (!CanEditChatAttachments) return;
+        if (!_preferences.ChatFileUploadsEnabled) { SetStatus(L.Ref("ChatFileUploadsDisabled")); return; }
         if (_chatAttachments.Count == ChatAttachments.CountLimit) { SetStatus(AttachmentCountError); return; }
         var conversation = _conversation;
         _loadingAttachments = true;
@@ -152,15 +165,16 @@ public sealed partial class MainWindow
             {
                 var properties = await file.GetBasicPropertiesAsync();
                 if (!Current()) return;
-                if (properties.Size > ChatAttachments.ByteLimit) throw new ClientFailure("Attach up to 10 MB of files per message.");
                 pending.Add(new ChatFileAttachment(file.Name, ChatAttachments.MediaTypeForFile(file.Name, file.ContentType),
-                    (long)properties.Size, async token => (await file.OpenReadAsync().AsTask(token)).AsStreamForRead()));
+                    (long)Math.Min(properties.Size, (ulong)long.MaxValue), async token => (await file.OpenReadAsync().AsTask(token)).AsStreamForRead()));
             }
-            ChatAttachments.ValidateDraft((ChatAttachment[])[.. _chatAttachments, .. pending]);
+            ChatAttachments.ValidateDraft((ChatAttachment[])[.. _chatAttachments, .. pending],
+                _preferences.ChatFileUploadsEnabled, _preferences.ChatMaxFileSizeMb);
             _chatAttachments.AddRange(pending);
             SetStatus("");
             UpdateChatAttachmentBadges();
         }
+        catch (ChatAttachmentLimitFailure failure) { if (Current()) SetStatus(AttachmentLimitText(failure)); }
         catch (Exception error)
         {
             if (Current()) SetStatus(error is ClientFailure ? Problem(error) : L.Text("WindowsCouldNotAddTheSelectedFiles"));

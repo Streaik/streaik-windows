@@ -1731,4 +1731,10 @@
   <data name="NoRunnableAgentModels" xml:space="preserve">
     <value>None of this agent's models are available for chat or media generation.</value>
   </data>
+  <data name="ChatFileUploads" xml:space="preserve"><value>File uploads</value></data>
+  <data name="ChatConvertToText" xml:space="preserve"><value>Convert to text</value></data>
+  <data name="ChatMaximumFileSize" xml:space="preserve"><value>Maximum file size</value></data>
+  <data name="ChatFileUploadsDisabled" xml:space="preserve"><value>Chat file uploads are turned off.</value></data>
+  <data name="ChatFileOverLimit" xml:space="preserve"><value>Choose files up to {0} MB each.</value></data>
+  <data name="ChatAttachmentsOverLimit" xml:space="preserve"><value>Add up to {0} MB of attachments per message.</value></data>
 </root>

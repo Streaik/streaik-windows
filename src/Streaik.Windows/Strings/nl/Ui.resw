@@ -1467,4 +1467,10 @@
   <data name="NoRunnableAgentModels" xml:space="preserve">
     <value>Geen van de modellen van deze agent is beschikbaar voor gesprekken of het genereren van media.</value>
   </data>
+  <data name="ChatFileUploads" xml:space="preserve"><value>Bestanden uploaden</value></data>
+  <data name="ChatConvertToText" xml:space="preserve"><value>Omzetten naar tekst</value></data>
+  <data name="ChatMaximumFileSize" xml:space="preserve"><value>Maximale bestandsgrootte</value></data>
+  <data name="ChatFileUploadsDisabled" xml:space="preserve"><value>Bestanden uploaden in de chat is uitgeschakeld.</value></data>
+  <data name="ChatFileOverLimit" xml:space="preserve"><value>Kies bestanden van maximaal {0} MB per bestand.</value></data>
+  <data name="ChatAttachmentsOverLimit" xml:space="preserve"><value>Voeg maximaal {0} MB aan bijlagen per bericht toe.</value></data>
 </root>

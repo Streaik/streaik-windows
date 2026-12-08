@@ -48,6 +48,8 @@ public sealed class Preferences
     public ChatProtocol? DirectProtocol { get; set; }
     public ChatProtocol AgentProtocol { get; set; } = ChatProtocol.ApiChat;
     public bool ConvertAttachmentsToText { get; set; }
+    public bool ChatFileUploadsEnabled { get; set; } = true;
+    public int ChatMaxFileSizeMb { get; set; } = ChatAttachments.DefaultFileMb;
     public bool Dictate { get; set; } = true;
     public bool ShowContextSize { get; set; } = true;
     public bool ShowMessageTokens { get; set; } = true;
@@ -67,6 +69,7 @@ public sealed class LocalState(string editionDirectory)
     {
         var preferences = Read<Preferences>(Path.Combine(editionDirectory, "settings.json")) ?? new();
         preferences.ToolOutput ??= new();
+        preferences.ChatMaxFileSizeMb = ChatAttachments.NormalizeFileLimit(preferences.ChatMaxFileSizeMb);
         if (!Enum.IsDefined(preferences.Reasoning)) preferences.Reasoning = ChatReasoningLevel.Default;
         if (!Enum.IsDefined(preferences.DecisionEndpoint)) preferences.DecisionEndpoint = DecisionEndpoint.V1;
         if (!Enum.IsDefined(preferences.DecisionExecution)) preferences.DecisionExecution = DecisionExecution.Client;
