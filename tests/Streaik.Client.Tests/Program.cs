@@ -55,12 +55,12 @@ foreach (var (age, expected) in new (TimeSpan, string)[]
 }) Check(ChatMessageTime.Relative(instant, instant + age) == expected, $"Incorrect relative timestamp for age {age}.");
 var context = RequestContext.Capture("Streaik", "nl", true, identity, timezone);
 const string systemJson = """{"systemInformation":{"appName":"Streaik","timezone":"Europe/Amsterdam"}}""";
-const string userJson = """{"preferredLanguage":"nl","darkMode":true,"name":"Taylor Smith","email":"taylor@example.test"}""";
-Check(context.SystemText() == systemJson && context.UserText() == userJson, "The context does not match Streaik Web's JSON blocks.");
-Check(RequestUserIdentity.FromEntra(null, null, " taylor@example.test ", "local-id", "home-id") == new RequestUserIdentity(null, "taylor@example.test", null)
-    && RequestUserIdentity.FromEntra("Taylor", null, "not-an-email", "local-id", "home-id") == new RequestUserIdentity("Taylor", null, null)
+const string userJson = """{"preferredLanguage":"nl","darkMode":true,"name":"Taylor Smith","email":"taylor@example.test","id":"local-id"}""";
+Check(context.SystemText() == systemJson && context.UserText() == userJson, "Incorrect system/user context with Entra ID.");
+Check(RequestUserIdentity.FromEntra(null, null, " taylor@example.test ", "local-id", "home-id") == new RequestUserIdentity(null, "taylor@example.test", "local-id")
+    && RequestUserIdentity.FromEntra("Taylor", null, "not-an-email", "local-id", "home-id") == new RequestUserIdentity("Taylor", null, "local-id")
     && RequestUserIdentity.FromEntra(null, " ", "not-an-email", "local-id", "home-id") == new RequestUserIdentity(null, null, "local-id")
-    && RequestUserIdentity.FromEntra(null, null, null, null, "home-id") == new RequestUserIdentity(null, null, "home-id"),
+    && RequestUserIdentity.FromEntra(null, null, null, " ", " home-id ") == new RequestUserIdentity(null, null, "home-id"),
     "Entra name, email or account ID fallback differs from Web.");
 var fresh = RequestContext.Capture("Streaik", "en", false, null, timezone);
 Check(fresh.UserText() == """{"preferredLanguage":"en","darkMode":false}"""

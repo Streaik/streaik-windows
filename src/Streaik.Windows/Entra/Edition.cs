@@ -120,8 +120,9 @@ internal sealed class Edition : IEditionSession
                 }
             }
             var claims = gatewayToken.ClaimsPrincipal;
+            var oid = claims?.FindFirst("oid")?.Value;
             UserIdentity = RequestUserIdentity.FromEntra(claims?.FindFirst("name")?.Value, claims?.FindFirst("email")?.Value,
-                account.Username, gatewayToken.UniqueId, account.HomeAccountId.Identifier);
+                account.Username, string.IsNullOrWhiteSpace(oid) ? gatewayToken.UniqueId : oid, account.HomeAccountId.Identifier);
             _account = account;
             Profile = $"entra:{configuration.TenantId}:{account.HomeAccountId.Identifier}:{configuration.Gateway}:{agentBackend?.BaseUrl}";
             Gateway = Create(configuration.Gateway, configuration.GatewayScope, account);

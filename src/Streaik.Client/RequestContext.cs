@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Streaik.Client;
 
-public sealed record RequestUserIdentity(string? Name, string? Email, string? AccountId)
+public sealed record RequestUserIdentity(string? Name, string? Email, string? Id)
 {
     public static RequestUserIdentity FromEntra(string? nameClaim, string? emailClaim, string? username,
         string? localAccountId, string? homeAccountId)
@@ -13,9 +13,7 @@ public sealed record RequestUserIdentity(string? Name, string? Email, string? Ac
         var name = Nonblank(nameClaim);
         var login = Nonblank(username);
         var email = Nonblank(emailClaim) ?? (login is not null && Regex.IsMatch(login, @"\A[^\s@]+@[^\s@]+\z") ? login : null);
-        return name is not null || email is not null
-            ? new(name, email, null)
-            : new(null, null, Nonblank(localAccountId) ?? Nonblank(homeAccountId));
+        return new(name, email, Nonblank(localAccountId) ?? Nonblank(homeAccountId));
     }
 
     private static string? Nonblank(string? value) => value?.Trim() is { Length: > 0 } text ? text : null;
@@ -23,7 +21,7 @@ public sealed record RequestUserIdentity(string? Name, string? Email, string? Ac
 
 public sealed record SystemInformation(string AppName, string Timezone);
 public sealed record SystemRequestContext(SystemInformation SystemInformation);
-public sealed record UserRequestContext(string PreferredLanguage, bool DarkMode, string? Name, string? Email, string? AccountId);
+public sealed record UserRequestContext(string PreferredLanguage, bool DarkMode, string? Name, string? Email, string? Id);
 
 /// <summary>A per-request snapshot, matching the System and User blocks in Streaik Web's chatContext.ts.</summary>
 public sealed record RequestContext(SystemRequestContext System, UserRequestContext User)
@@ -44,7 +42,7 @@ public sealed record RequestContext(SystemRequestContext System, UserRequestCont
     {
         var timezone = TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, region, out var iana) ? iana : zone.Id;
         return new(new(new(appName, timezone)),
-            new(preferredLanguage, darkMode, identity?.Name, identity?.Email, identity?.AccountId));
+            new(preferredLanguage, darkMode, identity?.Name, identity?.Email, identity?.Id));
     }
 
     public string SystemText(bool indented = false) => JsonSerializer.Serialize(System, indented ? Indented : Compact);
