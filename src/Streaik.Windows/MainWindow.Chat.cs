@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Streaik.Client;
 using Streaik.Vercel.Models;
 using Windows.System;
@@ -18,7 +19,9 @@ public sealed partial class MainWindow
     private Grid _chat = null!;
     private Grid _chatBody = null!;
     private StackPanel _dock = null!;
+    private Grid _welcomeHeader = null!;
     private TextBlock _welcome = null!;
+    private Border _welcomeSkeleton = null!;
     private ScrollViewer _transcript = null!;
     private StackPanel _turns = null!;
     private TextBox _prompt = null!;
@@ -104,12 +107,20 @@ public sealed partial class MainWindow
         _chatBody.Children.Add(_transcript);
 
         _dock = new StackPanel { Spacing = 8, Margin = new(0, 4, ChatScrollGutter, 8) };
-        _welcome = BodyText(L.Ref("Welcome"));
+        _welcomeHeader = new Grid { MinHeight = 38, Margin = new(0, 0, 0, 16) };
+        _welcome = BodyText("");
         _welcome.Style = (Style)Application.Current.Resources["TitleTextBlockStyle"];
         _welcome.TextAlignment = TextAlignment.Center;
-        _welcome.Margin = new(0, 0, 0, 16);
+        _welcome.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(_welcome, AutomationHeadingLevel.Level1);
-        _dock.Children.Add(_welcome);
+        _welcomeHeader.Children.Add(_welcome);
+        _welcomeSkeleton = new Border { Width = 216, Height = 22, CornerRadius = new(6), Opacity = .35,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
+            Background = (Brush)Application.Current.Resources["ControlStrongFillColorDefaultBrush"] };
+        AutomationProperties.SetAccessibilityView(_welcomeSkeleton, AccessibilityView.Raw);
+        _welcomeHeader.Children.Add(_welcomeSkeleton);
+        RefreshWelcomeHeader();
+        _dock.Children.Add(_welcomeHeader);
         _notice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Informational };
         _dock.Children.Add(_notice);
         _dock.Children.Add(BuildChatProgress());
@@ -332,7 +343,7 @@ public sealed partial class MainWindow
     private void PlaceComposer()
     {
         var empty = _conversation.Messages.Count == 0;
-        _welcome.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        _welcomeHeader.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         _transcript.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         _dock.VerticalAlignment = empty ? VerticalAlignment.Center : VerticalAlignment.Bottom;
         Grid.SetRow(_dock, empty ? 0 : 1);
@@ -371,7 +382,7 @@ public sealed partial class MainWindow
         var agentChoices = _agentMode ? AgentChoices() : [];
         var modelIds = modelChoices.Select(item => item.Id).ToArray();
         var agentKeys = agentChoices.Select(item => item.Id).ToArray();
-        _welcomeRequest?.Cancel();
+        CancelPendingWelcome();
         var token = _turn = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var firstTurn = conversation.Messages.Count == 0;
         var sentAt = DateTimeOffset.UtcNow;

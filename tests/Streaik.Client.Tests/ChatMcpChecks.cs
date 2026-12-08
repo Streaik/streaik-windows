@@ -56,6 +56,8 @@ internal static class ChatMcpChecks
             "discovery loads capabilities without invoking tools or reading resources");
         var selected = new ChatMcpServer(server, discovery, connection, _ => Task.FromResult<IReadOnlyDictionary<string, string>>(McpCatalog.ResolveHeaders(server)));
         var settings = new ChatMcpSettings { Policy = new(ReadOnly: true) };
+        var previewToolId = ChatMcpTurn.ToolName(server, "preview");
+        CheckSearchAvailability(selected, settings, previewToolId);
         var context = RequestContext.Capture("Fixture", "en", false, null, TimeZoneInfo.Utc);
         var conversation = Chat(ChatTarget.Gateway);
         var state = new LocalState(Path.GetTempPath());
@@ -83,7 +85,8 @@ internal static class ChatMcpChecks
         Check(output?.GetProperty("nextCursor").GetString() == "p2" && error is null && reads == 1, "read result preserves pagination");
         var hidden = JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://hidden" });
         Check((await LocalPlugins.ExecuteAsync(resourceRead, hidden, local, token)).Error is not null && reads == 1, "never read user-only resources via chat");
-        var searched = new ChatMcpTurn(ChatTarget.Direct, ChatProtocol.Responses, settings with { ResourceSearch = new(true), ToolSearch = new(true) }, [selected]);
+        var searched = new ChatMcpTurn(ChatTarget.Direct, ChatProtocol.Responses, settings with
+        { ResourceSearch = new(true), ToolSearch = new(true), Tools = new() { [previewToolId] = new(Search: true) } }, [selected]);
         Check(searched.ResourceCatalog is null && searched.ResourceInstructions?.Contains("client_resource_search") == true &&
             searched.ResourceInstructions?.Contains("fixture://report") == false, "deferred mode sends instructions instead of the resource catalog");
         var searchTool = searched.Tools.Single(tool => tool.Name == "client_resource_search");
@@ -97,7 +100,7 @@ internal static class ChatMcpChecks
         {
             var hosted = new ChatMcpTurn(ChatTarget.Gateway, protocol, new() { Execution = McpExecution.Hosted,
                 ToolSearch = new(true, true, "anthropic/search"), ResourceSearch = new(true, true),
-                Servers = new() { [Endpoint] = new(["preview"], true, "always", ["direct"]) } }, [selected]);
+                Servers = new() { [Endpoint] = new(["preview"], true, "always", ["direct"], DeferLoading: true) } }, [selected]);
             Check(hosted.Tools.Count == 0 && hosted.ResourceCatalog is null && hosted.HostedPreview.Length == 3 &&
                 hosted.SearchProviders.SequenceEqual(["anthropic"]) && !JsonSerializer.Serialize(hosted.HostedPreview).Contains("private-fixture"), "Hosted preview is safe and separate from Client definitions");
             var wire = (JsonObject)await hosted.AddHostedAsync(new JsonObject(), protocol, conversation.Id, token);
@@ -236,6 +239,52 @@ internal static class ChatMcpChecks
             }
             Check(round == 2, "client result continued exactly once");
         }
+    }
+
+    private static void CheckSearchAvailability(ChatMcpServer selected, ChatMcpSettings settings, string previewToolId)
+    {
+        const ChatTarget target = ChatTarget.Gateway;
+        const ChatProtocol protocol = ChatProtocol.ApiChat;
+        var discovery = selected.Discovery!;
+        var userOnly = selected with { Discovery = discovery with { Resources = [discovery.Resources[1]], Templates = [] } };
+        var assistantTemplate = JsonSerializer.SerializeToElement(new
+        { uriTemplate = "fixture://reports/{id}", name = "Assistant reports", annotations = new { audience = new[] { "assistant" } } });
+        var templateOnly = userOnly with { Discovery = userOnly.Discovery! with { Templates = [assistantTemplate] } };
+        var client = settings with { ToolSearch = new(true), ResourceSearch = new(true) };
+        Check(Available(client) == (false, false), "search needs a connected server");
+        Check(Available(client, selected) == (false, true), "an unrestricted resource qualifies, but an undeferred tool does not");
+        Check(Available(client, userOnly) == (false, false) && Available(client, templateOnly) == (false, true),
+            "user-only resources do not qualify, but an assistant-visible template does");
+        var withoutSearch = new ChatMcpTurn(target, protocol, client, [userOnly]);
+        Check(withoutSearch.Tools.All(tool => tool.Name is not ("client_tool_search" or "client_resource_search")),
+            "saved search settings do not add search tools without eligible content");
+
+        var deferred = client with { Tools = new() { [previewToolId] = new(Search: true) } };
+        Check(Available(deferred, userOnly) == (true, false), "one allowed deferred tool makes client tool search available");
+        var blockedTool = deferred with { Servers = new() { [Endpoint] = new(AllowedTools: ["change"]) } };
+        Check(Available(blockedTool, userOnly) == (false, false), "a tool excluded by the allowlist cannot enable search");
+        var policyBlocked = client with { Tools = new() { [ChatMcpTurn.ToolName(selected.Server, "change")] = new(Search: true) } };
+        Check(Available(policyBlocked, userOnly) == (false, false), "a deferred tool blocked by policy cannot enable search");
+
+        var hosted = new ChatMcpSettings { Execution = McpExecution.Hosted, ToolSearch = new(true, true), ResourceSearch = new(true, true) };
+        Check(Available(hosted, selected) == (false, true), "hosted tool search requires explicit deferral");
+        hosted = hosted with { Servers = new() { [Endpoint] = new(DeferLoading: true) } };
+        Check(Available(hosted, userOnly) == (true, false) && Available(hosted, templateOnly) == (true, true),
+            "hosted search independently checks deferral and assistant-visible resources");
+        Check(new ChatMcpTurn(target, protocol, hosted, [userOnly]).HostedPreview.Select(item => item.GetProperty("type").GetString())
+            .SequenceEqual(["mcp", "tool_search"]), "hosted resource search is omitted without assistant-visible resources");
+        var dismissed = hosted with { ToolSearch = hosted.ToolSearch with { Enabled = false } };
+        var afterDismissal = new ChatMcpTurn(target, protocol, dismissed, [templateOnly]).HostedPreview;
+        Check(afterDismissal.Select(item => item.GetProperty("type").GetString()).SequenceEqual(["mcp", "resource_search"]) &&
+            !afterDismissal[0].GetProperty("options").TryGetProperty("defer_loading", out _) && Available(dismissed, selected).ToolSearch,
+            "disabling hosted tool search leaves resource search, the server, and the saved deferral choice intact");
+
+        var descriptor = selected with { Discovery = null };
+        Check(ChatMcpTurn.ConnectedServers(target, McpExecution.Provider, [descriptor]).Length == 1 && Available(hosted, descriptor) == (false, false),
+            "a provider descriptor can have a connection badge, but does not qualify for hosted search without discovery");
+
+        (bool ToolSearch, bool ResourceSearch) Available(ChatMcpSettings value, params ChatMcpServer[] entries) =>
+            ChatMcpTurn.SearchAvailability(target, protocol, value, entries);
     }
 
     private static Conversation Chat(ChatTarget target) => new() { Id = Guid.NewGuid().ToString("N"), Target = target,

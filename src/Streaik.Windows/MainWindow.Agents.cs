@@ -20,6 +20,8 @@ public sealed partial class MainWindow
     private string? _agentConfigIssue;
     private CancellationTokenSource? _welcomeRequest;
     private Conversation? _welcomeAttempt;
+    private string? _welcomeResult;
+    private bool _initialConnectionPending = true;
     private readonly Dictionary<string, CancellationTokenSource> _nameRequests = new(StringComparer.Ordinal);
     private (Conversation Chat, string Model, string Instructions)? _chatAgentSelection;
     private Action? _cancelAgentImport;
@@ -66,10 +68,30 @@ public sealed partial class MainWindow
 
     private void ResetWelcome()
     {
-        _welcomeRequest?.Cancel();
-        _welcomeRequest = null;
         _welcomeAttempt = null;
-        if (_welcome is not null) _welcome.Text = L.Text("Welcome");
+        _welcomeResult = null;
+        if (_welcomeRequest is null) RefreshWelcomeHeader();
+        else CancelPendingWelcome();
+    }
+
+    private void CancelPendingWelcome()
+    {
+        if (_welcomeRequest is not { } request) return;
+        _welcomeRequest = null;
+        request.Cancel();
+        RefreshWelcomeHeader();
+    }
+
+    private void RefreshWelcomeHeader()
+    {
+        if (_welcomeHeader is null) return;
+        var loading = _welcomeRequest is not null;
+        // The catalog must be ready before we know whether the configured agent can run.
+        var resolving = (_initialConnectionPending || _connecting) && !_agentMode && ResolveAppAgent(AppAgentRole.Welcome) is not null;
+        var showHeading = !loading && !resolving;
+        _welcome.Text = showHeading ? _welcomeResult ?? L.Text("Welcome") : "";
+        _welcome.Visibility = showHeading ? Visibility.Visible : Visibility.Collapsed;
+        _welcomeSkeleton.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void CancelAppAgentRequests()
@@ -82,12 +104,16 @@ public sealed partial class MainWindow
     private void QueueWelcome()
     {
         var conversation = _conversation;
-        if (_closed || _connecting || _page != "chat" || _welcome is null || _welcomeAttempt == conversation) return;
-        ResetWelcome();
-        if (conversation.Messages.Count != 0 || _agentMode || _edition.Profile is not { } profile
-            || PrepareAppAgentText(AppAgentRole.Welcome, ModelChatRoute, "Welcome the user to the app.") is not { } run) return;
+        if (_closed || _initialConnectionPending || _connecting || _page != "chat" || _welcomeHeader is null || _welcomeAttempt == conversation) return;
+        if (conversation.Messages.Count != 0 || _turn is not null || _agentMode || _edition.Profile is not { } profile
+            || PrepareAppAgentText(AppAgentRole.Welcome, ModelChatRoute, "Welcome the user to the app.") is not { } run)
+        {
+            RefreshWelcomeHeader();
+            return;
+        }
         _welcomeAttempt = conversation;
         var request = _welcomeRequest = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        RefreshWelcomeHeader();
         _ = RunAsync();
 
         async Task RunAsync()
@@ -95,11 +121,19 @@ public sealed partial class MainWindow
             try
             {
                 var result = await run(request.Token);
-                if (result is not null && !request.IsCancellationRequested && !_closed && _welcomeRequest == request
+                if (!request.IsCancellationRequested && !_closed && _welcomeRequest == request
                     && _edition.Profile == profile && _conversation == conversation && !_agentMode && conversation.Messages.Count == 0)
-                    _welcome.Text = result;
+                    _welcomeResult = result;
             }
-            finally { if (_welcomeRequest == request) _welcomeRequest = null; request.Dispose(); }
+            finally
+            {
+                if (_welcomeRequest == request)
+                {
+                    _welcomeRequest = null;
+                    if (!_closed) RefreshWelcomeHeader();
+                }
+                request.Dispose();
+            }
         }
     }
 

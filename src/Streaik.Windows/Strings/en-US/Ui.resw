@@ -1494,6 +1494,7 @@
     <comment>Web: Tools</comment>
   </data>
   <data name="DateTimeTool" xml:space="preserve"><value>Date time</value></data>
+  <data name="DeferredLoading" xml:space="preserve"><value>Deferred loading</value></data>
   <data name="ToolSearch" xml:space="preserve">
     <value>Tool search</value>
     <comment>Web: Tool search</comment>

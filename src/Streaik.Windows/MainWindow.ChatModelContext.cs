@@ -13,10 +13,11 @@ public sealed partial class MainWindow
 {
     private readonly Dictionary<(string Chat, Guid Server), CancellationTokenSource> _mcpDiscovering = [];
     private readonly Dictionary<Guid, (Button Button, TextBlock Caption)> _mcpBadges = [];
-    private readonly Dictionary<bool, Button> _mcpSearchBadges = [];
+    private readonly Dictionary<string, (Button Button, TextBlock Caption)> _mcpToolBadges = [];
     private ChatMcpSettings _chatMcpSettings = new();
     private string? _chatMcpProfile;
     private ChatMcpTurn? _activeMcpTurn;
+    private event Action? ChatMcpSelectionChanged;
 
     private ChatMcpSettings ChatMcpOptions
     {
@@ -55,7 +56,7 @@ public sealed partial class MainWindow
         if (ActiveChatRoute is not { Target: ChatTarget.Gateway or ChatTarget.Direct } route)
             throw new ClientFailure("Model Context is unavailable on this route.");
         var execution = ChatMcpExecution(route);
-        if (execution != McpExecution.Client && !HostedMcpEndpoint(server)) throw new ClientFailure("Use Client execution for this server.");
+        if (execution != McpExecution.Client && !ChatMcpTurn.SupportsRemoteExecution(server)) throw new ClientFailure("Use Client execution for this server.");
         var profile = _edition.Profile;
         var key = (chat, server.Id);
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, token);
@@ -80,7 +81,7 @@ public sealed partial class MainWindow
 
             async Task<IReadOnlyDictionary<string, string>> HeadersAsync(CancellationToken ct)
             {
-                if (_edition.Profile != profile || _closed || _connecting || !HostedMcpEndpoint(server) ||
+                if (_edition.Profile != profile || _closed || _connecting || !ChatMcpTurn.SupportsRemoteExecution(server) ||
                     !_mcpSelections.TryGetValue(chat, out var active) || !active.TryGetValue(server.Id, out var entry) || !ReferenceEquals(entry.Connection, connection))
                     throw new ClientFailure("The MCP connection changed. Select the server again.");
                 if (!managed) return McpCatalog.ResolveHeaders(server);
@@ -91,18 +92,24 @@ public sealed partial class MainWindow
         finally
         {
             _mcpDiscovering.Remove(key);
-            if (!_closed) RefreshChatControls();
+            if (!_closed)
+            {
+                RefreshChatControls();
+                if (chat == _conversation.Id) ChatMcpSelectionChanged?.Invoke();
+            }
         }
     }
-
-    private static bool HostedMcpEndpoint(McpServer server) => McpCatalog.Endpoint(server.Remote.Endpoint) is { Scheme: "https", IsLoopback: false };
 
     private bool RemoveChatMcp(string chat, Guid id)
     {
         if (_mcpDiscovering.TryGetValue((chat, id), out var request)) request.Cancel();
         if (!_mcpSelections.TryGetValue(chat, out var servers) || !servers.Remove(id)) return false;
         if (servers.Count == 0) _mcpSelections.Remove(chat);
-        if (!_closed && chat == _conversation.Id) RefreshChatControls();
+        if (!_closed && chat == _conversation.Id)
+        {
+            RefreshChatControls();
+            ChatMcpSelectionChanged?.Invoke();
+        }
         return true;
     }
 
@@ -113,10 +120,11 @@ public sealed partial class MainWindow
         var entries = route?.Target is ChatTarget.Direct or ChatTarget.Gateway && _edition.Profile is not null
             ? SelectedChatMcp(chat).ToArray() : [];
         if (execution != McpExecution.Provider && CanChangeConnection)
-            foreach (var entry in entries.Where(entry => entry.Discovery is null).ToArray())
+            foreach (var entry in entries.Where(entry => entry.Discovery is null &&
+                (execution == McpExecution.Client || ChatMcpTurn.SupportsRemoteExecution(entry.Server))))
                 if (!_mcpDiscovering.ContainsKey((chat, entry.Server.Id))) _ = RestoreDiscoveryAsync(chat, entry);
-        var connected = entries.Where(entry => entry.Discovery is not null && execution != McpExecution.Provider &&
-            (execution != McpExecution.Hosted || HostedMcpEndpoint(entry.Server))).ToDictionary(entry => entry.Server.Id);
+        var connected = route is { } current ? ChatMcpTurn.ConnectedServers(current.Target, execution, entries)
+            .ToDictionary(entry => entry.Server.Id) : [];
         foreach (var id in _mcpBadges.Keys.Where(id => !connected.ContainsKey(id)).ToArray())
         {
             _contextBadges.Children.Remove(_mcpBadges[id].Button);
@@ -133,34 +141,35 @@ public sealed partial class MainWindow
             SetContextBadgeLabel(badge.Button, badge.Caption, entry.Server.Title);
             badge.Button.IsEnabled = CanChangeConnection;
         }
-        var tools = ChatMcpOptions.ToolSearch;
-        var resources = ChatMcpOptions.ResourceSearch;
-        bool active = route?.Target is ChatTarget.Direct or ChatTarget.Gateway && _preferences.ToolChoice != ChatToolChoice.None;
-        bool isDirect = route?.Target == ChatTarget.Direct;
-        ShowSearchBadge(false, "Tool Search", active && tools.Enabled && (tools.Hosted && !isDirect
-            ? execution == McpExecution.Hosted && connected.Count > 0
-            : execution == McpExecution.Client && connected.Values.Any(entry => entry.Discovery?.Tools.Any(ChatMcpOptions.Policy.Allows) == true)));
-        ShowSearchBadge(true, "Resource Search", active && resources.Enabled && (resources.Hosted && !isDirect
-            ? execution == McpExecution.Hosted && connected.Count > 0
-            : execution == McpExecution.Client && connected.Values.Any(entry => entry.Discovery?.HasResources == true)));
-        return connected.Count != 0 || _mcpSearchBadges.Count != 0;
+        var options = ChatMcpOptions with { Execution = execution };
+        var active = route?.Target is ChatTarget.Direct or ChatTarget.Gateway && _edition.Profile is not null &&
+            _preferences.ToolChoice != ChatToolChoice.None;
+        var available = active && route is { } chatRoute
+            ? ChatMcpTurn.SearchAvailability(chatRoute.Target, chatRoute.Protocol, options, entries) : default;
+        ShowToolBadge("DateTimeTool", Icon.Clock, active && !_agentMode && route is { } clockRoute && options.DateTime.IsActiveOn(clockRoute.Target),
+            value => value with { DateTime = value.DateTime with { Enabled = false } });
+        ShowToolBadge("ToolSearch", Icon.Search, available.ToolSearch && options.ToolSearch.Enabled,
+            value => value with { ToolSearch = value.ToolSearch with { Enabled = false } });
+        ShowToolBadge("ResourceSearch", Icon.Search, available.ResourceSearch && options.ResourceSearch.Enabled,
+            value => value with { ResourceSearch = value.ResourceSearch with { Enabled = false } });
+        return connected.Count != 0 || _mcpToolBadges.Count != 0;
 
-        void ShowSearchBadge(bool resource, string text, bool visible)
+        void ShowToolBadge(string resource, Icon icon, bool visible, Func<ChatMcpSettings, ChatMcpSettings> disable)
         {
             if (!visible)
             {
-                if (_mcpSearchBadges.Remove(resource, out var hidden)) _contextBadges.Children.Remove(hidden);
+                if (_mcpToolBadges.Remove(resource, out var hidden)) _contextBadges.Children.Remove(hidden.Button);
                 return;
             }
-            if (!_mcpSearchBadges.TryGetValue(resource, out var button))
+            var text = L.Text(resource);
+            if (!_mcpToolBadges.TryGetValue(resource, out var badge))
             {
-                button = ContextBadge(text, Icon.Search, () => SaveChatMcpOptions(resource
-                    ? ChatMcpOptions with { ResourceSearch = ChatMcpOptions.ResourceSearch with { Enabled = false } }
-                    : ChatMcpOptions with { ToolSearch = ChatMcpOptions.ToolSearch with { Enabled = false } })).Button;
-                _mcpSearchBadges.Add(resource, button);
-                _contextBadges.Children.Add(button);
+                badge = ContextBadge(text, icon, () => SaveChatMcpOptions(disable(ChatMcpOptions)));
+                _mcpToolBadges.Add(resource, badge);
+                _contextBadges.Children.Add(badge.Button);
             }
-            button.IsEnabled = CanChangeConnection;
+            SetContextBadgeLabel(badge.Button, badge.Caption, text);
+            badge.Button.IsEnabled = CanChangeConnection;
         }
     }
 
@@ -182,9 +191,7 @@ public sealed partial class MainWindow
             _preferences.ToolChoice == ChatToolChoice.None) return null;
         var options = ChatMcpOptions with { Execution = ChatMcpExecution(active),
             DateTime = clock ?? (_agentMode ? DateTimeToolSettings.ForAgent(SelectedAgentDefinition) : ChatMcpOptions.DateTime) };
-        if (active.Target == ChatTarget.Direct) options = options with
-        { ToolSearch = options.ToolSearch with { Hosted = false }, ResourceSearch = options.ResourceSearch with { Hosted = false } };
-        var entries = SelectedChatMcp(_conversation.Id).Where(entry => options.Execution == McpExecution.Client || HostedMcpEndpoint(entry.Server)).ToArray();
+        var entries = SelectedChatMcp(_conversation.Id).ToArray();
         if (entries.Length == 0 && !options.DateTime.Enabled) return null;
         var turn = new ChatMcpTurn(active.Target, active.Protocol, options, entries,
             (resources, model, goal, catalog, ct) => SearchMcpAsync(active, resources, model, goal, catalog, ct));
@@ -227,15 +234,29 @@ public sealed partial class MainWindow
     {
         if (route is not { Target: ChatTarget.Gateway or ChatTarget.Direct } active || _edition.Profile is null) return;
         var current = ChatMcpOptions;
-        var connected = SelectedChatMcp(_conversation.Id).ToArray();
+        var chat = _conversation.Id;
+        var connected = SelectedChatMcp(chat).ToArray();
         var context = new StackPanel { Spacing = 8 };
         var configuration = new StackPanel { Spacing = 8 };
         var search = new StackPanel { Spacing = 8 };
         tools.Children.Insert(0, search);
         if (connected.Length != 0 || active.Target == ChatTarget.Gateway && InstalledMcpAvailable()) sections.Insert(1, ("Model Context", context));
-        if (connected.Any(entry => entry.Discovery?.Tools.Length > 0))
+        if (connected.Any(entry => entry.Discovery is null || entry.Discovery.Tools.Length > 0))
             sections.Add(("Configuration", configuration));
+        foreach (var panel in new[] { context, configuration, search })
+        {
+            panel.Loaded += (_, _) => { ChatMcpSelectionChanged += RefreshConnections; RefreshConnections(); };
+            panel.Unloaded += (_, _) => ChatMcpSelectionChanged -= RefreshConnections;
+        }
         Draw();
+
+        void RefreshConnections()
+        {
+            var latest = SelectedChatMcp(chat).ToArray();
+            if (connected.SequenceEqual(latest)) return;
+            connected = latest;
+            Draw();
+        }
 
         bool InstalledMcpAvailable()
         {
@@ -246,13 +267,19 @@ public sealed partial class MainWindow
         void Update(ChatMcpSettings next, bool redraw = false)
         {
             if (!SaveChatMcpOptions(next)) return;
+            var availabilityChanged = !redraw && SearchAvailability(current) != SearchAvailability(next);
             current = next;
             if (redraw) Draw();
+            else if (availabilityChanged) DrawSearch();
         }
+
+        (bool ToolSearch, bool ResourceSearch) SearchAvailability(ChatMcpSettings value) =>
+            ChatMcpTurn.SearchAvailability(active.Target, active.Protocol,
+                _agentMode ? value with { Execution = McpExecution.Client } : value, connected);
 
         void Draw()
         {
-            context.Children.Clear(); search.Children.Clear(); configuration.Children.Clear();
+            context.Children.Clear(); configuration.Children.Clear();
             var execution = ChatMcpExecution(active);
             var caps = ChatMcpSettings.ToolOptionsSupported(active.Protocol, SelectedChatItem(active)?.Id);
             if (caps.Namespaces && execution == McpExecution.Client)
@@ -264,10 +291,10 @@ public sealed partial class MainWindow
             {
                 context.Children.Add(SettingsHeading(L.Text("Policy")));
                 context.Children.Add(CompactToolSwitches(new ToggleSwitch[] {
-                    Toggle(L.Text("OpenWorld"), current.Policy.OpenWorld, value => Update(current with { Policy = current.Policy with { OpenWorld = value } })),
-                    Toggle(L.Text("Destructive"), current.Policy.Destructive, value => Update(current with { Policy = current.Policy with { Destructive = value } })),
-                    Toggle(L.Text("ReadOnly"), current.Policy.ReadOnly, value => Update(current with { Policy = current.Policy with { ReadOnly = value } })),
-                    Toggle(L.Text("Idempotent"), current.Policy.Idempotent, value => Update(current with { Policy = current.Policy with { Idempotent = value } })) }));
+                    Toggle(L.Text("OpenWorld"), current.Policy.OpenWorld, value => Update(current with { Policy = current.Policy with { OpenWorld = value } }, true)),
+                    Toggle(L.Text("Destructive"), current.Policy.Destructive, value => Update(current with { Policy = current.Policy with { Destructive = value } }, true)),
+                    Toggle(L.Text("ReadOnly"), current.Policy.ReadOnly, value => Update(current with { Policy = current.Policy with { ReadOnly = value } }, true)),
+                    Toggle(L.Text("Idempotent"), current.Policy.Idempotent, value => Update(current with { Policy = current.Policy with { Idempotent = value } }, true)) }));
             }
             foreach (var entry in connected)
             {
@@ -287,7 +314,7 @@ public sealed partial class MainWindow
                     var method = options.AllowedCallers is [var one] ? one == "direct" ? 1 : 2 : 0;
                     server.Children.Add(Choice(L.Text("Method"), ["Any", "Direct", "Programmatic"], method,
                         index => SaveOption(value => value with { AllowedCallers = index == 0 ? null : [index == 1 ? "direct" : "programmatic"] })));
-                    server.Children.Add(Toggle("search", options.DeferLoading ?? (current.ToolSearch is { Enabled: true, Hosted: true }),
+                    server.Children.Add(Toggle(L.Text("DeferredLoading"), options.DeferLoading == true,
                         enabled => SaveOption(value => value with { DeferLoading = enabled })));
                 }
                 context.Children.Add(server);
@@ -320,9 +347,8 @@ public sealed partial class MainWindow
                     if (caps.Method)
                         fields.Children.Add(Choice(L.Text("Method"), ["Any", "Direct", "Programmatic"], settings.Method == "direct" ? 1 : settings.Method == "programmatic" ? 2 : 0,
                             index => SaveTool(value => value with { Method = index == 1 ? "direct" : index == 2 ? "programmatic" : null })));
-                    if (caps.Search && current.ToolSearch is { Enabled: true } && (!current.ToolSearch.Hosted || active.Target == ChatTarget.Direct))
-                        fields.Children.Add(Toggle("search", settings.Search, enabled => SaveTool(value => value with { Search = enabled })));
-                    if (fields.Children.Count == 0) fields.Children.Add(JsonViewer.ForText(definition.Schema.GetRawText(), L.Text("InputSchema")));
+                    fields.Children.Add(Toggle(L.Text("DeferredLoading"), settings.Search, enabled => SaveTool(value => value with { Search = enabled })));
+                    if (!caps.Method) fields.Children.Add(JsonViewer.ForText(definition.Schema.GetRawText(), L.Text("InputSchema")));
                     var row = new Expander { Header = definition.Title ?? definition.Name, HorizontalAlignment = HorizontalAlignment.Stretch,
                         HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = fields };
                     configuration.Children.Add(row);
@@ -343,16 +369,23 @@ public sealed partial class MainWindow
                     Update(current with { Servers = copy });
                 }
             }
+            if (configuration.Children.Count == 0) configuration.Children.Add(Caption("No client tools"));
+            DrawSearch();
+        }
+
+        void DrawSearch()
+        {
+            search.Children.Clear();
+            var available = SearchAvailability(current);
             AddToolRow(L.Text("DateTimeTool"), current.DateTime.Enabled,
                 enabled => Update(current with { DateTime = current.DateTime with { Enabled = enabled } }, true),
                 Choice(L.Text("Execution"), [L.Text("Client"), L.Text("Hosted")], current.DateTime.Hosted ? 1 : 0,
                     index => Update(current with { DateTime = current.DateTime with { Hosted = index == 1 } }, true)));
-            AddSearchToolRow(L.Text("ToolSearch"), current.ToolSearch, value => Update(current with { ToolSearch = value }, true));
-            AddSearchToolRow(L.Text("ResourceSearch"), current.ResourceSearch, value => Update(current with { ResourceSearch = value }, true));
-            if (configuration.Children.Count == 0) configuration.Children.Add(Caption("No client tools"));
+            AddSearchToolRow(L.Text("ToolSearch"), current.ToolSearch, available.ToolSearch, value => Update(current with { ToolSearch = value }, true));
+            AddSearchToolRow(L.Text("ResourceSearch"), current.ResourceSearch, available.ResourceSearch, value => Update(current with { ResourceSearch = value }, true));
         }
 
-        void AddSearchToolRow(string title, McpSearchSettings settings, Action<McpSearchSettings> save)
+        void AddSearchToolRow(string title, McpSearchSettings settings, bool available, Action<McpSearchSettings> save)
         {
             var modes = active.Target == ChatTarget.Gateway ? new[] { L.Text("Client"), L.Text("Hosted") } : [L.Text("Client")];
             var executionChoice = Choice(L.Text("Execution"), modes, modes.Length == 2 && settings.Hosted ? 1 : 0,
@@ -362,25 +395,28 @@ public sealed partial class MainWindow
             if (settings.Model is { } saved && !models.Contains(saved)) models.Insert(0, saved);
             var modelChoice = Choice(L.Text("Model"), [L.Text("Default"), .. models], settings.Model is null ? 0 : models.IndexOf(settings.Model) + 1,
                 index => save(settings with { Model = index == 0 ? null : models[index - 1] }));
-            AddToolRow(title, settings.Enabled, enabled => save(settings with { Enabled = enabled }), executionChoice, modelChoice);
+            AddToolRow(title, settings.Enabled, enabled => save(settings with { Enabled = enabled }), executionChoice, modelChoice,
+                canToggle: available, chooseExecutionWhenOff: true);
         }
 
-        void AddToolRow(string label, bool enabled, Action<bool> change, ComboBox executionChoice, ComboBox? modelChoice = null)
+        void AddToolRow(string label, bool enabled, Action<bool> change, ComboBox executionChoice, ComboBox? modelChoice = null,
+            bool canToggle = true, bool chooseExecutionWhenOff = false)
         {
             var row = new Grid { ColumnSpacing = 12 };
             for (var column = 0; column < 3; column++) row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-            var toggle = Toggle(label, enabled, change);
+            var toggle = Toggle(label, enabled && canToggle, change);
+            toggle.IsEnabled &= canToggle;
             toggle.Header = label;
             toggle.OnContent = toggle.OffContent = null;
             toggle.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(toggle);
-            AddChoice(executionChoice, 1);
-            if (modelChoice is not null) AddChoice(modelChoice, 2);
+            AddChoice(executionChoice, 1, enabled || chooseExecutionWhenOff);
+            if (modelChoice is not null) AddChoice(modelChoice, 2, enabled && canToggle);
             search.Children.Add(row);
 
-            void AddChoice(ComboBox choice, int column)
+            void AddChoice(ComboBox choice, int column, bool available)
             {
-                choice.IsEnabled = enabled && choice.IsEnabled;
+                choice.IsEnabled &= available;
                 choice.MinWidth = 0;
                 choice.HorizontalAlignment = HorizontalAlignment.Stretch;
                 Grid.SetColumn(choice, column);

@@ -1246,6 +1246,7 @@
     <value>Tools</value>
   </data>
   <data name="DateTimeTool" xml:space="preserve"><value>Datum en tijd</value></data>
+  <data name="DeferredLoading" xml:space="preserve"><value>Uitgesteld laden</value></data>
   <data name="ToolSearch" xml:space="preserve">
     <value>Tools zoeken</value>
   </data>

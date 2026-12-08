@@ -1246,6 +1246,7 @@
     <value>Herramientas</value>
   </data>
   <data name="DateTimeTool" xml:space="preserve"><value>Fecha y hora</value></data>
+  <data name="DeferredLoading" xml:space="preserve"><value>Carga diferida</value></data>
   <data name="ToolSearch" xml:space="preserve">
     <value>Buscar herramientas</value>
   </data>

@@ -54,7 +54,7 @@ public sealed partial class MainWindow
     private void RefreshChatProgress()
     {
         if (_closed) return;
-        var text = _welcome.Visibility == Visibility.Visible ? null : _chatProgressStatus;
+        var text = _welcomeHeader.Visibility == Visibility.Visible ? null : _chatProgressStatus;
         _chatProgress.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         _chatSpinner.IsActive = text is not null;
         text ??= "";

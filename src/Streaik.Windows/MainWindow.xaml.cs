@@ -143,6 +143,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             await directTask;
+            _initialConnectionPending = false;
             _connecting = false;
             if (!_closed)
             {
