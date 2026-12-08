@@ -133,6 +133,7 @@ public sealed partial class MainWindow
             foreach (var (type, title) in new[] { ("date_time", "DateTimeTool"), ("tool_search", "ToolSearch"), ("resource_search", "ResourceSearch"), ("skill_discovery", "SkillDiscovery") })
             {
                 var tool = ToolsOfType(type).FirstOrDefault();
+                if (!_edit && tool is null) continue;
                 var row = Columns(panel, 3);
                 var execution = new StackPanel { MinWidth = 0 };
                 var model = new StackPanel { MinWidth = 0 };
@@ -150,28 +151,31 @@ public sealed partial class MainWindow
                 {
                     execution.Children.Clear();
                     model.Children.Clear();
+                    execution.Visibility = model.Visibility = tool is null ? Visibility.Collapsed : Visibility.Visible;
+                    if (tool is null) return;
                     if (type == "date_time")
                     {
-                        if (_edit || tool is not null)
-                            Choice(execution, "Execution", Text(tool?["execution"]) == "server" ? "server" : "client",
-                                [("client", L.Text("Client")), ("server", L.Text("Hosted"))],
-                                value => { if (tool is { } clock) Set(clock, "execution", value); }, enabled: tool is not null);
+                        Choice(execution, "Execution", Text(tool["execution"]) == "server" ? "server" : "client",
+                            [("client", L.Text("Client")), ("server", L.Text("Hosted"))],
+                            value => { if (tool is { } clock) Set(clock, "execution", value); });
                         return;
                     }
-                    if (!_edit && tool is null) return;
-                    Choice(execution, "Execution", Text(tool?["execution"]), ExecutionChoices(),
-                        value => { if (tool is { } configured) Set(configured, "execution", NonEmpty(value)); }, enabled: tool is not null);
-                    var savedModel = Text(tool?["model"]);
+                    Choice(execution, "Execution", Text(tool["execution"]), ExecutionChoices(),
+                        value => { if (tool is { } configured) Set(configured, "execution", NonEmpty(value)); });
+                    var savedModel = Text(tool["model"]);
                     var picker = Choice(model, "Model", savedModel, [("", L.Text("Default")), ..models],
-                        value => { if (tool is { } configured) Set(configured, "model", NonEmpty(value)); }, enabled: tool is not null);
+                        value => { if (tool is { } configured) Set(configured, "model", NonEmpty(value)); });
                     // Display a saved model missing from the decision catalog, but only offer decision models for new selections.
                     if (savedModel.Length > 0 && !models.Any(item => item.Id == savedModel) && picker?.SelectedItem is ComboBoxItem unavailable)
                         unavailable.IsEnabled = false;
                 }
             }
             if (!_edit)
+            {
                 foreach (var tool in ToolItems().Where(tool => Text(tool["type"]) is not ("date_time" or "tool_search" or "resource_search" or "skill_discovery" or "mcp" or "skills" or "function" or "read_resource")))
                     Display(panel, "Tools", Text(tool["type"]));
+                if (panel.Children.Count == 0) Empty(panel, "NoAgentSettings");
+            }
         }
 
         private void RefreshConfiguration() => BuildConfiguration(_sections[Configuration]);

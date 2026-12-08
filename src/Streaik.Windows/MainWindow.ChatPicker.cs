@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     }
 
     private Flyout ChatPicker(string label, Func<IEnumerable<CatalogItem>> entries, Func<bool> canSelectMany,
-        Func<string[]> selected, Action<string[], string[], bool> change, Button? footer = null, ModelProviderType? providerType = null)
+        Func<string[]> selected, Action<string[], string[], bool> change, ModelProviderType? providerType = null)
     {
         var groupModels = providerType is not null;
         var filter = new TextBox { PlaceholderText = label };
@@ -43,7 +43,6 @@ public sealed partial class MainWindow
         panel.Children.Add(filter);
         panel.Children.Add(list);
         panel.Children.Add(summary);
-        if (footer is not null) panel.Children.Add(footer);
         panel.Children.Add(done);
         var flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var updating = false;

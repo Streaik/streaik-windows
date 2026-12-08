@@ -774,6 +774,9 @@
   <data name="NoProvidersMatchYourSearch" xml:space="preserve">
     <value>No se encontraron coincidencias.</value>
   </data>
+  <data name="NoToolsEnabled" xml:space="preserve">
+    <value>No hay herramientas habilitadas.</value>
+  </data>
   <data name="NoResourceFilesYet" xml:space="preserve">
     <value>Todavía no hay archivos de recursos.</value>
   </data>
@@ -1267,9 +1270,6 @@
   </data>
   <data name="URLUnavailable" xml:space="preserve">
     <value>URL no disponible</value>
-  </data>
-  <data name="UseAppDefault" xml:space="preserve">
-    <value>Usar el valor predeterminado de la aplicación</value>
   </data>
   <data name="UseAWholeNumberFromTo" xml:space="preserve">
     <value>Usa un número entero entre {0} y {1}.</value>

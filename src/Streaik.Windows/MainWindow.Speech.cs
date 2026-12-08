@@ -104,7 +104,6 @@ public sealed partial class MainWindow
         var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var picker = new DropDownButton { MaxWidth = 310, Content = modelCaption };
         picker.Localize(AutomationProperties.NameProperty, "SelectSpeechModel");
-        var reset = new Button().Localize(ContentControl.ContentProperty, "UseAppDefault");
         var clear = IconButton(L.Ref("ClearSpeechModelSelection"), Icon.Dismiss);
         clear.VerticalAlignment = VerticalAlignment.Center;
         pickerBar.Children.Add(picker);
@@ -218,9 +217,8 @@ public sealed partial class MainWindow
                 ChangeCandidates(_speechSelection, previous, removed, added, multiple);
                 _speechError = _speechStatus = null;
                 Update();
-            }, reset, ModelProviderType.Speech);
-        clear.Click += (_, _) => SetSelection([]);
-        reset.Click += (_, _) => SetSelection(null);
+            }, ModelProviderType.Speech);
+        clear.Click += (_, _) => ClearSelection();
         _refreshSpeechPage = Update;
         _renderSpeechClips = RenderClips;
         RenderClips();
@@ -232,11 +230,11 @@ public sealed partial class MainWindow
         Update();
         return page;
 
-        void SetSelection(List<string>? selection)
+        void ClearSelection()
         {
             if (!CanEditSpeech || !CanChangeConnection) return;
             picker.Flyout.Hide();
-            _speechSelection = selection;
+            _speechSelection = [];
             _speechError = _speechStatus = null;
             picker.Focus(FocusState.Programmatic);
             Update();
@@ -260,7 +258,6 @@ public sealed partial class MainWindow
             picker.IsEnabled = CanChangeConnection && CanEditSpeech && available && SpeechModels.Any();
             clear.IsEnabled = picker.IsEnabled;
             clear.Visibility = choices.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            reset.IsEnabled = picker.IsEnabled && _speechSelection is not null;
             prompt.IsReadOnly = !CanEditSpeech;
             if (prompt.Text != _speechDraft) prompt.Text = _speechDraft;
             attach.IsEnabled = settings.IsEnabled = CanEditSpeech;

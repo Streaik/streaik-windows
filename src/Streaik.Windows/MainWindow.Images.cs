@@ -102,7 +102,6 @@ public sealed partial class MainWindow
         var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var model = new DropDownButton { MaxWidth = 310, Content = modelCaption };
         model.Localize(AutomationProperties.NameProperty, "SelectImageModel");
-        var resetModel = new Button().Localize(ContentControl.ContentProperty, "UseAppDefault");
         var clearModel = IconButton(L.Ref("ClearImageModelSelection"), Icon.Dismiss);
         clearModel.VerticalAlignment = VerticalAlignment.Center;
         pickerBar.Children.Add(model);
@@ -194,8 +193,7 @@ public sealed partial class MainWindow
             if (args.ClickedItem is ImageGalleryItem { Pending: false } item) await PreviewImageAsync(item);
         };
         Place(page, CenterColumn(gallery, 940), 1);
-        clearModel.Click += (_, _) => SetSelection([]);
-        resetModel.Click += (_, _) => SetSelection(null);
+        clearModel.Click += (_, _) => ClearSelection();
         model.Flyout = ChatPicker(L.Text("SearchImageModels"), () => ImageModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
             () => ImageModelChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
             {
@@ -205,7 +203,7 @@ public sealed partial class MainWindow
                 ChangeCandidates(_imageModelSelection, previous, removed, added, multiple);
                 _imageError = _imageStatus = null;
                 Update();
-            }, resetModel, ModelProviderType.Image);
+            }, ModelProviderType.Image);
         prompt.TextChanged += (_, _) =>
         {
             if (_generating) return;
@@ -224,11 +222,11 @@ public sealed partial class MainWindow
         RenderAttachments();
         return page;
 
-        void SetSelection(List<string>? selection)
+        void ClearSelection()
         {
             if (!CanChangeConnection || _page != "images") return;
             if (model.Flyout.IsOpen) model.Flyout.Hide();
-            _imageModelSelection = selection;
+            _imageModelSelection = [];
             _imageError = _imageStatus = null;
             model.Focus(FocusState.Programmatic);
             Update();
@@ -248,7 +246,6 @@ public sealed partial class MainWindow
             model.IsEnabled = CanChangeConnection && available && hasModels;
             clearModel.Visibility = choices.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             clearModel.IsEnabled = model.IsEnabled;
-            resetModel.IsEnabled = model.IsEnabled && _imageModelSelection is not null;
             foreach (var remove in removeButtons) remove.IsEnabled = CanEditImageDraft;
             prompt.IsReadOnly = !CanEditImageDraft;
             // Synchronize the active textbox after success, including after a rebuild.

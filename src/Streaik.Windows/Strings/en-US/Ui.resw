@@ -928,6 +928,9 @@
     <value>No matches found.</value>
     <comment>Web: No matches found.</comment>
   </data>
+  <data name="NoToolsEnabled" xml:space="preserve">
+    <value>No tools enabled.</value>
+  </data>
   <data name="NoResourceFilesYet" xml:space="preserve">
     <value>No resource files yet.</value>
   </data>
@@ -1520,9 +1523,6 @@
   </data>
   <data name="URLUnavailable" xml:space="preserve">
     <value>URL unavailable</value>
-  </data>
-  <data name="UseAppDefault" xml:space="preserve">
-    <value>Use app default</value>
   </data>
   <data name="UseAWholeNumberFromTo" xml:space="preserve">
     <value>Use a whole number from {0} to {1}.</value>

@@ -49,7 +49,6 @@ public sealed partial class MainWindow
         var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var model = new DropDownButton { MaxWidth = 310, Content = modelCaption };
         model.Localize(AutomationProperties.NameProperty, "SelectVideoModel");
-        var resetModel = new Button().Localize(ContentControl.ContentProperty, "UseAppDefault");
         var clearModel = IconButton(L.Ref("ClearVideoModelSelection"), Icon.Dismiss);
         pickerBar.Children.Add(model);
         pickerBar.Children.Add(clearModel);
@@ -120,8 +119,7 @@ public sealed partial class MainWindow
         AutomationProperties.SetLabeledBy(gallery, title);
         Place(page, CenterColumn(gallery, 940), 1);
 
-        clearModel.Click += (_, _) => SetSelection([]);
-        resetModel.Click += (_, _) => SetSelection(null);
+        clearModel.Click += (_, _) => ClearSelection();
         model.Flyout = ChatPicker(L.Text("SearchVideoModels"), () => VideoModels, () => SelectorFor(AppAgentRole.SelectModel) is not null,
             () => VideoModelChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
             {
@@ -131,7 +129,7 @@ public sealed partial class MainWindow
                 ChangeCandidates(_videoModelSelection, previous, removed, added, multiple);
                 _videoError = null;
                 Update();
-            }, resetModel, ModelProviderType.Video);
+            }, ModelProviderType.Video);
         prompt.TextChanged += (_, _) =>
         {
             if (!CanEditVideoDraft || _videoPrompt == prompt.Text) return;
@@ -144,11 +142,11 @@ public sealed partial class MainWindow
         RenderAttachments();
         return page;
 
-        void SetSelection(List<string>? selection)
+        void ClearSelection()
         {
             if (!CanEditVideoDraft) return;
             if (model.Flyout.IsOpen) model.Flyout.Hide();
-            _videoModelSelection = selection;
+            _videoModelSelection = [];
             _videoError = null;
             model.Focus(FocusState.Programmatic);
             Update();
@@ -161,7 +159,6 @@ public sealed partial class MainWindow
             AutomationProperties.SetHelpText(model, modelCaption.Text);
             ToolTipService.SetToolTip(model, modelCaption.Text);
             model.IsEnabled = CanEditVideoDraft && VideoModels.Any();
-            resetModel.IsEnabled = CanEditVideoDraft && _videoModelSelection is not null;
             clearModel.Visibility = choices.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             clearModel.IsEnabled = model.IsEnabled;
             prompt.IsReadOnly = !CanEditVideoDraft;

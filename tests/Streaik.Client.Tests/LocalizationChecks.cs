@@ -35,6 +35,8 @@ internal static class LocalizationChecks
         var spanish = Catalog("es");
         Require(english["Language"] == "Language" && dutch["Language"] == "Taal" && spanish["Language"] == "Idioma",
             "The Settings → General language field must match Web.");
+        Require(english.TryGetValue("NoToolsEnabled", out var emptyTools) && emptyTools == "No tools enabled.",
+            "Chat tool configuration must have a localized empty state.");
         foreach (var translation in new[] { dutch, spanish })
         {
             Require(english.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(translation.Keys), "Resource keys diverged.");

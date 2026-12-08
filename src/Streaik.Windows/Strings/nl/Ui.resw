@@ -774,6 +774,9 @@
   <data name="NoProvidersMatchYourSearch" xml:space="preserve">
     <value>Geen overeenkomsten gevonden.</value>
   </data>
+  <data name="NoToolsEnabled" xml:space="preserve">
+    <value>Geen tools ingeschakeld.</value>
+  </data>
   <data name="NoResourceFilesYet" xml:space="preserve">
     <value>Nog geen resourcebestanden.</value>
   </data>
@@ -1267,9 +1270,6 @@
   </data>
   <data name="URLUnavailable" xml:space="preserve">
     <value>URL niet beschikbaar</value>
-  </data>
-  <data name="UseAppDefault" xml:space="preserve">
-    <value>Standaard van de app gebruiken</value>
   </data>
   <data name="UseAWholeNumberFromTo" xml:space="preserve">
     <value>Gebruik een geheel getal van {0} tot {1}.</value>

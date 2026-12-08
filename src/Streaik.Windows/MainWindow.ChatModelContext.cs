@@ -289,7 +289,7 @@ public sealed partial class MainWindow
         void Update(ChatMcpSettings next, bool redraw = false)
         {
             if (!SaveChatMcpOptions(next)) return;
-            var availabilityChanged = !redraw && SearchAvailability(current) != SearchAvailability(next);
+            var availabilityChanged = !redraw && SearchUiAvailability(current) != SearchUiAvailability(next);
             current = next;
             if (redraw) Draw();
             else if (availabilityChanged) DrawSearch();
@@ -298,6 +298,18 @@ public sealed partial class MainWindow
         (bool ToolSearch, bool ResourceSearch) SearchAvailability(ChatMcpSettings value) =>
             ChatMcpTurn.SearchAvailability(active.Target, active.Protocol,
                 _agentMode ? value with { Execution = McpExecution.Client } : value, connected);
+
+        (bool ToolSearch, bool ResourceSearch, bool AlternateToolSearch, bool AlternateResourceSearch) SearchUiAvailability(ChatMcpSettings value)
+        {
+            var (toolSearch, resourceSearch) = SearchAvailability(value);
+            if (active.Target != ChatTarget.Gateway) return (toolSearch, resourceSearch, false, false);
+            // With execution hidden while off, a search must still be enableable if its other mode is available.
+            var alternateToolSearch = !toolSearch && SearchAvailability(value with
+                { ToolSearch = value.ToolSearch with { Hosted = !value.ToolSearch.Hosted } }).ToolSearch;
+            var alternateResourceSearch = !resourceSearch && SearchAvailability(value with
+                { ResourceSearch = value.ResourceSearch with { Hosted = !value.ResourceSearch.Hosted } }).ResourceSearch;
+            return (toolSearch, resourceSearch, alternateToolSearch, alternateResourceSearch);
+        }
 
         void Draw()
         {
@@ -404,7 +416,7 @@ public sealed partial class MainWindow
                     AddHostedConfiguration(L.Text("SkillDiscovery"), current.SkillDiscovery.ToolOptions,
                         patch => Update(current with { SkillDiscovery = current.SkillDiscovery with { ToolOptions = patch(current.SkillDiscovery.ToolOptions ?? new()) } }));
             }
-            if (configuration.Children.Count == 0) configuration.Children.Add(Caption(L.Text("No tools enabled.")));
+            if (configuration.Children.Count == 0) configuration.Children.Add(Caption(L.Text("NoToolsEnabled")));
             DrawSearch();
         }
 
@@ -423,53 +435,60 @@ public sealed partial class MainWindow
         void DrawSearch()
         {
             search.Children.Clear();
-            var available = SearchAvailability(current);
-            AddToolRow(L.Text("DateTimeTool"), current.DateTime.Enabled,
-                enabled => Update(current with { DateTime = current.DateTime with { Enabled = enabled } }, true),
-                Choice(L.Text("Execution"), [L.Text("Client"), L.Text("Hosted")], current.DateTime.Hosted ? 1 : 0,
+            var available = SearchUiAvailability(current);
+            var dateTime = AddToolRow(L.Text("DateTimeTool"), current.DateTime.Enabled,
+                enabled => Update(current with { DateTime = current.DateTime with { Enabled = enabled } }, true));
+            if (current.DateTime.Enabled)
+                AddChoice(dateTime, 1, Choice(L.Text("Execution"), [L.Text("Client"), L.Text("Hosted")], current.DateTime.Hosted ? 1 : 0,
                     index => Update(current with { DateTime = current.DateTime with { Hosted = index == 1 } }, true)));
-            AddSearchToolRow(L.Text("ToolSearch"), current.ToolSearch, available.ToolSearch, value => Update(current with { ToolSearch = value }, true));
-            AddSearchToolRow(L.Text("ResourceSearch"), current.ResourceSearch, available.ResourceSearch, value => Update(current with { ResourceSearch = value }, true));
+            AddSearchToolRow(L.Text("ToolSearch"), current.ToolSearch, available.ToolSearch,
+                value => Update(current with { ToolSearch = value }, true), alternateAvailable: available.AlternateToolSearch);
+            AddSearchToolRow(L.Text("ResourceSearch"), current.ResourceSearch, available.ResourceSearch,
+                value => Update(current with { ResourceSearch = value }, true), alternateAvailable: available.AlternateResourceSearch);
             AddSearchToolRow(L.Text("SkillDiscovery"), current.SkillDiscovery, true, value => Update(current with { SkillDiscovery = value }, true), decisions: true);
         }
 
-        void AddSearchToolRow(string title, McpSearchSettings settings, bool available, Action<McpSearchSettings> save, bool decisions = false)
+        void AddSearchToolRow(string title, McpSearchSettings settings, bool available, Action<McpSearchSettings> save,
+            bool alternateAvailable = false, bool decisions = false)
         {
+            var row = AddToolRow(title, settings.Enabled, enabled => save(settings with
+            {
+                Enabled = enabled,
+                Hosted = enabled && !available && alternateAvailable ? !settings.Hosted : settings.Hosted
+            }), canToggle: settings.Enabled || available || alternateAvailable);
+            if (!settings.Enabled) return;
+
             var modes = active.Target == ChatTarget.Gateway ? new[] { L.Text("Client"), L.Text("Hosted") } : [L.Text("Client")];
-            var executionChoice = Choice(L.Text("Execution"), modes, modes.Length == 2 && settings.Hosted ? 1 : 0,
-                index => save(settings with { Hosted = index == 1 }));
+            AddChoice(row, 1, Choice(L.Text("Execution"), modes, modes.Length == 2 && settings.Hosted ? 1 : 0,
+                index => save(settings with { Hosted = index == 1 })));
             var models = _models.Where(item => (item.Type == "decision" && decisions || item.Type is null or "model" or "language") && ChatDecisions.QualifiedProvider(item.Id) is not null)
                 .Select(item => item.Id).Distinct(StringComparer.Ordinal).Take(512).ToList();
             if (settings.Model is { } saved && !models.Contains(saved)) models.Insert(0, saved);
-            var modelChoice = Choice(L.Text("Model"), [L.Text("Default"), .. models], settings.Model is null ? 0 : models.IndexOf(settings.Model) + 1,
-                index => save(settings with { Model = index == 0 ? null : models[index - 1] }));
-            AddToolRow(title, settings.Enabled, enabled => save(settings with { Enabled = enabled }), executionChoice, modelChoice,
-                canToggle: available, chooseExecutionWhenOff: true);
+            AddChoice(row, 2, Choice(L.Text("Model"), [L.Text("Default"), .. models], settings.Model is null ? 0 : models.IndexOf(settings.Model) + 1,
+                index => save(settings with { Model = index == 0 ? null : models[index - 1] })), available);
         }
 
-        void AddToolRow(string label, bool enabled, Action<bool> change, ComboBox executionChoice, ComboBox? modelChoice = null,
-            bool canToggle = true, bool chooseExecutionWhenOff = false)
+        Grid AddToolRow(string label, bool enabled, Action<bool> change, bool canToggle = true)
         {
             var row = new Grid { ColumnSpacing = 12 };
             for (var column = 0; column < 3; column++) row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-            var toggle = Toggle(label, enabled && canToggle, change);
+            var toggle = Toggle(label, enabled, change);
             toggle.IsEnabled &= canToggle;
             toggle.Header = label;
             toggle.OnContent = toggle.OffContent = null;
             toggle.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(toggle);
-            AddChoice(executionChoice, 1, enabled || chooseExecutionWhenOff);
-            if (modelChoice is not null) AddChoice(modelChoice, 2, enabled && canToggle);
             search.Children.Add(row);
+            return row;
+        }
 
-            void AddChoice(ComboBox choice, int column, bool available)
-            {
-                choice.IsEnabled &= available;
-                choice.MinWidth = 0;
-                choice.HorizontalAlignment = HorizontalAlignment.Stretch;
-                Grid.SetColumn(choice, column);
-                row.Children.Add(choice);
-            }
+        static void AddChoice(Grid row, int column, ComboBox choice, bool available = true)
+        {
+            choice.IsEnabled &= available;
+            choice.MinWidth = 0;
+            choice.HorizontalAlignment = HorizontalAlignment.Stretch;
+            Grid.SetColumn(choice, column);
+            row.Children.Add(choice);
         }
 
         ToggleSwitch Toggle(string label, bool initial, Action<bool> change)

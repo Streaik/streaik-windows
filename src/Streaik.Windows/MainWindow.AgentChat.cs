@@ -16,6 +16,7 @@ public sealed partial class MainWindow
     private ToggleButton _modelModeButton = null!;
     private ToggleButton _agentModeButton = null!;
     private DropDownButton _agentPicker = null!;
+    private Button _clearAgent = null!;
     private TextBlock _agentChatHint = null!;
     private bool _agentMode;
     private readonly List<string> _agentCandidates = [];
@@ -53,8 +54,6 @@ public sealed partial class MainWindow
         row.Children.Add(_model);
         row.Children.Add(_clearModel);
 
-        var clear = new Button().Localize(ContentControl.ContentProperty, "ClearAgentSelection");
-        clear.Click += (_, _) => { SelectChatAgent(null); _agentPicker.Flyout.Hide(); };
         _agentPicker = new DropDownButton { MaxWidth = 310 };
         _agentPicker.Localize(AutomationProperties.NameProperty, "SelectAgent");
         _agentPicker.Flyout = ChatPicker(L.Text("SearchAgents"), ChatAgentOptions, () => ActiveChatRoute?.Target != ChatTarget.Direct && SelectorFor(AppAgentRole.SelectAgent) is not null,
@@ -64,8 +63,20 @@ public sealed partial class MainWindow
                 ChangeCandidates(_agentCandidates, AgentChoices().Select(agent => agent.Id).ToArray(), removed, added, multiple);
                 LoadChatAgentDetails();
                 RefreshChatControls();
-            }, clear);
+            });
+        _clearAgent = IconButton(L.Ref("ClearAgentSelection"), Icon.Dismiss, (_, _) =>
+        {
+            if (!CanChangeConnection || !_agentMode) return;
+            if (_agentPicker.Flyout.IsOpen) _agentPicker.Flyout.Hide();
+            _selectedAgentKey = null;
+            LoadChatAgentDetails();
+            Control focus = _agentPicker.IsEnabled ? _agentPicker : _agentModeButton;
+            focus.Focus(FocusState.Programmatic);
+            RefreshChatControls();
+        });
+        _clearAgent.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(_agentPicker);
+        row.Children.Add(_clearAgent);
         header.Children.Add(row);
 
         _agentChatHint = Caption("");
@@ -114,14 +125,6 @@ public sealed partial class MainWindow
         _prompt.Focus(FocusState.Programmatic);
     }
 
-    private void SelectChatAgent(string? key)
-    {
-        if (!CanChangeConnection) return;
-        _selectedAgentKey = key;
-        LoadChatAgentDetails();
-        RefreshChatControls();
-    }
-
     private void RestoreChatMode(Conversation conversation)
     {
         _selectedAgentKey = conversation.AgentKey;
@@ -150,6 +153,8 @@ public sealed partial class MainWindow
         _model.Visibility = _agentMode ? Visibility.Collapsed : Visibility.Visible;
         _agentPicker.Visibility = _agentMode ? Visibility.Visible : Visibility.Collapsed;
         _agentPicker.IsEnabled = CanChangeConnection && (hasLocal || _agents.Count > 0);
+        _clearAgent.Visibility = _agentMode && _agentCandidates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _clearAgent.IsEnabled = CanChangeConnection;
         var choices = AgentChoices();
         _agentPicker.Content = PickerCaption(choices, L.Text("SelectAgent"));
         ToolTipService.SetToolTip(_agentPicker, route is { } active ? $"{active.Target} · /{active.Protocol.Path()}" : L.Text("NoAgentRouteAvailable"));
