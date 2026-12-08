@@ -56,6 +56,7 @@ public sealed partial class MainWindow
             foreach (var provider in providers)
             {
                 if (provider == "openai" && !native) tabs.Add(("OpenAI", Form(compatible: true, general: false)));
+                else if (provider == "google") tabs.Add((ModelPickerPresentation.ProviderLabel(provider), GoogleForm()));
                 else if (SpeechSettings.ProviderFields.TryGetValue(provider, out var fields))
                 {
                     var panel = new StackPanel { Spacing = 10 };
@@ -84,6 +85,57 @@ public sealed partial class MainWindow
                 }
             }
             host.Content = TopSections(L.Text("SpeechSettingsSections"), tabs.ToArray());
+        }
+
+        FrameworkElement GoogleForm()
+        {
+            var panel = new StackPanel { Spacing = 8 };
+            var speakers = draft.GoogleSpeakers.ToList();
+            var names = GoogleSpeechTranscript.Parse(_speechDraft)?.Speakers ?? [];
+            var voices = GoogleSpeechTranscript.Voices.ToArray();
+            Draw();
+            inputs.Add(() =>
+            {
+                var normalized = speakers.Select(row => row with { Speaker = row.Speaker.Trim() }).ToArray();
+                if (normalized.Any(row => row.Speaker.Length == 0) || normalized.Select(row => row.Speaker).Distinct(StringComparer.Ordinal).Count() != normalized.Length)
+                    return L.Text("DifferentSpeakerNames");
+                draft = draft with { GoogleSpeakers = normalized };
+                return null;
+            });
+            return panel;
+
+            void Draw()
+            {
+                panel.Children.Clear();
+                panel.Children.Add(new TextBlock { Text = L.Text("GoogleSpeechSpeakerHelp"), TextWrapping = TextWrapping.Wrap });
+                for (var i = 0; i < speakers.Count; i++)
+                {
+                    var index = i;
+                    var row = speakers[i];
+                    var fields = new Grid { ColumnSpacing = 8 };
+                    fields.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+                    fields.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+                    var name = new TextBox { Text = row.Speaker, MaxLength = 128 }.Localize(TextBox.HeaderProperty, "SpeakerName");
+                    var voice = new ComboBox { Header = L.Text("Voice"), ItemsSource = voices, SelectedItem = row.Voice, HorizontalAlignment = HorizontalAlignment.Stretch };
+                    name.TextChanged += (_, _) => speakers[index] = speakers[index] with { Speaker = name.Text };
+                    voice.SelectionChanged += (_, _) => { if (voice.SelectedItem is string selected) speakers[index] = speakers[index] with { Voice = selected }; };
+                    fields.Children.Add(name);
+                    Grid.SetColumn(voice, 1);
+                    fields.Children.Add(voice);
+                    panel.Children.Add(fields);
+                    var remove = new Button().Localize(ContentControl.ContentProperty, "RemoveSpeaker");
+                    remove.Click += (_, _) => { speakers.RemoveAt(index); Draw(); };
+                    panel.Children.Add(remove);
+                }
+                if (speakers.Count >= 2) return;
+                var add = new Button().Localize(ContentControl.ContentProperty, "AddSpeaker");
+                add.Click += (_, _) =>
+                {
+                    speakers.Add(new(names.FirstOrDefault(name => speakers.All(row => row.Speaker != name)) ?? "", speakers.Count == 0 ? "Puck" : "Kore"));
+                    Draw();
+                };
+                panel.Children.Add(add);
+            }
         }
 
         FrameworkElement Form(bool compatible, bool general)

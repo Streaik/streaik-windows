@@ -1744,4 +1744,19 @@
   <data name="ChatFileUploadsDisabled" xml:space="preserve"><value>Chat file uploads are turned off.</value></data>
   <data name="ChatFileOverLimit" xml:space="preserve"><value>Choose files up to {0} MB each.</value></data>
   <data name="ChatAttachmentsOverLimit" xml:space="preserve"><value>Add up to {0} MB of attachments per message.</value></data>
+  <data name="GoogleSpeechSpeakerHelp" xml:space="preserve">
+    <value>Add up to two speakers. Use the exact names from the transcript and choose a Google voice for each.</value>
+  </data>
+  <data name="DifferentSpeakerNames" xml:space="preserve">
+    <value>Enter a different name for each speaker.</value>
+  </data>
+  <data name="SpeakerName" xml:space="preserve">
+    <value>Speaker name</value>
+  </data>
+  <data name="AddSpeaker" xml:space="preserve">
+    <value>Add speaker</value>
+  </data>
+  <data name="RemoveSpeaker" xml:space="preserve">
+    <value>Remove speaker</value>
+  </data>
 </root>

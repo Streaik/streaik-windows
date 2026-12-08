@@ -25,7 +25,6 @@ public sealed record SpeechSettings
     public static IReadOnlyList<string> Voices { get; } = Array.AsReadOnly(new[] { "alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse", "marin", "cedar" });
     public static IReadOnlyDictionary<string, SpeechProviderField[]> ProviderFields { get; } = new Dictionary<string, SpeechProviderField[]>
     {
-        ["google"] = [new("temperature", "Temperature", 0, 2)],
         ["deepgram"] = [new("sample_rate", "Sample rate", 8000, 48000, 1), new("bit_rate", "Bit rate", 8000, 320000, 1), new("mip_opt_out", "Opt out of model improvement")],
         ["elevenlabs"] = [new("stability", "Stability", 0, 1), new("similarity_boost", "Similarity boost", 0, 1), new("style", "Style", 0, 1), new("use_speaker_boost", "Speaker boost")]
     };
@@ -34,6 +33,7 @@ public sealed record SpeechSettings
     public SpeechOptions Vercel { get; init; } = new();
     public SpeechOptions Native { get; init; } = new();
     public Dictionary<string, JsonObject> Providers { get; init; } = new(StringComparer.Ordinal);
+    public GoogleSpeechSpeaker[] GoogleSpeakers { get; init; } = [];
 
     public SpeechSettings Normalized()
     {
@@ -51,8 +51,10 @@ public sealed record SpeechSettings
             }
             if (options.Count > 0) providers[provider] = options;
         }
+        var speakers = (GoogleSpeakers ?? []).Take(2).Where(row => row?.Speaker is { } speaker && !string.IsNullOrWhiteSpace(speaker)
+            && GoogleSpeechTranscript.Voices.Contains(row.Voice)).Select(row => row with { Speaker = row.Speaker.Trim()[..Math.Min(row.Speaker.Trim().Length, 128)] }).ToArray();
         return this with { Route = Enum.IsDefined(Route) ? Route : SpeechRoute.ApiSpeech,
-            Vercel = (Vercel ?? new()).Normalize(false), Native = (Native ?? new()).Normalize(true), Providers = providers };
+            Vercel = (Vercel ?? new()).Normalize(false), Native = (Native ?? new()).Normalize(true), Providers = providers, GoogleSpeakers = speakers };
 
         static bool TryNumber(JsonValue value, out double number)
         {
@@ -78,7 +80,6 @@ public sealed record SpeechSettings
         if (Providers.GetValueOrDefault(provider)?.DeepClone() is not JsonObject preferences) return null;
         return provider switch
         {
-            "google" => new() { ["generation_config"] = preferences },
             "elevenlabs" => new() { ["voice_settings"] = preferences },
             _ => preferences
         };

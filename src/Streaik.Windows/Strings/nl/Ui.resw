@@ -1480,4 +1480,19 @@
   <data name="ChatFileUploadsDisabled" xml:space="preserve"><value>Bestanden uploaden in de chat is uitgeschakeld.</value></data>
   <data name="ChatFileOverLimit" xml:space="preserve"><value>Kies bestanden van maximaal {0} MB per bestand.</value></data>
   <data name="ChatAttachmentsOverLimit" xml:space="preserve"><value>Voeg maximaal {0} MB aan bijlagen per bericht toe.</value></data>
+  <data name="GoogleSpeechSpeakerHelp" xml:space="preserve">
+    <value>Voeg maximaal twee sprekers toe. Gebruik de exacte namen uit het transcript en kies voor elke spreker een Google-stem.</value>
+  </data>
+  <data name="DifferentSpeakerNames" xml:space="preserve">
+    <value>Voer voor elke spreker een andere naam in.</value>
+  </data>
+  <data name="SpeakerName" xml:space="preserve">
+    <value>Naam spreker</value>
+  </data>
+  <data name="AddSpeaker" xml:space="preserve">
+    <value>Spreker toevoegen</value>
+  </data>
+  <data name="RemoveSpeaker" xml:space="preserve">
+    <value>Spreker verwijderen</value>
+  </data>
 </root>

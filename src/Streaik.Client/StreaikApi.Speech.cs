@@ -15,16 +15,18 @@ public sealed partial class StreaikApi
     {
         var native = settings.Route == SpeechRoute.AudioSpeech;
         var options = settings.ForProvider(provider);
+        var transcript = GoogleSpeechTranscript.Parse(text);
+        var extensions = transcript?.Options(provider, settings.GoogleSpeakers) ?? settings.Extensions(provider);
         var body = new JsonObject { ["model"] = model };
-        if (options.Voice is { } voice) body["voice"] = voice;
-        if (options.Instructions is { } instructions) body["instructions"] = instructions;
+        if (transcript is null && options.Voice is { } voice) body["voice"] = voice;
+        if (transcript is null && options.Instructions is { } instructions) body["instructions"] = instructions;
         if (options.Speed is { } speed) body["speed"] = speed;
         if (native)
         {
             body["input"] = text;
             if (options.OutputFormat is { } format) body["response_format"] = format;
             if (options.StreamFormat is { } stream) body["stream_format"] = stream;
-            if (settings.Extensions(provider) is { } extensions)
+            if (extensions is not null)
                 foreach (var (key, value) in extensions)
                     if (!ReservedSpeechFields.Contains(key)) body[key] = value?.DeepClone();
         }
@@ -35,7 +37,7 @@ public sealed partial class StreaikApi
             if (options.Language is { } language) body["language"] = language;
             if (options.OutputFormat is { } format)
                 body["outputFormat"] = stream ? new JsonObject { ["type"] = format } : JsonValue.Create(format);
-            if (settings.Extensions(provider) is { } extensions) body["providerOptions"] = new JsonObject { [provider] = extensions };
+            if (extensions is not null) body["providerOptions"] = new JsonObject { [provider] = extensions };
         }
         return body;
     }

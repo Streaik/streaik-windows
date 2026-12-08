@@ -1480,4 +1480,19 @@
   <data name="ChatFileUploadsDisabled" xml:space="preserve"><value>La subida de archivos en el chat está desactivada.</value></data>
   <data name="ChatFileOverLimit" xml:space="preserve"><value>Elige archivos de hasta {0} MB cada uno.</value></data>
   <data name="ChatAttachmentsOverLimit" xml:space="preserve"><value>Añade hasta {0} MB de archivos adjuntos por mensaje.</value></data>
+  <data name="GoogleSpeechSpeakerHelp" xml:space="preserve">
+    <value>Añade hasta dos hablantes. Usa los nombres exactos de la transcripción y elige una voz de Google para cada uno.</value>
+  </data>
+  <data name="DifferentSpeakerNames" xml:space="preserve">
+    <value>Introduce un nombre distinto para cada hablante.</value>
+  </data>
+  <data name="SpeakerName" xml:space="preserve">
+    <value>Nombre del hablante</value>
+  </data>
+  <data name="AddSpeaker" xml:space="preserve">
+    <value>Añadir hablante</value>
+  </data>
+  <data name="RemoveSpeaker" xml:space="preserve">
+    <value>Quitar hablante</value>
+  </data>
 </root>

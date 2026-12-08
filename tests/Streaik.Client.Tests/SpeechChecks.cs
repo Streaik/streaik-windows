@@ -11,6 +11,7 @@ internal static class SpeechChecks
 
     public static async Task RunAsync(CancellationToken token)
     {
+        CheckGoogleSpeech();
         var settings = new SpeechSettings
         {
             Vercel = new(Voice: " Web voice ", Speed: 1.25, OutputFormat: "wav", Language: "nl"),
@@ -116,6 +117,35 @@ internal static class SpeechChecks
             Check((await library.ListAsync(token)).Count == 0, "remove clip and metadata");
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+    }
+
+    private static void CheckGoogleSpeech()
+    {
+        const string id = "google/gemini-3.8-flash-tts";
+        const string text = """
+            [{"type":"user_input","content":[{"type":"text","text":" First ","annotations":[{"type":"speech_metadata","speaker":"Joe","style":"calm"}]},
+             {"type":"text","text":"Second","annotations":[{"type":"speech_metadata","speaker":"Jane"}]}]}]
+            """;
+        var transcript = GoogleSpeechTranscript.Parse(text);
+        Check(transcript is not null && transcript.Speakers.SequenceEqual(["Joe", "Jane"]) && transcript.FirstTurn == " First "
+            && GoogleSpeechTranscript.Parse("[1,2,3]") is null, "identify native transcript without changing turn text");
+        var settings = new SpeechSettings { GoogleSpeakers = [new(" Joe ", "Puck"), new("Jane", "Kore")],
+            Providers = new() { ["google"] = new() { ["temperature"] = 1 } }, Native = new(Instructions: "Read with energy.") }.Normalized();
+        Check(!settings.Providers.ContainsKey("google"), "discard old Google temperature settings");
+        var batch = StreaikApi.SpeechBody(id, "google", text, settings);
+        var stream = StreaikApi.SpeechBody(id, "google", text, settings with { Route = SpeechRoute.ApiStream });
+        var native = StreaikApi.SpeechBody(id, "google", text, settings with { Route = SpeechRoute.AudioSpeech });
+        Check((string?)batch["text"] == text && (string?)stream["text"]?[0]?["text"] == text && (string?)native["input"] == text, "transcript uses the protocol text envelope");
+        Check((string?)native["generation_config"]?["speech_config"]?["speakers"]?[0]?["speaker"] == "Joe" &&
+            (string?)batch["providerOptions"]?["google"]?["generation_config"]?["speech_config"]?["speakers"]?[1]?["voice"] == "Kore"
+            && !native.ContainsKey("instructions"), "speaker names and voices serialize in Google's provider-native shape");
+        Check(!StreaikApi.SpeechBody(id, "google", "Plain speech", settings).ContainsKey("providerOptions"), "speaker settings do not affect plain speech");
+        try
+        {
+            StreaikApi.SpeechBody(id, "google", text, settings with { GoogleSpeakers = [new("Other", "Puck"), new("Jane", "Kore")] });
+            throw new InvalidOperationException("Speech: mismatched speaker names were accepted.");
+        }
+        catch (ClientFailure) { }
     }
 
     private static void PreviewChecks(byte[] wave)

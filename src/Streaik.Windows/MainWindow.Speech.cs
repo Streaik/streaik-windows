@@ -342,7 +342,7 @@ public sealed partial class MainWindow
             var audio = await gateway.GenerateSpeechAsync(model, text, settings, run.Token, live is null ? null : live.Append);
             run.Token.ThrowIfCancellationRequested();
             live?.Complete();
-            var clip = SpeechClip.Create(text, model.Id, audio);
+            var clip = SpeechClip.Create(GoogleSpeechTranscript.Parse(text)?.FirstTurn ?? text, model.Id, audio);
             string? saveError = null;
             try { await library.SaveAsync(clip, audio.Bytes, run.Token); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -424,7 +424,10 @@ public sealed partial class MainWindow
             if (!CurrentSpeechPage(version)) return;
             if (parts.Count > 0)
             {
-                var next = string.Join("\n\n", new[] { _speechDraft.TrimEnd() }.Concat(parts).Where(part => part.Length > 0));
+                var structured = parts.Any(part => GoogleSpeechTranscript.Parse(part) is not null);
+                if (structured && items.Count > 1) throw new ClientFailure("Import one Google speaker transcript at a time.");
+                var next = structured || GoogleSpeechTranscript.Parse(_speechDraft) is not null ? string.Join("\n\n", parts)
+                    : string.Join("\n\n", new[] { _speechDraft.TrimEnd() }.Concat(parts).Where(part => part.Length > 0));
                 if (Encoding.UTF8.GetByteCount(next) > SpeechRoutes.MaxTextBytes) throw new ClientFailure("Imported text and your draft must total 10 MB or less.");
                 _speechDraft = next;
             }
