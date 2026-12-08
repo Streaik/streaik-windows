@@ -130,7 +130,7 @@ public sealed partial class MainWindow
         {
             var models = _catalog.Where(model => model.Type == "decision").DistinctBy(model => model.Id)
                 .Select(model => (model.Id, ModelName(model))).ToArray();
-            foreach (var (type, title) in new[] { ("date_time", "DateTimeTool"), ("tool_search", "ToolSearch"), ("resource_search", "ResourceSearch") })
+            foreach (var (type, title) in new[] { ("date_time", "DateTimeTool"), ("tool_search", "ToolSearch"), ("resource_search", "ResourceSearch"), ("skill_discovery", "SkillDiscovery") })
             {
                 var tool = ToolsOfType(type).FirstOrDefault();
                 var row = Columns(panel, 3);
@@ -170,7 +170,7 @@ public sealed partial class MainWindow
                 }
             }
             if (!_edit)
-                foreach (var tool in ToolItems().Where(tool => Text(tool["type"]) is not ("date_time" or "tool_search" or "resource_search" or "mcp" or "skills" or "function" or "read_resource")))
+                foreach (var tool in ToolItems().Where(tool => Text(tool["type"]) is not ("date_time" or "tool_search" or "resource_search" or "skill_discovery" or "mcp" or "skills" or "function" or "read_resource")))
                     Display(panel, "Tools", Text(tool["type"]));
         }
 

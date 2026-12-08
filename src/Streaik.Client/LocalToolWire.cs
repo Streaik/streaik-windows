@@ -30,12 +30,12 @@ internal static class LocalToolWire
         return PortableConversations.Part(JsonSerializer.SerializeToElement(fields));
     }
 
-    internal static bool Replay(ChatProtocol protocol, UIMessage message, ToolInvocationPart part, string model, IReadOnlyList<LocalTool> tools) =>
+    internal static bool Replay(ChatProtocol protocol, UIMessage message, ToolInvocationPart part, string model, IReadOnlyList<LocalTool> tools, bool currentTurn = false) =>
         message.Role == Role.assistant && PortableConversations.MetadataString(message, ProtocolField) == protocol.Path()
         && message.Metadata?.ContainsKey("streaikWindows") != true
         && PortableConversations.MetadataString(message, "model") == model && part.ProviderExecuted != true
         && part.Input is JsonElement { ValueKind: JsonValueKind.Object } input
-        && tools.Any(tool => tool.Name == Name(part) && (tool.ReplayScope?.Invoke(input) ?? true))
+        && tools.Any(tool => tool.Name == Name(part) && (!tool.ReplayCurrentTurnOnly || currentTurn) && (tool.ReplayScope?.Invoke(input) ?? true))
         && (part.State is "output-available" or "output-error" && (protocol != ChatProtocol.ApiChat || part.Approval?.Approved == true)
             || protocol == ChatProtocol.ApiChat && part.State == "approval-responded" && part.Approval?.Approved == false);
 

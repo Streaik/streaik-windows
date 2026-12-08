@@ -142,14 +142,14 @@ public sealed class DirectChatClient : IDisposable
         string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic,
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, Action? onProgress = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
         Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatMcpTurn? modelContext = null,
-        LocalToolContext? toolContext = null, ToolOutputPreferences? toolOutput = null, Action<bool>? onLocalToolActivity = null)
+        LocalToolContext? toolContext = null, ToolOutputPreferences? toolOutput = null, Action<bool>? onLocalToolActivity = null, ChatSkillTurn? skills = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (conversation.Target != ChatTarget.Direct || Resolve(model, protocol) is not { } target)
             throw new ClientFailure("This model does not support the selected Direct route.");
         if (toolChoice == ChatToolChoice.None || toolContext is null) modelContext = null;
         if (modelContext is not null) context = modelContext.Apply(context);
-        var tools = modelContext?.Tools ?? [];
+        IReadOnlyList<LocalTool> tools = toolChoice == ChatToolChoice.None || toolContext is null ? [] : [.. modelContext?.Tools ?? [], .. skills?.ClientTools ?? []];
         var definitions = tools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));

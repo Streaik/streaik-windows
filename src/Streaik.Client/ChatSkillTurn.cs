@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace Streaik.Client;
 
 /// <summary>The selected skill versions and archive cache for one chat turn.</summary>
-public sealed class ChatSkillTurn
+public sealed partial class ChatSkillTurn
 {
     public const string Activate = "activate_skill";
     public const string ReadResource = "read_skill_resource";
@@ -29,29 +29,32 @@ public sealed class ChatSkillTurn
     private readonly Dictionary<string, SkillDraft> _local;
     private readonly Dictionary<string, CentralSkill> _central;
     private readonly Dictionary<string, SkillDraft> _archives = new(StringComparer.Ordinal);
-    private readonly StreaikApi _gateway;
+    private readonly StreaikApi? _gateway;
     private readonly bool _hosted;
 
     public string? CatalogText { get; }
     internal IReadOnlyList<LocalTool> ClientTools { get; }
     internal IReadOnlyList<string> HostedProviders { get; }
 
-    public static ChatSkillTurn? Create(SkillExecution execution, IEnumerable<LocalSkill> local, IEnumerable<CentralSkill> selectedCentral, StreaikApi gateway)
+    public static ChatSkillTurn? Create(SkillExecution execution, IEnumerable<LocalSkill> local, IEnumerable<CentralSkill> selectedCentral, StreaikApi? gateway,
+        bool discover = false, SkillDiscoveryRanker? rank = null, bool includeConfigured = true)
     {
-        var bundles = local.Where(skill => skill.Enabled).ToDictionary(skill => $"local:{skill.Id}", skill => skill.Current.Draft, StringComparer.Ordinal);
+        var library = local.ToArray();
+        var bundles = library.Where(skill => includeConfigured && skill.Enabled).ToDictionary(skill => $"local:{skill.Id}", skill => skill.Current.Draft, StringComparer.Ordinal);
         var central = selectedCentral.Where(skill => OpenAIShellSkills.TryCentralId(skill.Id, out _, out _)).DistinctBy(skill => skill.Id)
             .ToDictionary(skill => skill.Id, StringComparer.Ordinal);
-        return bundles.Count == 0 && central.Count == 0 ? null : new(execution, bundles, central, gateway);
+        return !discover && bundles.Count == 0 && central.Count == 0 ? null : new(execution, bundles, central, gateway, discover ? library : null, rank);
     }
 
-    private ChatSkillTurn(SkillExecution execution, Dictionary<string, SkillDraft> local, Dictionary<string, CentralSkill> central, StreaikApi gateway)
+    private ChatSkillTurn(SkillExecution execution, Dictionary<string, SkillDraft> local, Dictionary<string, CentralSkill> central, StreaikApi? gateway,
+        LocalSkill[]? library, SkillDiscoveryRanker? rank)
     {
         _local = local;
         _central = central;
         _gateway = gateway;
         _hosted = execution == SkillExecution.Hosted;
         HostedProviders = _hosted ? central.Keys.Select(id => id[..id.IndexOf('/')]).Distinct(StringComparer.Ordinal).ToArray() : [];
-        ClientTools = _hosted ? [] :
+        ClientTools = _hosted || local.Count == 0 && central.Count == 0 ? [] :
         [
             Tool(Activate, "Loads the body instructions for an enabled agent skill. Use this when one of the available skills matches the current task. After activation, use read_skill_resource to load referenced bundled files by relative path.",
                 "Exact skill ID from the system context or search_skills."),
@@ -59,15 +62,16 @@ public sealed class ChatSkillTurn
                 "Exact enabled skill ID that owns the resource. Reuse the skill_id passed to activate_skill.",
                 "Relative path within the skill directory, for example references/REFERENCE.md or scripts/run.py.")
         ];
-        if (!_hosted)
+        if (!_hosted && ClientTools.Count > 0)
         {
             var summaries = local.Select(pair => new Summary(pair.Value.Name, pair.Key, pair.Value.Description))
                 .Concat(central.Values.Select(skill => new Summary(skill.Name, skill.Id, skill.Description)));
             CatalogText = JsonSerializer.Serialize(new { skills = summaries.Select(skill => new { name = skill.Name, skill_id = skill.Id, description = skill.Description }) }, CatalogJson);
         }
+        if (library is not null) ClientTools = [.. ClientTools, .. DiscoverTools(library, rank)];
     }
 
-    internal bool UsesGateway(StreaikApi gateway) => ReferenceEquals(gateway, _gateway);
+    internal bool UsesGateway(StreaikApi gateway) => !_hosted && _local.Count == 0 && _central.Count == 0 || ReferenceEquals(gateway, _gateway);
 
     internal async Task<JsonArray?> PrepareHostedAsync(CancellationToken ct)
     {
@@ -102,7 +106,7 @@ public sealed class ChatSkillTurn
             if (tool != Activate) return Error($"Call activate_skill with skill_id \"{id}\" in this turn before reading its resources.");
             try
             {
-                skill = await _gateway.ReadSkillManifestAsync(id, null, ct);
+                skill = await _gateway!.ReadSkillManifestAsync(id, null, ct);
                 _archives.Add(id, skill);
             }
             catch (Exception error) when (error is ClientFailure or IOException or HttpRequestException or OperationCanceledException)
@@ -112,14 +116,19 @@ public sealed class ChatSkillTurn
             }
         }
 
+        return FormatSkill(tool == Activate, id, skill, args, ReadResource);
+    }
+
+    private static object FormatSkill(bool activate, string id, SkillDraft skill, JsonElement args, string readName)
+    {
         var skillName = skill.Name;
-        if (tool == Activate)
+        if (activate)
         {
             var resourcePaths = skill.Files.Select(file => file.Path).Order(StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("en"), false)).ToArray();
             var resourcesXml = resourcePaths.Length == 0 ? "<skill_resources />" :
                 string.Join('\n', resourcePaths.Select(path => $"  <file>{Xml(path)}</file>").Prepend("<skill_resources>").Append("</skill_resources>"));
             var text = $"<skill_content skill_id=\"{Xml(id)}\" name=\"{Xml(skillName)}\">\n{skill.Instructions}\n\n"
-                + "Use read_skill_resource with this skill_id and a relative path from the resource list when you need bundled files referenced by the instructions.\n"
+                + $"Use {readName} with this skill_id and a relative path from the resource list when you need bundled files referenced by the instructions.\n"
                 + resourcesXml + "\n</skill_content>";
             return Result(new { skill = new { id, skill_id = id, name = skillName, description = skill.Description, resourcePaths, instructions = skill.Instructions } }, Text(text));
         }

@@ -443,7 +443,8 @@ public sealed partial class MainWindow
             {
                 await foreach (var _ in Direct!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                     assembler, run.Instructions, toolChoice, run.ProviderSettings, QueueRender, reasoning: reasoning, approveTool: ReviewToolAsync,
-                    modelContext: mcp, toolContext: localContext, toolOutput: _preferences.ToolOutput with { }, onLocalToolActivity: OnLocalToolActivity)) { }
+                    modelContext: mcp, toolContext: localContext, toolOutput: _preferences.ToolOutput with { }, onLocalToolActivity: OnLocalToolActivity,
+                    skills: skills)) { }
             }
             else
             {

@@ -31,7 +31,20 @@ public sealed record DateTimeToolSettings(bool Enabled = false, bool Hosted = fa
         ? new(true, PortableConversations.String(clock, "execution") == "server") : new();
 }
 
-public sealed record McpSearchSettings(bool Enabled = false, bool Hosted = false, string? Model = null);
+public sealed record McpSearchSettings(bool Enabled = false, bool Hosted = false, string? Model = null)
+{
+    public static McpSearchSettings SkillDiscoveryForAgent(AppAgentDefinition? agent)
+    {
+        if (agent?.Extra?.GetValueOrDefault("tools") is not { ValueKind: JsonValueKind.Array } tools)
+            return new();
+        foreach (var tool in tools.EnumerateArray())
+            if (PortableConversations.String(tool, "type") == "skill_discovery" &&
+                (!tool.TryGetProperty("allowed_callers", out var callers) || callers.ValueKind == JsonValueKind.Null ||
+                    callers.ValueKind == JsonValueKind.Array && callers.EnumerateArray().Any(value => value.ValueKind == JsonValueKind.String && value.ValueEquals("direct"))))
+                return new(true, PortableConversations.String(tool, "execution") == "server", PortableConversations.String(tool, "model"));
+        return new();
+    }
+}
 public sealed record McpServerOptions(string[]? AllowedTools = null, bool ReadOnly = false, string? Approval = null,
     string[]? AllowedCallers = null, bool? DeferLoading = null);
 public sealed record McpToolOptions(string? Method = null, bool Search = false);
@@ -42,6 +55,7 @@ public sealed record ChatMcpSettings
     public DateTimeToolSettings DateTime { get; init; } = new();
     public McpSearchSettings ToolSearch { get; init; } = new();
     public McpSearchSettings ResourceSearch { get; init; } = new();
+    public McpSearchSettings SkillDiscovery { get; init; } = new();
     public Dictionary<string, McpServerOptions> Servers { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, McpToolOptions> Tools { get; init; } = new(StringComparer.Ordinal);
     public bool UseNamespaces { get; init; }
@@ -49,7 +63,7 @@ public sealed record ChatMcpSettings
     internal ChatMcpSettings Normalized() => this with
     {
         Execution = Enum.IsDefined(Execution) ? Execution : McpExecution.Client,
-        Policy = Policy ?? new(), DateTime = DateTime ?? new(), ToolSearch = ToolSearch ?? new(), ResourceSearch = ResourceSearch ?? new(),
+        Policy = Policy ?? new(), DateTime = DateTime ?? new(), ToolSearch = ToolSearch ?? new(), ResourceSearch = ResourceSearch ?? new(), SkillDiscovery = SkillDiscovery ?? new(),
         Servers = (Servers ?? []).Where(pair => Endpoint(pair.Key) is not null && pair.Value is not null).Take(64)
             .ToDictionary(pair => pair.Key, pair => pair.Value with
             {
@@ -96,7 +110,8 @@ public sealed class ChatMcpTurn
         .Select(item => ChatDecisions.QualifiedProvider(item.Options["model"]!.GetValue<string>())).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
     public JsonElement[] HostedPreview => _hosted.Select(item => JsonSerializer.SerializeToElement(new { type = item.Type, options = item.Options })).ToArray();
     public bool HasTools => Tools.Count > 0 || _hosted.Count > 0;
-    internal bool HasHosted => _hosted.Any(entry => entry.Type == "date_time" || entry.Type == "mcp" && !entry.Options.ContainsKey("execution"));
+    internal bool HasHosted => _hosted.Any(entry => entry.Type is "date_time" or "skill_discovery" || entry.Type == "mcp" && !entry.Options.ContainsKey("execution"));
+    internal bool DiscoversSkills => _hosted.Any(entry => entry.Type == "skill_discovery");
 
     public static bool SupportsRemoteExecution(McpServer server) => Endpoint(server.Remote.Endpoint) is { Scheme: "https", IsLoopback: false };
 
@@ -148,6 +163,8 @@ public sealed class ChatMcpTurn
             if (!value.DateTime.Hosted) tools.Add(LocalPlugins.CurrentDateTime);
             else _hosted.Add(("date_time", new(), null));
         }
+        if (value.SkillDiscovery is { Enabled: true, Hosted: true } && target == ChatTarget.Gateway)
+            AddSearch("skill_discovery", value.SkillDiscovery);
         var execution = value.ForRoute(target, protocol);
         var servers = ConnectedServers(target, execution, selected);
         var available = SearchAvailability(target, execution, value, servers);

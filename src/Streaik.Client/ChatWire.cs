@@ -114,6 +114,10 @@ internal static class ChatWire
         IReadOnlyList<string>? deferredToolNames = null)
     {
         localTools ??= [];
+        var currentTurn = localTools.Any(tool => tool.ReplayCurrentTurnOnly)
+            ? conversation.Messages.AsEnumerable().Reverse().TakeWhile(message => message.Role != Role.user).ToHashSet(ReferenceEqualityComparer.Instance)
+            : null;
+        bool CurrentTurn(UIMessage message) => currentTurn?.Contains(message) == true;
         var blocks = new List<string>();
         var choice = ChatRoutes.SupportsToolChoice(conversation.Target) && toolChoice == ChatToolChoice.None ? "none" : null;
         // Hosted agents own their instructions and must never receive the local request context.
@@ -142,7 +146,7 @@ internal static class ChatWire
                 var parts = new List<UIMessagePart>();
                 foreach (var part in message.Parts)
                 {
-                    if (ReplayPart(part, protocol, message, model, localTools, replayTools))
+                    if (ReplayPart(part, protocol, message, model, localTools, replayTools, CurrentTurn(message)))
                         parts.Add(toolOutput is not null && LocalToolWire.IsInvocation(part) ? LocalToolWire.FilterPart(part, toolOutput) : part);
                     else if (replayTools && apiMcpScope is not null && ApiChatApprovals.Replay(part, message, approvalFrontier, apiMcpScope, model) is { } mcp)
                         parts.Add(mcp);
@@ -156,10 +160,10 @@ internal static class ChatWire
 
         if (localTools.Count != 0)
             return LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
-                (part, message) => ReplayPart(part, protocol, message, replayModel ?? model, localTools, replayTools), toolOutput, deferredToolNames);
+                (part, message) => ReplayPart(part, protocol, message, replayModel ?? model, localTools, replayTools, CurrentTurn(message)), toolOutput, deferredToolNames);
 
         var turns = conversation.Messages.Select(message => (message.Role, Content: ChatAttachmentWire.NativeContent.From(message.Parts
-            .Where(p => ReplayPart(p, protocol, message, model, localTools, replayTools)))))
+            .Where(p => ReplayPart(p, protocol, message, model, localTools, replayTools, CurrentTurn(message))))))
             .Where(turn => turn.Content.HasContent).ToArray();
         var withContext = blocks.Select(block => (Role: Role.system, Content: new ChatAttachmentWire.NativeContent(block, []))).Concat(turns);
         return protocol switch
@@ -231,13 +235,13 @@ internal static class ChatWire
         return body;
     }
 
-    private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol, UIMessage message, string model, IReadOnlyList<LocalTool> tools, bool replayTools)
+    private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol, UIMessage message, string model, IReadOnlyList<LocalTool> tools, bool replayTools, bool currentTurn)
     {
         if (part.Type == "text") return true;
         if (part.Type == "file") return message.Role == Role.user;
         if (LocalToolWire.IsInvocation(part))
             return replayTools && ChatDecisions.ActivityLabel(PortableConversations.Element(part)) is null
-                && LocalToolWire.Invocation(part) is { } invocation && LocalToolWire.Replay(protocol, message, invocation, model, tools);
+                && LocalToolWire.Invocation(part) is { } invocation && LocalToolWire.Replay(protocol, message, invocation, model, tools, currentTurn);
         return protocol == ChatProtocol.ApiChat && part.Type is "reasoning" or "source-url" or "source-document" or "step-start";
     }
 

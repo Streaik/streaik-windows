@@ -68,7 +68,7 @@ public sealed partial class MainWindow
                 var options = tool.GetProperty("options");
                 var kind = tool.GetProperty("type").GetString();
                 var title = options.TryGetProperty("server_label", out var name) ? name.GetString()
-                    : L.Text(kind switch { "date_time" => "DateTimeTool", "tool_search" => "ToolSearch", _ => "ResourceSearch" });
+                    : L.Text(kind switch { "date_time" => "DateTimeTool", "tool_search" => "ToolSearch", "skill_discovery" => "SkillDiscovery", _ => "ResourceSearch" });
                 tools.Children.Add(new Expander { Header = title, Content = JsonViewer.ForText(
                     JsonSerializer.Serialize(tool, new JsonSerializerOptions { WriteIndented = true }), "Tool options"), HorizontalAlignment = HorizontalAlignment.Stretch });
             }

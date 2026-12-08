@@ -20,6 +20,7 @@ public sealed record LocalTool(string Name, string Description, JsonElement Sche
     public JsonElement? OutputSchema { get; init; }
     public string? Namespace { get; init; }
     internal Func<JsonElement, bool>? ReplayScope { get; init; }
+    internal bool ReplayCurrentTurnOnly { get; init; }
 }
 
 public static class LocalPlugins

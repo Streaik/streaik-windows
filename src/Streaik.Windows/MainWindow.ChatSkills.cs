@@ -306,8 +306,13 @@ public sealed partial class MainWindow
 
     private async Task<ChatSkillTurn?> CaptureChatSkillsAsync(AgentChatRoute route, string profile, CancellationToken token)
     {
-        if (_agentMode || route.Target != ChatTarget.Gateway || _edition.Gateway is not { } gateway) return null;
-        var preferences = _state.ReadChatSkillPreferences(profile, gateway.SkillGatewayScope);
+        if (route.Target is not (ChatTarget.Gateway or ChatTarget.Direct)) return null;
+        var gateway = _edition.Gateway;
+        var discovery = _agentMode ? McpSearchSettings.SkillDiscoveryForAgent(SelectedAgentDefinition) : ChatMcpOptions.SkillDiscovery;
+        var discover = discovery is { Enabled: true, Hosted: false };
+        var configured = !_agentMode && route.Target == ChatTarget.Gateway && gateway is not null;
+        if (!configured && !discover) return null;
+        var preferences = configured ? _state.ReadChatSkillPreferences(profile, gateway!.SkillGatewayScope) : null;
         IReadOnlyList<LocalSkill> local;
         try { local = _state.ReadSkills(profile); }
         catch (Exception error) when (error is ClientFailure or IOException or UnauthorizedAccessException)
@@ -315,9 +320,11 @@ public sealed partial class MainWindow
             SetStatus(L.Text("WindowsCouldNotReadTheLocalSkillLibraryThisTurnWillNotUseLocalSki"));
             local = [];
         }
-        var ids = preferences.SelectedIds();
+        var ids = preferences?.SelectedIds() ?? [];
         if (ids.Length > 0) SetChatProgress("Loading selected skills…");
-        var central = await gateway.SelectedSkillsAsync(ids, token);
-        return ChatSkillTurn.Create(preferences.Execution, local, central, gateway);
+        var central = configured ? await gateway!.SelectedSkillsAsync(ids, token) : [];
+        // When discovery is enabled outside the existing configured-skill route, don't alter the configured skill set.
+        return ChatSkillTurn.Create(preferences?.Execution ?? SkillExecution.Client, local, central, gateway, discover,
+            discover ? (goal, skills, ct) => RankSkillDiscoveryAsync(route, discovery.Model, goal, skills, ct) : null, includeConfigured: configured);
     }
 }

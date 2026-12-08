@@ -42,8 +42,9 @@ public sealed record AppAgentRole(string Id, string Label, string? DefaultAgentI
     public const string Welcome = "welcome-message", ConversationName = "conversation-name", Chat = "chat", Image = "image";
     public const string Video = "video", Speech = "speech";
     public const string SelectModel = "select-model", SelectAgent = "select-agent", SelectRoute = "select-route";
+    public const string SkillDiscovery = "skill-discovery";
     [JsonIgnore] public string? DefaultKey => DefaultAgentId is null ? null : $"sample:{DefaultAgentId}";
-    [JsonIgnore] public bool RunsOnWindows => Id is Welcome or ConversationName or Chat or Image or Video or Speech or SelectModel or SelectAgent or SelectRoute;
+    [JsonIgnore] public bool RunsOnWindows => Id is Welcome or ConversationName or Chat or Image or Video or Speech or SelectModel or SelectAgent or SelectRoute or SkillDiscovery;
 }
 
 public sealed record AppAgentChoice(bool Enabled = true, string? AgentKey = null);
