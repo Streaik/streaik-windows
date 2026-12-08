@@ -263,7 +263,7 @@ public sealed partial class MainWindow
         var search = new StackPanel { Spacing = 8 };
         tools.Children.Insert(0, search);
         if (connected.Length != 0 || active.Target == ChatTarget.Gateway && InstalledMcpAvailable()) sections.Insert(1, ("Model Context", context));
-        if (connected.Any(entry => entry.Discovery is null || entry.Discovery.Tools.Length > 0))
+        if (active.Target == ChatTarget.Gateway || connected.Any(entry => entry.Discovery is null || entry.Discovery.Tools.Length > 0))
             sections.Add(("Configuration", configuration));
         foreach (var panel in new[] { context, configuration, search })
         {
@@ -333,11 +333,12 @@ public sealed partial class MainWindow
                 }
                 if (execution == McpExecution.Hosted)
                 {
-                    var method = options.AllowedCallers is [var one] ? one == "direct" ? 1 : 2 : 0;
-                    server.Children.Add(Choice(L.Text("Method"), ["Any", "Direct", "Programmatic"], method,
-                        index => SaveOption(value => value with { AllowedCallers = index == 0 ? null : [index == 1 ? "direct" : "programmatic"] })));
-                    server.Children.Add(Toggle(L.Text("DeferredLoading"), options.DeferLoading == true,
-                        enabled => SaveOption(value => value with { DeferLoading = enabled })));
+                    AddHostedConfiguration(entry.Server.Title, new(options.AllowedCallers, options.DeferLoading),
+                        patch => SaveOption(value =>
+                        {
+                            var updated = patch(new(value.AllowedCallers, value.DeferLoading));
+                            return value with { AllowedCallers = updated.AllowedCallers, DeferLoading = updated.DeferLoading };
+                        }));
                 }
                 context.Children.Add(server);
                 if (entry.Discovery?.Tools is { Length: > 0 } remote)
@@ -391,8 +392,32 @@ public sealed partial class MainWindow
                     Update(current with { Servers = copy });
                 }
             }
-            if (configuration.Children.Count == 0) configuration.Children.Add(Caption("No client tools"));
+            if (active.Target == ChatTarget.Gateway)
+            {
+                if (!_agentMode && current.DateTime is { Enabled: true, Hosted: true })
+                    AddHostedConfiguration(L.Text("DateTimeTool"), current.DateTime.ToolOptions,
+                        patch => Update(current with { DateTime = current.DateTime with { ToolOptions = patch(current.DateTime.ToolOptions ?? new()) } }));
+                if (current.ResourceSearch is { Enabled: true, Hosted: true } && SearchAvailability(current).ResourceSearch)
+                    AddHostedConfiguration(L.Text("ResourceSearch"), current.ResourceSearch.ToolOptions,
+                        patch => Update(current with { ResourceSearch = current.ResourceSearch with { ToolOptions = patch(current.ResourceSearch.ToolOptions ?? new()) } }));
+                if (!_agentMode && current.SkillDiscovery is { Enabled: true, Hosted: true })
+                    AddHostedConfiguration(L.Text("SkillDiscovery"), current.SkillDiscovery.ToolOptions,
+                        patch => Update(current with { SkillDiscovery = current.SkillDiscovery with { ToolOptions = patch(current.SkillDiscovery.ToolOptions ?? new()) } }));
+            }
+            if (configuration.Children.Count == 0) configuration.Children.Add(Caption(L.Text("No tools enabled.")));
             DrawSearch();
+        }
+
+        void AddHostedConfiguration(string title, HostedToolOptions? options, Action<Func<HostedToolOptions, HostedToolOptions>> save)
+        {
+            var method = options?.AllowedCallers switch { ["direct"] => 1, ["programmatic"] => 2, { Length: 2 } => 3, _ => 0 };
+            var fields = new StackPanel { Spacing = 6 };
+            fields.Children.Add(Choice(L.Text("Method"), [L.Text("Default"), L.Text("Direct"), L.Text("Programmatic"), L.Text("Both")], method,
+                index => save(value => value with { AllowedCallers = index switch { 1 => ["direct"], 2 => ["programmatic"], 3 => ["direct", "programmatic"], _ => null } })));
+            fields.Children.Add(Toggle(L.Text("DeferredLoading"), options?.DeferLoading == true,
+                enabled => save(value => value with { DeferLoading = enabled })));
+            configuration.Children.Add(new Expander { Header = title, HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = fields });
         }
 
         void DrawSearch()

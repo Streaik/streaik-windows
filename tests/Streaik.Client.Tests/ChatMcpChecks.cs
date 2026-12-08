@@ -276,8 +276,29 @@ internal static class ChatMcpChecks
         var dismissed = hosted with { ToolSearch = hosted.ToolSearch with { Enabled = false } };
         var afterDismissal = new ChatMcpTurn(target, protocol, dismissed, [templateOnly]).HostedPreview;
         Check(afterDismissal.Select(item => item.GetProperty("type").GetString()).SequenceEqual(["mcp", "resource_search"]) &&
-            !afterDismissal[0].GetProperty("options").TryGetProperty("defer_loading", out _) && Available(dismissed, selected).ToolSearch,
-            "disabling hosted tool search leaves resource search, the server, and the saved deferral choice intact");
+            afterDismissal[0].GetProperty("options").GetProperty("defer_loading").GetBoolean() && Available(dismissed, selected).ToolSearch,
+            "disabling hosted tool search leaves resource search and the server's deferral on the wire");
+
+        var options = new HostedToolOptions(["programmatic"], true);
+        var builtIns = dismissed with
+        {
+            DateTime = new(true, true) { ToolOptions = options },
+            ResourceSearch = dismissed.ResourceSearch with { ToolOptions = options },
+            SkillDiscovery = new(true, true) { ToolOptions = options }
+        };
+        var saved = JsonSerializer.Deserialize<ChatMcpSettings>(JsonSerializer.Serialize(builtIns))!;
+        var payload = new ChatMcpTurn(target, protocol, saved, [templateOnly]).HostedPreview;
+        Check(payload.Select(item => item.GetProperty("type").GetString()).SequenceEqual(["date_time", "skill_discovery", "mcp", "resource_search"]),
+            "configuring hosted built-ins does not turn hosted tool search on");
+        foreach (var entry in payload.Where(item => item.GetProperty("type").GetString() != "mcp"))
+        {
+            var wire = entry.GetProperty("options");
+            Check(wire.GetProperty("defer_loading").GetBoolean() && wire.GetProperty("allowed_callers")[0].GetString() == "programmatic",
+                "saved hosted built-in options survive persistence and reach the request");
+        }
+        var standalone = saved with { Execution = McpExecution.Client, ToolSearch = new(true, true) };
+        Check(new ChatMcpTurn(target, protocol, standalone, []).HostedPreview.Any(item => item.GetProperty("type").GetString() == "tool_search"),
+            "deferred hosted built-ins can be searched without connecting an MCP server");
 
         var descriptor = selected with { Discovery = null };
         Check(ChatMcpTurn.ConnectedServers(target, McpExecution.Provider, [descriptor]).Length == 1 && Available(hosted, descriptor) == (false, false),

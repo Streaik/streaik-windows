@@ -19,29 +19,49 @@ public sealed record McpChatPolicy(bool OpenWorld = true, bool Destructive = tru
     }
 }
 
+public sealed record HostedToolOptions(string[]? AllowedCallers = null, bool? DeferLoading = null)
+{
+    internal static HostedToolOptions FromAgent(JsonElement tool) => new(
+        Get(tool, "allowed_callers") is { ValueKind: JsonValueKind.Array } callers
+            ? callers.EnumerateArray().Where(caller => caller.ValueKind == JsonValueKind.String).Select(caller => caller.GetString()!).ToArray() : null,
+        Get(tool, "defer_loading") is { ValueKind: JsonValueKind.True or JsonValueKind.False } defer ? defer.GetBoolean() : null);
+
+    internal JsonObject ToWire()
+    {
+        var options = new JsonObject();
+        var callers = AllowedCallers?.Where(caller => caller is "direct" or "programmatic").Distinct(StringComparer.Ordinal).ToArray();
+        if (callers is { Length: > 0 }) options["allowed_callers"] = JsonSerializer.SerializeToNode(callers);
+        if (DeferLoading is { } defer) options["defer_loading"] = defer;
+        return options;
+    }
+}
+
 public sealed record DateTimeToolSettings(bool Enabled = false, bool Hosted = false)
 {
+    public HostedToolOptions? ToolOptions { get; init; }
     public bool IsActiveOn(ChatTarget target) => Enabled && (target == ChatTarget.Gateway || target == ChatTarget.Direct && !Hosted);
 
     public static DateTimeToolSettings ForAgent(AppAgentDefinition? agent) =>
         agent?.Extra?.GetValueOrDefault("tools") is { ValueKind: JsonValueKind.Array } tools &&
         tools.EnumerateArray().FirstOrDefault(tool => PortableConversations.String(tool, "type") == "date_time") is { ValueKind: JsonValueKind.Object } clock &&
-        (PortableConversations.Value(clock, "allowed_callers") is not { ValueKind: JsonValueKind.Array } callers ||
+        (PortableConversations.String(clock, "execution") == "server" || PortableConversations.Value(clock, "allowed_callers") is not { ValueKind: JsonValueKind.Array } callers ||
             callers.EnumerateArray().Any(caller => caller.ValueKind == JsonValueKind.String && caller.ValueEquals("direct")))
-        ? new(true, PortableConversations.String(clock, "execution") == "server") : new();
+        ? new(true, PortableConversations.String(clock, "execution") == "server") { ToolOptions = HostedToolOptions.FromAgent(clock) } : new();
 }
 
 public sealed record McpSearchSettings(bool Enabled = false, bool Hosted = false, string? Model = null)
 {
+    public HostedToolOptions? ToolOptions { get; init; }
     public static McpSearchSettings SkillDiscoveryForAgent(AppAgentDefinition? agent)
     {
         if (agent?.Extra?.GetValueOrDefault("tools") is not { ValueKind: JsonValueKind.Array } tools)
             return new();
         foreach (var tool in tools.EnumerateArray())
             if (PortableConversations.String(tool, "type") == "skill_discovery" &&
-                (!tool.TryGetProperty("allowed_callers", out var callers) || callers.ValueKind == JsonValueKind.Null ||
+                (PortableConversations.String(tool, "execution") == "server" || !tool.TryGetProperty("allowed_callers", out var callers) || callers.ValueKind == JsonValueKind.Null ||
                     callers.ValueKind == JsonValueKind.Array && callers.EnumerateArray().Any(value => value.ValueKind == JsonValueKind.String && value.ValueEquals("direct"))))
-                return new(true, PortableConversations.String(tool, "execution") == "server", PortableConversations.String(tool, "model"));
+                return new(true, PortableConversations.String(tool, "execution") == "server", PortableConversations.String(tool, "model"))
+                    { ToolOptions = HostedToolOptions.FromAgent(tool) };
         return new();
     }
 }
@@ -110,7 +130,7 @@ public sealed class ChatMcpTurn
         .Select(item => ChatDecisions.QualifiedProvider(item.Options["model"]!.GetValue<string>())).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
     public JsonElement[] HostedPreview => _hosted.Select(item => JsonSerializer.SerializeToElement(new { type = item.Type, options = item.Options })).ToArray();
     public bool HasTools => Tools.Count > 0 || _hosted.Count > 0;
-    internal bool HasHosted => _hosted.Any(entry => entry.Type is "date_time" or "skill_discovery" || entry.Type == "mcp" && !entry.Options.ContainsKey("execution"));
+    internal bool HasHosted => _hosted.Any(entry => !entry.Options.ContainsKey("execution"));
     internal bool DiscoversSkills => _hosted.Any(entry => entry.Type == "skill_discovery");
 
     public static bool SupportsRemoteExecution(McpServer server) => Endpoint(server.Remote.Endpoint) is { Scheme: "https", IsLoopback: false };
@@ -134,6 +154,11 @@ public sealed class ChatMcpTurn
     {
         var hostToolSearch = target == ChatTarget.Gateway && settings.ToolSearch.Hosted;
         var hostResourceSearch = target == ChatTarget.Gateway && settings.ResourceSearch.Hosted;
+        var resourceSearch = execution == (hostResourceSearch ? McpExecution.Hosted : McpExecution.Client) &&
+            servers.Any(entry => HasAssistantResources(entry.Discovery));
+        var deferredHostedTool = settings.DateTime is { Enabled: true, Hosted: true, ToolOptions.DeferLoading: true } ||
+            settings.SkillDiscovery is { Enabled: true, Hosted: true, ToolOptions.DeferLoading: true } ||
+            hostResourceSearch && resourceSearch && settings.ResourceSearch is { Enabled: true, ToolOptions.DeferLoading: true };
         var toolSearch = execution switch
         {
             McpExecution.Hosted when hostToolSearch => servers.Any(entry => ServerOptions(settings, entry.Server) is { DeferLoading: true } config &&
@@ -144,9 +169,7 @@ public sealed class ChatMcpTurn
                 settings.Tools.GetValueOrDefault(ToolName(entry.Server, tool.Name))?.Search == true)),
             _ => false
         };
-        var resourceSearch = execution == (hostResourceSearch ? McpExecution.Hosted : McpExecution.Client) &&
-            servers.Any(entry => HasAssistantResources(entry.Discovery));
-        return (toolSearch, resourceSearch);
+        return (toolSearch || hostToolSearch && deferredHostedTool, resourceSearch);
     }
 
     public ChatMcpTurn(ChatTarget target, ChatProtocol protocol, ChatMcpSettings value, IEnumerable<ChatMcpServer> selected,
@@ -161,7 +184,7 @@ public sealed class ChatMcpTurn
         if (value.DateTime.IsActiveOn(target))
         {
             if (!value.DateTime.Hosted) tools.Add(LocalPlugins.CurrentDateTime);
-            else _hosted.Add(("date_time", new(), null));
+            else _hosted.Add(("date_time", value.DateTime.ToolOptions?.ToWire() ?? new(), null));
         }
         if (value.SkillDiscovery is { Enabled: true, Hosted: true } && target == ChatTarget.Gateway)
             AddSearch("skill_discovery", value.SkillDiscovery);
@@ -197,8 +220,7 @@ public sealed class ChatMcpTurn
                 else
                 {
                     if (config.AllowedCallers is { Length: > 0 } callers) options["allowed_callers"] = JsonSerializer.SerializeToNode(callers);
-                    if (searchTools && config.DeferLoading == true)
-                        options["defer_loading"] = true;
+                    if (config.DeferLoading is { } defer) options["defer_loading"] = defer;
                 }
                 _hosted.Add(("mcp", options, entry));
             }
@@ -207,6 +229,7 @@ public sealed class ChatMcpTurn
             return;
         }
 
+        if (searchTools && value.ToolSearch.Hosted) AddSearch("tool_search", value.ToolSearch);
         foreach (var entry in servers)
         {
             if (entry.Discovery is not { } discovery) continue;
@@ -223,7 +246,7 @@ public sealed class ChatMcpTurn
                 });
             }
         }
-        if (searchTools)
+        if (searchTools && !value.ToolSearch.Hosted)
         {
             var catalog = tools.Select(tool => new { name = tool.Name, title = tool.DisplayName, description = Crop(tool.Description, 512) }).ToArray();
             tools.Add(new(ToolSearchName, "Find callable tools for a goal.", Schema(new { goal = TextField }, ["goal"]), async (input, _, ct) =>
@@ -284,7 +307,7 @@ public sealed class ChatMcpTurn
         ChatMcpServer FindServer(JsonElement input) => ResourceServer(input) ?? throw new ClientFailure("Choose a connected MCP resource server.");
         void AddSearch(string type, McpSearchSettings settings)
         {
-            var options = new JsonObject();
+            var options = type != "tool_search" ? settings.ToolOptions?.ToWire() ?? new() : new JsonObject();
             if (settings.Model is { Length: > 0 and <= 512 } model && ChatDecisions.QualifiedProvider(model) is not null) options["model"] = model;
             _hosted.Add((type, options, null));
         }
