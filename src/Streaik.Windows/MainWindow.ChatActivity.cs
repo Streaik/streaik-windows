@@ -115,7 +115,7 @@ public sealed partial class MainWindow
                 else _body.Content = (formatReasoning ? ReplyMarkdown.Render(reasoning) : null) ?? SelectableText(reasoning);
             }
             else if (previous?.Index != page.Index || previous.Error != page.Error
-                || !previous.Input.Equals(page.Input) || !previous.Output.Equals(page.Output))
+                || !previous.Input.Equals(page.Input) || !previous.Output.Equals(page.Output) || previous.Markdown != page.Markdown)
                 _body.Content = ToolDetails(page, _tab, selected => _tab = selected);
 
             _body.Visibility = _body.Content is null ? Visibility.Collapsed : Visibility.Visible;
@@ -138,6 +138,7 @@ public sealed partial class MainWindow
 
     private static FrameworkElement? ToolDetails(ActivityPage page, string? selected, Action<string> select)
     {
+        const string markdownKey = "file-markdown-preview";
         var result = ToolOutputView.From(page.Output);
         var panels = new Dictionary<string, Func<FrameworkElement>>();
         if (page.Input.ValueKind != JsonValueKind.Undefined) panels.Add(L.Text("Input"), () => JsonViewer.ForValue(page.Input, "Tool input"));
@@ -146,15 +147,17 @@ public sealed partial class MainWindow
         if (result.Text.Count != 0) panels.Add(L.Text("Text"), () => JsonViewer.ForText(string.Join("\n\n", result.Text), "Tool result text"));
         if (result.Images.Count != 0) panels.Add(L.Text("Images"), () => ImagePanel(result.Images));
         if (result.Output.ValueKind != JsonValueKind.Undefined) panels.Add(L.Text("Output"), () => JsonViewer.ForValue(result.Output, L.Text("ToolOutput")));
+        if (page.Markdown is { } markdown) panels.Add(markdownKey, () => ReplyMarkdown.Render(markdown.Text) ?? SelectableText(markdown.Text));
 
         if (page.Error is null && panels.Count == 0) return null;
         var layout = new StackPanel { Spacing = 4 };
         if (page.Error is { } error) layout.Children.Add(SelectableText(error));
         if (panels.Count == 0) return layout;
 
-        var tabs = FilterTabs(L.Text("ToolDetails"), panels.Keys.Select(label => (label, label)));
+        var tabs = FilterTabs(L.Text("ToolDetails"), panels.Keys.Select(key => (key, key == markdownKey ? page.Markdown!.Name : key)));
         tabs.Height = 46;
-        var show = selected is not null && panels.ContainsKey(selected) ? selected : panels.ContainsKey("CSV") ? "CSV" : panels.Keys.First();
+        var show = selected is not null && panels.ContainsKey(selected) ? selected
+            : page.Markdown is not null ? markdownKey : panels.ContainsKey("CSV") ? "CSV" : panels.Keys.First();
         tabs.SelectedItem = tabs.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == show);
         var content = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var visited = new Dictionary<string, FrameworkElement>();

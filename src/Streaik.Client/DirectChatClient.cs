@@ -151,12 +151,14 @@ public sealed class DirectChatClient : IDisposable
         if (modelContext is not null) context = modelContext.Apply(context);
         IReadOnlyList<LocalTool> tools = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (modelContext?.Tools ?? [])
             .Concat(skills?.ClientTools ?? []).DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
+        var options = ChatProviderSettings.Prepare(ChatTarget.Direct, protocol, model.Id, providerSettings);
+        var editor = EditorTools.Native(protocol, options, toolChoice != ChatToolChoice.None && toolContext is not null);
+        tools = EditorTools.WithNative(tools, editor);
         var definitions = tools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
         var nativeModel = model.Id[(model.Id.IndexOf('/') + 1)..];
-        var options = ChatProviderSettings.Prepare(ChatTarget.Direct, protocol, model.Id, providerSettings);
         var url = new Uri(target.Base, protocol.Path());
         var supportsMcp = approveTool is not null && protocol == ChatProtocol.Responses && target.Profile.Id == "openai"
             && url.AbsoluteUri == "https://api.openai.com/v1/responses";
@@ -168,7 +170,7 @@ public sealed class DirectChatClient : IDisposable
         for (var round = 0; ; round++)
         {
             var mcp = supportsMcp ? new ResponsesMcp(gateway: false) : null;
-            var native = tools.Count != 0 ? new NativeToolCalls(protocol) : null;
+            var native = tools.Count != 0 ? new NativeToolCalls(protocol, editor?.Name == EditorTools.ApplyPatch) : null;
             var payload = ChatWire.Request(protocol, nativeModel, conversation, context, instructions, toolChoice, tools, toolOutput,
                 replayTools: tools.Count != 0, replayModel: model.Id, deferredToolNames: modelContext?.DeferredNames(protocol, model.Id));
             // Don't assume every OpenAI-compatible endpoint accepts stream_options.
@@ -215,8 +217,9 @@ public sealed class DirectChatClient : IDisposable
                 onLocalToolActivity?.Invoke(true);
                 try
                 {
-                    var (output, error) = await LocalPlugins.ExecuteAsync(tool, input, toolContext!, token);
-                    reply.SetLocalToolResult(call.ToolCallId, output, error, protocol);
+                    EditorMarkdown? preview = null;
+                    var (output, error) = await LocalPlugins.ExecuteAsync(tool, input, toolContext!, token, value => preview = value);
+                    reply.SetLocalToolResult(call.ToolCallId, output, error, protocol, preview);
                 }
                 finally { onLocalToolActivity?.Invoke(false); }
                 onProgress?.Invoke();

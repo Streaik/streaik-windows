@@ -507,7 +507,7 @@ public sealed partial class MainWindow
                 else if (message is { Parts.Count: > 0 }) UpdateReply(output ?? AppendReply(conversation.Target, null, null), message, live: false, foldTrailing: true);
                 if (following) FollowTranscript();
                 RefreshHistory();
-                if (saved) _refreshConversationDocuments?.Invoke();
+                if (committed) _refreshFilesPage?.Invoke(saved);
                 RefreshChatControls();
                 _refreshSettingsConnectionActions?.Invoke();
                 if (saved && firstTurn && answer is not null && conversation.Target != ChatTarget.Agents) QueueConversationName(profile, conversation);

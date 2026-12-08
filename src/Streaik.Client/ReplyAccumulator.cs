@@ -53,7 +53,7 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
         FinishReason = null;
     }
 
-    internal void SetLocalToolResult(string id, JsonElement? output, string? error, ChatProtocol protocol)
+    internal void SetLocalToolResult(string id, JsonElement? output, string? error, ChatProtocol protocol, EditorMarkdown? preview = null)
     {
         var state = _live[("tool", id)];
         state.Cached = null;
@@ -62,6 +62,12 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
         part["state"] = error is null ? "output-available" : "output-error";
         if (output is { } result) part["output"] = JsonNode.Parse(result.GetRawText());
         if (error is not null) part["errorText"] = error;
+        if (part["toolMetadata"] is JsonObject supplied) supplied.Remove(EditorMarkdown.Field);
+        if (preview is not null && error is null)
+        {
+            if (part["toolMetadata"] is not JsonObject metadata) part["toolMetadata"] = metadata = new();
+            metadata[EditorMarkdown.Field] = JsonSerializer.SerializeToNode(preview, PortableConversations.Json);
+        }
         _metadata[LocalToolWire.ProtocolField] = protocol.Path();
     }
 

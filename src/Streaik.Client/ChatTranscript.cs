@@ -11,7 +11,7 @@ public sealed record ReplyText(int Start, string Text) : ReplyGroup(Start);
 public sealed record ReplyActivity(int Start, IReadOnlyList<ActivityPage> Pages) : ReplyGroup(Start);
 
 public sealed record ActivityPage(int Index, string Title, string? Reasoning, string? Status,
-    string? Error, JsonElement Input, JsonElement Output);
+    string? Error, JsonElement Input, JsonElement Output, EditorMarkdown? Markdown = null);
 
 /// <summary>Display only: projecting a portable message does not modify history or make tools actionable.</summary>
 public static class ChatTranscript
@@ -43,14 +43,15 @@ public static class ChatTranscript
             {
                 var decision = ChatDecisions.ActivityLabel(value);
                 if (decision is not null && !showDecisions) continue;
-                var name = FirstNonempty(String(value, "title"), part.Type == "dynamic-tool" ? String(value, "toolName") : part.Type[5..]) ?? "Tool";
+                var toolName = part.Type == "dynamic-tool" ? String(value, "toolName") ?? "" : part.Type[5..];
+                var name = FirstNonempty(String(value, "title"), toolName) ?? "Tool";
                 var input = Value(value, "input");
                 var output = Value(value, "output");
                 var status = (Value(Value(value, "approval"), "approved").ValueKind, String(value, "state")) switch
                 {
                     (JsonValueKind.False, _) or (_, "output-denied") => "Declined",
                     _ when decision is not null && Value(output, "fallback").ValueKind == JsonValueKind.True => "Fallback used",
-                    _ when ToolOutputView.IsErrorResult(output) => "Tool failed",
+                    _ when ToolOutputView.IsErrorResult(output) || toolName == EditorTools.ApplyPatch && String(output, "status") == "failed" => "Tool failed",
                     (_, "input-streaming") => "Preparing tool",
                     (_, "input-available") => "Tool requested",
                     (_, "input-error" or "output-error") => "Tool failed",
@@ -59,7 +60,8 @@ public static class ChatTranscript
                     (_, "output-available") => "Completed",
                     _ => null
                 };
-                page = new(index, decision ?? name, null, status, String(value, "errorText"), input, output);
+                page = new(index, decision ?? name, null, status, String(value, "errorText"), input, output,
+                    EditorMarkdown.From(value, toolName, input, output));
             }
 
             if (page is null) continue; // Step boundaries and other ineligible parts don't split groups.

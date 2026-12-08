@@ -167,7 +167,7 @@ public static class ChatAttachments
         throw new ClientFailure($"Could not extract text from “{name}”. Turn off conversion to attach the original file.");
     }
 
-    private static bool IsTextLike(string media) => media.StartsWith("text/", StringComparison.Ordinal)
+    internal static bool IsTextLike(string media) => media.StartsWith("text/", StringComparison.Ordinal)
         || media is "application/jsonl" or "application/x-ndjson" or "application/yaml" or "application/x-yaml" or "application/yml"
         || media.StartsWith("application/", StringComparison.Ordinal) && (media.EndsWith("+json", StringComparison.Ordinal) || media.EndsWith("+xml", StringComparison.Ordinal));
 

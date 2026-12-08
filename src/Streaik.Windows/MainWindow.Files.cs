@@ -15,7 +15,7 @@ namespace Streaik.Windows;
 public sealed partial class MainWindow
 {
     private Action? _leaveFilesPage;
-    private Action? _refreshConversationDocuments;
+    private Action<bool>? _refreshFilesPage;
     private static readonly (string Key, string LabelKey)[] FileSourceTabs = [("all", "All"), ("input", "Input"), ("output", "Output")];
 
     private FrameworkElement BuildFilesPage(TextBlock heading)
@@ -30,6 +30,7 @@ public sealed partial class MainWindow
         var busy = false;
         var writing = false;
         var historyVersion = 0;
+        var folderVersion = 0;
         string? historyIssue = null, folderIssue = null, actionIssue = null;
 
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
@@ -85,7 +86,11 @@ public sealed partial class MainWindow
             loading = false;
             Render();
         };
-        if (library is not null) _refreshConversationDocuments = () => _ = RefreshConversationAsync();
+        if (library is not null) _refreshFilesPage = includeHistory =>
+        {
+            _ = RefreshFolderAsync();
+            if (includeHistory) _ = RefreshConversationAsync();
+        };
         Render();
         return surface;
 
@@ -123,15 +128,16 @@ public sealed partial class MainWindow
         async Task RefreshFolderAsync()
         {
             if (!Current() || library is null) return;
+            var version = ++folderVersion;
             try
             {
                 var items = await Task.Run(library.List, token);
-                if (!Current()) return;
+                if (!Current() || version != folderVersion) return;
                 uploads = items;
                 folderIssue = null;
             }
-            catch (Exception) { if (Current()) folderIssue = L.Text("CouldNotReadFilesFolder"); }
-            if (Current()) Render();
+            catch (Exception) { if (Current() && version == folderVersion) folderIssue = L.Text("CouldNotReadFilesFolder"); }
+            if (Current() && version == folderVersion) Render();
         }
 
         async Task RefreshConversationAsync()

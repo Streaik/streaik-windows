@@ -15,6 +15,8 @@ public sealed record LocalTool(string Name, string Description, JsonElement Sche
     internal bool ReturnsToolContent { get; init; }
     internal bool ValidateOwnInput { get; init; }
     internal bool RequiresReview { get; init; }
+    internal bool Editor { get; init; }
+    internal string? NativeEditorType { get; init; }
     public string? Source { get; init; }
     public string? DisplayName { get; init; }
     public JsonElement? OutputSchema { get; init; }
@@ -60,15 +62,18 @@ public static class LocalPlugins
         new("local-charts", "Charts", "Teach the model how to include native bar and line charts in Windows replies.", [
             Tool("local_chart_instructions", "Get the format and an example for displaying a native bar or line chart in your reply. Call when a chart would help.",
                 [], (_, _) => NativeChartInstructions)
-        ])
+        ]),
+        EditorTools.Canvas
     ];
 
     public static IReadOnlyList<LocalTool> Enabled(IEnumerable<string>? ids) => All
         .Where(plugin => ids?.Contains(plugin.Id, StringComparer.Ordinal) == true).SelectMany(plugin => plugin.Tools).ToArray();
 
-    internal static async ValueTask<(JsonElement? Output, string? Error)> ExecuteAsync(LocalTool tool, JsonElement input, LocalToolContext context, CancellationToken ct)
+    internal static async ValueTask<(JsonElement? Output, string? Error)> ExecuteAsync(LocalTool tool, JsonElement input, LocalToolContext context,
+        CancellationToken ct, Action<EditorMarkdown>? capture = null)
     {
         ct.ThrowIfCancellationRequested();
+        if (tool.Editor) return await EditorTools.ExecuteAsync(tool, input, context, ct, capture);
         if (input.ValueKind != JsonValueKind.Object || input.GetRawText().Length > 32 * 1024)
             return (null, "Expected a bounded JSON object for tool arguments.");
         if (tool.ReturnsToolContent || tool.ValidateOwnInput)

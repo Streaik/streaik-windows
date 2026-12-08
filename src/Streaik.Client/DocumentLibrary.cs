@@ -8,7 +8,7 @@ public sealed record LibraryDocument(string Name, string MediaType, DocumentSour
 /// <summary>Standalone user documents. Conversation contents are never written here by the Files view.</summary>
 public sealed class DocumentLibrary(string folder)
 {
-    private const string StagingPrefix = ".streaik-import-";
+    internal const string StagingPrefix = ".streaik-import-";
     private static readonly char[] InvalidNameCharacters = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
     private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
     {

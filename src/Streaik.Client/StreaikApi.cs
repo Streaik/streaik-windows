@@ -237,12 +237,14 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             candidate => ChatProviderSettings.Prepare(conversation.Target, protocol, candidate.Id, providerSettings), StringComparer.Ordinal);
         var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).Concat(skills?.ClientTools ?? [])
             .Concat(modelContext?.Tools ?? []).DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
+        var executeEditors = toolChoice != ChatToolChoice.None && toolContext is not null;
+        var editor = EditorTools.Native(protocol, provider, executeEditors);
         var url = new Uri(root, protocol.Path()).AbsoluteUri;
         var supportsApiMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat;
         var supportsResponsesMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.Responses;
-        if (enabled.Length > 0 || modelContext?.HasHosted == true || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null)
+        if (enabled.Length > 0 || editor is not null || candidateOptions?.Values.Any(options => EditorTools.Native(protocol, options, executeEditors) is not null) == true
+            || modelContext?.HasHosted == true || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null)
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
-        var definitions = enabled.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         var previous = reply is null ? [] : LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
             .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal);
         var handled = new HashSet<string>(StringComparer.Ordinal);
@@ -251,7 +253,6 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         List<ResponsesMcp.Decision> decisions = [];
         for (var round = 0; ; round++)
         {
-            var native = enabled.Length != 0 && protocol != ChatProtocol.ApiChat ? new NativeToolCalls(protocol) : null;
             var mcp = supportsResponsesMcp && approveTool is not null ? new ResponsesMcp(gateway: true) : null;
             var hosted = round == 0 ? hostedSelection : null;
             CatalogItem? winner = null;
@@ -261,8 +262,12 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             var offeredOptions = hosted is not null && protocol == ChatProtocol.ApiChat
                 ? candidateOptions!.Values.OfType<ChatProviderRequest>().DistinctBy(options => options.Provider).ToArray()
                 : requestOptions is null ? [] : new[] { requestOptions };
+            var roundEditor = EditorTools.Native(protocol, requestOptions, executeEditors);
+            var native = protocol != ChatProtocol.ApiChat && (enabled.Length != 0 || roundEditor is not null)
+                ? new NativeToolCalls(protocol, roundEditor?.Name == EditorTools.ApplyPatch) : null;
             var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider) : null;
-            var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, enabled, native, toolOutput, onProgress,
+            var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, EditorTools.WithNative(enabled, roundEditor),
+                native, toolOutput, onProgress,
                 inlineAgent, offeredOptions, hosted, ReportWinner, reasoning, apiMcpScope, approvalFrontier, mcp, decisions, url,
                 toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders, modelContext);
             if (decisions.Any(decision => decision.Approved) || approvalFrontier?.Parts.Any(part => LocalToolWire.Invocation(part) is { } call
@@ -281,8 +286,10 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (native is not null)
                 foreach (var part in native.Completed()) reply.Apply(part);
             var mcpRequests = mcp?.Requests() ?? [];
+            var definitions = EditorTools.WithNative(enabled, protocol == ChatProtocol.ApiChat ? editor : roundEditor)
+                .ToDictionary(tool => tool.Name, StringComparer.Ordinal);
             var calls = LocalToolWire.Invocations(reply.Snapshot(true).Parts)
-                .Where(part => part.ProviderExecuted != true && enabled.Length != 0 && part.State is "input-available" or "approval-requested"
+                .Where(part => part.ProviderExecuted != true && definitions.Count != 0 && part.State is "input-available" or "approval-requested"
                     || supportsApiMcp && ApiChatApprovals.IsMcpRequest(part) && part.State == "approval-requested").ToArray();
             var count = calls.Length + mcpRequests.Length;
             if (count == 0) yield break;
@@ -293,7 +300,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             foreach (var call in calls)
             {
                 if (call.ToolCallId is not { Length: > 0 and <= 256 } id || !handled.Add(id) || previous.Contains(id)
-                    || call.ProviderExecuted != true && !definitions.ContainsKey(LocalToolWire.Name(call))
+                    || call.ProviderExecuted != true && (!definitions.TryGetValue(LocalToolWire.Name(call), out var definition)
+                        || definition.NativeEditorType == EditorTools.ApplyPatch && !EditorTools.IsPatchCall(call))
                     || call.Input is not JsonElement { ValueKind: JsonValueKind.Object } input)
                     throw new ClientFailure("The service did not return a valid request for an enabled local tool.");
                 if (protocol != ChatProtocol.ApiChat)
@@ -332,8 +340,10 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 onLocalToolActivity?.Invoke(true);
                 try
                 {
-                    var (output, error) = await LocalPlugins.ExecuteAsync(definitions[LocalToolWire.Name(call)], (JsonElement)call.Input!, toolContext!, token);
-                    reply.SetLocalToolResult(call.ToolCallId, output, error, protocol);
+                    EditorMarkdown? preview = null;
+                    var (output, error) = await LocalPlugins.ExecuteAsync(definitions[LocalToolWire.Name(call)], (JsonElement)call.Input!, toolContext!, token,
+                        value => preview = value);
+                    reply.SetLocalToolResult(call.ToolCallId, output, error, protocol, preview);
                     onProgress?.Invoke();
                 }
                 finally { onLocalToolActivity?.Invoke(false); }
@@ -358,6 +368,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 if (winner is not null) throw new ClientFailure("The gateway reported conflicting model decisions.");
                 winner = model = selected;
                 provider = candidateOptions!.GetValueOrDefault(selected.Id);
+                editor = EditorTools.Native(protocol, provider, executeEditors);
                 reply?.SetAnswerModel(selected);
                 onModelSelected?.Invoke(selected);
             }

@@ -147,14 +147,17 @@ internal static class ChatWire
                 foreach (var part in message.Parts)
                 {
                     if (ReplayPart(part, protocol, message, model, localTools, replayTools, CurrentTurn(message)))
-                        parts.Add(toolOutput is not null && LocalToolWire.IsInvocation(part) ? LocalToolWire.FilterPart(part, toolOutput) : part);
+                    {
+                        var wire = LocalToolWire.IsInvocation(part) ? EditorMarkdown.Strip(part) : part;
+                        parts.Add(toolOutput is not null && LocalToolWire.IsInvocation(wire) ? LocalToolWire.FilterPart(wire, toolOutput) : wire);
+                    }
                     else if (replayTools && apiMcpScope is not null && ApiChatApprovals.Replay(part, message, approvalFrontier, apiMcpScope, model) is { } mcp)
                         parts.Add(mcp);
                 }
                 if (parts.Any(part => part.Type != "step-start")) messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts });
             }
             return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, ToolChoice = choice,
-                Tools = localTools.Select(tool => new Tool { Name = tool.Name, Description = tool.Description,
+                Tools = localTools.Where(tool => tool.NativeEditorType is null).Select(tool => new Tool { Name = tool.Name, Description = tool.Description,
                     InputSchema = tool.Schema.Deserialize<ToolSchema>(Json) }).ToList() };
         }
 

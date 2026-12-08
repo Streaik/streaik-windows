@@ -35,7 +35,8 @@ internal static class LocalToolWire
         && message.Metadata?.ContainsKey("streaikWindows") != true
         && PortableConversations.MetadataString(message, "model") == model && part.ProviderExecuted != true
         && part.Input is JsonElement { ValueKind: JsonValueKind.Object } input
-        && tools.Any(tool => tool.Name == Name(part) && (!tool.ReplayCurrentTurnOnly || currentTurn) && (tool.ReplayScope?.Invoke(input) ?? true))
+        && tools.Any(tool => tool.Name == Name(part) && (!tool.ReplayCurrentTurnOnly || currentTurn) && (tool.ReplayScope?.Invoke(input) ?? true)
+            && (tool.NativeEditorType != EditorTools.ApplyPatch || EditorTools.IsPatchCall(part)))
         && (part.State is "output-available" or "output-error" && (protocol != ChatProtocol.ApiChat || part.Approval?.Approved == true)
             || protocol == ChatProtocol.ApiChat && part.State == "approval-responded" && part.Approval?.Approved == false);
 
@@ -44,6 +45,8 @@ internal static class LocalToolWire
         IReadOnlyList<string>? deferredToolNames = null)
     {
         var messages = new List<object>();
+        var native = tools.FirstOrDefault(tool => tool.NativeEditorType is not null);
+        var functions = tools.Where(tool => tool.NativeEditorType is null);
         var system = context.ToList();
         object TextMessage(string role, string text) => new { role, content = text };
         if (protocol != ChatProtocol.Messages)
@@ -71,8 +74,10 @@ internal static class LocalToolWire
             {
                 case ChatProtocol.Responses:
                     if (text.Length != 0) messages.Add(TextMessage(role, text));
-                    messages.AddRange(calls.Select(call => new { type = "function_call", call_id = call.ToolCallId, name = Name(call), arguments = Args(call) }));
-                    messages.AddRange(calls.Select(call => new { type = "function_call_output", call_id = call.ToolCallId, output = Result(call) }));
+                    messages.AddRange(calls.Select<ToolInvocationPart, object>(call => native?.Name == EditorTools.ApplyPatch && Name(call) == native.Name
+                        ? EditorTools.PatchCall(call) : new { type = "function_call", call_id = call.ToolCallId, name = Name(call), arguments = Args(call) }));
+                    messages.AddRange(calls.Select<ToolInvocationPart, object>(call => native?.Name == EditorTools.ApplyPatch && Name(call) == native.Name
+                        ? EditorTools.PatchOutput(call) : new { type = "function_call_output", call_id = call.ToolCallId, output = Result(call) }));
                     break;
                 case ChatProtocol.Messages:
                     var blocks = parts.Select<UIMessagePart, object>(part => Invocation(part) is { } call
@@ -80,7 +85,10 @@ internal static class LocalToolWire
                         : new { type = "text", text = PartText(part) }).ToArray();
                     messages.Add(new { role, content = blocks });
                     messages.Add(new { role = "user", content = calls.Select(call => new
-                    { type = "tool_result", tool_use_id = call.ToolCallId, content = AnthropicResult(call, deferredToolNames), is_error = call.State == "output-error" }) });
+                    { type = "tool_result", tool_use_id = call.ToolCallId, content = native?.Name == Name(call)
+                        ? call.ErrorText ?? (call.Output is JsonElement { ValueKind: JsonValueKind.String } result ? result.GetString() : null)
+                            ?? "Text Editor failed." : AnthropicResult(call, deferredToolNames),
+                        is_error = call.State == "output-error" }) });
                     break;
                 case ChatProtocol.ChatCompletions:
                     messages.Add(new { role, content = text.Length == 0 ? null : text, tool_calls = calls.Select(call => new
@@ -93,13 +101,13 @@ internal static class LocalToolWire
         return protocol switch
         {
             ChatProtocol.Responses => new { model, stream = true, store = false, input = messages,
-                tools = tools.Select(tool => new { type = "function", tool.Name, tool.Description, parameters = tool.Schema, strict = false }) },
+                tools = functions.Select(tool => new { type = "function", tool.Name, tool.Description, parameters = tool.Schema, strict = false }) },
             ChatProtocol.Messages => new { model, stream = true, max_tokens = 4096, messages,
                 system = system.Count > 0 ? system.Select(text => new { type = "text", text }) : null,
-                tools = tools.Select(tool => new { tool.Name, tool.Description, input_schema = tool.Schema }) },
+                tools = functions.Select(tool => new { tool.Name, tool.Description, input_schema = tool.Schema }) },
             ChatProtocol.ChatCompletions => new { model, stream = true, store = false, messages,
                 stream_options = conversation.Target == ChatTarget.Gateway ? new { include_usage = true } : null,
-                tools = tools.Select(tool => new { type = "function", function = new { tool.Name, tool.Description, parameters = tool.Schema, strict = false } }) },
+                tools = functions.Select(tool => new { type = "function", function = new { tool.Name, tool.Description, parameters = tool.Schema, strict = false } }) },
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))
         };
     }
@@ -124,7 +132,7 @@ internal static class LocalToolWire
 }
 
 /// <summary>Assembles provider-native call frames; none are actionable until the chat stream ends successfully.</summary>
-internal sealed class NativeToolCalls(ChatProtocol protocol)
+internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = false)
 {
     internal const int MaxCalls = 16;
     private const int ArgumentLimit = 32 * 1024;
@@ -199,7 +207,7 @@ internal sealed class NativeToolCalls(ChatProtocol protocol)
             JsonElement input;
             try
             {
-                if (arguments.Length > ArgumentLimit) throw new ClientFailure("Function arguments exceeded the supported size.");
+                if (arguments.Length > Limit(call)) throw new ClientFailure("Function arguments exceeded the supported size.");
                 using var document = JsonDocument.Parse(arguments.Length == 0 ? "{}" : arguments);
                 if (document.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException();
                 input = document.RootElement.Clone();
@@ -211,7 +219,27 @@ internal sealed class NativeToolCalls(ChatProtocol protocol)
 
     private void AddResponseItem(JsonElement item, bool closed)
     {
+        if (Text(item, "type") == "apply_patch_call" && applyPatch)
+        {
+            var itemId = Text(item, "id");
+            var callId = Text(item, "call_id");
+            if (itemId is not { Length: > 0 and <= 256 } || callId is not { Length: > 0 and <= 256 })
+                throw new ClientFailure("Missing Apply Patch call identity.");
+            var patch = GetCall(itemId);
+            Stamp(patch, callId, EditorTools.ApplyPatch);
+            if (!closed) return;
+            if (Text(item, "status") != "completed" || Get(item, "operation") is not { ValueKind: JsonValueKind.Object } operation)
+                throw new ClientFailure("The service did not finish its Apply Patch call.");
+            var input = JsonSerializer.Serialize(new { callId, itemId, operation }, ChatWire.Json);
+            if (patch.FinalArguments is { } previous && previous != input && !JsonElement.DeepEquals(JsonSerializer.Deserialize<JsonElement>(previous), JsonSerializer.Deserialize<JsonElement>(input)))
+                throw new ClientFailure("The service changed a completed Apply Patch call.");
+            patch.FinalArguments = input;
+            patch.Closed = true;
+            return;
+        }
         if (Text(item, "type") != "function_call") return;
+        if (applyPatch && Text(item, "name") == EditorTools.ApplyPatch)
+            throw new ClientFailure("Expected a native Apply Patch call, not a function call.");
         var id = Text(item, "call_id");
         var call = GetCall(Text(item, "id") ?? id ?? throw new ClientFailure("Missing function call ID."));
         Stamp(call, id, Text(item, "name"));
@@ -236,9 +264,11 @@ internal sealed class NativeToolCalls(ChatProtocol protocol)
     private static void Append(Call call, string? text)
     {
         if (text is null) return;
-        if (call.Arguments.Length + text.Length > ArgumentLimit) throw new ClientFailure("Function arguments exceeded the supported size.");
+        if (call.Arguments.Length + text.Length > Limit(call)) throw new ClientFailure("Function arguments exceeded the supported size.");
         call.Arguments.Append(text);
     }
+
+    private static int Limit(Call call) => EditorTools.HasLargerArguments(call.Name) ? EditorTools.ArgumentLimit : ArgumentLimit;
 
     private static JsonElement Get(JsonElement item, string name) => PortableConversations.Value(item, name);
     private static string? Text(JsonElement item, string name) => PortableConversations.String(item, name);

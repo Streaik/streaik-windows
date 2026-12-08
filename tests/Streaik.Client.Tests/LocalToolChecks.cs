@@ -19,7 +19,7 @@ internal static class LocalToolChecks
             var state = new LocalState(dir.FullName);
             var model = new CatalogItem("openai/test", "Test", null, ["openai"], "language");
             Require(LocalPlugins.Enabled(new Preferences().LocalPlugins).Count == 0, "Local tools must be opt-in.");
-            Require(LocalPlugins.Enabled(LocalPlugins.All.Select(plugin => plugin.Id)).Count == 10, "Expected all ten tools.");
+            Require(LocalPlugins.Enabled(LocalPlugins.All.Select(plugin => plugin.Id)).Count == 14, "Expected all fourteen tools.");
 
             foreach (var target in new[] { ChatTarget.Gateway, ChatTarget.Agents })
             foreach (var protocol in Enum.GetValues<ChatProtocol>())

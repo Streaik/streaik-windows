@@ -451,7 +451,8 @@ public sealed partial class MainWindow : Window
         _leaveMcpPage?.Invoke();
         _leaveMcpPage = _refreshMcpPage = null;
         _leaveFilesPage?.Invoke();
-        _leaveFilesPage = _refreshConversationDocuments = null;
+        _leaveFilesPage = null;
+        _refreshFilesPage = null;
         _refreshProviderAvailability = null;
         PageHost.Children.Clear();
         PageHost.Children.Add(page == "chat" ? _chat : BuildPage(page));
