@@ -38,6 +38,7 @@ internal static class ChatSkillChecks
                 Files = [new(PathInBundle, "Central guide text."u8.ToArray())] };
             var inline = await OpenAIShellSkills.InlineLocalAsync(remote, ct);
             var archive = Convert.FromBase64String((string)inline["source"]!["data"]!);
+            await DiscoverAsync(state, local, archive, ct);
             foreach (var protocol in Enum.GetValues<ChatProtocol>())
             {
                 await ClientAsync(state, protocol, [local, library.Single(item => item.Id != local.Id)], archive, ct);
@@ -47,6 +48,62 @@ internal static class ChatSkillChecks
             await HostedAsync(ChatProtocol.ApiChat, local, ChatTarget.Gateway, ChatToolChoice.None, ct);
         }
         finally { dir.Delete(recursive: true); }
+    }
+
+    private static async Task DiscoverAsync(LocalState state, LocalSkill local, byte[] archive, CancellationToken ct)
+    {
+        var posts = 0;
+        var listings = 0;
+        var downloads = 0;
+        var approvals = 0;
+        var conversation = Chat(ChatTarget.Gateway);
+        var context = new LocalToolContext([Model], state, "profile", conversation.Id, (_, _) => Task.FromResult(false));
+        const ChatProtocol protocol = ChatProtocol.ApiChat;
+        using var http = new HttpClient(new FakeHandler(async (request, token) =>
+        {
+            if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == "/v1/skills")
+            {
+                Check(approvals == 1 && downloads == 0, "Catalog discovery ran before the normal API Chat approval.");
+                listings++;
+                return new() { Content = new StringContent($$"""{"data":[{"id":"{{CentralId}}","name":"digest","description":"Prepare a digest.","default_version":"1"}],"has_more":false}""") };
+            }
+            if (request.Method == HttpMethod.Get)
+            {
+                Check(request.RequestUri!.AbsolutePath == $"/v1/skills/{CentralId}/versions/1/content" && approvals == 2 && listings == 1,
+                    "The archive did not use the catalog's ID and version, or ran before activation approval.");
+                downloads++;
+                var content = new ByteArrayContent(archive);
+                content.Headers.ContentType = new("application/zip");
+                return new() { Content = content };
+            }
+            var body = await request.Content!.ReadAsStringAsync(token);
+            Check(body.Contains("activate_skill") && body.Contains(ChatSkillTurn.ActivateDiscovered), "Configured and catalog skills did not coexist.");
+            switch (++posts)
+            {
+                case 1:
+                    Check(listings == 0 && !body.Contains(CentralId), "Discovery was eager or leaked the catalog into the initial prompt.");
+                    return LocalToolChecks.Sse(LocalToolChecks.Call(protocol, ChatSkillTurn.Discover, "{}"));
+                case 2:
+                    Check(body.Contains(CentralId) && !body.Contains(RemoteInstructions) && downloads == 0, "Discovery should replay metadata only.");
+                    return LocalToolChecks.Sse(LocalToolChecks.Call(protocol, ChatSkillTurn.ActivateDiscovered, JsonSerializer.Serialize(new { skill_id = CentralId }), callId: "activate"));
+                case 3:
+                    Check(body.Contains(RemoteInstructions) && downloads == 1, "Activated skill instructions did not reach the model.");
+                    return LocalToolChecks.Sse(LocalToolChecks.Call(protocol, ChatSkillTurn.ReadDiscovered, JsonSerializer.Serialize(new { skill_id = CentralId, path = PathInBundle }), callId: "read"));
+                default:
+                    Check(body.Contains(RemoteGuide) && downloads == 1, "Activated skill resources were not reused.");
+                    return LocalToolChecks.Sse(LocalToolChecks.Final(protocol));
+            }
+        }));
+        var api = new StreaikApi(http, new("https://gateway.example.test/"), (_, _, _) => ValueTask.CompletedTask);
+        var skills = ChatSkillTurn.Create(SkillExecution.Client, [local], [], api, discover: true);
+        await foreach (var _ in api.StreamChatAsync(protocol, Model, conversation, ct, toolContext: context, skills: skills,
+            approveTool: (_, _) => { approvals++; return Task.FromResult(true); })) { }
+        Check((posts, approvals, listings, downloads) == (4, 3, 1, 1), "Skill Discovery did not complete its normal approval and execution rounds.");
+
+        var hosted = new ChatMcpTurn(ChatTarget.Gateway, protocol, new() { SkillDiscovery = new(true, true, "anthropic/decide") }, []);
+        var descriptor = hosted.HostedPreview.Single();
+        Check(descriptor.GetProperty("type").GetString() == "skill_discovery" && hosted.SearchProviders.SequenceEqual(["anthropic"]),
+            "The gateway descriptor and ranking-model credential were not included for hosted discovery.");
     }
 
     private static async Task ClientAsync(LocalState state, ChatProtocol protocol, IReadOnlyList<LocalSkill> local, byte[] archive, CancellationToken ct)

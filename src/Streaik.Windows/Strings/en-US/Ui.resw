@@ -1129,6 +1129,9 @@
     <value>Resource search</value>
     <comment>Web: Resource search</comment>
   </data>
+  <data name="SkillDiscovery" xml:space="preserve">
+    <value>Skill Discovery</value>
+  </data>
   <data name="ResourceSearchdc73a" xml:space="preserve">
     <value>Resource Search</value>
   </data>

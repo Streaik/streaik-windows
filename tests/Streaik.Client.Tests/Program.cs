@@ -300,9 +300,10 @@ using (var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Sse(s
 
 using var sampleStream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "app-agents.json"));
 var samples = AppAgentCatalog.Read(sampleStream);
-Check(samples.Defaults.Length == 13 && samples.Roles.Count(role => role.RunsOnWindows) == 9
+Check(samples.Defaults.Length == 14 && samples.Roles.Count(role => role.RunsOnWindows) == 10
     && samples.Roles.Single(role => role.Id == AppAgentRole.Video).RunsOnWindows
     && samples.Roles.Single(role => role.Id == AppAgentRole.Speech).RunsOnWindows
+    && samples.Resolve(AppAgentRole.SkillDiscovery, new Dictionary<string, AppAgentChoice>())?.Definition.Name == "SkillDiscoveryAgent"
     && samples.Resolve(AppAgentRole.Welcome, new Dictionary<string, AppAgentChoice>())?.Definition.Name == "WelcomeMessageAgent"
     && samples.Defaults.Single(a => a.Id == "chat").Definition.Extra!.ContainsKey("speech"), "The Windows sample catalog lost web defaults or extension fields.");
 using var customStream = new MemoryStream(Encoding.UTF8.GetBytes("""

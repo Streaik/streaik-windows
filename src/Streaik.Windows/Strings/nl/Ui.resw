@@ -939,6 +939,9 @@
   <data name="ResourceSearch" xml:space="preserve">
     <value>Bronnen zoeken</value>
   </data>
+  <data name="SkillDiscovery" xml:space="preserve">
+    <value>Skills ontdekken</value>
+  </data>
   <data name="ResourceSearchdc73a" xml:space="preserve">
     <value>Resources zoeken</value>
   </data>
