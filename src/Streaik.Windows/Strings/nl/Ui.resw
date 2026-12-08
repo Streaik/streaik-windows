@@ -1544,4 +1544,35 @@
   <data name="TranscriptionTimestampGranularity" xml:space="preserve"><value>Tijdstempels per</value></data>
   <data name="TranscriptionWord" xml:space="preserve"><value>Woord</value></data>
   <data name="TranscriptionWordTimestamps" xml:space="preserve"><value>Tijdstempels per woord</value></data>
+  <data name="Tool" xml:space="preserve"><value>Tool</value></data>
+  <data name="ToolSearchColumn" xml:space="preserve"><value>Zoeken</value></data>
+  <data name="AllTools" xml:space="preserve"><value>Alle tools</value></data>
+  <data name="NamespaceGroup" xml:space="preserve"><value>Naamruimte: {0}</value></data>
+  <data name="MethodForTool" xml:space="preserve"><value>Methode voor {0}</value></data>
+  <data name="SearchForTool" xml:space="preserve"><value>Zoeken naar {0}</value></data>
+  <data name="SelectToolMethods" xml:space="preserve"><value>Selecteren...</value></data>
+  <data name="ClientToolSearchRouteHint" xml:space="preserve"><value>Deze route verzendt geen zoekopties voor clienttools.</value></data>
+  <data name="OpenFilesFolder" xml:space="preserve"><value>Map Bestanden openen</value></data>
+  <data name="AddFiles" xml:space="preserve"><value>Bestanden toevoegen</value></data>
+  <data name="SearchFiles" xml:space="preserve"><value>Bestanden zoeken</value></data>
+  <data name="FileSources" xml:space="preserve"><value>Bestandsbronnen</value></data>
+  <data name="FilesNeedProfile" xml:space="preserve"><value>Meld je aan om je bestanden te bekijken.</value></data>
+  <data name="LoadingFiles" xml:space="preserve"><value>Bestanden laden…</value></data>
+  <data name="SavingFiles" xml:space="preserve"><value>Bestanden opslaan…</value></data>
+  <data name="NoFiles" xml:space="preserve"><value>Nog geen bestanden.</value></data>
+  <data name="NoMatchingFiles" xml:space="preserve"><value>Geen overeenkomende bestanden.</value></data>
+  <data name="NoInputFiles" xml:space="preserve"><value>Nog geen invoerbestanden.</value></data>
+  <data name="NoOutputFiles" xml:space="preserve"><value>Nog geen uitvoerbestanden.</value></data>
+  <data name="CouldNotReadFilesFolder" xml:space="preserve"><value>Windows kon de map Bestanden niet lezen.</value></data>
+  <data name="CouldNotReadConversationFiles" xml:space="preserve"><value>Windows kon geen documenten uit de gespreksgeschiedenis laden.</value></data>
+  <data name="CouldNotOpenFilesFolder" xml:space="preserve"><value>Windows kon de map Bestanden niet openen.</value></data>
+  <data name="CouldNotOpenDocument" xml:space="preserve"><value>Windows kon dit document niet openen of opslaan.</value></data>
+  <data name="CouldNotAddFiles" xml:space="preserve"><value>Windows kon een of meer geselecteerde bestanden niet toevoegen.</value></data>
+  <data name="FilesDocumentsOnly" xml:space="preserve"><value>Gebruik Bestanden voor documenten, niet voor afbeeldingen, video's of audio.</value></data>
+  <data name="FilesDoNotAcceptFolders" xml:space="preserve"><value>Voeg bestanden toe, geen mappen.</value></data>
+  <data name="Document" xml:space="preserve"><value>Document</value></data>
+  <data name="UploadedFile" xml:space="preserve"><value>Geüpload bestand</value></data>
+  <data name="Conversation" xml:space="preserve"><value>Gesprek</value></data>
+  <data name="SaveDocumentAs" xml:space="preserve"><value>{0} opslaan als</value></data>
+  <data name="OpenDocument" xml:space="preserve"><value>{0} openen</value></data>
 </root>

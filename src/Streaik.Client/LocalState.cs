@@ -117,6 +117,7 @@ public sealed class LocalState(string editionDirectory)
     private string ChatSkillPreferencesPath(string profile, string gatewayScope) =>
         Path.Combine(editionDirectory, "chat-skills", Key(profile), Key(gatewayScope) + ".json");
     public ImageLibrary ImageLibrary(string profile) => new(Path.Combine(editionDirectory, "images", Key(profile)));
+    public DocumentLibrary Documents(string profile) => new(Path.Combine(editionDirectory, "files", Key(profile)));
     public Dictionary<string, AppAgentChoice> ReadAgentChoices(string profile) => Read<Dictionary<string, AppAgentChoice>>(AgentChoicesPath(profile)) ?? [];
     public void SaveAgentChoices(string profile, Dictionary<string, AppAgentChoice> choices) => Write(AgentChoicesPath(profile), choices);
     private string AgentChoicesPath(string profile) => Path.Combine(editionDirectory, "app-agents", Key(profile) + ".json");

@@ -1544,4 +1544,35 @@
   <data name="TranscriptionTimestampGranularity" xml:space="preserve"><value>Granularidad de las marcas de tiempo</value></data>
   <data name="TranscriptionWord" xml:space="preserve"><value>Palabra</value></data>
   <data name="TranscriptionWordTimestamps" xml:space="preserve"><value>Marcas de tiempo por palabra</value></data>
+  <data name="Tool" xml:space="preserve"><value>Herramienta</value></data>
+  <data name="ToolSearchColumn" xml:space="preserve"><value>Búsqueda</value></data>
+  <data name="AllTools" xml:space="preserve"><value>Todas las herramientas</value></data>
+  <data name="NamespaceGroup" xml:space="preserve"><value>Espacio de nombres: {0}</value></data>
+  <data name="MethodForTool" xml:space="preserve"><value>Método para {0}</value></data>
+  <data name="SearchForTool" xml:space="preserve"><value>Buscar {0}</value></data>
+  <data name="SelectToolMethods" xml:space="preserve"><value>Seleccionar...</value></data>
+  <data name="ClientToolSearchRouteHint" xml:space="preserve"><value>Esta ruta no envía opciones de búsqueda para las herramientas del cliente.</value></data>
+  <data name="OpenFilesFolder" xml:space="preserve"><value>Abrir la carpeta Archivos</value></data>
+  <data name="AddFiles" xml:space="preserve"><value>Añadir archivos</value></data>
+  <data name="SearchFiles" xml:space="preserve"><value>Buscar archivos</value></data>
+  <data name="FileSources" xml:space="preserve"><value>Orígenes de archivos</value></data>
+  <data name="FilesNeedProfile" xml:space="preserve"><value>Inicia sesión para ver tus archivos.</value></data>
+  <data name="LoadingFiles" xml:space="preserve"><value>Cargando archivos…</value></data>
+  <data name="SavingFiles" xml:space="preserve"><value>Guardando archivos…</value></data>
+  <data name="NoFiles" xml:space="preserve"><value>Aún no hay archivos.</value></data>
+  <data name="NoMatchingFiles" xml:space="preserve"><value>No hay archivos que coincidan.</value></data>
+  <data name="NoInputFiles" xml:space="preserve"><value>Aún no hay archivos de entrada.</value></data>
+  <data name="NoOutputFiles" xml:space="preserve"><value>Aún no hay archivos de salida.</value></data>
+  <data name="CouldNotReadFilesFolder" xml:space="preserve"><value>Windows no pudo leer la carpeta Archivos.</value></data>
+  <data name="CouldNotReadConversationFiles" xml:space="preserve"><value>Windows no pudo cargar los documentos del historial de conversaciones.</value></data>
+  <data name="CouldNotOpenFilesFolder" xml:space="preserve"><value>Windows no pudo abrir la carpeta Archivos.</value></data>
+  <data name="CouldNotOpenDocument" xml:space="preserve"><value>Windows no pudo abrir o guardar este documento.</value></data>
+  <data name="CouldNotAddFiles" xml:space="preserve"><value>Windows no pudo añadir uno o más archivos seleccionados.</value></data>
+  <data name="FilesDocumentsOnly" xml:space="preserve"><value>Usa Archivos para documentos, no para imágenes, vídeos ni audio.</value></data>
+  <data name="FilesDoNotAcceptFolders" xml:space="preserve"><value>Añade archivos, no carpetas.</value></data>
+  <data name="Document" xml:space="preserve"><value>Documento</value></data>
+  <data name="UploadedFile" xml:space="preserve"><value>Archivo subido</value></data>
+  <data name="Conversation" xml:space="preserve"><value>Conversación</value></data>
+  <data name="SaveDocumentAs" xml:space="preserve"><value>Guardar {0} como</value></data>
+  <data name="OpenDocument" xml:space="preserve"><value>Abrir {0}</value></data>
 </root>

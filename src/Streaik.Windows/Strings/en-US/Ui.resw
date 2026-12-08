@@ -1808,4 +1808,35 @@
   <data name="TranscriptionTimestampGranularity" xml:space="preserve"><value>Timestamp granularity</value></data>
   <data name="TranscriptionWord" xml:space="preserve"><value>Word</value></data>
   <data name="TranscriptionWordTimestamps" xml:space="preserve"><value>Word timestamps</value></data>
+  <data name="Tool" xml:space="preserve"><value>Tool</value></data>
+  <data name="ToolSearchColumn" xml:space="preserve"><value>Search</value></data>
+  <data name="AllTools" xml:space="preserve"><value>All tools</value></data>
+  <data name="NamespaceGroup" xml:space="preserve"><value>Namespace: {0}</value></data>
+  <data name="MethodForTool" xml:space="preserve"><value>Method for {0}</value></data>
+  <data name="SearchForTool" xml:space="preserve"><value>Search for {0}</value></data>
+  <data name="SelectToolMethods" xml:space="preserve"><value>Select...</value></data>
+  <data name="ClientToolSearchRouteHint" xml:space="preserve"><value>This route does not send search options for client tools.</value></data>
+  <data name="OpenFilesFolder" xml:space="preserve"><value>Open Files folder</value></data>
+  <data name="AddFiles" xml:space="preserve"><value>Add files</value></data>
+  <data name="SearchFiles" xml:space="preserve"><value>Search files</value></data>
+  <data name="FileSources" xml:space="preserve"><value>File sources</value></data>
+  <data name="FilesNeedProfile" xml:space="preserve"><value>Sign in to see your files.</value></data>
+  <data name="LoadingFiles" xml:space="preserve"><value>Loading files…</value></data>
+  <data name="SavingFiles" xml:space="preserve"><value>Saving files…</value></data>
+  <data name="NoFiles" xml:space="preserve"><value>No files yet.</value></data>
+  <data name="NoMatchingFiles" xml:space="preserve"><value>No matching files.</value></data>
+  <data name="NoInputFiles" xml:space="preserve"><value>No input files yet.</value></data>
+  <data name="NoOutputFiles" xml:space="preserve"><value>No output files yet.</value></data>
+  <data name="CouldNotReadFilesFolder" xml:space="preserve"><value>Windows could not read the Files folder.</value></data>
+  <data name="CouldNotReadConversationFiles" xml:space="preserve"><value>Windows could not load documents from conversation history.</value></data>
+  <data name="CouldNotOpenFilesFolder" xml:space="preserve"><value>Windows could not open the Files folder.</value></data>
+  <data name="CouldNotOpenDocument" xml:space="preserve"><value>Windows could not open or save this document.</value></data>
+  <data name="CouldNotAddFiles" xml:space="preserve"><value>Windows could not add one or more selected files.</value></data>
+  <data name="FilesDocumentsOnly" xml:space="preserve"><value>Use Files for documents, not images, videos, or audio.</value></data>
+  <data name="FilesDoNotAcceptFolders" xml:space="preserve"><value>Add files, not folders.</value></data>
+  <data name="Document" xml:space="preserve"><value>Document</value></data>
+  <data name="UploadedFile" xml:space="preserve"><value>Uploaded file</value></data>
+  <data name="Conversation" xml:space="preserve"><value>Conversation</value></data>
+  <data name="SaveDocumentAs" xml:space="preserve"><value>Save {0} as</value></data>
+  <data name="OpenDocument" xml:space="preserve"><value>Open {0}</value></data>
 </root>

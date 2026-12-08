@@ -76,6 +76,7 @@ public sealed partial class MainWindow : Window
             _messageTimeTimer.Stop();
             _lifetime.Cancel();
             _leaveMcpPage?.Invoke();
+            _leaveFilesPage?.Invoke();
             _mcpHttp.Dispose();
             _videoSession?.Lifetime.Dispose();
             _edition.Dispose();
@@ -449,6 +450,8 @@ public sealed partial class MainWindow : Window
         _leaveSkillsPage = _refreshSkillsConnection = null;
         _leaveMcpPage?.Invoke();
         _leaveMcpPage = _refreshMcpPage = null;
+        _leaveFilesPage?.Invoke();
+        _leaveFilesPage = _refreshConversationDocuments = null;
         _refreshProviderAvailability = null;
         PageHost.Children.Clear();
         PageHost.Children.Add(page == "chat" ? _chat : BuildPage(page));

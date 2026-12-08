@@ -134,6 +134,8 @@ public sealed class ChatMcpTurn
 {
     public const string ReadName = "read_resource", ResourceSearchName = "client_resource_search";
     public const string ToolSearchName = "client_tool_search";
+    public const string LocalNamespace = "local";
+    public static string? ToolNamespace(LocalTool tool) => tool.Name == ToolSearchName ? null : tool.Namespace ?? LocalNamespace;
     private readonly ChatMcpSettings _settings;
     private readonly List<(string Type, JsonObject Options, ChatMcpServer? Server)> _hosted = [];
     public IReadOnlyList<LocalTool> Tools { get; }
@@ -397,11 +399,12 @@ public sealed class ChatMcpTurn
         foreach (var entry in definitions.OfType<JsonObject>().ToArray())
         {
             if (entry["name"] is not JsonValue id || !id.TryGetValue<string>(out var name) || !declared.TryGetValue(name, out var tool)) continue;
+            if (name == ToolSearchName) continue;
             var method = _settings.Tools.GetValueOrDefault(name)?.Method;
             if (caps.Method && method is "direct" or "programmatic" or "both")
                 entry["allowed_callers"] = method == "both" ? new JsonArray("direct", "programmatic") : new JsonArray(JsonValue.Create(method));
             if (deferred.Contains(name)) entry["defer_loading"] = true;
-            if (!_settings.UseNamespaces || !caps.Namespaces || tool.Namespace is not { } group) continue;
+            if (!_settings.UseNamespaces || !caps.Namespaces || ToolNamespace(tool) is not { } group) continue;
             if (!namespaces.TryGetValue(group, out var members)) namespaces.Add(group, members = new());
             definitions.Remove(entry);
             if (protocol == ChatProtocol.ApiChat)
@@ -423,7 +426,8 @@ public sealed class ChatMcpTurn
             target = native;
         }
         foreach (var (group, entries) in namespaces)
-            target.Add(new JsonObject { ["type"] = "namespace", ["name"] = group, ["description"] = "Tools provided by a connected MCP server.", ["tools"] = entries });
+            target.Add(new JsonObject { ["type"] = "namespace", ["name"] = group,
+                ["description"] = group == LocalNamespace ? "Locally available application tools." : "Tools provided by a connected MCP server.", ["tools"] = entries });
         return body;
     }
 

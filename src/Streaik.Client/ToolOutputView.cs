@@ -90,7 +90,7 @@ public sealed record ToolOutputView(JsonElement Structured, IReadOnlyList<ToolCs
         catch (JsonException) { return default; }
     }
 
-    private static JsonElement NormalizedResult(JsonElement value)
+    internal static JsonElement NormalizedResult(JsonElement value)
     {
         if (IsEnvelope(value))
         {
@@ -136,9 +136,9 @@ public sealed record ToolOutputView(JsonElement Structured, IReadOnlyList<ToolCs
             && ValidBase64(data) ? new(mime, data) : null;
     }
 
-    private static bool ValidBase64(string data)
+    internal static bool ValidBase64(ReadOnlySpan<char> data)
     {
-        var body = data.AsSpan().TrimEnd('=');
+        var body = data.TrimEnd('=');
         var padding = data.Length - body.Length;
         if (padding > 2 || data.Length % 4 == 1 || padding > 0 && data.Length % 4 != 0) return false;
         foreach (var ch in body)

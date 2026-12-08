@@ -33,13 +33,13 @@ public sealed partial class MainWindow
         if (id == "videos") return BuildVideosPage(heading);
         if (id == "speech") return BuildSpeechPage(heading);
         if (id == "transcriptions") return BuildTranscriptionsPage(heading);
+        if (id == "files") return BuildFilesPage(heading);
 
         var panel = new StackPanel { Padding = new(22, 16, 22, 22), Spacing = 14 };
         panel.Children.Add(heading);
         var (header, detail) = id switch
         {
             "videos" => ("Video generation", "Video generation, job tracking and playback are not wired yet."),
-            "files" => ("Local file library", "Importing and reusing files is not wired yet."),
             _ => ("Plugins", "Plugin discovery and management are not wired yet.")
         };
         panel.Children.Add(SettingsGroup(header, L.Text("NotAvailableInThisVersion"), BodyText(detail)));

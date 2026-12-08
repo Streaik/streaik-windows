@@ -394,74 +394,50 @@ public sealed partial class MainWindow
         void DrawConfiguration()
         {
             configuration.Children.Clear();
-            if (_preferences.ToolChoice == ChatToolChoice.None)
-            {
-                configuration.Children.Add(Caption(L.Text("NoToolsEnabled")));
-                return;
-            }
-            var options = ProjectChatMcpOptions(active, current);
-            var turn = new ChatMcpTurn(active.Target, active.Protocol, options, connected, localTools: EnabledChatLocalTools(), skills: PreviewClientDiscovery(options));
             var caps = ChatMcpSettings.ToolOptionsSupported(active.Protocol, SelectedChatItem(active)?.Id);
-            var hosted = turn.HostedPreview.Select(tool => tool.GetProperty("type").GetString()).ToHashSet();
-            if (caps.Namespaces && turn.Tools.Any(tool => tool.Namespace is not null))
-                configuration.Children.Add(Toggle(L.Text("Namespaces"), current.UseNamespaces, value => Update(current with { UseNamespaces = value })));
-            foreach (var group in turn.Tools.GroupBy(tool => tool.Source ?? L.Text("Local")).OrderBy(group => group.Key, StringComparer.CurrentCulture))
+            var namespaces = Toggle(L.Text("Namespace"), current.UseNamespaces, value => Update(current with { UseNamespaces = value }, true));
+            namespaces.IsEnabled = caps.Namespaces && CanChangeConnection;
+            configuration.Children.Add(namespaces);
+            var rows = new List<ChatToolEditorRow>();
+            if (_preferences.ToolChoice != ChatToolChoice.None)
             {
-                configuration.Children.Add(SettingsHeading(group.Key));
-                foreach (var tool in group.OrderBy(ToolTitle, StringComparer.CurrentCulture))
+                var options = ProjectChatMcpOptions(active, current);
+                var turn = new ChatMcpTurn(active.Target, active.Protocol, options, connected, localTools: EnabledChatLocalTools(), skills: PreviewClientDiscovery(options));
+                var hosted = turn.HostedPreview.Select(tool => tool.GetProperty("type").GetString()).ToHashSet();
+                foreach (var tool in turn.Tools)
                 {
-                    var settings = current.Tools.GetValueOrDefault(tool.Name) ?? new();
-                    var fields = new StackPanel { Spacing = 6 };
-                    if (caps.Method)
-                        fields.Children.Add(Choice(L.Text("Method"), MethodLabels(), settings.Method switch { "direct" => 1, "programmatic" => 2, "both" => 3, _ => 0 },
-                            index => SaveTool(value => value with { Method = index switch { 1 => "direct", 2 => "programmatic", 3 => "both", _ => null } })));
-                    if (tool.Name != ChatMcpTurn.ToolSearchName && (caps.Search || tool.Namespace is not null))
-                        fields.Children.Add(Toggle(L.Text("DeferredLoading"), settings.Search, enabled => SaveTool(value => value with { Search = enabled })));
-                    fields.Children.Add(JsonViewer.ForText(tool.Schema.GetRawText(), L.Text("InputSchema")));
-                    AddConfigurationRow(ToolTitle(tool), fields);
+                    var configurable = tool.Name != ChatMcpTurn.ToolSearchName;
+                    rows.Add(new(new(ToolConfigurationKind.Client, tool.Name), ToolTitle(tool), tool.Source ?? L.Text("Local"),
+                        current.UseNamespaces && caps.Namespaces ? ChatMcpTurn.ToolNamespace(tool) : null,
+                        caps.Method && configurable, configurable));
+                }
+                if (turn.Tools.Any(tool => tool.Name != ChatMcpTurn.ToolSearchName) && !caps.Search)
+                    configuration.Children.Add(Caption(L.Text("ClientToolSearchRouteHint")));
 
-                    void SaveTool(Func<McpToolOptions, McpToolOptions> patch)
+                if (options.Execution != McpExecution.Client && hosted.Contains("mcp"))
+                    foreach (var entry in ChatMcpTurn.ConnectedServers(active.Target, options.Execution, connected))
                     {
-                        var copy = new Dictionary<string, McpToolOptions>(current.Tools, StringComparer.Ordinal);
-                        var next = patch(copy.GetValueOrDefault(tool.Name) ?? new());
-                        if (next.Method is null && !next.Search) copy.Remove(tool.Name); else copy[tool.Name] = next;
-                        Update(current with { Tools = copy });
+                        var editable = options.Execution == McpExecution.Hosted;
+                        rows.Add(new(new(editable ? ToolConfigurationKind.HostedServer : ToolConfigurationKind.ProviderServer, entry.Server.Remote.Endpoint),
+                            entry.Server.Title, L.Text(editable ? "Hosted" : "Provider"), null, editable, editable));
                     }
-                }
-            }
-            if (options.Execution != McpExecution.Client && hosted.Contains("mcp"))
-            {
-                configuration.Children.Add(SettingsHeading(L.Text(options.Execution == McpExecution.Hosted ? "Hosted" : "Provider")));
-                foreach (var entry in ChatMcpTurn.ConnectedServers(active.Target, options.Execution, connected))
+                AddHosted("date_time", ToolConfigurationKind.DateTime, "DateTimeTool", !_agentMode);
+                AddHosted("resource_search", ToolConfigurationKind.ResourceSearch, "ResourceSearch");
+                AddHosted("skill_discovery", ToolConfigurationKind.SkillDiscovery, "SkillDiscovery", !_agentMode);
+
+                void AddHosted(string type, ToolConfigurationKind kind, string label, bool include = true)
                 {
-                    var endpoint = entry.Server.Remote.Endpoint;
-                    var server = current.Servers.GetValueOrDefault(endpoint) ?? new();
-                    if (options.Execution == McpExecution.Hosted)
-                        AddHostedConfiguration(entry.Server.Title, new(server.AllowedCallers, server.DeferLoading), patch =>
-                        {
-                            var copy = new Dictionary<string, McpServerOptions>(current.Servers, StringComparer.Ordinal);
-                            var existing = copy.GetValueOrDefault(endpoint) ?? new();
-                            var updated = patch(new(existing.AllowedCallers, existing.DeferLoading));
-                            copy[endpoint] = existing with { AllowedCallers = updated.AllowedCallers, DeferLoading = updated.DeferLoading };
-                            Update(current with { Servers = copy });
-                        });
-                    else configuration.Children.Add(BodyText(entry.Server.Title));
+                    if (include && hosted.Contains(type)) rows.Add(new(new(kind), L.Text(label), L.Text("Hosted"), null, true, true));
                 }
             }
-            if (hosted.Contains("resource_search") || !_agentMode && (hosted.Contains("date_time") || hosted.Contains("skill_discovery")))
+            if (rows.Count == 0) configuration.Children.Add(Caption(L.Text("NoToolsEnabled")));
+            else configuration.Children.Add(BuildChatToolEditor(rows, () => current, (keys, method, defer) =>
             {
-                if (options.Execution != McpExecution.Hosted || !hosted.Contains("mcp")) configuration.Children.Add(SettingsHeading(L.Text("Hosted")));
-                if (!_agentMode && hosted.Contains("date_time"))
-                    AddHostedConfiguration(L.Text("DateTimeTool"), current.DateTime.ToolOptions,
-                        patch => Update(current with { DateTime = current.DateTime with { ToolOptions = patch(current.DateTime.ToolOptions ?? new()) } }));
-                if (hosted.Contains("resource_search"))
-                    AddHostedConfiguration(L.Text("ResourceSearch"), current.ResourceSearch.ToolOptions,
-                        patch => Update(current with { ResourceSearch = current.ResourceSearch with { ToolOptions = patch(current.ResourceSearch.ToolOptions ?? new()) } }));
-                if (!_agentMode && hosted.Contains("skill_discovery"))
-                    AddHostedConfiguration(L.Text("SkillDiscovery"), current.SkillDiscovery.ToolOptions,
-                        patch => Update(current with { SkillDiscovery = current.SkillDiscovery with { ToolOptions = patch(current.SkillDiscovery.ToolOptions ?? new()) } }));
-            }
-            if (configuration.Children.Count == 0) configuration.Children.Add(Caption(L.Text("NoToolsEnabled")));
+                var next = ChatToolConfiguration.Patch(current, keys, method, defer);
+                var searchChanged = current.ToolSearch.Enabled && SearchAvailability(current).ToolSearch != SearchAvailability(next).ToolSearch;
+                Update(next);
+                if (searchChanged && ReferenceEquals(current, next)) DrawConfiguration();
+            }));
         }
 
         static string ToolTitle(LocalTool tool) => tool.Name switch
@@ -471,25 +447,6 @@ public sealed partial class MainWindow
             var name when name == LocalPlugins.CurrentDateTime.Name => L.Text("DateTimeTool"),
             _ => tool.DisplayName ?? tool.Name
         };
-        static string[] MethodLabels() => [L.Text("Default"), L.Text("Direct"), L.Text("Programmatic"), L.Text("Both")];
-
-        void AddHostedConfiguration(string title, HostedToolOptions? options, Action<Func<HostedToolOptions, HostedToolOptions>> save)
-        {
-            var method = options?.AllowedCallers switch { ["direct"] => 1, ["programmatic"] => 2, { Length: 2 } => 3, _ => 0 };
-            var fields = new StackPanel { Spacing = 6 };
-            fields.Children.Add(Choice(L.Text("Method"), MethodLabels(), method,
-                index => save(value => value with { AllowedCallers = index switch { 1 => ["direct"], 2 => ["programmatic"], 3 => ["direct", "programmatic"], _ => null } })));
-            fields.Children.Add(Toggle(L.Text("DeferredLoading"), options?.DeferLoading == true,
-                enabled => save(value => value with { DeferLoading = enabled })));
-            AddConfigurationRow(title, fields);
-        }
-
-        void AddConfigurationRow(string title, StackPanel fields)
-        {
-            configuration.Children.Add(new Expander { Header = title, HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = fields });
-        }
-
         void DrawSearch()
         {
             search.Children.Clear();

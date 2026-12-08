@@ -330,6 +330,41 @@ internal static class ChatMcpChecks
         Check(disabledLocal.Tools.Count == 0 && disabledLocal.DeferredNames(ChatProtocol.Messages, "anthropic/claude-sonnet").Length == 0,
             "saved options do not re-enable a disabled local plug-in");
 
+        ToolConfigurationKey chartKey = new(ToolConfigurationKind.Client, chart.Name),
+            searchKey = new(ToolConfigurationKind.Client, ChatMcpTurn.ToolSearchName),
+            serverKey = new(ToolConfigurationKind.HostedServer, selected.Server.Remote.Endpoint),
+            clockKey = new(ToolConfigurationKind.DateTime), resourcesKey = new(ToolConfigurationKind.ResourceSearch),
+            skillKey = new(ToolConfigurationKind.SkillDiscovery);
+        var keys = new[] { chartKey, serverKey, clockKey, resourcesKey, skillKey };
+        var starting = saved with { Tools = localSettings.Tools, UseNamespaces = true };
+        var methods = ChatToolConfiguration.Patch(starting, keys.Append(searchKey), method: ToolMethods.Direct | ToolMethods.Programmatic);
+        Check(keys.All(key => ChatToolConfiguration.Read(methods, key) == (ToolMethods.Direct | ToolMethods.Programmatic, true)) &&
+            !methods.Tools.ContainsKey(ChatMcpTurn.ToolSearchName), "All tools Method edits preserve Search and skip the search tool itself");
+        var search = ChatToolConfiguration.Patch(methods, keys, search: false);
+        var serverBefore = saved.Servers[serverKey.Id];
+        var temp = Directory.CreateTempSubdirectory("streaik-tool-configuration-");
+        try
+        {
+            var store = new LocalState(temp.FullName);
+            store.SaveChatMcpSettings("editor", search);
+            var read = store.ReadChatMcpSettings("editor");
+            Check(read.UseNamespaces && keys.All(key => ChatToolConfiguration.Read(read, key) == (ToolMethods.Direct | ToolMethods.Programmatic, false)) &&
+                read.Servers[serverKey.Id].ReadOnly == serverBefore.ReadOnly && read.Servers[serverKey.Id].Approval == serverBefore.Approval &&
+                read.DateTime.RequireApproval == "always" && starting.DateTime.ToolOptions?.AllowedCallers is ["programmatic"],
+                "bulk preferences persist without modifying independent settings or the original snapshot");
+            var localNamespaceTurn = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, read, [], localTools: localTools);
+            var openAi = (JsonObject)localNamespaceTurn.AddClientOptions(JsonNode.Parse($$$"""{"tools":[{"name":"{{{chart.Name}}}","inputSchema":{}}]}""")!,
+                ChatProtocol.ApiChat, "openai/test");
+            var group = openAi["providerMetadata"]?["openai"]?["tools"]?[0];
+            Check((string?)group?["name"] == "local" && (string?)group?["tools"]?[0]?["name"] == chart.Name &&
+                group?["tools"]?[0]?["allowed_callers"] is JsonArray { Count: 2 }, "the Namespace switch applies to local tools on a supported route");
+            var unsupported = (JsonObject)localNamespaceTurn.AddClientOptions(JsonNode.Parse($$"""{"tools":[{"name":"{{chart.Name}}"}]}""")!,
+                ChatProtocol.ApiChat, "google/test");
+            Check(unsupported["providerMetadata"] is null && unsupported["tools"]?[0]?["allowed_callers"] is null,
+                "unsupported providers do not receive namespace or caller options");
+        }
+        finally { temp.Delete(true); }
+
         (bool ToolSearch, bool ResourceSearch) Available(ChatMcpSettings value, params ChatMcpServer[] entries) =>
             ChatMcpTurn.SearchAvailability(target, protocol, value, entries);
     }
