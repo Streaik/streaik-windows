@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Streaik.Client;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
@@ -131,9 +132,14 @@ public sealed partial class MainWindow
         var send = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await RunTranscriptionAsync());
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         var stop = IconButton(L.Ref("StopTranscription"), Icon.Stop);
+        var muteIcon = FluentIconOf(Icon.Mic);
+        var mute = new ToggleButton { Content = muteIcon, Width = 42, Height = 36, Padding = new(0) }
+            .Localize(AutomationProperties.NameProperty, "MuteTranscriptionMicrophone")
+            .Localize(ToolTipService.ToolTipProperty, "ToggleTranscriptionMicrophone");
         right.Children.Add(dictate);
         right.Children.Add(realtime);
         right.Children.Add(send);
+        right.Children.Add(mute);
         right.Children.Add(stop);
         toolbar.Children.Add(right);
         panel.Children.Add(toolbar);
@@ -149,16 +155,18 @@ public sealed partial class MainWindow
         panel.Children.Add(preview);
 
         var completed = new StackPanel { Spacing = 10 };
-        var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "SearchTranscriptions")
+        var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "Search6d7a3")
             .Localize(AutomationProperties.NameProperty, "SearchTranscriptions");
         var cards = new Grid { RowSpacing = 10, ColumnSpacing = 10 };
         completed.Children.Add(search);
         completed.Children.Add(cards);
-        var tabs = SectionNavigation(L.Text("Transcriptions"));
+        var tabs = SectionNavigation("").Localize(AutomationProperties.NameProperty, "Transcriptions");
         var realtimePreview = BodyText("");
         realtimePreview.IsTextSelectionEnabled = true;
-        AddSection(tabs, L.Text("CompletedTranscriptions"), completed);
-        AddSection(tabs, L.Text("TranscriptionRealtime"), realtimePreview);
+        var completedTab = new NavigationViewItem { Tag = completed }.Localize(ContentControl.ContentProperty, "CompletedTranscriptions");
+        var realtimeTab = new NavigationViewItem { Tag = realtimePreview }.Localize(ContentControl.ContentProperty, "TranscriptionRealtime");
+        tabs.MenuItems.Add(completedTab);
+        tabs.MenuItems.Add(realtimeTab);
         panel.Children.Add(tabs);
         panel.Children.Add(SectionContent(tabs));
         Place(page, CenterColumn(new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled,
@@ -172,7 +180,13 @@ public sealed partial class MainWindow
             if (count != columns) { columns = count; ArrangeCards(); }
         };
         search.TextChanged += (_, _) => RenderCards();
-        realtime.Click += async (_, _) => await RunRealtimeTranscriptionAsync(version, () => tabs.SelectedItem = tabs.MenuItems[1]);
+        realtime.Click += async (_, _) => await RunRealtimeTranscriptionAsync(version, () => tabs.SelectedItem = realtimeTab);
+        mute.Click += (_, _) =>
+        {
+            if (CurrentTranscriptionsPage(version) && _realtimeMicrophone is { } mic && _realtimeStop is { IsCancellationRequested: false })
+                mic.IsMuted = mute.IsChecked == true;
+            Update();
+        };
         stop.Click += (_, _) => { (_realtimeStop ?? _transcriptionRun)?.Cancel(); Update(); };
         picker.Flyout = ChatPicker(L.Text("SearchTranscriptionModels"), () => TranscriptionModels, () => false,
             () => TranscriptionChoice() is { } choice ? [choice.Id] : [], (_, added, _) =>
@@ -223,8 +237,13 @@ public sealed partial class MainWindow
                 && _transcriptionLibrary is not null && _transcriptionFiles.Count > 0;
             send.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
             stop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-            stop.IsEnabled = _transcriptionRun is { IsCancellationRequested: false } && _realtimeStop?.IsCancellationRequested != true;
-            busy.IsActive = running || _loadingTranscriptions;
+            stop.IsEnabled = _transcriptionRun is { IsCancellationRequested: false }
+                && (_realtimeStop is null || _realtimeStop is { IsCancellationRequested: false } && _realtimeMicrophone is not null);
+            mute.Visibility = _realtimeStop is not null ? Visibility.Visible : Visibility.Collapsed;
+            mute.IsEnabled = stop.IsEnabled && _realtimeMicrophone is not null;
+            mute.IsChecked = _realtimeMicrophone?.IsMuted == true;
+            muteIcon.Icon = mute.IsChecked == true ? Icon.MicOff : Icon.Mic;
+            busy.IsActive = _realtimeStop is null && (running || _loadingTranscriptions);
             busy.Visibility = busy.IsActive ? Visibility.Visible : Visibility.Collapsed;
             error.Message = _transcriptionError ?? "";
             error.IsOpen = _transcriptionError is not null;
@@ -322,7 +341,17 @@ public sealed partial class MainWindow
             {
                 if (item is not StorageFile file || TranscriptionAudioFiles.MediaType(file.Name, file.ContentType) is null)
                     _transcriptionError = L.Text("ChooseAnAudioFile");
-                else if (!_transcriptionFiles.Any(current => current.IsEqual(file))) _transcriptionFiles.Add(file);
+                else
+                {
+                    var size = (await file.GetBasicPropertiesAsync()).Size;
+                    if (!CurrentTranscriptionsPage(version) || _connecting) return;
+                    if (size == 0) _transcriptionError = L.Text("ChooseAnAudioFile");
+                    else if (_transcriptionSettings.Split.Enabled && size > TranscriptionSplitPreferences.MaxInputBytes)
+                        _transcriptionError = L.Text("SplitTranscriptionFileTooLarge");
+                    else if (!_transcriptionSettings.Split.Enabled && size > (ulong)_transcriptionSettings.Route.UploadLimit())
+                        _transcriptionError = L.Text("TranscriptionFileTooLarge");
+                    else if (!_transcriptionFiles.Any(current => current.IsEqual(file))) _transcriptionFiles.Add(file);
+                }
             }
         }
         catch (Exception) { if (CurrentTranscriptionsPage(version)) _transcriptionError = L.Text("OpenTranscriptionFilesFailed"); }
@@ -352,18 +381,13 @@ public sealed partial class MainWindow
                 _refreshTranscriptionPage?.Invoke();
                 try
                 {
-                    await using var source = await file.OpenStreamForReadAsync();
-                    if (source.Length == 0) throw new ClientFailure(L.Text("ChooseAnAudioFile"));
-                    if (source.Length > settings.Route.UploadLimit()) throw new ClientFailure(L.Text("TranscriptionFileTooLarge"));
-                    var bytes = new byte[(int)source.Length];
-                    await source.ReadExactlyAsync(bytes, run.Token);
                     var preview = new Progress<string>(text =>
                     {
                         if (!CurrentTranscriptionsPage(version) || run.IsCancellationRequested || !_transcriptionFiles.Contains(file)) return;
                         _transcriptionPreview = text;
                         _refreshTranscriptionPage?.Invoke();
                     });
-                    var transcript = await gateway.TranscribeAsync(model, file.Name, bytes, settings, run.Token, preview, file.ContentType);
+                    var transcript = await TranscribeFileAsync(file, model, settings, gateway, preview, run.Token);
                     run.Token.ThrowIfCancellationRequested();
                     if (!CurrentTranscriptionsPage(version)) return;
                     var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, file.Name, DateTimeOffset.UtcNow, transcript);
@@ -378,6 +402,8 @@ public sealed partial class MainWindow
                     _renderTranscriptions?.Invoke();
                 }
                 catch (ClientFailure error) { Report(file, error.Message); }
+                catch (SplitAudioTooLongException) { Report(file, L.Text("SplitTranscriptionAudioTooLong")); }
+                catch (InvalidDataException) { Report(file, L.Text("SplitTranscriptionFormatUnsupported")); }
                 catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or HttpRequestException or System.Runtime.InteropServices.COMException)
                 { Report(file, L.Text("TranscriptionFailed")); }
             }
@@ -394,5 +420,33 @@ public sealed partial class MainWindow
         {
             if (CurrentTranscriptionsPage(version)) _transcriptionError = $"{file.Name}: {message}";
         }
+    }
+
+    private static async Task<Transcript> TranscribeFileAsync(StorageFile file, CatalogItem model, TranscriptionSettings settings,
+        StreaikApi gateway, IProgress<string> preview, CancellationToken token)
+    {
+        var split = settings.Split;
+        var chunkLimit = split.ChunkLimit(settings.Route);
+        FileStream decoded;
+        await using (var source = await file.OpenStreamForReadAsync())
+        {
+            token.ThrowIfCancellationRequested();
+            if (source.Length == 0) throw new ClientFailure(L.Text("ChooseAnAudioFile"));
+            if (split.Enabled && source.Length > TranscriptionSplitPreferences.MaxInputBytes)
+                throw new ClientFailure(L.Text("SplitTranscriptionFileTooLarge"));
+            if (!split.Enabled || source.Length <= chunkLimit)
+            {
+                if (source.Length > settings.Route.UploadLimit()) throw new ClientFailure(L.Text("TranscriptionFileTooLarge"));
+                var bytes = new byte[(int)source.Length];
+                await source.ReadExactlyAsync(bytes, token);
+                return await gateway.TranscribeAsync(model, file.Name, bytes, settings, token, preview, file.ContentType);
+            }
+            try { decoded = await WindowsTranscriptionAudio.DecodeAsync(source, token); }
+            catch (System.Runtime.InteropServices.COMException error) { throw new InvalidDataException("Audio decoding failed.", error); }
+        }
+
+        await using (decoded)
+            return await TranscriptionChunks.TranscribeAsync(decoded, chunkLimit, split.OverlapSeconds,
+                (part, progress, cancel) => gateway.TranscribeAsync(model, "chunk.wav", part, settings, cancel, progress, "audio/wav"), token, preview);
     }
 }

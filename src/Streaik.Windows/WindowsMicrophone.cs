@@ -14,6 +14,21 @@ namespace Streaik.Windows;
 
 internal sealed class WindowsMicrophone : IPcmAudioSource
 {
+    // Parity is the mute state. A change also invalidates audio already queued by the capture callback.
+    private int muteVersion;
+    internal int CaptureVersion => Volatile.Read(ref muteVersion);
+
+    internal bool IsMuted
+    {
+        get => (CaptureVersion & 1) != 0;
+        set { if (value != IsMuted) Interlocked.Increment(ref muteVersion); }
+    }
+
+    internal void SilenceStaleFrame(int version, Span<byte> pcm)
+    {
+        if (version != CaptureVersion) pcm.Clear();
+    }
+
     public async ValueTask<IPcmAudioCapture> StartAsync(int sampleRate, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
@@ -33,7 +48,7 @@ internal sealed class WindowsMicrophone : IPcmAudioSource
             output = graph.CreateFrameOutputNode();
             input.AddOutgoingConnection(output);
             cancellationToken.ThrowIfCancellationRequested();
-            var capture = new Capture(graph, input, output);
+            var capture = new Capture(this, graph, input, output);
             try { graph.Start(); }
             catch { await capture.DisposeAsync().ConfigureAwait(false); graph = null; input = null; output = null; throw; }
             graph = null;
@@ -59,16 +74,18 @@ internal sealed class WindowsMicrophone : IPcmAudioSource
     private sealed class Capture : IPcmAudioCapture
     {
         private static readonly Guid MemoryBufferByteAccess = new("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D");
+        private readonly WindowsMicrophone owner;
         private readonly AudioGraph graph;
         private readonly AudioDeviceInputNode input;
         private readonly AudioFrameOutputNode output;
         private readonly object gate = new();
-        private readonly Channel<byte[]> frames = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(64) { SingleReader = true });
+        private readonly Channel<(int Version, byte[] Bytes)> frames = Channel.CreateBounded<(int, byte[])>(new BoundedChannelOptions(64) { SingleReader = true });
         private int stopped;
         private bool disposed;
 
-        internal Capture(AudioGraph graph, AudioDeviceInputNode input, AudioFrameOutputNode output)
+        internal Capture(WindowsMicrophone owner, AudioGraph graph, AudioDeviceInputNode input, AudioFrameOutputNode output)
         {
+            this.owner = owner;
             this.graph = graph;
             this.input = input;
             this.output = output;
@@ -78,7 +95,11 @@ internal sealed class WindowsMicrophone : IPcmAudioSource
 
         public async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            await foreach (var frame in frames.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false)) yield return frame;
+            await foreach (var (version, bytes) in frames.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                owner.SilenceStaleFrame(version, bytes);
+                yield return bytes;
+            }
         }
 
         public void Stop()
@@ -112,14 +133,22 @@ internal sealed class WindowsMicrophone : IPcmAudioSource
         private void OnQuantum(AudioGraph _, object args)
         {
             if (Volatile.Read(ref stopped) != 0) return;
+            var version = owner.CaptureVersion;
             try
             {
                 using var frame = output.GetFrame();
                 using var buffer = frame.LockBuffer(AudioBufferAccessMode.Read);
                 if (buffer.Length == 0) return;
-                using var reference = buffer.CreateReference();
-                var bytes = EncodePcm16(reference, buffer.Length);
-                if (!frames.Writer.TryWrite(bytes) && Volatile.Read(ref stopped) == 0)
+                if (buffer.Length > 256_000 || buffer.Length % sizeof(float) != 0) throw new IOException("Invalid microphone frame.");
+                byte[] bytes;
+                // Keep the PCM clock and the provider connection running, without encoding muted samples.
+                if ((version & 1) != 0) bytes = new byte[buffer.Length / 2];
+                else
+                {
+                    using var reference = buffer.CreateReference();
+                    bytes = EncodePcm16(reference, buffer.Length);
+                }
+                if (!frames.Writer.TryWrite((version, bytes)) && Volatile.Read(ref stopped) == 0)
                     frames.Writer.TryComplete(new IOException("The microphone stream could not keep up."));
             }
             catch (Exception error) when (error is COMException or InvalidOperationException or IOException)

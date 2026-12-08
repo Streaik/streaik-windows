@@ -5,6 +5,7 @@ namespace Streaik.Windows;
 public sealed partial class MainWindow
 {
     private CancellationTokenSource? _realtimeStop;
+    private WindowsMicrophone? _realtimeMicrophone;
     private string? _realtimePreview;
 
     private bool CanStartRealtimeTranscription(CatalogItem? model) => CanChangeConnection && CanEditTranscriptions
@@ -19,6 +20,7 @@ public sealed partial class MainWindow
         using var stop = new CancellationTokenSource();
         _transcriptionRun = run;
         _realtimeStop = stop;
+        var microphone = _realtimeMicrophone = new WindowsMicrophone();
         _transcriptionError = _realtimePreview = null;
         var receiving = true;
         var confirmed = "";
@@ -35,10 +37,12 @@ public sealed partial class MainWindow
         {
             showPreview();
             _refreshTranscriptionPage?.Invoke();
-            var result = await gateway.TranscribeRealtimeAsync(model, new WindowsMicrophone(), stop.Token, run.Token, preview, language: language);
+            var result = await gateway.TranscribeRealtimeAsync(model, microphone, stop.Token, run.Token, preview, language: language);
+            _realtimeMicrophone = null;
             receiving = false;
             if (!Current()) return;
             _realtimePreview = result.Text;
+            _refreshTranscriptionPage?.Invoke();
             if (string.IsNullOrWhiteSpace(result.Text)) return;
 
             var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, L.Text("MicrophoneTranscription"), DateTimeOffset.UtcNow, result);
@@ -57,6 +61,7 @@ public sealed partial class MainWindow
         finally
         {
             receiving = false;
+            _realtimeMicrophone = null;
             _realtimeStop = _transcriptionRun = null;
             _refreshTranscriptionPage?.Invoke();
         }

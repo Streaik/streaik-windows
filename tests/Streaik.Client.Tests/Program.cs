@@ -221,6 +221,7 @@ await ImageChecks.RunAsync(token);
 await VideoChecks.RunAsync(token);
 await SpeechChecks.RunAsync(token);
 await TranscriptionChecks.RunAsync(token);
+await TranscriptionSplitChecks.RunAsync(token);
 await RealtimeTranscriptionChecks.RunAsync(token);
 AgentLaunchChecks.Run();
 AgentProviderOptionsChecks.Run();

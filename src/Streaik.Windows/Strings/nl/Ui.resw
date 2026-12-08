@@ -1517,6 +1517,14 @@
   <data name="SearchTranscriptions" xml:space="preserve"><value>Transcripties zoeken…</value></data>
   <data name="SelectTranscriptionModel" xml:space="preserve"><value>Transcriptiemodel selecteren</value></data>
   <data name="StopTranscription" xml:space="preserve"><value>Transcriptie stoppen</value></data>
+  <data name="MuteTranscriptionMicrophone" xml:space="preserve"><value>Microfoon dempen</value></data>
+  <data name="ToggleTranscriptionMicrophone" xml:space="preserve"><value>Microfoon dempen of weer inschakelen</value></data>
+  <data name="SplitLargeAudioFiles" xml:space="preserve"><value>Grote audiobestanden splitsen</value></data>
+  <data name="TranscriptionChunkOverlap" xml:space="preserve"><value>Overlap tussen delen</value></data>
+  <data name="TranscriptionMaxChunkSize" xml:space="preserve"><value>Maximale deelgrootte</value></data>
+  <data name="SplitTranscriptionFileTooLarge" xml:space="preserve"><value>Gesplitste uploads zijn beperkt tot 100 MB per bestand.</value></data>
+  <data name="SplitTranscriptionAudioTooLong" xml:space="preserve"><value>Gesplitste uploads mogen maximaal twee uur audio bevatten.</value></data>
+  <data name="SplitTranscriptionFormatUnsupported" xml:space="preserve"><value>Windows kon dit audioformaat niet splitsen. Probeer het om te zetten naar WAV of MP3.</value></data>
   <data name="TranscribingAudio" xml:space="preserve"><value>Audio transcriberen…</value></data>
   <data name="TranscriptionFailed" xml:space="preserve"><value>Kan de audio niet transcriberen.</value></data>
   <data name="TranscriptionFileTooLarge" xml:space="preserve"><value>Dit audiobestand overschrijdt de uploadlimiet.</value></data>

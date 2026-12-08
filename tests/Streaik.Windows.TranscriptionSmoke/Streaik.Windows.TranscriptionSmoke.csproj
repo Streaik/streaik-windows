@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Streaik.Client/Streaik.Client.csproj" />
+    <Compile Include="../../src/Streaik.Windows/WindowsTranscriptionAudio.cs" Link="WindowsTranscriptionAudio.cs" />
+    <Compile Include="../../src/Streaik.Windows/WindowsMicrophone.cs" Link="WindowsMicrophone.cs" />
+  </ItemGroup>
+</Project>

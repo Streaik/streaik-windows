@@ -33,6 +33,7 @@ public sealed partial class MainWindow
         sections.Add(("Routes", Icon.Globe, BuildRouteSettings(refreshActions)));
         sections.Add(("Chat", Icon.Chat, BuildChatPreferences()));
         sections.Add(("Attachments", Icon.Attach, BuildAttachmentPreferences(refreshActions)));
+        sections.Add(("Transcriptions", Icon.Mic, BuildTranscriptionSplitPreferences(refreshActions)));
         if (_appAgentCatalog.Roles.Length > 0) sections.Add(("Agents", Icon.Bot, BuildAgentSettings(refreshActions)));
         sections.Add(("Decisions", Icon.BrainCircuit, BuildDecisionSettings(refreshActions)));
 

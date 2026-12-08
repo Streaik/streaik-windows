@@ -37,11 +37,33 @@ public sealed record TranscriptionSettings
     public TranscriptionRoute Route { get; init; }
     public string? Model { get; init; }
     public OpenAITranscriptionSettings OpenAI { get; init; } = new();
+    public TranscriptionSplitPreferences Split { get; init; } = new();
 
     internal TranscriptionSettings Normalized() => this with
     {
         Route = Enum.IsDefined(Route) ? Route : TranscriptionRoute.ApiTranscriptions,
-        OpenAI = (OpenAI ?? new()).Normalized()
+        OpenAI = (OpenAI ?? new()).Normalized(),
+        Split = (Split ?? new()).Normalized()
+    };
+}
+
+public sealed record TranscriptionSplitPreferences
+{
+    public const int MinOverlap = 0, MaxOverlap = 60, MinChunkSizeMb = 1, MaxChunkSizeMb = 100;
+    public const int BytesPerMb = 1024 * 1024;
+    public const int MaxInputBytes = 100 * BytesPerMb;
+    public const int MaxDurationSeconds = 2 * 60 * 60;
+
+    public bool Enabled { get; init; } = true;
+    public int OverlapSeconds { get; init; } = 5;
+    public int ChunkSizeMb { get; init; } = 15;
+
+    public int ChunkLimit(TranscriptionRoute route) => Math.Min(route.UploadLimit(), Math.Clamp(ChunkSizeMb, MinChunkSizeMb, MaxChunkSizeMb) * BytesPerMb);
+
+    internal TranscriptionSplitPreferences Normalized() => this with
+    {
+        OverlapSeconds = Math.Clamp(OverlapSeconds, MinOverlap, MaxOverlap),
+        ChunkSizeMb = Math.Clamp(ChunkSizeMb, MinChunkSizeMb, MaxChunkSizeMb)
     };
 }
 

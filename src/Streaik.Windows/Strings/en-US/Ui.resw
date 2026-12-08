@@ -1781,6 +1781,14 @@
   <data name="SearchTranscriptions" xml:space="preserve"><value>Search transcriptions…</value></data>
   <data name="SelectTranscriptionModel" xml:space="preserve"><value>Select transcription model</value></data>
   <data name="StopTranscription" xml:space="preserve"><value>Stop transcription</value></data>
+  <data name="MuteTranscriptionMicrophone" xml:space="preserve"><value>Mute microphone</value><comment>Web: Mute microphone</comment></data>
+  <data name="ToggleTranscriptionMicrophone" xml:space="preserve"><value>Mute/unmute microphone</value></data>
+  <data name="SplitLargeAudioFiles" xml:space="preserve"><value>Split large audio files</value><comment>Web: Split large audio files</comment></data>
+  <data name="TranscriptionChunkOverlap" xml:space="preserve"><value>Chunk overlap</value><comment>Web: Chunk overlap</comment></data>
+  <data name="TranscriptionMaxChunkSize" xml:space="preserve"><value>Max chunk size</value><comment>Web: Max chunk size</comment></data>
+  <data name="SplitTranscriptionFileTooLarge" xml:space="preserve"><value>Split uploads are limited to 100 MB per file.</value></data>
+  <data name="SplitTranscriptionAudioTooLong" xml:space="preserve"><value>Split uploads are limited to two hours of audio.</value><comment>Web: Split uploads are limited to two hours of audio.</comment></data>
+  <data name="SplitTranscriptionFormatUnsupported" xml:space="preserve"><value>Windows could not split this audio format. Try converting it to WAV or MP3.</value></data>
   <data name="TranscribingAudio" xml:space="preserve"><value>Transcribing audio…</value></data>
   <data name="TranscriptionFailed" xml:space="preserve"><value>Could not transcribe the audio.</value></data>
   <data name="TranscriptionFileTooLarge" xml:space="preserve"><value>This audio file exceeds the upload limit.</value></data>

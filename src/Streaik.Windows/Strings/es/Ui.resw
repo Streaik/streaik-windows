@@ -1517,6 +1517,14 @@
   <data name="SearchTranscriptions" xml:space="preserve"><value>Buscar transcripciones…</value></data>
   <data name="SelectTranscriptionModel" xml:space="preserve"><value>Seleccionar modelo de transcripción</value></data>
   <data name="StopTranscription" xml:space="preserve"><value>Detener transcripción</value></data>
+  <data name="MuteTranscriptionMicrophone" xml:space="preserve"><value>Silenciar micrófono</value></data>
+  <data name="ToggleTranscriptionMicrophone" xml:space="preserve"><value>Silenciar o reactivar el micrófono</value></data>
+  <data name="SplitLargeAudioFiles" xml:space="preserve"><value>Dividir archivos de audio grandes</value></data>
+  <data name="TranscriptionChunkOverlap" xml:space="preserve"><value>Solapamiento entre fragmentos</value></data>
+  <data name="TranscriptionMaxChunkSize" xml:space="preserve"><value>Tamaño máximo del fragmento</value></data>
+  <data name="SplitTranscriptionFileTooLarge" xml:space="preserve"><value>Las cargas divididas están limitadas a 100 MB por archivo.</value></data>
+  <data name="SplitTranscriptionAudioTooLong" xml:space="preserve"><value>Las cargas divididas se limitan a dos horas de audio.</value></data>
+  <data name="SplitTranscriptionFormatUnsupported" xml:space="preserve"><value>Windows no pudo dividir este formato de audio. Prueba a convertirlo a WAV o MP3.</value></data>
   <data name="TranscribingAudio" xml:space="preserve"><value>Transcribiendo audio…</value></data>
   <data name="TranscriptionFailed" xml:space="preserve"><value>No se pudo transcribir el audio.</value></data>
   <data name="TranscriptionFileTooLarge" xml:space="preserve"><value>Este archivo de audio supera el límite de carga.</value></data>
