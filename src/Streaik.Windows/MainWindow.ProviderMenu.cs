@@ -28,7 +28,7 @@ public sealed partial class MainWindow
 
     private MenuFlyoutSubItem? ProviderMenu()
     {
-        if (_edition.Profile is not { } profile || _page is not ("chat" or "images" or "videos" or "speech")) return null;
+        if (_edition.Profile is not { } profile || _page is not ("chat" or "images" or "videos" or "speech" or "transcriptions")) return null;
         var menu = new MenuFlyoutSubItem {  Icon = FluentIconOf(Icon.Building) }.Localize(MenuFlyoutSubItem.TextProperty, "Providers");
         var filters = ProviderFilters;
         if (_page == "chat")
@@ -40,6 +40,7 @@ public sealed partial class MainWindow
         }
         else if (_page == "images") AddChecklist(menu, ModelProviderType.Image, ModelProviderFilters.ProviderIds(ImageModels));
         else if (_page == "speech") AddChecklist(menu, ModelProviderType.Speech, ModelProviderFilters.ProviderIds(SpeechModels));
+        else if (_page == "transcriptions") AddChecklist(menu, ModelProviderType.Transcription, ModelProviderFilters.ProviderIds(TranscriptionModels));
         else AddChecklist(menu, ModelProviderType.Video, ModelProviderFilters.ProviderIds(VideoModels));
         return menu;
 
@@ -68,6 +69,7 @@ public sealed partial class MainWindow
                 {
                     if (!string.Equals(profile, _edition.Profile, StringComparison.Ordinal)) return;
                     filters.SetEnabled(type, id, item.IsChecked);
+                    if (type == ModelProviderType.Transcription) _refreshTranscriptionPage?.Invoke();
                     updateTitle?.Invoke();
                     try { _state.SaveModelProviderFilters(profile, filters); }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* Retain the in-session value. */ }

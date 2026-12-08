@@ -1,5 +1,4 @@
 using System.Net.Http.Json;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -79,7 +78,6 @@ public sealed record SpeechAudio(byte[] Bytes, string MediaType, string? Format,
 
 internal static class SpeechWire
 {
-    private const int EventLimit = 4_000_000;
     private const string Binary = "application/octet-stream";
     private const string Sse = "text/event-stream";
     private static readonly Dictionary<string, string> MediaTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -144,7 +142,8 @@ internal static class SpeechWire
             if (contentType != Sse) throw new ClientFailure("The gateway did not return a speech event stream.");
             if (native) mediaType = TypeFor(format ?? "mp3");
             var done = false;
-            await foreach (var (eventName, data) in Events(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), token).ConfigureAwait(false))
+            await foreach (var (eventName, data) in ServerEvents.ReadAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false),
+                "A speech stream event is too large.", token).ConfigureAwait(false))
             {
                 if (data.Trim() == "[DONE]") break;
                 if (eventName == "error") throw new ClientFailure("The gateway reported a speech streaming error.");
@@ -233,42 +232,4 @@ internal static class SpeechWire
         return result.ToArray();
     }
 
-    private static async IAsyncEnumerable<(string Name, string Data)> Events(Stream stream, [EnumeratorCancellation] CancellationToken token)
-    {
-        using var reader = new StreamReader(stream);
-        var buffer = new char[8192];
-        var line = new StringBuilder();
-        var data = new StringBuilder();
-        var name = "";
-        var afterCr = false;
-        while (await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false) is > 0 and var length)
-        {
-            for (var index = 0; index < length; index++)
-            {
-                var c = buffer[index];
-                if (afterCr && c == '\n') { afterCr = false; continue; }
-                afterCr = c == '\r';
-                if (c is not ('\r' or '\n'))
-                {
-                    line.Append(c);
-                    if (line.Length + data.Length > EventLimit) throw new ClientFailure("A speech stream event is too large.");
-                    continue;
-                }
-                if (line.Length == 0)
-                {
-                    if (data.Length > 0) yield return (name, data.ToString());
-                    data.Clear(); name = "";
-                    continue;
-                }
-                var field = line.ToString();
-                line.Clear();
-                if (field.StartsWith("event:", StringComparison.Ordinal)) name = field[6..].Trim();
-                else if (field.StartsWith("data:", StringComparison.Ordinal))
-                {
-                    if (data.Length > 0) data.Append('\n');
-                    data.Append(field.AsSpan(field.Length > 5 && field[5] == ' ' ? 6 : 5));
-                }
-            }
-        }
-    }
 }

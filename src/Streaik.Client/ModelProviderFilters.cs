@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Streaik.Client;
 
 [JsonConverter(typeof(JsonStringEnumConverter<ModelProviderType>))]
-public enum ModelProviderType { Language, Realtime, Image, Video, Speech }
+public enum ModelProviderType { Language, Realtime, Image, Video, Speech, Transcription }
 
 /// <summary>Picker visibility preferences, independent of API keys and route availability.</summary>
 public sealed class ModelProviderFilters

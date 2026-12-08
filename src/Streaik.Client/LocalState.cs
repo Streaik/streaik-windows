@@ -88,6 +88,10 @@ public sealed class LocalState(string editionDirectory)
     public void SaveSpeechSettings(string profile, SpeechSettings settings) => Write(SpeechSettingsPath(profile), settings.Normalized());
     private string SpeechSettingsPath(string profile) => Path.Combine(editionDirectory, "speech-settings", Key(profile) + ".json");
     public SpeechLibrary SpeechLibrary(string profile) => new(Path.Combine(editionDirectory, "speech", Key(profile)));
+    public TranscriptionSettings ReadTranscriptionSettings(string profile) => (Read<TranscriptionSettings>(TranscriptionSettingsPath(profile)) ?? new()).Normalized();
+    public void SaveTranscriptionSettings(string profile, TranscriptionSettings settings) => Write(TranscriptionSettingsPath(profile), settings.Normalized());
+    private string TranscriptionSettingsPath(string profile) => Path.Combine(editionDirectory, "transcription-settings", Key(profile) + ".json");
+    public TranscriptionLibrary TranscriptionLibrary(string profile) => new(Path.Combine(editionDirectory, "transcriptions", Key(profile)));
     public VideoSettings ReadVideoSettings(string profile) => (Read<VideoSettings>(VideoSettingsPath(profile)) ?? new()).Normalized();
     public void SaveVideoSettings(string profile, VideoSettings settings) => Write(VideoSettingsPath(profile), settings.Normalized());
     private string VideoSettingsPath(string profile) => Path.Combine(editionDirectory, "video-settings", Key(profile) + ".json");

@@ -1498,4 +1498,34 @@
   <data name="RemoveSpeaker" xml:space="preserve">
     <value>Spreker verwijderen</value>
   </data>
+  <data name="ChooseAnAudioFile" xml:space="preserve"><value>Kies een ondersteund, niet-leeg audiobestand.</value></data>
+  <data name="ChooseOrDropAudioFiles" xml:space="preserve"><value>Kies of sleep audiobestanden.</value></data>
+  <data name="ClearTranscriptionModelSelection" xml:space="preserve"><value>Selectie van transcriptiemodel wissen</value></data>
+  <data name="CompletedTranscriptions" xml:space="preserve"><value>Voltooid</value></data>
+  <data name="CopyTranscript" xml:space="preserve"><value>Transcriptie kopiëren</value></data>
+  <data name="DeleteTranscriptionFailed" xml:space="preserve"><value>Kan de transcriptie niet verwijderen.</value></data>
+  <data name="LoadTranscriptionsFailed" xml:space="preserve"><value>Kan opgeslagen transcripties niet laden.</value></data>
+  <data name="MoreActions" xml:space="preserve"><value>Meer acties</value></data>
+  <data name="NoSpeechDetected" xml:space="preserve"><value>Geen spraak gedetecteerd.</value></data>
+  <data name="OpenTranscriptionFilesFailed" xml:space="preserve"><value>Kan de geselecteerde bestanden niet openen.</value></data>
+  <data name="RemoveTranscriptionFile" xml:space="preserve"><value>{0} verwijderen</value></data>
+  <data name="SaveTranscriptCopyFailed" xml:space="preserve"><value>Kan geen kopie van de transcriptie opslaan.</value></data>
+  <data name="SaveTranscriptionFailed" xml:space="preserve"><value>Kan de transcriptie niet opslaan in de bibliotheek.</value></data>
+  <data name="SearchTranscriptionModels" xml:space="preserve"><value>Transcriptiemodellen zoeken…</value></data>
+  <data name="SearchTranscriptions" xml:space="preserve"><value>Transcripties zoeken…</value></data>
+  <data name="SelectTranscriptionModel" xml:space="preserve"><value>Transcriptiemodel selecteren</value></data>
+  <data name="StopTranscription" xml:space="preserve"><value>Transcriptie stoppen</value></data>
+  <data name="TranscribingAudio" xml:space="preserve"><value>Audio transcriberen…</value></data>
+  <data name="TranscriptionFailed" xml:space="preserve"><value>Kan de audio niet transcriberen.</value></data>
+  <data name="TranscriptionFileTooLarge" xml:space="preserve"><value>Dit audiobestand overschrijdt de uploadlimiet.</value></data>
+  <data name="TranscriptionPrompt" xml:space="preserve"><value>Transcriptieprompt</value></data>
+  <data name="TranscriptionRealtime" xml:space="preserve"><value>Realtime</value></data>
+  <data name="TranscriptionSegment" xml:space="preserve"><value>Segment</value></data>
+  <data name="TranscriptionSegments" xml:space="preserve"><value>Segmenten</value></data>
+  <data name="TranscriptionSegmentTimestamps" xml:space="preserve"><value>Tijdstempels per segment</value></data>
+  <data name="TranscriptionSettings" xml:space="preserve"><value>Transcriptie-instellingen</value></data>
+  <data name="TranscriptionTemperature" xml:space="preserve"><value>Temperatuur</value></data>
+  <data name="TranscriptionTimestampGranularity" xml:space="preserve"><value>Tijdstempels per</value></data>
+  <data name="TranscriptionWord" xml:space="preserve"><value>Woord</value></data>
+  <data name="TranscriptionWordTimestamps" xml:space="preserve"><value>Tijdstempels per woord</value></data>
 </root>

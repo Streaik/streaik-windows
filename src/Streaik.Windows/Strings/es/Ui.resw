@@ -1498,4 +1498,34 @@
   <data name="RemoveSpeaker" xml:space="preserve">
     <value>Quitar hablante</value>
   </data>
+  <data name="ChooseAnAudioFile" xml:space="preserve"><value>Elige un archivo de audio compatible que no esté vacío.</value></data>
+  <data name="ChooseOrDropAudioFiles" xml:space="preserve"><value>Elige o arrastra archivos de audio.</value></data>
+  <data name="ClearTranscriptionModelSelection" xml:space="preserve"><value>Quitar la selección del modelo de transcripción</value></data>
+  <data name="CompletedTranscriptions" xml:space="preserve"><value>Completadas</value></data>
+  <data name="CopyTranscript" xml:space="preserve"><value>Copiar transcripción</value></data>
+  <data name="DeleteTranscriptionFailed" xml:space="preserve"><value>No se pudo eliminar la transcripción.</value></data>
+  <data name="LoadTranscriptionsFailed" xml:space="preserve"><value>No se pudieron cargar las transcripciones guardadas.</value></data>
+  <data name="MoreActions" xml:space="preserve"><value>Más acciones</value></data>
+  <data name="NoSpeechDetected" xml:space="preserve"><value>No se detectó voz.</value></data>
+  <data name="OpenTranscriptionFilesFailed" xml:space="preserve"><value>No se pudieron abrir los archivos seleccionados.</value></data>
+  <data name="RemoveTranscriptionFile" xml:space="preserve"><value>Quitar {0}</value></data>
+  <data name="SaveTranscriptCopyFailed" xml:space="preserve"><value>No se pudo guardar una copia de la transcripción.</value></data>
+  <data name="SaveTranscriptionFailed" xml:space="preserve"><value>No se pudo guardar la transcripción en la biblioteca.</value></data>
+  <data name="SearchTranscriptionModels" xml:space="preserve"><value>Buscar modelos de transcripción…</value></data>
+  <data name="SearchTranscriptions" xml:space="preserve"><value>Buscar transcripciones…</value></data>
+  <data name="SelectTranscriptionModel" xml:space="preserve"><value>Seleccionar modelo de transcripción</value></data>
+  <data name="StopTranscription" xml:space="preserve"><value>Detener transcripción</value></data>
+  <data name="TranscribingAudio" xml:space="preserve"><value>Transcribiendo audio…</value></data>
+  <data name="TranscriptionFailed" xml:space="preserve"><value>No se pudo transcribir el audio.</value></data>
+  <data name="TranscriptionFileTooLarge" xml:space="preserve"><value>Este archivo de audio supera el límite de carga.</value></data>
+  <data name="TranscriptionPrompt" xml:space="preserve"><value>Instrucciones de transcripción</value></data>
+  <data name="TranscriptionRealtime" xml:space="preserve"><value>Tiempo real</value></data>
+  <data name="TranscriptionSegment" xml:space="preserve"><value>Segmento</value></data>
+  <data name="TranscriptionSegments" xml:space="preserve"><value>Segmentos</value></data>
+  <data name="TranscriptionSegmentTimestamps" xml:space="preserve"><value>Marcas de tiempo por segmento</value></data>
+  <data name="TranscriptionSettings" xml:space="preserve"><value>Configuración de transcripción</value></data>
+  <data name="TranscriptionTemperature" xml:space="preserve"><value>Temperatura</value></data>
+  <data name="TranscriptionTimestampGranularity" xml:space="preserve"><value>Granularidad de las marcas de tiempo</value></data>
+  <data name="TranscriptionWord" xml:space="preserve"><value>Palabra</value></data>
+  <data name="TranscriptionWordTimestamps" xml:space="preserve"><value>Marcas de tiempo por palabra</value></data>
 </root>

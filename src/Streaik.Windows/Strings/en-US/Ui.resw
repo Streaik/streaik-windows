@@ -1762,4 +1762,34 @@
   <data name="RemoveSpeaker" xml:space="preserve">
     <value>Remove speaker</value>
   </data>
+  <data name="ChooseAnAudioFile" xml:space="preserve"><value>Choose a supported, nonempty audio file.</value></data>
+  <data name="ChooseOrDropAudioFiles" xml:space="preserve"><value>Choose or drop audio files.</value></data>
+  <data name="ClearTranscriptionModelSelection" xml:space="preserve"><value>Clear transcription model selection</value></data>
+  <data name="CompletedTranscriptions" xml:space="preserve"><value>Completed</value></data>
+  <data name="CopyTranscript" xml:space="preserve"><value>Copy transcript</value></data>
+  <data name="DeleteTranscriptionFailed" xml:space="preserve"><value>Could not delete the transcript.</value></data>
+  <data name="LoadTranscriptionsFailed" xml:space="preserve"><value>Could not load saved transcriptions.</value></data>
+  <data name="MoreActions" xml:space="preserve"><value>More actions</value></data>
+  <data name="NoSpeechDetected" xml:space="preserve"><value>No speech detected.</value></data>
+  <data name="OpenTranscriptionFilesFailed" xml:space="preserve"><value>Could not open the selected files.</value></data>
+  <data name="RemoveTranscriptionFile" xml:space="preserve"><value>Remove {0}</value></data>
+  <data name="SaveTranscriptCopyFailed" xml:space="preserve"><value>Could not save a copy of the transcript.</value></data>
+  <data name="SaveTranscriptionFailed" xml:space="preserve"><value>Could not save the transcript to the library.</value></data>
+  <data name="SearchTranscriptionModels" xml:space="preserve"><value>Search transcription models…</value></data>
+  <data name="SearchTranscriptions" xml:space="preserve"><value>Search transcriptions…</value></data>
+  <data name="SelectTranscriptionModel" xml:space="preserve"><value>Select transcription model</value></data>
+  <data name="StopTranscription" xml:space="preserve"><value>Stop transcription</value></data>
+  <data name="TranscribingAudio" xml:space="preserve"><value>Transcribing audio…</value></data>
+  <data name="TranscriptionFailed" xml:space="preserve"><value>Could not transcribe the audio.</value></data>
+  <data name="TranscriptionFileTooLarge" xml:space="preserve"><value>This audio file exceeds the upload limit.</value></data>
+  <data name="TranscriptionPrompt" xml:space="preserve"><value>Transcription prompt</value></data>
+  <data name="TranscriptionRealtime" xml:space="preserve"><value>Real-time</value></data>
+  <data name="TranscriptionSegment" xml:space="preserve"><value>Segment</value></data>
+  <data name="TranscriptionSegments" xml:space="preserve"><value>Segments</value></data>
+  <data name="TranscriptionSegmentTimestamps" xml:space="preserve"><value>Segment timestamps</value></data>
+  <data name="TranscriptionSettings" xml:space="preserve"><value>Transcription settings</value></data>
+  <data name="TranscriptionTemperature" xml:space="preserve"><value>Temperature</value></data>
+  <data name="TranscriptionTimestampGranularity" xml:space="preserve"><value>Timestamp granularity</value></data>
+  <data name="TranscriptionWord" xml:space="preserve"><value>Word</value></data>
+  <data name="TranscriptionWordTimestamps" xml:space="preserve"><value>Word timestamps</value></data>
 </root>

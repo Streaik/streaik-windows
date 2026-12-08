@@ -1,0 +1,167 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Streaik.Client;
+
+internal static class TranscriptionChecks
+{
+    private static readonly CatalogItem Whisper = Model("openai/whisper-1");
+    private static readonly CatalogItem Gpt = Model("openai/gpt-4o-mini-transcribe");
+    private static readonly CatalogItem Diarized = Model("openai/gpt-4o-transcribe-diarize");
+    private static readonly CatalogItem Deepgram = Model("deepgram/nova-3");
+    private static readonly byte[] Audio = [1, 2, 3];
+
+    public static async Task RunAsync(CancellationToken token)
+    {
+        var native = new TranscriptionSettings { Route = TranscriptionRoute.AudioTranscriptions, Model = Whisper.Id,
+            OpenAI = new() { Language = " nl ", Prompt = " Names ", Temperature = .35, Timestamps = ["word", "segment", "word", "ignored"] } };
+        var batch = native with { Route = TranscriptionRoute.ApiTranscriptions };
+        var stream = native with { Route = TranscriptionRoute.ApiStream };
+        Check(native.Route.SupportsFile(Whisper) && batch.Route.SupportsFile(Diarized) && stream.Route.SupportsFile(Gpt) && stream.Route.SupportsFile(Deepgram)
+            && !stream.Route.SupportsFile(Whisper) && !stream.Route.SupportsFile(Diarized)
+            && !batch.Route.SupportsFile(Model("openai/gpt-live-transcribe")) && !batch.Route.SupportsFile(Model("google/gemini-3.5-transcribe-live")), "model eligibility by route");
+
+        ApiAccess? auth = null;
+        var endpoint = native.Route.Path();
+        var responseType = "application/json";
+        var responseBody = """
+            {"text":"Hello.","language":"nl","duration":1.75,"segments":[{"text":"Hello.","start":0,"end":1.75,"speaker":"a"}],"words":[{"word":"Hello.","start":0,"end":1.75}]}
+            """;
+        var fields = new List<(string Name, string Value)>();
+        var accept = "";
+        var sent = default(JsonElement);
+        var calls = 0;
+        using var http = new HttpClient(new Handler(async (request, ct) =>
+        {
+            calls++;
+            Check(request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/gateway/" + endpoint && request.Headers.CacheControl?.NoStore == true, "request target and no-store");
+            accept = request.Headers.Accept.ToString();
+            fields.Clear();
+            if (request.Content is MultipartFormDataContent multipart)
+            {
+                foreach (var field in multipart)
+                {
+                    var header = field.Headers.ContentDisposition!;
+                    if (header.Name == "file")
+                    {
+                        Check(header.FileName?.Trim('"') == "interview.WAV" && field.Headers.ContentType?.MediaType == "audio/wav"
+                            && (await field.ReadAsByteArrayAsync(ct)).SequenceEqual(Audio), "native file metadata and bytes");
+                    }
+                    else fields.Add((header.Name!.Trim('"'), await field.ReadAsStringAsync(ct)));
+                }
+            }
+            else
+            {
+                using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+                sent = document.RootElement.Clone();
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(responseBody, Encoding.UTF8, responseType) };
+        }));
+        var api = new StreaikApi(http, new("https://gateway.example.test/gateway/"), (_, access, _) => { auth = access; return ValueTask.CompletedTask; });
+        var transcript = await api.TranscribeAsync(Whisper, "interview.WAV", Audio, native, token);
+        Check(auth is { Operation: ApiOperation.Transcription, Provider: "openai" } && auth.Item == Whisper, "selected provider authentication");
+        Check(accept == "application/json" && fields.SequenceEqual(new (string, string)[] { ("model", Whisper.Id), ("language", "nl"), ("prompt", "Names"),
+            ("temperature", "0.35"), ("response_format", "verbose_json"), ("timestamp_granularities[]", "word"), ("timestamp_granularities[]", "segment") }), "native multipart names, values and repeated timestamps");
+        Check(transcript is { Text: "Hello.", Language: "nl", DurationInSeconds: 1.75, Segments: [{ Speaker: "a", StartSecond: 0, EndSecond: 1.75 }] }
+            && transcript.Words?.GetArrayLength() == 1, "native verbose JSON");
+
+        foreach (var (format, type, expectedAccept, reply) in new (string, string, string, string)[]
+        {
+            ("text", "text/plain", "text/plain", "Hello."),
+            ("srt", "application/octet-stream", "text/plain", "1\r\n00:00:00,500 --> 00:00:01,750\r\nHello.\r\n\r\n"),
+            ("vtt", "text/vtt", "text/vtt", "WEBVTT\n\n00:00.500 --> 00:01.750 align:start\nHello.\n\n")
+        })
+        {
+            responseType = type;
+            responseBody = reply;
+            var result = await api.TranscribeAsync(Whisper, "interview.WAV", Audio, native with { OpenAI = native.OpenAI with { ResponseFormat = format } }, token);
+            Check(accept == expectedAccept && fields.Contains(("response_format", format)) && fields.All(field => field.Name != "timestamp_granularities[]"), "requested native text/subtitle formats");
+            Check(result.Text == "Hello." && (format == "text" ? result.Segments.Length == 0
+                : result.Segments is [{ StartSecond: .5, EndSecond: 1.75 }] && result.SubtitleFormat == format && result.SubtitleText == reply), "native text/subtitle response and lossless export");
+        }
+
+        endpoint = batch.Route.Path();
+        responseType = "application/json";
+        responseBody = """{"text":"Done","durationInSeconds":3,"segments":[{"text":"Done","startSecond":1,"endSecond":3,"speaker":"unsupported"}],"providerMetadata":{"openai":{"segments":[{"text":"Done","start":1,"end":3,"speaker":"A"}]}}}""";
+        transcript = await api.TranscribeAsync(Whisper, "interview.WAV", Audio, batch, token);
+        var options = sent.GetProperty("providerOptions").GetProperty("openai");
+        Check(accept == "application/json" && sent.GetProperty("audio").ValueEquals("AQID") && sent.GetProperty("mediaType").ValueEquals("audio/wav")
+            && !sent.TryGetProperty("inputAudioFormat", out _) && !sent.TryGetProperty("language", out _)
+            && options.GetProperty("language").ValueEquals("nl") && options.GetProperty("timestamp_granularities[]").ValueEquals("word")
+            && !options.TryGetProperty("response_format", out _), "Vercel batch shape and single timestamp value");
+        Check(transcript is { Text: "Done", DurationInSeconds: 3, Segments: [{ Speaker: "A", StartSecond: 1, EndSecond: 3 }] }, "Vercel diarization metadata");
+        await api.TranscribeAsync(Diarized, "interview.WAV", Audio, batch, token);
+        options = sent.GetProperty("providerOptions").GetProperty("openai");
+        Check(options.GetProperty("chunking_strategy").ValueEquals("auto") && !options.TryGetProperty("prompt", out _) && !options.TryGetProperty("temperature", out _), "diarized model only receives supported fields");
+        await api.TranscribeAsync(Deepgram, "interview.WAV", Audio, batch, token);
+        Check(auth?.Provider == "deepgram" && !sent.TryGetProperty("providerOptions", out _), "OpenAI options do not leak to other providers");
+
+        endpoint = stream.Route.Path();
+        responseType = "text/event-stream";
+        responseBody = ": heartbeat\r\n\r\ndata: {\"type\":\"transcript-delta\",\r\ndata: \"delta\":\"One\"}\r\n\r\n"
+            + "data: {\"type\":\"transcript-delta\",\"delta\":\" two\"}\n\nevent: finish\ndata: {\"text\":\"One two.\"}\n\n";
+        var previews = new List<string>();
+        transcript = await api.TranscribeAsync(Gpt, "interview.WAV", Audio, stream, token, new InlineProgress(previews.Add));
+        Check(accept == "text/event-stream" && sent.GetProperty("inputAudioFormat").GetProperty("type").ValueEquals("audio/wav") && !sent.TryGetProperty("mediaType", out _)
+            && !sent.GetProperty("providerOptions").GetProperty("openai").TryGetProperty("timestamp_granularities[]", out _), "Vercel file SSE request");
+        Check(previews.SequenceEqual(["One", "One two"]) && transcript.Text == "One two.", "Vercel SSE preview and authoritative final");
+        using (var cancel = CancellationTokenSource.CreateLinkedTokenSource(token))
+        {
+            try
+            {
+                await api.TranscribeAsync(Gpt, "interview.WAV", Audio, stream, cancel.Token, new InlineProgress(_ => cancel.Cancel()));
+                throw new InvalidOperationException("Transcription: canceled stream returned a result.");
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        }
+        responseBody = "data: {\"type\":\"transcript-delta\",\"delta\":\"partial only\"}\n\ndata: [DONE]\n\n";
+        await Fails(() => api.TranscribeAsync(Gpt, "interview.WAV", Audio, stream, token), "stream without terminal result");
+        responseBody = "event: error\ndata: {}\n\n";
+        await Fails(() => api.TranscribeAsync(Gpt, "interview.WAV", Audio, stream, token), "stream error frame");
+        endpoint = native.Route.Path();
+        responseBody = "data: {\"type\":\"transcript.text.delta\",\"delta\":\"native\"}\n\ndata: {\"type\":\"transcript.text.done\",\"text\":\"native\"}\n\n";
+        Check((await api.TranscribeAsync(Gpt, "interview.WAV", Audio, native, token)).Text == "native", "OpenAI-compatible SSE result");
+        var previous = calls;
+        await Fails(() => api.TranscribeAsync(Whisper, "interview.WAV", Audio, stream, token), "ineligible model");
+        await Fails(() => api.TranscribeAsync(Gpt, "interview.txt", Audio, stream, token), "invalid extension");
+        await Fails(() => api.TranscribeAsync(Gpt, "interview.WAV", new byte[stream.Route.UploadLimit() + 1], stream, token), "upload limit");
+        Check(calls == previous, "validation occurs before any request");
+
+        var folder = Path.Combine(Path.GetTempPath(), "streaik-transcription-checks-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var state = new LocalState(folder);
+            state.SaveTranscriptionSettings("first", native);
+            var loaded = state.ReadTranscriptionSettings("first");
+            Check(loaded.Route == native.Route && loaded.Model == Whisper.Id && loaded.OpenAI.Language == "nl"
+                && loaded.OpenAI.Timestamps.SequenceEqual(["word", "segment"]) && state.ReadTranscriptionSettings("second").Model is null, "profile-scoped preferences");
+            var id = Guid.NewGuid();
+            var library = state.TranscriptionLibrary("first");
+            await library.SaveAsync(new(id, Gpt.Id, "interview.WAV", DateTimeOffset.UtcNow, transcript), token);
+            Check((await state.TranscriptionLibrary("first").ListAsync(token)).Single() is { Transcript.Text: "One two." } item && item.Id == id
+                && (await state.TranscriptionLibrary("second").ListAsync(token)).Count == 0, "transcript-only profile library");
+            library.Delete(id);
+            Check((await library.ListAsync(token)).Count == 0, "delete persisted transcript");
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+    }
+
+    private static CatalogItem Model(string id) => new(id, id, null, [id.Split('/')[0]], "transcription");
+    private static void Check(bool condition, string what) { if (!condition) throw new InvalidOperationException($"Transcription: {what}."); }
+    private static async Task Fails(Func<Task> call, string what)
+    {
+        try { await call(); }
+        catch (ClientFailure) { return; }
+        throw new InvalidOperationException($"Transcription: should reject {what}.");
+    }
+
+    private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => send(request, token);
+    }
+
+    private sealed class InlineProgress(Action<string> report) : IProgress<string>
+    {
+        public void Report(string value) => report(value);
+    }
+}

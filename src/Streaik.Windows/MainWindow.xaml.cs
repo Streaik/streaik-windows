@@ -58,6 +58,7 @@ public sealed partial class MainWindow : Window
         _edition = new(directory, _preferences);
         LoadImagePreferences();
         ResetSpeechForProfile();
+        ResetTranscriptionsForProfile();
         LoadAgentCatalog();
         LoadAgentChoices();
         ApplyTheme();
@@ -71,6 +72,7 @@ public sealed partial class MainWindow : Window
         {
             _closed = true;
             LeaveSpeechPage();
+            LeaveTranscriptionsPage();
             _messageTimeTimer.Stop();
             _lifetime.Cancel();
             _leaveMcpPage?.Invoke();
@@ -96,6 +98,7 @@ public sealed partial class MainWindow : Window
         _refreshImagePage?.Invoke();
         _refreshVideoPage?.Invoke();
         _refreshSpeechPage?.Invoke();
+        _refreshTranscriptionPage?.Invoke();
         CancelAppAgentRequests();
         _agentCatalogReady = false;
         ClearChatAgentDetails();
@@ -157,6 +160,7 @@ public sealed partial class MainWindow : Window
                     ResetConversation();
                     ResetImagesForProfile();
                     ResetSpeechForProfile();
+                    ResetTranscriptionsForProfile();
                 }
                 SyncVideoSession();
                 LoadChatAgentDetails();
@@ -278,7 +282,7 @@ public sealed partial class MainWindow : Window
             if (_edition.Gateway is not null && (ActiveChatRoute?.Target == ChatTarget.Gateway || _agentMode && ActiveChatRoute?.Target != ChatTarget.Direct))
                 AddDecisions();
         }
-        else if (_page is "images" or "speech")
+        else if (_page is "images" or "speech" or "transcriptions")
         {
             if (!_edition.OffersGateway) return null;
             menu.IsEnabled = CanChangeConnection;
@@ -294,13 +298,7 @@ public sealed partial class MainWindow : Window
 #else
             AddMediaRoutes(menu, _edition.SelectedRoute(ChatTarget.Gateway));
 #endif
-            if (_edition.Gateway is not null) AddDecisions();
-        }
-        else if (_page == "transcriptions")
-        {
-            if (!_edition.OffersGateway) return null;
-            foreach (var path in new[] { "/api/transcriptions", "/v1/audio/transcriptions", "/api/transcriptions/stream" })
-                menu.Items.Add(new MenuFlyoutItem { Text = path + " (not available yet)", IsEnabled = false });
+            if (_page != "transcriptions" && _edition.Gateway is not null) AddDecisions();
         }
         else return null;
         return menu.Items.Count > 0 ? menu : null;
@@ -310,6 +308,9 @@ public sealed partial class MainWindow : Window
             if (_page == "speech")
                 foreach (var route in Enum.GetValues<SpeechRoute>())
                     AddMediaRoute(route.Path(), "Speech route", route == _speechSettings.Route, () => SelectSpeechRoute(route));
+            else if (_page == "transcriptions")
+                foreach (var route in Enum.GetValues<TranscriptionRoute>())
+                    AddMediaRoute(route.Path(), "Transcription route", route == _transcriptionSettings.Route, () => SelectTranscriptionRoute(route));
             else
                 foreach (var route in Enum.GetValues<ImageRoute>())
                     AddMediaRoute(route.Path(), "Image route", route == _imagePreferences.Route, () => SelectImageRoute(route));
@@ -410,7 +411,7 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    private bool CanChangeConnection => !_connecting && _turn is null && !_generating && _speechRun is null;
+    private bool CanChangeConnection => !_connecting && _turn is null && !_generating && _speechRun is null && _transcriptionRun is null && !_pickingTranscriptionFiles;
 
     private void SelectRoute(ChatTarget target, ChatProtocol route)
     {
@@ -433,6 +434,7 @@ public sealed partial class MainWindow : Window
     private void ShowPage(string page)
     {
         if (_page == "speech") LeaveSpeechPage();
+        if (_page == "transcriptions") LeaveTranscriptionsPage();
         if (page != _page)
         {
             if (_page == "images") _imageRun?.Cancel();

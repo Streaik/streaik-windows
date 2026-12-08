@@ -220,6 +220,7 @@ ModelPickerChecks.Run();
 await ImageChecks.RunAsync(token);
 await VideoChecks.RunAsync(token);
 await SpeechChecks.RunAsync(token);
+await TranscriptionChecks.RunAsync(token);
 AgentLaunchChecks.Run();
 AgentProviderOptionsChecks.Run();
 await AgentImportChecks.RunAsync(token);

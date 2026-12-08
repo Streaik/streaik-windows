@@ -1,0 +1,98 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Streaik.Client;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow
+{
+    private async Task ShowTranscriptionSettingsAsync()
+    {
+        if (!CanShowSettings || !CanEditTranscriptions || TranscriptionChoice() is not { } model || ChatDecisions.QualifiedProvider(model.Id) != "openai") return;
+        var version = _transcriptionsPageVersion;
+        var route = _transcriptionSettings.Route;
+        var native = route == TranscriptionRoute.AudioTranscriptions;
+        var whisper = model.Id == "openai/whisper-1";
+        var diarized = OpenAITranscriptionSettings.IsDiarized(model.Id);
+        var draft = _transcriptionSettings.OpenAI;
+        var host = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+        var body = new Grid { RowSpacing = 8 };
+        body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        body.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        Place(body, host, 0);
+        var reset = new Button().Localize(ContentControl.ContentProperty, "RestoreDefaults");
+        Place(body, reset, 1);
+        reset.Click += (_, _) => { draft = new(); Build(); };
+        Build();
+
+        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), body, 540, 445, dialog =>
+        {
+            dialog.PrimaryButtonText = L.Text("Save");
+            dialog.CloseButtonText = L.Text("Cancel");
+            dialog.PrimaryButtonClick += (_, args) =>
+            {
+                if (!CurrentTranscriptionsPage(version) || !CanEditTranscriptions || _transcriptionSettings.Route != route || TranscriptionChoice()?.Id != model.Id)
+                { args.Cancel = true; return; }
+                _transcriptionSettings = _transcriptionSettings with { OpenAI = draft };
+                _transcriptionError = null;
+                SaveTranscriptionSettings();
+                _refreshTranscriptionPage?.Invoke();
+            };
+        });
+
+        void Build()
+        {
+            var form = new StackPanel { Spacing = 10 };
+            var language = new TextBox { Text = draft.Language ?? "", MaxLength = 35 }.Localize(TextBox.HeaderProperty, "Language");
+            language.TextChanged += (_, _) => draft = draft with { Language = Optional(language.Text) };
+            form.Children.Add(language);
+            if (!diarized)
+            {
+                var prompt = new TextBox { Text = draft.Prompt ?? "", MaxLength = 1000 }.Localize(TextBox.HeaderProperty, "TranscriptionPrompt");
+                prompt.TextChanged += (_, _) => draft = draft with { Prompt = Optional(prompt.Text) };
+                var temperature = new NumberBox { Value = draft.Temperature ?? double.NaN, Minimum = 0, Maximum = 1, SmallChange = 0.01, LargeChange = 0.1 }
+                    .Localize(NumberBox.HeaderProperty, "TranscriptionTemperature");
+                temperature.ValueChanged += (_, args) => draft = draft with { Temperature = double.IsNaN(args.NewValue) ? null : args.NewValue };
+                form.Children.Add(prompt);
+                form.Children.Add(temperature);
+            }
+
+            var timestamps = new StackPanel { Spacing = 4 };
+            if (native)
+            {
+                var formats = OpenAITranscriptionSettings.Formats(model.Id);
+                var format = new ComboBox { ItemsSource = new[] { $"{L.Text("Default")} ({formats[0]})" }.Concat(formats).ToArray(),
+                    SelectedIndex = Array.IndexOf(formats, draft.ResponseFormat) + 1 }.Localize(ComboBox.HeaderProperty, "ResponseFormat");
+                format.SelectionChanged += (_, _) =>
+                {
+                    draft = draft with { ResponseFormat = format.SelectedIndex > 0 ? formats[format.SelectedIndex - 1] : null };
+                    UpdateTimestamps();
+                };
+                form.Children.Add(format);
+                if (whisper)
+                    foreach (var (value, key) in new[] { ("segment", "TranscriptionSegmentTimestamps"), ("word", "TranscriptionWordTimestamps") })
+                    {
+                        var toggle = new ToggleSwitch { IsOn = draft.Timestamps.Contains(value) }.Localize(ToggleSwitch.HeaderProperty, key);
+                        toggle.Toggled += (_, _) => draft = draft with { Timestamps = toggle.IsOn ? [.. draft.Timestamps, value] : draft.Timestamps.Where(item => item != value).ToArray() };
+                        timestamps.Children.Add(toggle);
+                    }
+            }
+            else if (whisper && route == TranscriptionRoute.ApiTranscriptions)
+            {
+                var choices = new[] { "segment", "word" };
+                var granularity = new ComboBox { ItemsSource = new[] { $"{L.Text("Default")} (segment)", L.Text("TranscriptionSegment"), L.Text("TranscriptionWord") },
+                    SelectedIndex = Array.IndexOf(choices, draft.Timestamps.FirstOrDefault()) + 1 }.Localize(ComboBox.HeaderProperty, "TranscriptionTimestampGranularity");
+                granularity.SelectionChanged += (_, _) => draft = draft with { Timestamps = granularity.SelectedIndex > 0 ? [choices[granularity.SelectedIndex - 1]] : [] };
+                timestamps.Children.Add(granularity);
+            }
+            form.Children.Add(timestamps);
+            UpdateTimestamps();
+            host.Content = TopSections(L.Text("TranscriptionSettings"), [(native ? L.Text("General") : "OpenAI", form)]);
+
+            void UpdateTimestamps() => timestamps.Visibility = timestamps.Children.Count > 0 && (!native || draft.FormatFor(model.Id) == "verbose_json")
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        static string? Optional(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+}

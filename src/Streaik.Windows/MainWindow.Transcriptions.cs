@@ -1,0 +1,389 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Streaik.Client;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
+using Windows.Storage.Pickers;
+using Icon = FluentIcons.Common.Icon;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow
+{
+    private TranscriptionSettings _transcriptionSettings = new();
+    private readonly List<StorageFile> _transcriptionFiles = [];
+    private readonly List<CompletedTranscription> _transcriptions = [];
+    private TranscriptionLibrary? _transcriptionLibrary;
+    private CancellationTokenSource? _transcriptionRun;
+    private bool _loadingTranscriptions, _pickingTranscriptionFiles;
+    private int _transcriptionsPageVersion;
+    private string? _transcriptionError, _transcriptionPreview;
+    private Action? _refreshTranscriptionPage, _renderTranscriptionFiles, _renderTranscriptions;
+
+    private IEnumerable<CatalogItem> TranscriptionModels => _models.Where(model => _transcriptionSettings.Route.SupportsFile(model));
+    private bool CanEditTranscriptions => !_closed && _page == "transcriptions" && !_connecting && _transcriptionRun is null && !_pickingTranscriptionFiles;
+    private bool CurrentTranscriptionsPage(int version) => !_closed && _page == "transcriptions" && _transcriptionsPageVersion == version;
+
+    private CatalogItem? TranscriptionChoice()
+    {
+        var selection = _transcriptionSettings.Model;
+        return selection is not null ? TranscriptionModels.FirstOrDefault(model => model.Id == selection)
+            : ProviderFilters.VisibleChoices(ModelProviderType.Transcription, TranscriptionModels, []).FirstOrDefault();
+    }
+
+    private void ResetTranscriptionsForProfile()
+    {
+        _transcriptionSettings = new();
+        _transcriptionFiles.Clear();
+        _transcriptions.Clear();
+        _transcriptionLibrary = null;
+        _transcriptionError = null;
+        _loadingTranscriptions = false;
+        if (_edition.Profile is not { } profile) return;
+        try { _transcriptionSettings = _state.ReadTranscriptionSettings(profile); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _transcriptionError = L.Text("ReadLocalSettingsFailed"); }
+    }
+
+    private void SaveTranscriptionSettings()
+    {
+        if (_edition.Profile is not { } profile) return;
+        try { _state.SaveTranscriptionSettings(profile, _transcriptionSettings); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _transcriptionError = L.Text("SaveLocalSettingsFailed"); }
+    }
+
+    private void SelectTranscriptionRoute(TranscriptionRoute route)
+    {
+        if (!CanEditTranscriptions || !CanChangeConnection || _edition.Gateway is null || route == _transcriptionSettings.Route) return;
+        _transcriptionError = null;
+        _transcriptionSettings = _transcriptionSettings with { Route = route };
+        SaveTranscriptionSettings();
+        _refreshTranscriptionPage?.Invoke();
+    }
+
+    private void LeaveTranscriptionsPage()
+    {
+        _transcriptionsPageVersion++;
+        _transcriptionRun?.Cancel();
+        _pickingTranscriptionFiles = false;
+        _transcriptionPreview = null;
+        _refreshTranscriptionPage = _renderTranscriptionFiles = _renderTranscriptions = null;
+    }
+
+    private Grid BuildTranscriptionsPage(TextBlock heading)
+    {
+        var page = new Grid();
+        page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        var version = _transcriptionsPageVersion;
+        var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        var picker = new DropDownButton { MaxWidth = 310, Content = modelCaption }.Localize(AutomationProperties.NameProperty, "SelectTranscriptionModel");
+        var clear = IconButton(L.Ref("ClearTranscriptionModelSelection"), Icon.Dismiss);
+        var pickerBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 8, 12, 8), Spacing = 4 };
+        pickerBar.Children.Add(picker);
+        pickerBar.Children.Add(clear);
+        Place(page, pickerBar, 0);
+
+        var panel = new StackPanel { Padding = new(22, 16, 22, 20), Spacing = 12 };
+        panel.Children.Add(heading);
+        var dropZone = new StackPanel { Spacing = 6 };
+        var hint = Caption("").Localize(TextBlock.TextProperty, "ChooseOrDropAudioFiles");
+        var files = new StackPanel { Spacing = 4 };
+        var removeButtons = new List<Button>();
+        dropZone.Children.Add(hint);
+        dropZone.Children.Add(files);
+        var composer = TranscriptionCard(dropZone);
+        composer.MinHeight = 70;
+        composer.AllowDrop = true;
+        panel.Children.Add(composer);
+        composer.DragOver += (_, args) =>
+        {
+            if (!args.DataView.Contains(StandardDataFormats.StorageItems)) return;
+            args.AcceptedOperation = CanEditTranscriptions ? DataPackageOperation.Copy : DataPackageOperation.None;
+            args.Handled = true;
+        };
+        composer.Drop += async (_, args) =>
+        {
+            if (!CanEditTranscriptions || !args.DataView.Contains(StandardDataFormats.StorageItems)) return;
+            args.Handled = true;
+            var defer = args.GetDeferral();
+            try { await StageTranscriptionFilesAsync(async () => await args.DataView.GetStorageItemsAsync(), version); }
+            finally { defer.Complete(); }
+        };
+
+        var toolbar = new Grid();
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var add = IconButton(L.Ref("AddAttachments"), Icon.Add, async (_, _) => await StageTranscriptionFilesAsync(async () =>
+        {
+            var dialog = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.MusicLibrary };
+            WinRT.Interop.InitializeWithWindow.Initialize(dialog, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            foreach (var extension in TranscriptionAudioFiles.Extensions) dialog.FileTypeFilter.Add(extension);
+            return (await dialog.PickMultipleFilesAsync()).Cast<IStorageItem>().ToArray();
+        }, version));
+        var settings = IconButton(L.Ref("TranscriptionSettings"), Icon.Settings, async (_, _) => await ShowTranscriptionSettingsAsync());
+        left.Children.Add(add);
+        left.Children.Add(settings);
+        toolbar.Children.Add(left);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
+        var dictate = IconButton(L.Ref("Dictate"), Icon.Mic);
+        var realtime = IconButton(L.Ref("TranscriptionRealtime"), Icon.Timer);
+        dictate.IsEnabled = realtime.IsEnabled = false;
+        var send = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await RunTranscriptionAsync());
+        send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        var stop = IconButton(L.Ref("StopTranscription"), Icon.Stop);
+        right.Children.Add(dictate);
+        right.Children.Add(realtime);
+        right.Children.Add(send);
+        right.Children.Add(stop);
+        toolbar.Children.Add(right);
+        panel.Children.Add(toolbar);
+
+        var busy = new ProgressRing { Width = 22, Height = 22, HorizontalAlignment = HorizontalAlignment.Left }
+            .Localize(AutomationProperties.NameProperty, "TranscribingAudio");
+        panel.Children.Add(busy);
+        var error = new InfoBar { IsClosable = true, Severity = InfoBarSeverity.Error };
+        error.Closed += (_, args) => { if (args.Reason == InfoBarCloseReason.CloseButton) _transcriptionError = null; };
+        panel.Children.Add(error);
+        var preview = BodyText("");
+        preview.IsTextSelectionEnabled = true;
+        panel.Children.Add(preview);
+
+        var completed = new StackPanel { Spacing = 10 };
+        var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "SearchTranscriptions")
+            .Localize(AutomationProperties.NameProperty, "SearchTranscriptions");
+        var cards = new Grid { RowSpacing = 10, ColumnSpacing = 10 };
+        completed.Children.Add(search);
+        completed.Children.Add(cards);
+        var tabs = SectionNavigation(L.Text("Transcriptions"));
+        AddSection(tabs, L.Text("CompletedTranscriptions"), completed);
+        AddSection(tabs, L.Text("TranscriptionRealtime"), new Grid());
+        panel.Children.Add(tabs);
+        panel.Children.Add(SectionContent(tabs));
+        Place(page, CenterColumn(new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch }, 940), 1);
+
+        var columns = 1;
+        completed.SizeChanged += (_, args) =>
+        {
+            var count = args.NewSize.Width >= 620 ? 2 : 1;
+            if (count != columns) { columns = count; ArrangeCards(); }
+        };
+        search.TextChanged += (_, _) => RenderCards();
+        stop.Click += (_, _) => { _transcriptionRun?.Cancel(); Update(); };
+        picker.Flyout = ChatPicker(L.Text("SearchTranscriptionModels"), () => TranscriptionModels, () => false,
+            () => TranscriptionChoice() is { } choice ? [choice.Id] : [], (_, added, _) =>
+            {
+                if (added.FirstOrDefault() is { } id) SelectModel(id);
+            }, ModelProviderType.Transcription);
+        clear.Click += (_, _) => { picker.Flyout.Hide(); SelectModel(""); picker.Focus(FocusState.Programmatic); };
+
+        _refreshTranscriptionPage = Update;
+        _renderTranscriptionFiles = RenderFiles;
+        _renderTranscriptions = RenderCards;
+        RenderFiles();
+        RenderCards();
+        if (_transcriptionLibrary is null && _edition.Profile is { } profile)
+        {
+            _transcriptionLibrary = _state.TranscriptionLibrary(profile);
+            _ = LoadTranscriptionsAsync(_transcriptionLibrary);
+        }
+        Update();
+        return page;
+
+        void SelectModel(string id)
+        {
+            if (!CanChangeConnection || !CanEditTranscriptions) return;
+            _transcriptionError = null;
+            _transcriptionSettings = _transcriptionSettings with { Model = id };
+            SaveTranscriptionSettings();
+            Update();
+        }
+
+        void Update()
+        {
+            var choice = TranscriptionChoice();
+            var available = _edition.Gateway is not null;
+            var running = _transcriptionRun is not null;
+            modelCaption.Text = choice is null ? L.Text("SelectTranscriptionModel") : ModelPickerPresentation.Label(choice);
+            ToolTipService.SetToolTip(picker, $"{modelCaption.Text}\n/{_transcriptionSettings.Route.Path()}");
+            picker.IsEnabled = CanChangeConnection && CanEditTranscriptions && available && TranscriptionModels.Any();
+            clear.IsEnabled = picker.IsEnabled;
+            clear.Visibility = choice is null ? Visibility.Collapsed : Visibility.Visible;
+            add.IsEnabled = CanEditTranscriptions;
+            foreach (var button in removeButtons) button.IsEnabled = CanEditTranscriptions;
+            settings.IsEnabled = CanEditTranscriptions && choice?.Id.StartsWith("openai/", StringComparison.Ordinal) == true;
+            send.IsEnabled = CanChangeConnection && CanEditTranscriptions && available && choice is not null && !_loadingTranscriptions
+                && _transcriptionLibrary is not null && _transcriptionFiles.Count > 0;
+            send.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
+            stop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+            stop.IsEnabled = _transcriptionRun is { IsCancellationRequested: false };
+            busy.IsActive = running || _loadingTranscriptions;
+            busy.Visibility = busy.IsActive ? Visibility.Visible : Visibility.Collapsed;
+            error.Message = _transcriptionError ?? "";
+            error.IsOpen = _transcriptionError is not null;
+            preview.Text = _transcriptionPreview ?? "";
+            preview.Visibility = preview.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void RenderFiles()
+        {
+            files.Children.Clear();
+            removeButtons.Clear();
+            hint.Visibility = _transcriptionFiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            files.Visibility = _transcriptionFiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var file in _transcriptionFiles)
+            {
+                var item = new Grid { ColumnSpacing = 6 };
+                item.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+                item.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                var label = new TextBlock { Text = file.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+                ToolTipService.SetToolTip(label, file.Name);
+                var remove = IconButton(L.Ref("RemoveTranscriptionFile", file.Name), Icon.Dismiss, (_, _) =>
+                {
+                    if (!CanEditTranscriptions) return;
+                    _transcriptionFiles.Remove(file);
+                    _transcriptionError = null;
+                    RenderFiles();
+                });
+                Grid.SetColumn(remove, 1);
+                removeButtons.Add(remove);
+                item.Children.Add(label);
+                item.Children.Add(remove);
+                files.Children.Add(item);
+            }
+            Update();
+        }
+
+        void RenderCards()
+        {
+            cards.Children.Clear();
+            var query = search.Text.Trim();
+            search.Visibility = _transcriptions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var entry in _transcriptions.OrderByDescending(item => item.Timestamp))
+                if (query.Length == 0 || entry.Transcript.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                    || entry.Model.Contains(query, StringComparison.OrdinalIgnoreCase) || entry.SourceName.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                    cards.Children.Add(BuildTranscriptionCard(entry, version));
+            ArrangeCards();
+        }
+
+        void ArrangeCards()
+        {
+            cards.ColumnDefinitions.Clear();
+            cards.RowDefinitions.Clear();
+            for (var i = 0; i < columns; i++) cards.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            for (var i = 0; i < cards.Children.Count; i++)
+            {
+                if (i % columns == 0) cards.RowDefinitions.Add(new() { Height = GridLength.Auto });
+                if (cards.Children[i] is not FrameworkElement card) continue;
+                Grid.SetRow(card, i / columns);
+                Grid.SetColumn(card, i % columns);
+            }
+        }
+    }
+
+    private async Task LoadTranscriptionsAsync(TranscriptionLibrary library)
+    {
+        _loadingTranscriptions = true;
+        bool Current() => !_closed && ReferenceEquals(_transcriptionLibrary, library);
+        try
+        {
+            var entries = await library.ListAsync(_lifetime.Token);
+            if (Current()) _transcriptions.AddRange(entries);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { if (Current()) _transcriptionError = L.Text("LoadTranscriptionsFailed"); }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        finally
+        {
+            if (Current()) { _loadingTranscriptions = false; _renderTranscriptions?.Invoke(); _refreshTranscriptionPage?.Invoke(); }
+        }
+    }
+
+    private async Task StageTranscriptionFilesAsync(Func<Task<IReadOnlyList<IStorageItem>>> pick, int version)
+    {
+        if (!CurrentTranscriptionsPage(version) || !CanEditTranscriptions) return;
+        _pickingTranscriptionFiles = true;
+        _refreshTranscriptionPage?.Invoke();
+        try
+        {
+            var items = await pick();
+            if (!CurrentTranscriptionsPage(version) || _connecting || items.Count == 0) return;
+            _transcriptionError = null;
+            foreach (var item in items)
+            {
+                if (item is not StorageFile file || TranscriptionAudioFiles.MediaType(file.Name, file.ContentType) is null)
+                    _transcriptionError = L.Text("ChooseAnAudioFile");
+                else if (!_transcriptionFiles.Any(current => current.IsEqual(file))) _transcriptionFiles.Add(file);
+            }
+        }
+        catch (Exception) { if (CurrentTranscriptionsPage(version)) _transcriptionError = L.Text("OpenTranscriptionFilesFailed"); }
+        finally
+        {
+            if (CurrentTranscriptionsPage(version)) { _pickingTranscriptionFiles = false; _renderTranscriptionFiles?.Invoke(); }
+        }
+    }
+
+    private async Task RunTranscriptionAsync()
+    {
+        if (!CanEditTranscriptions || !CanChangeConnection || _loadingTranscriptions || _transcriptionLibrary is not { } library
+            || _edition.Gateway is not { } gateway || TranscriptionChoice() is not { } model || _transcriptionFiles.Count == 0) return;
+        var settings = _transcriptionSettings;
+        var version = _transcriptionsPageVersion;
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _transcriptionRun = run;
+        _transcriptionError = _transcriptionPreview = null;
+        _refreshTranscriptionPage?.Invoke();
+        try
+        {
+            foreach (var file in _transcriptionFiles.ToArray())
+            {
+                run.Token.ThrowIfCancellationRequested();
+                _transcriptionPreview = null;
+                _refreshTranscriptionPage?.Invoke();
+                try
+                {
+                    await using var source = await file.OpenStreamForReadAsync();
+                    if (source.Length == 0) throw new ClientFailure(L.Text("ChooseAnAudioFile"));
+                    if (source.Length > settings.Route.UploadLimit()) throw new ClientFailure(L.Text("TranscriptionFileTooLarge"));
+                    var bytes = new byte[(int)source.Length];
+                    await source.ReadExactlyAsync(bytes, run.Token);
+                    var preview = new Progress<string>(text =>
+                    {
+                        if (!CurrentTranscriptionsPage(version) || run.IsCancellationRequested || !_transcriptionFiles.Contains(file)) return;
+                        _transcriptionPreview = text;
+                        _refreshTranscriptionPage?.Invoke();
+                    });
+                    var transcript = await gateway.TranscribeAsync(model, file.Name, bytes, settings, run.Token, preview, file.ContentType);
+                    run.Token.ThrowIfCancellationRequested();
+                    if (!CurrentTranscriptionsPage(version)) return;
+                    var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, file.Name, DateTimeOffset.UtcNow, transcript);
+                    try { await library.SaveAsync(entry, run.Token); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    { if (CurrentTranscriptionsPage(version)) _transcriptionError = L.Text("SaveTranscriptionFailed"); }
+                    if (!ReferenceEquals(library, _transcriptionLibrary) || _closed) return;
+                    _transcriptions.Add(entry);
+                    _transcriptionFiles.Remove(file);
+                    _transcriptionPreview = null;
+                    _renderTranscriptionFiles?.Invoke();
+                    _renderTranscriptions?.Invoke();
+                }
+                catch (ClientFailure error) { Report(file, error.Message); }
+                catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or HttpRequestException or System.Runtime.InteropServices.COMException)
+                { Report(file, L.Text("TranscriptionFailed")); }
+            }
+        }
+        catch (OperationCanceledException) when (run.IsCancellationRequested) { }
+        finally
+        {
+            _transcriptionRun = null;
+            _transcriptionPreview = null;
+            _refreshTranscriptionPage?.Invoke();
+        }
+
+        void Report(StorageFile file, string message)
+        {
+            if (CurrentTranscriptionsPage(version)) _transcriptionError = $"{file.Name}: {message}";
+        }
+    }
+}

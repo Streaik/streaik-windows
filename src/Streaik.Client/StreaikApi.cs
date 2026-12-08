@@ -10,7 +10,7 @@ public enum ChatProtocol { ApiChat, Responses, Messages, ChatCompletions }
 public enum ChatTarget { Gateway, Agents, Direct }
 public enum ChatToolChoice { Automatic, None }
 public enum ChatReasoningLevel { Default, Low, Medium, High }
-public enum ApiOperation { Catalog, Chat, Image, Skill, Decision, Video, Speech }
+public enum ApiOperation { Catalog, Chat, Image, Skill, Decision, Video, Speech, Transcription }
 
 public static class ChatRoutes
 {
