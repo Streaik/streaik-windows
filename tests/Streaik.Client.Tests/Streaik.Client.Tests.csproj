@@ -17,6 +17,6 @@
     <Compile Include="../../src/Streaik.Windows/Entra/EntraSettings.cs" Link="EntraSettings.cs" />
     <Compile Include="../../src/Streaik.Windows/McpLibrary.cs" Link="McpLibrary.cs" />
     <AssemblyMetadata Include="StreaikAgentBackendUrl" Value="https://agents.example.test/" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
 </Project>
