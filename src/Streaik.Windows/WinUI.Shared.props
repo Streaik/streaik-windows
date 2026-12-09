@@ -38,7 +38,7 @@
   <ItemGroup>
     <ProjectReference Include="$(StreaikShell)../Streaik.Client/Streaik.Client.csproj" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.29648.1000-preview" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.1-experimental" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
     <PackageReference Include="FluentIcons.WinUI" Version="2.2.346-ci" />
     <PackageReference Include="Markdig" Version="1.6.0" />
