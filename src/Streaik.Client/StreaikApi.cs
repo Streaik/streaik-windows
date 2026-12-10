@@ -8,7 +8,7 @@ namespace Streaik.Client;
 
 public enum ChatProtocol { ApiChat, Responses, Messages, ChatCompletions }
 public enum ChatTarget { Gateway, Agents, Direct }
-public enum ChatToolChoice { Automatic, None }
+public enum ChatToolChoice { Automatic, None, Required }
 public enum ChatReasoningLevel { Default, Low, Medium, High }
 public enum ApiOperation { Catalog, Chat, Image, Skill, Decision, Video, Speech, Transcription }
 
@@ -255,7 +255,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
         var previous = reply is null ? [] : LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
             .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal);
-        var progress = conversation.Target == ChatTarget.Gateway && toolChoice != ChatToolChoice.None && toolPolicy?.Normalized() is { IsConfigured: true } policy
+        var policy = toolPolicy?.Normalized() ?? new ChatToolPolicy();
+        var progress = conversation.Target == ChatTarget.Gateway && toolChoice != ChatToolChoice.None && policy.IsConfigured
             ? new ChatToolProgress(policy, previous) : null;
         var handled = new HashSet<string>(StringComparer.Ordinal);
         var approvalIds = new HashSet<string>(StringComparer.Ordinal);
@@ -276,8 +277,9 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             var native = protocol != ChatProtocol.ApiChat && (enabled.Length != 0 || roundEditor is not null)
                 ? new NativeToolCalls(protocol, roundEditor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
             var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider) : null;
-            var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : toolChoice;
-            var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, roundChoice, EditorTools.WithNative(enabled, roundEditor),
+            var roundTools = EditorTools.WithNative(enabled, roundEditor);
+            var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : policy.EffectiveChoice(toolChoice, roundTools.Select(tool => tool.Name));
+            var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, roundChoice, roundTools,
                 native, toolOutput, onProgress,
                 inlineAgent, offeredOptions, hosted, ReportWinner, reasoning, apiMcpScope, approvalFrontier, mcp, decisions, url,
                 toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders, modelContext);
@@ -447,6 +449,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             body["agent"] = JsonNode.Parse(inlineAgent.ToJson().GetRawText());
             payload = body;
         }
+        if (toolChoice == ChatToolChoice.Required && ChatRoutes.SupportsToolChoice(conversation.Target))
+            payload = ChatWire.WithRequiredToolChoice(payload, protocol);
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)

@@ -131,6 +131,20 @@ internal static class ChatMcpChecks
             await CheckContinuation(target, _ => new() { MaxToolCalls = 1 });
             await CheckContinuation(target, name => new() { StopTools = [name] });
         }
+        var unavailable = new ChatToolPolicy { StopTools = ["not-enabled"] };
+        Check(unavailable.EffectiveChoice(ChatToolChoice.Required, ["enabled"]) == ChatToolChoice.Automatic,
+            "an unavailable stop tool does not enable Required");
+        foreach (var protocol in Enum.GetValues<ChatProtocol>())
+        {
+            var key = protocol == ChatProtocol.ApiChat ? "toolChoice" : "tool_choice";
+            var empty = new JsonObject { ["tools"] = new JsonArray() };
+            ChatWire.WithRequiredToolChoice(empty, protocol);
+            Check(!empty.ContainsKey(key), "Required is omitted when the request has no tools");
+            var request = new JsonObject { ["tools"] = new JsonArray(new JsonObject { ["name"] = "enabled" }) };
+            ChatWire.WithRequiredToolChoice(request, protocol);
+            Check(protocol == ChatProtocol.Messages ? (string?)request[key]?["type"] == "any" : (string?)request[key] == "required",
+                $"Required uses the native tool choice for {protocol}");
+        }
 
         using var legacy = new HttpClient(new Handler(async (request, ct) =>
         {
@@ -219,6 +233,7 @@ internal static class ChatMcpChecks
             var config = new ChatMcpTurn(target, ChatProtocol.Responses, settings, [selected]);
             var name = config.Tools.Single(tool => tool.DisplayName == "preview").Name;
             var policy = configurePolicy?.Invoke(name);
+            var toolChoice = policy is null ? ChatToolChoice.Automatic : ChatToolChoice.Required;
             int round = 0;
             var handler = new Handler(async (request, ct) =>
             {
@@ -228,7 +243,8 @@ internal static class ChatMcpChecks
                 var noTools = body.RootElement.TryGetProperty("tool_choice", out var choice) && choice.GetString() == "none";
                 if (++round == 1)
                 {
-                    Check(!noTools, "the first request still offers tools with a policy configured");
+                    Check(policy is null ? choice.ValueKind == JsonValueKind.Undefined : choice.GetString() == "required",
+                        "the first request uses the selected tool choice");
                     var ids = policy is null ? new[] { "preview" } : new[] { "preview", "parallel" };
                     var output = ids.Select(id => new { type = "function_call", id = "item_" + id, call_id = "call_" + id, name, arguments = "{}" });
                     return Sse(JsonSerializer.Serialize(new { type = "response.completed", response = new { status = "completed", output } }));
@@ -250,14 +266,14 @@ internal static class ChatMcpChecks
                 var profile = ProviderDirectory.All.Single(profile => profile.Id == "openai");
                 using var direct = new DirectChatClient(_ => "inference-fixture", [profile], handler);
                 await foreach (var _ in direct.StreamChatAsync(ChatProtocol.Responses, Model, chat, token, context,
-                    modelContext: config, toolContext: toolContext, toolPolicy: policy)) { }
+                    toolChoice: toolChoice, modelContext: config, toolContext: toolContext, toolPolicy: policy)) { }
             }
             else
             {
                 using var gateway = new HttpClient(handler);
                 var api = new StreaikApi(gateway, new Uri("https://gateway.example.test"), (_, _, _) => ValueTask.CompletedTask);
                 await foreach (var _ in api.StreamChatAsync(ChatProtocol.Responses, Model, chat, token, context,
-                    modelContext: config, toolContext: toolContext, toolPolicy: policy)) { }
+                    toolChoice: toolChoice, modelContext: config, toolContext: toolContext, toolPolicy: policy)) { }
             }
             Check(round == 2, "client result continued exactly once");
         }

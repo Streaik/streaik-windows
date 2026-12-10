@@ -1257,6 +1257,7 @@
   </data>
   <data name="ToolSections" xml:space="preserve"><value>Secciones de herramientas</value></data>
   <data name="Choice" xml:space="preserve"><value>Elección</value></data>
+  <data name="Required" xml:space="preserve"><value>Obligatorio</value></data>
   <data name="MaximumToolCalls" xml:space="preserve"><value>Máx. de llamadas</value></data>
   <data name="UnlimitedToolCalls" xml:space="preserve"><value>Sin límite</value></data>
   <data name="ToolsThatEndTheTurn" xml:space="preserve"><value>Herramientas que finalizan el turno</value></data>

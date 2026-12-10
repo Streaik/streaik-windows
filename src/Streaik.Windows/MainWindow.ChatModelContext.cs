@@ -204,10 +204,11 @@ public sealed partial class MainWindow
         SkillDiscovery = _agentMode ? McpSearchSettings.SkillDiscoveryForAgent(SelectedAgentDefinition) : settings.SkillDiscovery
     };
 
-    private ChatMcpTurn? CaptureChatMcp(AgentChatRoute? route, DateTimeToolSettings? clock = null, ChatSkillTurn? skills = null, bool preview = false)
+    private ChatMcpTurn? CaptureChatMcp(AgentChatRoute? route, DateTimeToolSettings? clock = null, ChatSkillTurn? skills = null, bool preview = false,
+        bool ignoreToolChoice = false)
     {
         if (route is not { } active || active.Target is not (ChatTarget.Gateway or ChatTarget.Direct) || _edition.Profile is null ||
-            _preferences.ToolChoice == ChatToolChoice.None) return null;
+            !ignoreToolChoice && _preferences.ToolChoice == ChatToolChoice.None) return null;
         var options = ProjectChatMcpOptions(active, ChatMcpOptions, clock);
         var turn = new ChatMcpTurn(active.Target, active.Protocol, options, SelectedChatMcp(_conversation.Id),
             (resources, model, goal, catalog, ct) => SearchMcpAsync(active, resources, model, goal, catalog, ct), EnabledChatLocalTools(),
@@ -266,7 +267,7 @@ public sealed partial class MainWindow
         { return null; }
     }
 
-    private void AddChatMcpSettings(List<(string Label, FrameworkElement Panel)> sections, StackPanel search, AgentChatRoute? route)
+    private void AddChatMcpSettings(List<(string Label, FrameworkElement Panel, Icon? Icon)> sections, StackPanel search, AgentChatRoute? route)
     {
         if (route is not { Target: ChatTarget.Gateway or ChatTarget.Direct } active || _edition.Profile is null) return;
         var current = ChatMcpOptions;
@@ -274,8 +275,8 @@ public sealed partial class MainWindow
         var connected = SelectedChatMcp(chat).ToArray();
         var context = new StackPanel { Spacing = 8 };
         var configuration = new StackPanel { Spacing = 8 };
-        if (connected.Length != 0 || active.Target == ChatTarget.Gateway && InstalledMcpAvailable()) sections.Insert(1, ("Model Context", context));
-        sections.Add(("Configuration", configuration));
+        if (connected.Length != 0 || active.Target == ChatTarget.Gateway && InstalledMcpAvailable()) sections.Insert(1, (L.Text("ModelContext"), context, Icon.Link));
+        sections.Add((L.Text("Configuration"), configuration, Icon.Options));
         foreach (var panel in new[] { context, configuration, search })
         {
             panel.Loaded += (_, _) => { ChatMcpSelectionChanged += RefreshConnections; RefreshConnections(); };

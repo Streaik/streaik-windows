@@ -173,14 +173,16 @@ public sealed class DirectChatClient : IDisposable
         if (supportsMcp || tools.Count != 0) reply ??= new ReplyAccumulator(model, ChatTarget.Direct, _clock.GetUtcNow());
         var seen = supportsMcp || tools.Count != 0 ? LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
             .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal) : [];
-        var progress = toolChoice != ChatToolChoice.None && toolPolicy?.Normalized() is { IsConfigured: true } policy ? new ChatToolProgress(policy, seen) : null;
+        var policy = toolPolicy?.Normalized() ?? new ChatToolPolicy();
+        var progress = toolChoice != ChatToolChoice.None && policy.IsConfigured ? new ChatToolProgress(policy, seen) : null;
+        var effectiveChoice = policy.EffectiveChoice(toolChoice, definitions.Keys);
         var count = 0;
         List<ResponsesMcp.Decision> decisions = [];
         for (var round = 0; ; round++)
         {
             var mcp = supportsMcp ? new ResponsesMcp(gateway: false) : null;
             var native = tools.Count != 0 ? new NativeToolCalls(protocol, editor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
-            var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : toolChoice;
+            var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : effectiveChoice;
             var payload = ChatWire.Request(protocol, nativeModel, conversation, context, instructions, roundChoice, tools, toolOutput,
                 replayTools: tools.Count != 0, replayModel: model.Id, deferredToolNames: modelContext?.DeferredNames(protocol, model.Id));
             // Don't assume every OpenAI-compatible endpoint accepts stream_options.
@@ -191,6 +193,7 @@ public sealed class DirectChatClient : IDisposable
             if (modelContext is not null) payload = modelContext.AddClientOptions(payload, protocol, model.Id);
             payload = ClientAsyncToolRun.Configure(payload, protocol, model.Id, modelContext);
             if (mcp is not null) payload = ResponsesMcp.Replay(payload, conversation, url.AbsoluteUri, model.Id, gateway: false, decisions);
+            if (roundChoice == ChatToolChoice.Required) payload = ChatWire.WithRequiredToolChoice(payload, protocol);
             var stream = ReadRoundAsync(payload, mcp, native, token);
             if (decisions.Any(decision => decision.Approved)) stream = ChatEventStream.ConfirmApprovalOutcome(stream, token);
             await foreach (var delta in stream) yield return delta;

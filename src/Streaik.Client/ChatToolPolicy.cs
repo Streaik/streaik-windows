@@ -8,6 +8,11 @@ public sealed record ChatToolPolicy
     public string[] StopTools { get; init; } = [];
     internal bool IsConfigured => MaxToolCalls is > 0 || StopTools.Length > 0;
 
+    public bool CanRequire(IEnumerable<string> activeTools) => MaxToolCalls is > 0 || StopTools.Intersect(activeTools, StringComparer.Ordinal).Any();
+
+    public ChatToolChoice EffectiveChoice(ChatToolChoice choice, IEnumerable<string> activeTools) =>
+        choice == ChatToolChoice.Required && !CanRequire(activeTools) ? ChatToolChoice.Automatic : choice;
+
     public ChatToolPolicy Normalized() => this with
     {
         MaxToolCalls = MaxToolCalls is > 0 ? MaxToolCalls : null,

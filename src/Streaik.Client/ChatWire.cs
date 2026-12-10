@@ -210,6 +210,25 @@ internal static class ChatWire
         request.Headers.TryAddWithoutValidation(header, combined);
     }
 
+    // Apply after merging tools from the client, provider settings, and hosted descriptors.
+    internal static object WithRequiredToolChoice(object payload, ChatProtocol protocol)
+    {
+        var body = payload as JsonObject ?? JsonSerializer.SerializeToNode(payload, payload.GetType(), Json)!.AsObject();
+        var hasTools = body["tools"] is JsonArray { Count: > 0 }
+            || protocol == ChatProtocol.ApiChat && body["providerMetadata"] is JsonObject metadata
+                && metadata.Any(entry => entry.Value is JsonObject options && options["tools"] is JsonArray { Count: > 0 });
+        if (!hasTools) return payload;
+        if (protocol == ChatProtocol.Messages)
+        {
+            // Anthropic does not allow forced tool use with extended thinking.
+            if (body["thinking"] is JsonObject thinking && (string?)thinking["type"] is "enabled" or "adaptive") return payload;
+            body["tool_choice"] = new JsonObject { ["type"] = "any" };
+        }
+        else if (protocol == ChatProtocol.ApiChat) body["toolChoice"] = "required";
+        else body["tool_choice"] = "required";
+        return body;
+    }
+
     internal static JsonObject HostedDescriptor(ChatProtocol protocol, string name, JsonObject options)
     {
         if (protocol == ChatProtocol.Responses)

@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
 
@@ -32,12 +33,24 @@ public sealed partial class MainWindow
 
     private static readonly (string Key, string LabelKey)[] SourceTabs = [("all", "All"), ("local", "Local"), ("central", "Central")];
 
+    private static IconElement? FilterTabIcon(string key) => key switch
+    {
+        "all" => FluentIconOf(Icon.Apps),
+        "local" => FluentIconOf(Icon.Desktop),
+        "central" or "registry" => FluentIconOf(Icon.Globe),
+        "available" or "installed" => FluentIconOf(Icon.Checkmark),
+        "input" => FluentIconOf(Icon.ArrowImport),
+        "output" => FluentIconOf(Icon.ArrowExport),
+        _ => null
+    };
+
     private static NavigationView FilterTabs(LocalizedText name, IEnumerable<(string Key, string LabelKey)> options)
     {
         var tabs = SectionNavigation("").Localize(AutomationProperties.NameProperty, name);
         foreach (var (key, labelKey) in options)
         {
-            var item = new NavigationViewItem { Tag = key }.Localize(ContentControl.ContentProperty, labelKey);
+            var item = new NavigationViewItem { Tag = key, Icon = FilterTabIcon(key) }
+                .Localize(ContentControl.ContentProperty, labelKey).Localize(AutomationProperties.NameProperty, labelKey);
             tabs.MenuItems.Add(item);
         }
         if (tabs.MenuItems.Count > 0) tabs.SelectedItem = tabs.MenuItems[0];
@@ -55,10 +68,14 @@ public sealed partial class MainWindow
 
     private static string SelectedFilter(NavigationView tabs) => (tabs.SelectedItem as NavigationViewItem)?.Tag as string ?? "all";
 
-    private static Grid TopSections(string name, (string Label, FrameworkElement Panel)[] items, FrameworkElement? unscrolledPanel = null)
+    private static Grid TopSections(string name, (string Label, FrameworkElement Panel)[] items) =>
+        TopSections(name, items.Select(item => (item.Label, item.Panel, (Icon?)null)).ToArray());
+
+    private static Grid TopSections(string name, (string Label, FrameworkElement Panel, Icon? Icon)[] items, FrameworkElement? unscrolledPanel = null)
     {
         var tabs = SectionNavigation(name);
-        foreach (var (label, panel) in items) AddSection(tabs, label, panel == unscrolledPanel ? panel : SettingsScroll(panel));
+        foreach (var (label, panel, icon) in items)
+            AddSection(tabs, label, panel == unscrolledPanel ? panel : SettingsScroll(panel), icon is { } glyph ? FluentIconOf(glyph) : null);
         var body = new Grid();
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });
         body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });

@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
 using Windows.System;
+using Icon = FluentIcons.Common.Icon;
 using static Streaik.Client.AgentFields;
 
 namespace Streaik.Windows;
@@ -108,7 +109,12 @@ public sealed partial class MainWindow
             {
                 var panel = new StackPanel { Spacing = 10 };
                 _sections.Add(section, panel);
-                AddSection(_tabs, L.Text(section), SettingsScroll(panel));
+                var icon = section switch
+                {
+                    General => Icon.Settings, ModelsSection => Icon.Box, Details => Icon.Info, Realtime => Icon.Pulse,
+                    ModelContext => Icon.Link, Skills => SkillsIcon, Tools => Icon.Wrench, _ => Icon.Options
+                };
+                AddSection(_tabs, L.Text(section), SettingsScroll(panel), FluentIconOf(icon));
             }
             View.RowDefinitions.Add(new() { Height = GridLength.Auto });
             View.RowDefinitions.Add(new() { Height = GridLength.Auto });

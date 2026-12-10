@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
+using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
 
@@ -30,20 +31,20 @@ public sealed partial class MainWindow
         var route = ActiveChatRoute;
         var hostedTools = new StackPanel { Spacing = 8 };
         var tools = SectionNavigation(L.Text("ToolSections"), NavigationViewPaneDisplayMode.Left);
-        tools.OpenPaneLength = 120;
+        tools.OpenPaneLength = 152;
         tools.IsPaneOpen = true;
-        AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedTools));
-        AddSection(tools, L.Text("Local"), SettingsScroll(localTools));
-        AddSection(tools, L.Text("Choice"), SettingsScroll(choice));
+        AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedTools), FluentIconOf(Icon.Cloud));
+        AddSection(tools, L.Text("Local"), SettingsScroll(localTools), FluentIconOf(Icon.Desktop));
+        AddSection(tools, L.Text("Choice"), SettingsScroll(choice), FluentIconOf(Icon.RadioButton));
         tools.Content = SectionContent(tools);
-        var sections = new List<(string Label, FrameworkElement Panel)> { ("Tools", tools) };
+        var sections = new List<(string Label, FrameworkElement Panel, Icon? Icon)> { (L.Text("Tools"), tools, Icon.Wrench) };
         AddChatMcpSettings(sections, hostedTools, route);
         if (hostedTools.Children.Count == 0) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var (skills, refreshSkills) = BuildChatSkillsSettings(profile, route, lifetime.Token);
-        sections.Add(("Skills", skills));
+        sections.Add((L.Text("Skills"), skills, SkillsIcon));
         var refresh = refreshTools;
         refreshTools = () => { refresh(); refreshSkills(); };
         _refreshSettingsConnectionActions = refreshTools;
@@ -58,7 +59,7 @@ public sealed partial class MainWindow
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             sections.Add((registration.Label, new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Error,
-                 }.Localize(InfoBar.MessageProperty, "WindowsCouldNotReadProviderSettingsTheSavedSettingsWereNotChanged")));
+                 }.Localize(InfoBar.MessageProperty, "WindowsCouldNotReadProviderSettingsTheSavedSettingsWereNotChanged"), null));
             await ShowWithoutProviderAsync();
             return;
         }
@@ -76,7 +77,7 @@ public sealed partial class MainWindow
         panel.Children.Add(feedback);
         panel.Children.Add(host);
         panel.Children.Add(reset);
-        sections.Add((registration.Label, panel));
+        sections.Add((registration.Label, panel, null));
 
         var gateway = route?.Target == ChatTarget.Gateway ? _edition.Gateway : null;
         var catalog = new ChatProviderSkillCatalog(

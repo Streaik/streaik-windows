@@ -17,11 +17,11 @@ public sealed partial class MainWindow
             return (panel, () => { });
         }
 
-        var choices = new ComboBox
-        {
-            ItemsSource = new[] { L.Text("Automatic"), L.Text("None") },
-            SelectedIndex = _preferences.ToolChoice == ChatToolChoice.None ? 1 : 0
-        };
+        var choices = new RadioButtons();
+        choices.Items.Add(Choice(ChatToolChoice.Automatic, "Automatic"));
+        choices.Items.Add(Choice(ChatToolChoice.None, "None"));
+        var required = Choice(ChatToolChoice.Required, "Required");
+        var syncingChoice = false;
         var max = new NumberBox
         {
             Minimum = 1, Maximum = int.MaxValue, MinWidth = 132,
@@ -31,14 +31,16 @@ public sealed partial class MainWindow
         var summary = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var stop = new DropDownButton { Flyout = menu, Content = summary, MaxWidth = 240 };
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        string[] availableTools = [];
         AddCard("ToolChoice", choices);
         AddCard("MaximumToolCalls", max);
         AddCard("ToolsThatEndTheTurn", stop);
 
         choices.SelectionChanged += (_, _) =>
         {
-            if (!CanChangeConnection || choices.SelectedIndex < 0) return;
-            _preferences.ToolChoice = choices.SelectedIndex == 1 ? ChatToolChoice.None : ChatToolChoice.Automatic;
+            if (syncingChoice || !CanChangeConnection || choices.SelectedItem is not RadioButton { Tag: ChatToolChoice value }) return;
+            if (_preferences.ToolChoice == value) return;
+            _preferences.ToolChoice = value;
             SavePreferences();
             RefreshChatControls();
             ChatToolPreferencesChanged?.Invoke();
@@ -55,7 +57,7 @@ public sealed partial class MainWindow
             var limit = double.IsNaN(args.NewValue) ? (int?)null : (int)args.NewValue;
             if (_preferences.ToolPolicy.MaxToolCalls == limit) return;
             _preferences.ToolPolicy = _preferences.ToolPolicy with { MaxToolCalls = limit };
-            SavePreferences();
+            SavePolicy();
         };
         panel.Loaded += (_, _) =>
         {
@@ -69,6 +71,9 @@ public sealed partial class MainWindow
             ChatToolPreferencesChanged -= RefreshOptions;
         };
         return (panel, Refresh);
+
+        static RadioButton Choice(ChatToolChoice value, string label) => new RadioButton { Tag = value }
+            .Localize(ContentControl.ContentProperty, label);
 
         void AddCard(string label, Control input)
         {
@@ -87,9 +92,10 @@ public sealed partial class MainWindow
         void RefreshOptions()
         {
             options.Clear();
-            if (CaptureChatMcp(active, preview: true) is { } turn)
+            if (CaptureChatMcp(active, preview: true, ignoreToolChoice: true) is { } turn)
                 foreach (var tool in turn.Tools.OrderBy(ChatToolTitle, StringComparer.CurrentCulture))
                     options.TryAdd(tool.Name, ChatToolTitle(tool));
+            availableTools = options.Keys.ToArray();
             foreach (var savedName in _preferences.ToolPolicy.StopTools)
                 options.TryAdd(savedName, L.Text("UnavailableStopTool", savedName));
             menu.Items.Clear();
@@ -102,13 +108,42 @@ public sealed partial class MainWindow
                     var selected = _preferences.ToolPolicy.StopTools.ToHashSet(StringComparer.Ordinal);
                     if (item.IsChecked) selected.Add(name); else selected.Remove(name);
                     _preferences.ToolPolicy = _preferences.ToolPolicy with { StopTools = selected.Order(StringComparer.Ordinal).ToArray() };
-                    SavePreferences();
+                    SavePolicy();
                     UpdateSummary();
                 };
                 menu.Items.Add(item);
             }
             UpdateSummary();
+            SyncChoice();
             Refresh();
+        }
+
+        void SavePolicy()
+        {
+            var policy = _preferences.ToolPolicy;
+            if (!policy.CanRequire(policy.StopTools) && _preferences.ToolChoice == ChatToolChoice.Required)
+                _preferences.ToolChoice = ChatToolChoice.Automatic;
+            SavePreferences();
+            SyncChoice();
+        }
+
+        void SyncChoice()
+        {
+            var policy = _preferences.ToolPolicy;
+            var selected = policy.EffectiveChoice(_preferences.ToolChoice, availableTools);
+            syncingChoice = true;
+            if (policy.CanRequire(availableTools))
+            {
+                if (!choices.Items.Contains(required)) choices.Items.Add(required);
+            }
+            else choices.Items.Remove(required);
+            choices.SelectedItem = selected switch
+            {
+                ChatToolChoice.None => choices.Items[1],
+                ChatToolChoice.Required => required,
+                _ => choices.Items[0]
+            };
+            syncingChoice = false;
         }
 
         void UpdateSummary()
