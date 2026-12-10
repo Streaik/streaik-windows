@@ -228,6 +228,9 @@ public sealed partial class MainWindow
     {
         var panel = new StackPanel { Spacing = 12 };
         var output = _preferences.ToolOutput;
+        panel.Children.Add(Group("Context",
+            Setting("System", _preferences.ShareSystemContext, value => _preferences.ShareSystemContext = value),
+            Setting("User", _preferences.ShareUserContext, value => _preferences.ShareUserContext = value)));
         panel.Children.Add(Group("Input",
             Setting("Dictate", _preferences.Dictate, value => _preferences.Dictate = value),
             Setting("ShowContextSize", _preferences.ShowContextSize, value => _preferences.ShowContextSize = value, refresh: true)));

@@ -213,6 +213,9 @@
   <data name="ContextSections" xml:space="preserve">
     <value>Contextonderdelen</value>
   </data>
+  <data name="NoAdditionalContext" xml:space="preserve">
+    <value>Geen aanvullende context.</value>
+  </data>
   <data name="ContextWindow" xml:space="preserve">
     <value>Contextvenster</value>
   </data>
@@ -1285,6 +1288,9 @@
   </data>
   <data name="UseMicrosoftSignIn" xml:space="preserve">
     <value>Aanmelden met Microsoft gebruiken</value>
+  </data>
+  <data name="User" xml:space="preserve">
+    <value>Gebruiker</value>
   </data>
   <data name="UserContext" xml:space="preserve">
     <value>Gebruikerscontext</value>

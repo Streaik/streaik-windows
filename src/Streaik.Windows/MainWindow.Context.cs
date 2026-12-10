@@ -13,7 +13,8 @@ public sealed partial class MainWindow
     private RequestContext? CaptureContext(ChatTarget target) => target is ChatTarget.Gateway or ChatTarget.Direct
         ? RequestContext.Capture(App.DisplayName, L.Language,
             Shell.ActualTheme == ElementTheme.Dark, _edition.UserIdentity,
-            TimeZoneInfo.Local, RegionInfo.CurrentRegion.TwoLetterISORegionName)
+            TimeZoneInfo.Local, RegionInfo.CurrentRegion.TwoLetterISORegionName,
+            _preferences.ShareSystemContext, _preferences.ShareUserContext)
         : null;
 
     private async Task ShowContextAsync()
@@ -23,28 +24,29 @@ public sealed partial class MainWindow
         var upcoming = ActiveChatRoute is { } route ? CaptureContext(route.Target) : null;
         var context = _activeRequestContext ?? (mcp is null ? upcoming : mcp.Apply(upcoming));
         const string omitted = "Hosted Agents use their own instructions. Streaik doesn’t send this context on the Agents route.";
-        FrameworkElement system = BuildSection(L.Text("SystemContext"), context?.SystemText(indented: true));
-        if (context is not null && (context.McpResourceCatalog is not null || context.McpResourceInstructions is not null))
+        var tabs = new List<(string Label, FrameworkElement Panel)>();
+        var showSystem = _preferences.ShareSystemContext;
+        var hasResources = context?.McpResourceCatalog is not null || context?.McpResourceInstructions is not null;
+        var system = showSystem ? BuildSection(L.Text("SystemContext"), context?.SystemText(indented: true)) : null;
+        if (hasResources)
         {
             var sections = new StackPanel { Spacing = 8 };
-            sections.Children.Add(system);
-            if (context.McpCatalogText(indented: true) is { } json)
+            if (system is not null) sections.Children.Add(system);
+            if (context?.McpCatalogText(indented: true) is { } json)
             {
                 sections.Children.Add(SettingsHeading(L.Text("MCPResourceCatalog")));
                 sections.Children.Add(JsonViewer.ForText(json, L.Text("MCPResourceCatalog")));
             }
-            if (context.McpResourceInstructions is { } instructions)
+            if (context?.McpResourceInstructions is { } instructions)
             {
                 sections.Children.Add(SettingsHeading(L.Text("ResourceSearchdc73a")));
                 sections.Children.Add(BodyText(instructions));
             }
             system = sections;
         }
-        var tabs = new List<(string Label, FrameworkElement Panel)>
-        {
-            ("System", system),
-            ("User", BuildSection(L.Text("UserContext"), context?.UserText(indented: true)))
-        };
+        if (system is not null) tabs.Add((showSystem ? L.Text("System") : "MCP", system));
+        if (_preferences.ShareUserContext)
+            tabs.Add((L.Text("User"), BuildSection(L.Text("UserContext"), context?.UserText(indented: true))));
         if (mcp is { HasTools: true })
         {
             var tools = new StackPanel { Spacing = 8 };
@@ -74,8 +76,10 @@ public sealed partial class MainWindow
             }
             tabs.Add(($"Tools ({mcp.Tools.Count + hosted.Length})", tools));
         }
-        await ShowSettingsDialogAsync(L.Text("Context"), TopSections(L.Text("ContextSections"), tabs.ToArray()), 600, 400);
+        await ShowSettingsDialogAsync(L.Text("Context"), tabs.Count > 0
+            ? TopSections(L.Text("ContextSections"), tabs.ToArray()) : BodyText(L.Text("NoAdditionalContext")), 600, 400);
 
-        FrameworkElement BuildSection(string name, string? json) => json is null ? BodyText(omitted) : JsonViewer.ForText(json, name);
+        FrameworkElement BuildSection(string name, string? json) => json is null
+            ? BodyText(context is null ? omitted : L.Text("NoAdditionalContext")) : JsonViewer.ForText(json, name);
     }
 }

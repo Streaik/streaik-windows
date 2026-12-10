@@ -150,14 +150,15 @@ internal static class ChatActivityChecks
             var localState = new LocalState(dir.FullName);
             var settings = localState.ReadPreferences();
             Check(settings.Theme == "Dark" && settings.ShowMessageTokens && settings.ShowContextSize && settings.ShowProviderLogo
-                && settings.Dictate && !settings.ShowDecisions && !settings.ShowMetrics && settings.ToolOutput.Text
+                && settings.ShareSystemContext && settings.ShareUserContext && settings.Dictate && !settings.ShowDecisions && !settings.ShowMetrics && settings.ToolOutput.Text
                 && !settings.ToolOutput.Links && !settings.ToolOutput.Images && !settings.ToolOutput.Audio && !settings.ToolOutput.Video && !settings.ToolOutput.Documents,
                 "Existing settings must inherit all missing web defaults.");
             settings.ShowMetrics = true;
+            settings.ShareSystemContext = false;
             settings.ToolOutput.Text = false;
             localState.Save(settings);
             var restored = localState.ReadPreferences();
-            Check(restored.ShowMetrics && !restored.ToolOutput.Text, "Chat preferences did not round-trip.");
+            Check(restored.ShowMetrics && !restored.ShareSystemContext && restored.ShareUserContext && !restored.ToolOutput.Text, "Chat preferences did not round-trip.");
 
             var local = LocalPlugins.Enabled(["local-charts"]);
             foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.ChatCompletions })

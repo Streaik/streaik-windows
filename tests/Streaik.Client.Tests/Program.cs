@@ -154,8 +154,12 @@ var fixture = new Dictionary<ChatProtocol, (string Delta, string Finish)>
 foreach (var (protocol, frames) in fixture)
 foreach (var target in new[] { ChatTarget.Gateway, ChatTarget.Agents })
 foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
+foreach (var (shareSystem, shareUser) in new[] { (true, true), (false, true), (true, false), (false, false) })
 {
     var chat = new Conversation { Id = conversation.Id, Model = model.Id, Target = target, Messages = conversation.Messages };
+    var captured = RequestContext.Capture("Streaik", "nl", true, identity, timezone,
+        shareSystemContext: shareSystem, shareUserContext: shareUser);
+    var expectedBlocks = new[] { shareSystem ? systemJson : null, shareUser ? userJson : null }.OfType<string>().ToArray();
     using var http = new HttpClient(new FakeHandler(async (request, ct) =>
     {
         Check(request.RequestUri?.AbsolutePath == "/prefix/" + protocol.Path(), "Protocol path or prefix lost.");
@@ -176,16 +180,16 @@ foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
         else Check(!body.TryGetProperty(choiceKey, out _), $"{protocol} overrode automatic or hosted tool choice.");
         var turns = body.GetProperty(protocol == ChatProtocol.Responses ? "input" : "messages");
         var firstTurn = 0;
-        if (target == ChatTarget.Gateway)
+        if (target == ChatTarget.Gateway && expectedBlocks.Length > 0)
         {
             var blocks = protocol switch
             {
                 ChatProtocol.ApiChat => turns[0].GetProperty("parts").EnumerateArray().Select(part => part.GetProperty("text").GetString()),
                 ChatProtocol.Messages => body.GetProperty("system").EnumerateArray().Select(part => part.GetProperty("text").GetString()),
-                _ => turns.EnumerateArray().Take(2).Select(turn => turn.GetProperty("content").GetString())
+                _ => turns.EnumerateArray().Take(expectedBlocks.Length).Select(turn => turn.GetProperty("content").GetString())
             };
-            Check(blocks.SequenceEqual(new[] { systemJson, userJson }), $"{protocol} did not send the ordered Web context blocks.");
-            firstTurn = protocol switch { ChatProtocol.ApiChat => 1, ChatProtocol.Messages => 0, _ => 2 };
+            Check(blocks.SequenceEqual(expectedBlocks), $"{protocol} did not send only the enabled context blocks in order.");
+            firstTurn = protocol switch { ChatProtocol.ApiChat => 1, ChatProtocol.Messages => 0, _ => expectedBlocks.Length };
             Check(turns.EnumerateArray().Take(firstTurn).All(turn => turn.GetProperty("role").GetString() == "system"),
                 $"{protocol} did not put context before user/assistant history.");
             if (protocol == ChatProtocol.ApiChat)
@@ -193,7 +197,7 @@ foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
                     && turns[firstTurn].GetProperty("id").GetString() == chat.Messages[0].Id, "API Chat context or turn IDs changed.");
         }
         else Check(!body.TryGetProperty("system", out _) && !body.GetRawText().Contains("taylor@example.test", StringComparison.Ordinal),
-            $"{protocol} leaked Gateway context to hosted Agents.");
+            $"{protocol} sent disabled context or leaked local context to hosted Agents.");
 
         var content = protocol == ChatProtocol.ApiChat ? turns[firstTurn].GetProperty("parts")[0].GetProperty("text") : turns[firstTurn].GetProperty("content");
         Check(turns.GetArrayLength() == firstTurn + chat.Messages.Count && content.GetString() == "Hello"
@@ -205,7 +209,7 @@ foreach (var toolChoice in Enum.GetValues<ChatToolChoice>())
             "Reply presentation metadata leaked into the request or original Markdown was changed.");
         return Sse($": keepalive\r\n\r\ndata: {frames.Delta}\r\n\r\ndata: {frames.Finish}\r\n\r\n");
     }));
-    Check(await TextAsync(Api(http), protocol, model, chat, token, context, toolChoice) == "Hi", $"{protocol} failed to stream for {target}.");
+    Check(await TextAsync(Api(http), protocol, model, chat, token, captured, toolChoice) == "Hi", $"{protocol} failed to stream for {target}.");
 }
 Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn.Role != Role.system), "Request context was added to saved history.");
 await AttachmentChecks.RunAsync(token);

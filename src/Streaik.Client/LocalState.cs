@@ -50,6 +50,8 @@ public sealed class Preferences
     public bool ConvertAttachmentsToText { get; set; }
     public bool ChatFileUploadsEnabled { get; set; } = true;
     public int ChatMaxFileSizeMb { get; set; } = ChatAttachments.DefaultFileMb;
+    public bool ShareSystemContext { get; set; } = true;
+    public bool ShareUserContext { get; set; } = true;
     public bool Dictate { get; set; } = true;
     public bool ShowContextSize { get; set; } = true;
     public bool ShowMessageTokens { get; set; } = true;

@@ -17,6 +17,7 @@ namespace Streaik.Windows;
 public partial class App : Application
 {
     internal const string DisplayName = "Streaik Decisions Smoke", ExecutableName = "Streaik.Windows";
+    internal static string? BuildStamp => null;
     internal static AppAgentCatalog LoadAppAgents()
     {
         using var resource = typeof(App).Assembly.GetManifestResourceStream("Streaik.AppAgents.json")!;
@@ -32,9 +33,10 @@ public partial class App : Application
             var window = new MainWindow();
             window.Activate();
             var agentsOnly = Environment.GetCommandLineArgs().Contains("--agents-only", StringComparer.Ordinal);
-            await window.RunDecisionsSmokeAsync(agentsOnly);
+            var contextOnly = Environment.GetCommandLineArgs().Contains("--context-only", StringComparer.Ordinal);
+            await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly);
             window.Close();
-            File.WriteAllText(result, agentsOnly
+            File.WriteAllText(result, contextOnly ? "Windows chat context passed." : agentsOnly
                 ? "Windows agent dialogs passed."
                 : "Agent dialogs, model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
             Environment.Exit(0);
@@ -230,19 +232,26 @@ internal sealed class Edition : IEditionSession
 
 public sealed partial class MainWindow
 {
-    internal async Task RunDecisionsSmokeAsync(bool agentsOnly)
+    internal async Task RunDecisionsSmokeAsync(bool agentsOnly, bool contextOnly)
     {
         await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);
         _appAgentChoices[AppAgentRole.Welcome] = new(false);
         _appAgentChoices[AppAgentRole.ConversationName] = new(false);
         _preferences.ShowMetrics = true;
         _preferences.ShowContextSize = true;
+        if (contextOnly)
+        {
+            StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
+            SelectRoute(ChatTarget.Gateway, ChatProtocol.ApiChat);
+            await CheckContextPreferencesAsync();
+            return;
+        }
         await CheckAgentDialogAsync();
         if (agentsOnly) return;
         await CheckRouteSettingsAsync();
         await CheckModelPickerAsync();
         await CheckComposerSkillsAsync();
-        await CheckContextDialogAsync(expectJson: true);
+        await CheckContextPreferencesAsync();
         _preferences.LocalPlugins.Add("local-charts");
         RefreshChatControls();
         var toolBadge = _pluginBadges["local-charts"];
@@ -533,24 +542,50 @@ public sealed partial class MainWindow
         static TextBox EditField(StackPanel panel, string label) => panel.Children.OfType<TextBox>().Single(box => Equals(box.Header, label));
     }
 
-    private async Task CheckContextDialogAsync(bool expectJson)
+    private async Task CheckContextPreferencesAsync()
     {
-        var opened = ShowContextAsync();
-        await WaitFor(() => _settingsDialog is { IsLoaded: true });
-        var dialog = _settingsDialog!;
-        var body = (Grid)dialog.Content;
-        var tabs = body.Children.OfType<NavigationView>().Single();
-        var host = body.Children.OfType<ContentControl>().Single(control => Grid.GetRow(control) == 1);
-        foreach (var tab in tabs.MenuItems.OfType<NavigationViewItem>())
+        await CheckContextDialogAsync(expectJson: true);
+        await CheckContextDialogAsync(expectJson: true, shareSystem: false);
+        await CheckContextDialogAsync(expectJson: true, shareUser: false);
+        await CheckContextDialogAsync(expectJson: true, shareSystem: false, shareUser: false);
+    }
+
+    private async Task CheckContextDialogAsync(bool expectJson, bool shareSystem = true, bool shareUser = true)
+    {
+        var original = (_preferences.ShareSystemContext, _preferences.ShareUserContext);
+        (_preferences.ShareSystemContext, _preferences.ShareUserContext) = (shareSystem, shareUser);
+        try
         {
-            tabs.SelectedItem = tab;
-            await WaitFor(() => ReferenceEquals(host.Content, tab.Tag));
-            var content = ((ScrollViewer)host.Content).Content;
-            Check(expectJson ? content is JsonViewer : content is TextBlock text && text.Text.Contains("Hosted Agents"),
-                $"The {tab.Content} tab should show context directly, or explain why hosted routes omit it.");
+            var opened = ShowContextAsync();
+            try
+            {
+                await WaitFor(() => _settingsDialog is { IsLoaded: true });
+                var dialog = _settingsDialog!;
+                if (!shareSystem && !shareUser)
+                    Check(dialog.Content is TextBlock text && text.Text == L.Text("NoAdditionalContext"),
+                        "No metadata tabs should remain with both switches off.");
+                else
+                {
+                    var body = (Grid)dialog.Content;
+                    var tabs = body.Children.OfType<NavigationView>().Single();
+                    var host = body.Children.OfType<ContentControl>().Single(control => Grid.GetRow(control) == 1);
+                    var items = tabs.MenuItems.OfType<NavigationViewItem>().ToArray();
+                    var enabled = new[] { shareSystem ? L.Text("System") : null, shareUser ? L.Text("User") : null }.OfType<string>();
+                    Check(items.Select(tab => tab.Content).SequenceEqual(enabled), "The modal must list only enabled context tabs.");
+                    foreach (var tab in items)
+                    {
+                        tabs.SelectedItem = tab;
+                        await WaitFor(() => ReferenceEquals(host.Content, tab.Tag));
+                        var content = ((ScrollViewer)host.Content).Content;
+                        Check(expectJson ? content is JsonViewer : content is TextBlock text && text.Text.Contains("Hosted Agents"),
+                            $"The {tab.Content} tab should show context directly, or explain why hosted routes omit it.");
+                    }
+                }
+            }
+            finally { _settingsDialog?.Hide(); }
+            await opened.WaitAsync(TimeSpan.FromSeconds(10));
         }
-        dialog.Hide();
-        await opened.WaitAsync(TimeSpan.FromSeconds(10));
+        finally { (_preferences.ShareSystemContext, _preferences.ShareUserContext) = original; }
     }
 
     private async Task CheckToolApprovalAsync()

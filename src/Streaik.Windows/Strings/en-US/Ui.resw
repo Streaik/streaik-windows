@@ -259,6 +259,10 @@
     <value>Context sections</value>
     <comment>Web: Context sections</comment>
   </data>
+  <data name="NoAdditionalContext" xml:space="preserve">
+    <value>No additional context.</value>
+    <comment>Web: No additional context.</comment>
+  </data>
   <data name="ContextWindow" xml:space="preserve">
     <value>Context window</value>
     <comment>Web: Context window</comment>
@@ -1538,6 +1542,10 @@
   </data>
   <data name="UseMicrosoftSignIn" xml:space="preserve">
     <value>Use Microsoft sign-in</value>
+  </data>
+  <data name="User" xml:space="preserve">
+    <value>User</value>
+    <comment>Web: User</comment>
   </data>
   <data name="UserContext" xml:space="preserve">
     <value>User context</value>

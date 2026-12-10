@@ -130,7 +130,8 @@ internal static class ChatWire
             {
                 if (context.McpCatalogText() is { } catalog) blocks.Add(catalog);
                 if (context.McpResourceInstructions is { } search) blocks.Add(search);
-                blocks.Add(context.SystemText()); blocks.Add(context.UserText());
+                if (context.SystemText() is { } system) blocks.Add(system);
+                if (context.UserText() is { } user) blocks.Add(user);
             }
             if (hasSkillCatalog && !string.IsNullOrWhiteSpace(instructions)) blocks.Add(instructions);
         }
