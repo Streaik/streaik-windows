@@ -10,7 +10,8 @@ public sealed class SplitAudioTooLongException : IOException { }
 public static partial class TranscriptionChunks
 {
     public const int SampleRate = 16000;
-    private const int BytesPerFrame = sizeof(short), HeaderSize = 44;
+    private const int BytesPerFrame = sizeof(short);
+    internal const int HeaderSize = 44;
 
     /// <summary>Upload bounded, overlapping WAV chunks from a seekable 16 kHz mono PCM16 WAV stream.</summary>
     public static async Task<Transcript> TranscribeAsync(Stream wave, int maxBytes, int overlapSeconds,
@@ -29,7 +30,7 @@ public static partial class TranscriptionChunks
             var frames = Math.Min(framesPerChunk, total - offset);
             var end = offset + frames;
             var wav = new byte[HeaderSize + frames * BytesPerFrame];
-            WriteHeader(wav);
+            WriteHeader(wav, wav.Length - HeaderSize);
             wave.Position = start + (long)offset * BytesPerFrame;
             await wave.ReadExactlyAsync(wav.AsMemory(HeaderSize), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
@@ -81,10 +82,10 @@ public static partial class TranscriptionChunks
 
     private static InvalidDataException InvalidWave() => new("The decoded audio is not a valid 16 kHz mono PCM16 WAV.");
 
-    private static void WriteHeader(Span<byte> wav)
+    internal static void WriteHeader(Span<byte> wav, int pcmBytes)
     {
         "RIFF"u8.CopyTo(wav);
-        BinaryPrimitives.WriteInt32LittleEndian(wav[4..], wav.Length - 8);
+        BinaryPrimitives.WriteInt32LittleEndian(wav[4..], HeaderSize + pcmBytes - 8);
         "WAVEfmt "u8.CopyTo(wav[8..]);
         BinaryPrimitives.WriteInt32LittleEndian(wav[16..], 16);
         BinaryPrimitives.WriteInt16LittleEndian(wav[20..], 1);
@@ -94,7 +95,7 @@ public static partial class TranscriptionChunks
         BinaryPrimitives.WriteInt16LittleEndian(wav[32..], BytesPerFrame);
         BinaryPrimitives.WriteInt16LittleEndian(wav[34..], BytesPerFrame * 8);
         "data"u8.CopyTo(wav[36..]);
-        BinaryPrimitives.WriteInt32LittleEndian(wav[40..], wav.Length - HeaderSize);
+        BinaryPrimitives.WriteInt32LittleEndian(wav[40..], pcmBytes);
     }
 
     private sealed class ChunkProgress(IProgress<string> preview, string before) : IProgress<string>

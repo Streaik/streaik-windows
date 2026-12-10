@@ -36,6 +36,7 @@ public sealed partial class MainWindow
         set => _modelCandidates = value is null ? null : [value];
     }
     private ComboBox _reasoning = null!;
+    private Button _chatDictate = null!;
     private Button _send = null!;
     private Button _stop = null!;
     private InfoBar _notice = null!;
@@ -148,6 +149,8 @@ public sealed partial class MainWindow
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
         right.Children.Add(BuildReasoningPicker());
         right.Children.Add(IconButton(L.Ref("Context"), Icon.Info, async (_, _) => await ShowContextAsync()));
+        _chatDictate = BuildComposerDictation("chat", _prompt, () => !_agentMode && CanEditChatAttachments, _ => { }, SetStatus);
+        right.Children.Add(_chatDictate);
         _send = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await SendAsync());
         _send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         right.Children.Add(_send);
@@ -217,7 +220,11 @@ public sealed partial class MainWindow
         var attachmentDraftValid = RefreshChatAttachmentControls();
         _reasoning.Visibility = route is { } current && ChatRoutes.SupportsReasoning(current.Target) ? Visibility.Visible : Visibility.Collapsed;
         _reasoning.IsEnabled = CanEditChatAttachments;
-        _send.IsEnabled = attachmentDraftValid && CanEditChatAttachments && !ChatMcpPending && CanChatOn(route?.Target) && (selected is not null || _agentMode && AgentChoices().Length > 1)
+        var dictating = ComposerDictating(_prompt);
+        if (dictating || _turn is null) _prompt.IsReadOnly = dictating;
+        UpdateComposerDictation(_chatDictate, _prompt, !_agentMode && CanEditChatAttachments);
+        if (_agentMode) _chatDictate.Visibility = Visibility.Collapsed;
+        _send.IsEnabled = !dictating && attachmentDraftValid && CanEditChatAttachments && !ChatMcpPending && CanChatOn(route?.Target) && (selected is not null || _agentMode && AgentChoices().Length > 1)
             && (!string.IsNullOrWhiteSpace(_prompt.Text) || _chatAttachments.Count != 0);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
@@ -268,6 +275,7 @@ public sealed partial class MainWindow
 
     private void ResetConversation()
     {
+        if (ComposerDictating("chat")) CancelComposerDictation();
         ResetWelcome();
         _chatAgentSelection = null;
         _selectedModelId = null;

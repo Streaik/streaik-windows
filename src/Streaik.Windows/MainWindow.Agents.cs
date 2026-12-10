@@ -467,6 +467,7 @@ public sealed partial class MainWindow
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 { issue.Message = L.Text("WindowsCouldNotSaveTheAgentAssignment"); issue.IsOpen = true; return false; }
                 _appAgentChoices = updated;
+                if (role.Id == AppAgentRole.Transcription) { CancelComposerDictation(); RefreshDictationControls(); }
                 if (role.Id == AppAgentRole.Welcome) { ResetWelcome(); QueueWelcome(); }
                 if (role.Id == AppAgentRole.Chat) { _chatAgentSelection = null; RefreshChatControls(); }
                 if (role.Id is AppAgentRole.SelectAgent or AppAgentRole.SelectModel) RefreshChatControls();

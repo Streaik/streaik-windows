@@ -150,7 +150,7 @@ internal static class ChatActivityChecks
             var localState = new LocalState(dir.FullName);
             var settings = localState.ReadPreferences();
             Check(settings.Theme == "Dark" && settings.ShowMessageTokens && settings.ShowContextSize && settings.ShowProviderLogo
-                && settings.ShareSystemContext && settings.ShareUserContext && settings.Dictate && !settings.ShowDecisions && !settings.ShowMetrics && settings.ToolOutput.Text
+                && settings.ShareSystemContext && settings.ShareUserContext && settings.Dictate == DictationMode.Windows && !settings.ShowDecisions && !settings.ShowMetrics && settings.ToolOutput.Text
                 && !settings.ToolOutput.Links && !settings.ToolOutput.Images && !settings.ToolOutput.Audio && !settings.ToolOutput.Video && !settings.ToolOutput.Documents,
                 "Existing settings must inherit all missing web defaults.");
             settings.ShowMetrics = true;

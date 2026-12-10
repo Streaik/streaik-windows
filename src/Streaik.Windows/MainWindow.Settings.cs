@@ -129,14 +129,14 @@ public sealed partial class MainWindow
         };
         general.Children.Add(PreferenceCard("ColorMode", theme));
         return general;
+    }
 
-        static SettingsCard PreferenceCard(string key, ComboBox input)
-        {
-            var card = new SettingsCard { Content = input }.Localize(SettingsCard.HeaderProperty, key);
-            card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 320
-                ? ContentAlignment.Vertical : ContentAlignment.Right;
-            return card;
-        }
+    private static SettingsCard PreferenceCard(string key, ComboBox input)
+    {
+        var card = new SettingsCard { Content = input }.Localize(SettingsCard.HeaderProperty, key);
+        card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 320
+            ? ContentAlignment.Vertical : ContentAlignment.Right;
+        return card;
     }
 
     private FrameworkElement BuildRouteSettings(List<Action> refreshActions)
@@ -231,8 +231,19 @@ public sealed partial class MainWindow
         panel.Children.Add(Group("Context",
             Setting("System", _preferences.ShareSystemContext, value => _preferences.ShareSystemContext = value),
             Setting("User", _preferences.ShareUserContext, value => _preferences.ShareUserContext = value)));
-        panel.Children.Add(Group("Input",
-            Setting("Dictate", _preferences.Dictate, value => _preferences.Dictate = value),
+        var dictate = new ComboBox().Localize(AutomationProperties.NameProperty, "Dictate");
+        foreach (var (value, label) in new[] { (DictationMode.Windows, "WindowsDictation"), (DictationMode.Transcriptions, "Transcriptions"), (DictationMode.Off, "Off") })
+            dictate.Items.Add(new ComboBoxItem { Tag = value }.Localize(ContentControl.ContentProperty, label));
+        dictate.SelectedItem = dictate.Items.OfType<ComboBoxItem>().First(item => Equals(item.Tag, _preferences.Dictate));
+        dictate.SelectionChanged += (_, _) =>
+        {
+            if (dictate.SelectedItem is not ComboBoxItem { Tag: DictationMode value } || value == _preferences.Dictate) return;
+            CancelComposerDictation();
+            _preferences.Dictate = value;
+            SavePreferences();
+            RefreshDictationControls();
+        };
+        panel.Children.Add(Group("Input", PreferenceCard("Dictate", dictate),
             Setting("ShowContextSize", _preferences.ShowContextSize, value => _preferences.ShowContextSize = value, refresh: true)));
         panel.Children.Add(Group("Output",
             Setting("ShowTokensPerMessage", _preferences.ShowMessageTokens, value => _preferences.ShowMessageTokens = value, refresh: true),
@@ -248,14 +259,14 @@ public sealed partial class MainWindow
             Setting("Documents", output.Documents, value => output.Documents = value)));
         return panel;
 
-        StackPanel Group(string key, params ToggleSwitch[] toggles)
+        StackPanel Group(string key, params FrameworkElement[] controls)
         {
             var group = new StackPanel();
             var heading = BodyText(L.Ref(key));
             heading.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
             AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
             group.Children.Add(heading);
-            foreach (var toggle in toggles) group.Children.Add(toggle);
+            foreach (var control in controls) group.Children.Add(control);
             return group;
         }
 

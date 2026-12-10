@@ -1528,6 +1528,9 @@
   <data name="LoadTranscriptionsFailed" xml:space="preserve"><value>No se pudieron cargar las transcripciones guardadas.</value></data>
   <data name="MicrophoneTranscription" xml:space="preserve"><value>Micrófono</value></data>
   <data name="MicrophoneTranscriptionFailed" xml:space="preserve"><value>No se pudo usar el micrófono.</value></data>
+  <data name="WindowsDictation" xml:space="preserve"><value>Windows</value></data>
+  <data name="WindowsDictationFailed" xml:space="preserve"><value>No se pudo iniciar el dictado por voz de Windows.</value></data>
+  <data name="StopDictation" xml:space="preserve"><value>Detener dictado</value></data>
   <data name="MoreActions" xml:space="preserve"><value>Más acciones</value></data>
   <data name="NoSpeechDetected" xml:space="preserve"><value>No se detectó voz.</value></data>
   <data name="OpenTranscriptionFilesFailed" xml:space="preserve"><value>No se pudieron abrir los archivos seleccionados.</value></data>

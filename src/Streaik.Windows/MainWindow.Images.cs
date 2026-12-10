@@ -79,7 +79,7 @@ public sealed partial class MainWindow
     }
 
     private ImageDraft CurrentImageDraft(string? prompt = null) => new(prompt ?? _imagePrompt, _imageReferences.ToArray(), _imageMask, _imageMarkup);
-    private bool CanEditImageDraft => !_closed && _page == "images" && !_connecting && !_generating;
+    private bool CanEditImageDraft => !_closed && _page == "images" && !_connecting && !_generating && !ComposerDictating("images");
     private bool CanAddImageReferences => CanEditImageDraft && _imagePreferences.Route != ImageRoute.Generations && _imageReferences.Count < MaxImageReferences;
     private IEnumerable<CatalogItem> ImageModels => _models.Where(model => model.Type == "image");
 
@@ -131,13 +131,16 @@ public sealed partial class MainWindow
         var settings = IconButton(L.Ref("ImageSettings"), Icon.Settings, async (_, _) => await ShowImageSettingsAsync());
         left.Children.Add(settings);
         toolbar.Children.Add(left);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
+        var dictate = BuildComposerDictation("images", prompt, () => CanEditImageDraft && CanChangeConnection,
+            text => { _imagePrompt = text; _imageError = null; }, error => _imageError = error.ToString());
+        right.Children.Add(dictate);
         var send = IconButton(L.Ref("GenerateImages"), Icon.Send, async (_, _) => await GenerateImagesAsync());
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        send.HorizontalAlignment = HorizontalAlignment.Right;
         var stop = IconButton(L.Ref("StopImageGeneration"), Icon.Stop);
-        stop.HorizontalAlignment = HorizontalAlignment.Right;
-        toolbar.Children.Add(send);
-        toolbar.Children.Add(stop);
+        right.Children.Add(send);
+        right.Children.Add(stop);
+        toolbar.Children.Add(right);
         panel.Children.Add(toolbar);
         prompt.PreviewKeyDown += async (_, args) =>
         {
@@ -206,7 +209,7 @@ public sealed partial class MainWindow
             }, ModelProviderType.Image);
         prompt.TextChanged += (_, _) =>
         {
-            if (_generating) return;
+            if (_generating || ComposerDictating(prompt) || _imagePrompt == prompt.Text) return;
             _imagePrompt = prompt.Text;
             _imageError = null;
             Update();
@@ -249,10 +252,11 @@ public sealed partial class MainWindow
             foreach (var remove in removeButtons) remove.IsEnabled = CanEditImageDraft;
             prompt.IsReadOnly = !CanEditImageDraft;
             // Synchronize the active textbox after success, including after a rebuild.
-            if (prompt.Text != _imagePrompt) prompt.Text = _imagePrompt;
+            if (!ComposerDictating(prompt) && prompt.Text != _imagePrompt) prompt.Text = _imagePrompt;
+            UpdateComposerDictation(dictate, prompt, CanEditImageDraft && CanChangeConnection);
             add.IsEnabled = CanAddImageReferences;
             settings.IsEnabled = CanEditImageDraft;
-            send.IsEnabled = CanChangeConnection && available && _imageLibrary is not null && !_loadingImageLibrary
+            send.IsEnabled = CanEditImageDraft && CanChangeConnection && available && _imageLibrary is not null && !_loadingImageLibrary
                 && candidates.Length > 0 && !string.IsNullOrWhiteSpace(_imagePrompt);
             send.Visibility = _generating ? Visibility.Collapsed : Visibility.Visible;
             stop.Visibility = _generating ? Visibility.Visible : Visibility.Collapsed;

@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     private bool _pickingVideoMedia;
 
     private IEnumerable<CatalogItem> VideoModels => _models.Where(model => model.Type == "video" && ChatDecisions.QualifiedProvider(model.Id) is not null);
-    private bool CanEditVideoDraft => !_closed && _page == "videos" && !_connecting && _videoSubmit is null;
+    private bool CanEditVideoDraft => !_closed && _page == "videos" && !_connecting && _videoSubmit is null && !ComposerDictating("videos");
     private bool CanAddVideoMedia => CanEditVideoDraft && !_pickingVideoMedia && _videoReferences.Count < MaxVideoReferences;
     private bool CanSendVideo => CanEditVideoDraft && !_pickingVideoMedia && _videoSession is not null && _edition.Gateway is not null && !_loadingVideos
         && !string.IsNullOrWhiteSpace(_videoPrompt) && VideoModelChoices().Length > 0 && CurrentVideoDraft().MediaBytes <= VideoDraft.ByteLimit;
@@ -76,10 +76,14 @@ public sealed partial class MainWindow
         var settings = IconButton(L.Ref("VideoSettings"), Icon.Settings, async (_, _) => await ShowVideoSettingsAsync());
         left.Children.Add(settings);
         toolbar.Children.Add(left);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
+        var dictate = BuildComposerDictation("videos", prompt, () => CanEditVideoDraft && !_pickingVideoMedia && CanChangeConnection,
+            text => { _videoPrompt = text; _videoError = null; }, error => _videoError = error.ToString());
+        right.Children.Add(dictate);
         var send = IconButton(L.Ref("GenerateVideo"), Icon.Send, async (_, _) => await SubmitVideoAsync());
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        send.HorizontalAlignment = HorizontalAlignment.Right;
-        toolbar.Children.Add(send);
+        right.Children.Add(send);
+        toolbar.Children.Add(right);
         panel.Children.Add(toolbar);
         prompt.PreviewKeyDown += async (_, args) =>
         {
@@ -162,7 +166,8 @@ public sealed partial class MainWindow
             clearModel.Visibility = choices.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             clearModel.IsEnabled = model.IsEnabled;
             prompt.IsReadOnly = !CanEditVideoDraft;
-            if (prompt.Text != _videoPrompt) prompt.Text = _videoPrompt;
+            if (!ComposerDictating(prompt) && prompt.Text != _videoPrompt) prompt.Text = _videoPrompt;
+            UpdateComposerDictation(dictate, prompt, CanEditVideoDraft && !_pickingVideoMedia && CanChangeConnection);
             add.IsEnabled = CanAddVideoMedia;
             settings.IsEnabled = CanEditVideoDraft && !_pickingVideoMedia;
             send.IsEnabled = CanSendVideo;

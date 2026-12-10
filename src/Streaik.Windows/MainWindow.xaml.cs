@@ -92,6 +92,7 @@ public sealed partial class MainWindow : Window
     private async Task ConnectAsync(Func<CancellationToken, Task>? action = null)
     {
         if (_closed || !CanChangeConnection) return;
+        CancelComposerDictation();
         _connecting = true;
         _cancelAgentImport?.Invoke();
         _refreshMcpPage?.Invoke();
@@ -436,6 +437,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowPage(string page)
     {
+        CancelComposerDictation();
         if (_page == "speech") LeaveSpeechPage();
         if (_page == "transcriptions") LeaveTranscriptionsPage();
         if (page != _page)
@@ -507,6 +509,7 @@ public sealed partial class MainWindow : Window
                 row.Click += (_, _) =>
                 {
                     if (!CanChangeConnection) return;
+                    CancelComposerDictation();
                     ResetWelcome();
                     _conversation = entry;
                     RestoreChatMode(entry);

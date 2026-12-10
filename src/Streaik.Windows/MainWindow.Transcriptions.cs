@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     private readonly List<CompletedTranscription> _transcriptions = [];
     private TranscriptionLibrary? _transcriptionLibrary;
     private CancellationTokenSource? _transcriptionRun;
+    private CancellationTokenSource? _transcriptionDictationStop;
     private bool _loadingTranscriptions, _pickingTranscriptionFiles;
     private int _transcriptionsPageVersion;
     private string? _transcriptionError, _transcriptionPreview;
@@ -127,8 +128,8 @@ public sealed partial class MainWindow
         toolbar.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
         var dictate = IconButton(L.Ref("Dictate"), Icon.Mic);
+        dictate.Name = "TranscriptionDictate";
         var realtime = IconButton(L.Ref("TranscriptionRealtime"), Icon.Timer);
-        dictate.IsEnabled = false;
         var send = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await RunTranscriptionAsync());
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         var stop = IconButton(L.Ref("StopTranscription"), Icon.Stop);
@@ -180,6 +181,7 @@ public sealed partial class MainWindow
             if (count != columns) { columns = count; ArrangeCards(); }
         };
         search.TextChanged += (_, _) => RenderCards();
+        dictate.Click += async (_, _) => await ToggleTranscriptionDictationAsync(version, () => tabs.SelectedItem = completedTab);
         realtime.Click += async (_, _) => await RunRealtimeTranscriptionAsync(version, () => tabs.SelectedItem = realtimeTab);
         mute.Click += (_, _) =>
         {
@@ -222,6 +224,7 @@ public sealed partial class MainWindow
             var choice = TranscriptionChoice();
             var available = _edition.Gateway is not null;
             var running = _transcriptionRun is not null;
+            var recording = _transcriptionDictationStop is not null && _transcriptionRun is { IsCancellationRequested: false };
             var supportsFile = choice is not null && _transcriptionSettings.Route.SupportsFile(choice);
             modelCaption.Text = choice is null ? L.Text("SelectTranscriptionModel") : ModelPickerPresentation.Label(choice);
             ToolTipService.SetToolTip(picker, choice?.SupportsRealtime() == true && !supportsFile
@@ -232,18 +235,20 @@ public sealed partial class MainWindow
             add.IsEnabled = CanEditTranscriptions;
             foreach (var button in removeButtons) button.IsEnabled = CanEditTranscriptions;
             settings.IsEnabled = CanEditTranscriptions && choice?.Id.StartsWith("openai/", StringComparison.Ordinal) == true;
+            SetDictationButton(dictate, recording);
+            dictate.IsEnabled = recording ? _transcriptionDictationStop?.IsCancellationRequested == false : CanRecordTranscription(choice);
             realtime.IsEnabled = CanStartRealtimeTranscription(choice);
             send.IsEnabled = CanChangeConnection && CanEditTranscriptions && available && supportsFile && !_loadingTranscriptions
                 && _transcriptionLibrary is not null && _transcriptionFiles.Count > 0;
             send.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
-            stop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+            stop.Visibility = running && !recording ? Visibility.Visible : Visibility.Collapsed;
             stop.IsEnabled = _transcriptionRun is { IsCancellationRequested: false }
                 && (_realtimeStop is null || _realtimeStop is { IsCancellationRequested: false } && _realtimeMicrophone is not null);
             mute.Visibility = _realtimeStop is not null ? Visibility.Visible : Visibility.Collapsed;
             mute.IsEnabled = stop.IsEnabled && _realtimeMicrophone is not null;
             mute.IsChecked = _realtimeMicrophone?.IsMuted == true;
             muteIcon.Icon = mute.IsChecked == true ? Icon.MicOff : Icon.Mic;
-            busy.IsActive = _realtimeStop is null && (running || _loadingTranscriptions);
+            busy.IsActive = _realtimeStop is null && !recording && (running || _loadingTranscriptions);
             busy.Visibility = busy.IsActive ? Visibility.Visible : Visibility.Collapsed;
             error.Message = _transcriptionError ?? "";
             error.IsOpen = _transcriptionError is not null;
@@ -361,6 +366,56 @@ public sealed partial class MainWindow
         }
     }
 
+    private bool CanRecordTranscription(CatalogItem? model) => CanChangeConnection && CanEditTranscriptions && _composerDictation is null
+        && _edition.Gateway is not null && _transcriptionLibrary is not null && !_loadingTranscriptions
+        && Dictation.CanRecordFile(_transcriptionSettings.Route, model);
+
+    private async Task ToggleTranscriptionDictationAsync(int version, Action showCompleted)
+    {
+        if (!CurrentTranscriptionsPage(version)) return;
+        if (_transcriptionDictationStop is { } recording) { recording.Cancel(); _refreshTranscriptionPage?.Invoke(); return; }
+        if (TranscriptionChoice() is not { } model || !CanRecordTranscription(model)
+            || _edition.Gateway is not { } gateway || _transcriptionLibrary is not { } library) return;
+
+        var settings = _transcriptionSettings with { Route = Dictation.RecordingRoute(_transcriptionSettings.Route) };
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        using var stop = new CancellationTokenSource();
+        _transcriptionRun = run;
+        _transcriptionDictationStop = stop;
+        _transcriptionError = _transcriptionPreview = null;
+        _refreshTranscriptionPage?.Invoke();
+        try
+        {
+            var audio = await MicrophoneRecording.RecordAsync(_createDictationMicrophone(), settings.Route.UploadLimit(), stop.Token, run.Token);
+            if (!Current() || audio.IsEmpty) return;
+            _transcriptionDictationStop = null;
+            _refreshTranscriptionPage?.Invoke();
+            var transcript = await gateway.TranscribeAsync(model, MicrophoneRecording.FileName, audio, settings, run.Token, contentType: MicrophoneRecording.MediaType);
+            if (!Current() || string.IsNullOrWhiteSpace(transcript.Text)) return;
+            var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, L.Text("MicrophoneTranscription"), DateTimeOffset.UtcNow, transcript);
+            try { await library.SaveAsync(entry, run.Token); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            { if (Current()) _transcriptionError = L.Text("SaveTranscriptionFailed"); }
+            if (_closed || !ReferenceEquals(library, _transcriptionLibrary)) return;
+            _transcriptions.Add(entry);
+            _renderTranscriptions?.Invoke();
+            if (Current()) showCompleted();
+        }
+        catch (OperationCanceledException) when (run.IsCancellationRequested) { }
+        catch (Exception error) when (IsDictationFailure(error))
+        {
+            if (Current()) _transcriptionError = error is ClientFailure ? error.Message : L.Text("MicrophoneTranscriptionFailed");
+        }
+        finally
+        {
+            _transcriptionDictationStop = _transcriptionRun = null;
+            RefreshDictationControls();
+        }
+
+        bool Current() => CurrentTranscriptionsPage(version) && !run.IsCancellationRequested && ReferenceEquals(library, _transcriptionLibrary)
+            && ReferenceEquals(gateway, _edition.Gateway);
+    }
+
     private async Task RunTranscriptionAsync()
     {
         if (!CanEditTranscriptions || !CanChangeConnection || _loadingTranscriptions || _transcriptionLibrary is not { } library
@@ -413,7 +468,7 @@ public sealed partial class MainWindow
         {
             _transcriptionRun = null;
             _transcriptionPreview = null;
-            _refreshTranscriptionPage?.Invoke();
+            RefreshDictationControls();
         }
 
         void Report(StorageFile file, string message)

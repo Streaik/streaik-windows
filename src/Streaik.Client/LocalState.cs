@@ -53,7 +53,7 @@ public sealed class Preferences
     public int ChatMaxFileSizeMb { get; set; } = ChatAttachments.DefaultFileMb;
     public bool ShareSystemContext { get; set; } = true;
     public bool ShareUserContext { get; set; } = true;
-    public bool Dictate { get; set; } = true;
+    public DictationMode Dictate { get; set; } = DictationMode.Windows;
     public bool ShowContextSize { get; set; } = true;
     public bool ShowMessageTokens { get; set; } = true;
     public bool ShowProviderLogo { get; set; } = true;

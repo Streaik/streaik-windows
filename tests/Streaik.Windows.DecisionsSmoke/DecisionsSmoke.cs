@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using CommunityToolkit.WinUI.Controls;
@@ -35,9 +36,10 @@ public partial class App : Application
             var agentsOnly = Environment.GetCommandLineArgs().Contains("--agents-only", StringComparer.Ordinal);
             var contextOnly = Environment.GetCommandLineArgs().Contains("--context-only", StringComparer.Ordinal);
             var chatSettingsOnly = Environment.GetCommandLineArgs().Contains("--chat-settings-only", StringComparer.Ordinal);
-            await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly);
+            var dictationOnly = Environment.GetCommandLineArgs().Contains("--dictation-only", StringComparer.Ordinal);
+            await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly);
             window.Close();
-            File.WriteAllText(result, chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
+            File.WriteAllText(result, dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
                 ? "Windows agent dialogs passed."
                 : "Agent dialogs, model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
             Environment.Exit(0);
@@ -58,10 +60,12 @@ internal sealed class Edition : IEditionSession
     internal const string ProviderSkill = "openai/skill_fixture", MissingSkill = "openai/skill_missing";
     internal const string ImageWinner = "openai/gpt-image-2.6-sunburst", ImageOther = "google/imagen-fixture";
     internal const string VideoWinner = "google/veo-fixture", VideoOther = "openai/video-fixture";
+    internal const string RecordedDictation = "openai/gpt-transcribe", LiveDictation = "openai/gpt-live-transcribe";
     private readonly HttpClient _http;
     internal readonly List<string> Calls = [];
     internal readonly List<string> ImageCalls = [];
     internal readonly List<string> VideoCalls = [];
+    internal readonly List<string> TranscriptionCalls = [];
     internal TaskCompletionSource FinishVideo { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal readonly List<JsonElement> ApprovalRequests = [];
     internal string? LastReplyEffort { get; private set; }
@@ -127,7 +131,9 @@ internal sealed class Edition : IEditionSession
                  {"id":"openai/gpt-image-2.6-sunburst","name":"Sunburst Image","type":"image"},
                  {"id":"google/imagen-fixture","type":"image"},
                  {"id":"google/veo-fixture","name":"Veo Fixture","type":"video"},
-                 {"id":"openai/video-fixture","name":"Other Video","type":"video"},
+                  {"id":"openai/video-fixture","name":"Other Video","type":"video"},
+                 {"id":"openai/gpt-transcribe","type":"transcription","tags":["realtime"]},
+                 {"id":"openai/gpt-live-transcribe","type":"transcription","tags":["realtime"]},
                 {"id":"openai/gpt-6-luna","name":"Decision model","type":"decision"}]}
                 """);
             if (path == "/agents/v1/models") return Response("""
@@ -154,6 +160,15 @@ internal sealed class Edition : IEditionSession
             }
             using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
             var body = document.RootElement;
+            if (path is "/gateway/api/transcriptions" or "/gateway/api/transcriptions/stream")
+            {
+                if (!body.GetProperty("model").ValueEquals(RecordedDictation) || !body.GetProperty("audio").GetBytesFromBase64().AsSpan(0, 4).SequenceEqual("RIFF"u8))
+                    throw new InvalidOperationException("Dictation did not send the selected model and WAV audio.");
+                fixture.TranscriptionCalls.Add(path);
+                return path.EndsWith("/stream", StringComparison.Ordinal)
+                    ? Response("data: {\"type\":\"transcript-delta\",\"delta\":\"dictated\"}\n\nevent: finish\ndata: {\"text\":\"dictated\"}\n\n", "text/event-stream")
+                    : Response("""{"text":"dictated","segments":[]}""");
+            }
             if (path == "/local-agents/api/chat")
             {
                 fixture.LocalAgentRequests.Add(body.Clone());
@@ -233,11 +248,12 @@ internal sealed class Edition : IEditionSession
 
 public sealed partial class MainWindow
 {
-    internal async Task RunDecisionsSmokeAsync(bool agentsOnly, bool contextOnly, bool chatSettingsOnly)
+    internal async Task RunDecisionsSmokeAsync(bool agentsOnly, bool contextOnly, bool chatSettingsOnly, bool dictationOnly)
     {
         await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);
         _appAgentChoices[AppAgentRole.Welcome] = new(false);
         _appAgentChoices[AppAgentRole.ConversationName] = new(false);
+        if (dictationOnly) { await CheckDictationAsync(); return; }
         _preferences.ShowMetrics = true;
         _preferences.ShowContextSize = true;
         if (contextOnly || chatSettingsOnly)
@@ -357,6 +373,85 @@ public sealed partial class MainWindow
         await CheckVideosAsync();
         await CheckChatAttachmentsAsync();
         await CheckToolApprovalAsync();
+    }
+
+    private async Task CheckDictationAsync()
+    {
+        var settings = (StackPanel)BuildChatPreferences();
+        var selector = ((StackPanel)settings.Children[1]).Children.OfType<SettingsCard>().Select(card => card.Content).OfType<ComboBox>().Single();
+        Check(_preferences.Dictate == DictationMode.Windows && selector.Items.Count == 3 && _chatDictate.IsEnabled, "Windows defaults to an enabled native dictation button.");
+        selector.SelectedIndex = 1;
+        await WaitFor(() => _state.ReadPreferences().Dictate == DictationMode.Transcriptions);
+        var captures = new List<DictationCapture>();
+        _createDictationMicrophone = () => { var capture = new DictationCapture(); captures.Add(capture); return capture; };
+        foreach (var (page, promptKey) in new[] { ("chat", "AskAnything"), ("images", "ImagePrompt"), ("videos", "VideoPrompt"), ("speech", "SpeechText") })
+        {
+            ShowPage(page);
+            await WaitFor(() => ComposerButton() is { IsEnabled: true });
+            var mic = ComposerButton()!;
+            var input = page == "chat" ? _prompt : VideoVisuals<TextBox>(PageHost).Single(box => AutomationProperties.GetName(box) == L.Text(promptKey));
+            input.Text = "keep replace, suffix";
+            input.Select(5, 7);
+            var count = _edition.TranscriptionCalls.Count;
+            Invoke(mic);
+            await WaitFor(() => input.IsReadOnly && AutomationProperties.GetName(mic) == L.Text("StopDictation"));
+            Check(_edition.TranscriptionCalls.Count == count, "Do not upload audio before stop.");
+            Invoke(mic);
+            await WaitFor(() => !input.IsReadOnly && input.Text == "keep dictated, suffix");
+            Check(input.SelectionStart == 13 && input.SelectionLength == 0 && captures[^1].Released
+                && _edition.TranscriptionCalls.Count == count + 1 && _edition.TranscriptionCalls[^1].EndsWith("/stream", StringComparison.Ordinal),
+                "Each composer must commit the selected draft text, release the mic, and use the file stream endpoint.");
+        }
+
+        ShowPage("chat");
+        Invoke(_chatDictate);
+        await WaitFor(() => _prompt.IsReadOnly);
+        ShowPage("images");
+        await WaitFor(() => _composerDictation is null);
+        Check(captures[^1].Released && _edition.TranscriptionCalls.Count == 4 && _prompt.Text == "keep dictated, suffix", "Navigating away discards audio without changing the draft.");
+        selector.SelectedIndex = 2;
+        await WaitFor(() => ComposerButton() is { Visibility: Visibility.Collapsed } && _state.ReadPreferences().Dictate == DictationMode.Off);
+
+        _transcriptionSettings = new() { Model = Edition.LiveDictation, Route = TranscriptionRoute.ApiStream };
+        ShowPage("transcriptions");
+        await WaitFor(() => !_loadingTranscriptions && TranscriptionMic() is not null);
+        Check(!TranscriptionMic()!.IsEnabled && CanStartRealtimeTranscription(TranscriptionChoice()), "Live models use the separate Real-time action, not the recording button.");
+        _transcriptionSettings = _transcriptionSettings with { Model = Edition.RecordedDictation };
+        _refreshTranscriptionPage?.Invoke();
+        var record = TranscriptionMic()!;
+        Check(record.IsEnabled, "The transcription page recording button is independent of the Off preference.");
+        var fixtureDirectory = Directory.CreateTempSubdirectory("streaik-staged-audio-");
+        try
+        {
+            var path = Path.Combine(fixtureDirectory.FullName, "staged.wav");
+            await File.WriteAllBytesAsync(path, "RIFF"u8.ToArray());
+            await StageTranscriptionFilesAsync(async () => new IStorageItem[] { await StorageFile.GetFileFromPathAsync(path) }, _transcriptionsPageVersion);
+            Check(_transcriptionFiles.Count == 1, "Stage an independent file before recording.");
+            Invoke(record);
+            await WaitFor(() => _transcriptionDictationStop is not null);
+            Invoke(record);
+            await WaitFor(() => _transcriptionRun is null && _transcriptions.Any(entry => entry.Transcript.Text == "dictated"));
+            Check(_edition.TranscriptionCalls.Count == 5 && _edition.TranscriptionCalls[^1] == "/gateway/api/transcriptions"
+                && captures[^1].Released && _transcriptionFiles.Count == 1, "Upload only the recorded clip with the batch route; leave staged files alone.");
+            await RunTranscriptionAsync();
+            Check(_edition.TranscriptionCalls.Count == 6 && _edition.TranscriptionCalls[^1] == "/gateway/api/transcriptions/stream"
+                && _transcriptionFiles.Count == 0, "Manual uploads still use the configured file route.");
+        }
+        finally { fixtureDirectory.Delete(recursive: true); }
+
+        Button? ComposerButton() => VideoVisuals<Button>(PageHost).SingleOrDefault(button => button.Name == "ComposerDictate");
+        Button? TranscriptionMic() => VideoVisuals<Button>(PageHost).SingleOrDefault(button => button.Name == "TranscriptionDictate");
+    }
+
+    private sealed class DictationCapture : IPcmAudioSource, IPcmAudioCapture
+    {
+        private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool Released { get; private set; }
+        public ValueTask<IPcmAudioCapture> StartAsync(int sampleRate, CancellationToken token) => ValueTask.FromResult<IPcmAudioCapture>(this);
+        public void Stop() => _stopped.TrySetResult();
+        public async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadAsync([EnumeratorCancellation] CancellationToken token)
+        { yield return new byte[3200]; await _stopped.Task.WaitAsync(token); }
+        public ValueTask DisposeAsync() { Released = true; return ValueTask.CompletedTask; }
     }
 
     private async Task CheckRouteSettingsAsync()

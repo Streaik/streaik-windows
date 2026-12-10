@@ -48,7 +48,7 @@ public sealed partial class MainWindow
     }
 
     private bool CurrentSpeechPage(int version) => !_closed && _page == "speech" && _speechPageVersion == version;
-    private bool CanEditSpeech => !_closed && _page == "speech" && !_connecting && _speechRun is null && !_importingSpeech;
+    private bool CanEditSpeech => !_closed && _page == "speech" && !_connecting && _speechRun is null && !_importingSpeech && !ComposerDictating("speech");
 
     private void ResetSpeechForProfile()
     {
@@ -149,13 +149,16 @@ public sealed partial class MainWindow
         left.Children.Add(attach);
         left.Children.Add(settings);
         toolbar.Children.Add(left);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
+        var dictate = BuildComposerDictation("speech", prompt, () => CanEditSpeech && CanChangeConnection,
+            text => { _speechDraft = text; _speechError = _speechStatus = null; }, error => _speechError = error.ToString());
+        right.Children.Add(dictate);
         var send = IconButton(L.Ref("GenerateSpeech"), Icon.Send, async (_, _) => await GenerateSpeechAsync());
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        send.HorizontalAlignment = HorizontalAlignment.Right;
         var stop = IconButton(L.Ref("StopSpeechGeneration"), Icon.Stop);
-        stop.HorizontalAlignment = HorizontalAlignment.Right;
-        toolbar.Children.Add(send);
-        toolbar.Children.Add(stop);
+        right.Children.Add(send);
+        right.Children.Add(stop);
+        toolbar.Children.Add(right);
         panel.Children.Add(toolbar);
         prompt.PreviewKeyDown += async (_, args) =>
         {
@@ -259,7 +262,8 @@ public sealed partial class MainWindow
             clear.IsEnabled = picker.IsEnabled;
             clear.Visibility = choices.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             prompt.IsReadOnly = !CanEditSpeech;
-            if (prompt.Text != _speechDraft) prompt.Text = _speechDraft;
+            if (!ComposerDictating(prompt) && prompt.Text != _speechDraft) prompt.Text = _speechDraft;
+            UpdateComposerDictation(dictate, prompt, CanEditSpeech && CanChangeConnection);
             attach.IsEnabled = settings.IsEnabled = CanEditSpeech;
             send.IsEnabled = CanChangeConnection && CanEditSpeech && available && choices.Length > 0
                 && _speechLibrary is not null && !_loadingSpeech && !string.IsNullOrWhiteSpace(_speechDraft);

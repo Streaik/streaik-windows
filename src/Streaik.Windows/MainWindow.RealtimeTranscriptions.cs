@@ -8,7 +8,7 @@ public sealed partial class MainWindow
     private WindowsMicrophone? _realtimeMicrophone;
     private string? _realtimePreview;
 
-    private bool CanStartRealtimeTranscription(CatalogItem? model) => CanChangeConnection && CanEditTranscriptions
+    private bool CanStartRealtimeTranscription(CatalogItem? model) => CanChangeConnection && CanEditTranscriptions && _composerDictation is null
         && _edition.Gateway is not null && _transcriptionLibrary is not null && !_loadingTranscriptions && model?.SupportsRealtime() == true;
 
     private async Task RunRealtimeTranscriptionAsync(int version, Action showPreview)
@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         {
             if (!receiving || !Current()) return;
             confirmed = update.Confirmed.Text;
-            _realtimePreview = confirmed.Length == 0 ? update.Partial : update.Partial.Length == 0 ? confirmed : $"{confirmed} {update.Partial}";
+            _realtimePreview = JoinTranscript(update);
             _refreshTranscriptionPage?.Invoke();
         });
         var language = ChatDecisions.QualifiedProvider(model.Id) == "openai" ? _transcriptionSettings.OpenAI.Language : null;
@@ -63,7 +63,7 @@ public sealed partial class MainWindow
             receiving = false;
             _realtimeMicrophone = null;
             _realtimeStop = _transcriptionRun = null;
-            _refreshTranscriptionPage?.Invoke();
+            RefreshDictationControls();
         }
 
         bool Current() => CurrentTranscriptionsPage(version) && !run.IsCancellationRequested && ReferenceEquals(library, _transcriptionLibrary);
