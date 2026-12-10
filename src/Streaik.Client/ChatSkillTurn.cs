@@ -37,10 +37,13 @@ public sealed partial class ChatSkillTurn
     internal IReadOnlyList<string> HostedProviders { get; }
 
     public static ChatSkillTurn? Create(SkillExecution execution, IEnumerable<LocalSkill> local, IEnumerable<CentralSkill> selectedCentral, StreaikApi? gateway,
-        bool discover = false, SkillDiscoveryRanker? rank = null, bool includeConfigured = true)
+        bool discover = false, SkillDiscoveryRanker? rank = null, bool includeConfigured = true,
+        IReadOnlyDictionary<string, SkillDraft>? packaged = null)
     {
         var library = local.ToArray();
         var bundles = library.Where(skill => includeConfigured && skill.Enabled).ToDictionary(skill => $"local:{skill.Id}", skill => skill.Current.Draft, StringComparer.Ordinal);
+        if (packaged is not null && execution == SkillExecution.Client)
+            foreach (var (id, skill) in packaged) bundles.TryAdd(id, skill);
         var central = selectedCentral.Where(skill => OpenAIShellSkills.TryCentralId(skill.Id, out _, out _)).DistinctBy(skill => skill.Id)
             .ToDictionary(skill => skill.Id, StringComparer.Ordinal);
         return !discover && bundles.Count == 0 && central.Count == 0 ? null : new(execution, bundles, central, gateway, discover ? library : null, rank);

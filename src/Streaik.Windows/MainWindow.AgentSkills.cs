@@ -62,7 +62,7 @@ public sealed partial class MainWindow
 
             void InitializeWhenSelected(NavigationView sender, NavigationViewSelectionChangedEventArgs? args)
             {
-                if (!ReferenceEquals(sender.SelectedItem, sender.MenuItems[Array.IndexOf(Sections, Skills)])) return;
+                if (!ReferenceEquals(sender.SelectedItem, sender.MenuItems[Array.IndexOf(_sectionOrder, Skills)])) return;
                 sender.SelectionChanged -= InitializeWhenSelected;
                 _ = InitializeAsync();
             }

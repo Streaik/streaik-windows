@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Streaik.Client;
 
 internal static class AgentPluginPackageChecks
@@ -70,6 +71,7 @@ internal static class AgentPluginPackageChecks
         Check(roundTrip.Data.Id != package.Data.Id && roundTrip.Data.Files.Length == contents.Length
             && roundTrip.Data.Files.All(file => contents.Single(original => original.Path == file.Path).Data!.SequenceEqual(file.Data!)),
             "ZIP round trip modified inert package files.");
+        await CheckAgentAttachmentAsync(package, token);
         using var wrapped = MakeZip(("package/plugin.json", Manifest, 0), ("package/docs/", "", 0));
         Check((await AgentPluginPackage.ImportZipAsync(wrapped, token)).Data.Files.Any(file => file is { Path: "docs", Data: null }),
             "A single wrapping directory or empty directory marker was lost.");
@@ -143,6 +145,40 @@ internal static class AgentPluginPackageChecks
             var config = JsonSerializer.SerializeToElement(new { type = "streamable-http", url = endpoint });
             Fail(() => AgentPluginPackage.ValidateServer(config));
         }
+    }
+
+    private static async Task CheckAgentAttachmentAsync(AgentPluginPackage package, CancellationToken token)
+    {
+        var archive = await AgentPluginArchives.PackAsync(package, token);
+        var restored = await AgentPluginArchives.UnpackAsync(archive, token);
+        Check(restored.Manifest.Name == package.Manifest.Name &&
+            AgentPluginArchives.PackagedSkills(restored).Single() is { Key: "plugin:weekly.digest/report", Value.Files.Length: 1 },
+            "An agent plugin snapshot must carry its skill and resources without the installed library.");
+        var agent = new AppAgentDefinition("Fixture", "Agent fixture", "Summarize.")
+        {
+            Extra = new() { ["tools"] = JsonSerializer.SerializeToElement(new JsonArray(
+                new JsonObject { ["type"] = "plugins", ["plugins"] = new JsonArray(archive.DeepClone()) },
+                new JsonObject { ["type"] = "plugins", ["execution"] = "server", ["plugins"] = new JsonArray(archive.DeepClone()) },
+                new JsonObject { ["type"] = "plugins", ["allowed_callers"] = new JsonArray(JsonValue.Create("programmatic")), ["plugins"] = new JsonArray(archive.DeepClone()) })) }
+        };
+        var hosted = AgentPluginArchives.ForChat(agent, ChatTarget.Gateway, hosted: true);
+        Check(hosted.Count == 1 && AgentPluginArchives.ForChat(agent, ChatTarget.Gateway, hosted: false).Count == 1 &&
+            AgentPluginArchives.ForChat(agent, ChatTarget.Direct, hosted: false).Count == 2 &&
+            AgentPluginArchives.ForChat(agent, ChatTarget.Agents, hosted: true).Count == 0,
+            "Plugin execution or caller selection did not match the route.");
+        foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.Responses, ChatProtocol.Messages, ChatProtocol.ChatCompletions })
+        {
+            var first = (JsonObject)ChatWire.WithHostedPlugins(new JsonObject(), protocol, hosted);
+            var next = (JsonObject)ChatWire.WithHostedPlugins(new JsonObject(), protocol, hosted);
+            Check(JsonNode.DeepEquals(first, next) && first["tools"]!.AsArray().Count == 1 &&
+                first.ToJsonString().Contains(archive["data"]!.GetValue<string>()[..16], StringComparison.Ordinal),
+                "Hosted plugin descriptors must resend the same archive in every protocol round.");
+        }
+        Fail(() => AgentPluginArchives.Validate(Enumerable.Repeat(archive, 33)));
+        var binding = AgentPluginArchives.Binding(hosted);
+        Check(ApiChatApprovals.Scope("https://gateway.test/api/chat", "chat", null, binding) !=
+            ApiChatApprovals.Scope("https://gateway.test/api/chat", "chat", null),
+            "Hosted plugin snapshots must scope approval replays without adding archive data to metadata.");
     }
 
     private static AgentPluginFile FileOf(string path, string text) => new(path, Encoding.UTF8.GetBytes(text));

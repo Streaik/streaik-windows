@@ -136,7 +136,10 @@ public sealed record ChatMcpSettings
 }
 
 public sealed record ChatMcpServer(McpServer Server, McpChatDiscovery? Discovery, McpChatConnection Connection,
-    Func<CancellationToken, Task<IReadOnlyDictionary<string, string>>> Headers);
+    Func<CancellationToken, Task<IReadOnlyDictionary<string, string>>> Headers)
+{
+    public bool FromPlugin { get; init; }
+}
 
 /// <summary>One projection for request construction and the Context preview. Credentials are resolved only during serialization.</summary>
 public sealed class ChatMcpTurn
@@ -285,7 +288,7 @@ public sealed class ChatMcpTurn
                 tools.Add(new(ToolName(entry.Server, remote.Name), remote.Description ?? "", remote.Schema,
                     async (input, _, ct) => await entry.Connection.CallAsync(remote.Name, input, ct))
                 {
-                    ReturnsToolContent = true, RequiresReview = Get(remote.Annotations, "readOnlyHint").ValueKind != JsonValueKind.True,
+                    ReturnsToolContent = true, RequiresReview = entry.FromPlugin || Get(remote.Annotations, "readOnlyHint").ValueKind != JsonValueKind.True,
                     Source = entry.Server.Title, DisplayName = remote.Title ?? remote.Name,
                     Namespace = $"mcp_{entry.Server.Id:N}", OutputSchema = remote.OutputSchema
                 });

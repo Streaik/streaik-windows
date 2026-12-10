@@ -215,7 +215,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, HostedModelSelection? hostedSelection = null,
         Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
         Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatSkillTurn? skills = null, ChatMcpTurn? modelContext = null,
-        ChatToolPolicy? toolPolicy = null)
+        ChatToolPolicy? toolPolicy = null, JsonArray? hostedPlugins = null)
     {
         if (conversation.Target == ChatTarget.Direct) throw new ClientFailure("A Direct request cannot use the Streaik service client.");
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
@@ -227,6 +227,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
         if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None) skills = null;
+        if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None) hostedPlugins = null;
+        if (hostedPlugins is not null) AgentPluginArchives.Validate(hostedPlugins);
         if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None ||
             toolContext is null && modelContext?.Tools.Count > 0) modelContext = null;
         if (modelContext is not null) context = modelContext.Apply(context);
@@ -243,6 +245,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         var url = new Uri(root, protocol.Path()).AbsoluteUri;
         var supportsApiMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat;
         var supportsResponsesMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.Responses;
+        var pluginBinding = supportsApiMcp && hostedPlugins is { Count: > 0 } ? AgentPluginArchives.Binding(hostedPlugins) : null;
         await using var asyncTools = hostedSelection is null && inlineAgent is null && executeEditors && ClientAsyncToolRun.Eligible(modelContext, protocol, model.Id)
             ? new ClientAsyncToolRun(protocol, model.Id, modelContext!, token) : null;
         if (asyncTools is not null)
@@ -276,13 +279,13 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             var roundEditor = EditorTools.Native(protocol, requestOptions, executeEditors);
             var native = protocol != ChatProtocol.ApiChat && (enabled.Length != 0 || roundEditor is not null)
                 ? new NativeToolCalls(protocol, roundEditor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
-            var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider) : null;
+            var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider, pluginBinding) : null;
             var roundTools = EditorTools.WithNative(enabled, roundEditor);
             var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : policy.EffectiveChoice(toolChoice, roundTools.Select(tool => tool.Name));
             var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, roundChoice, roundTools,
                 native, toolOutput, onProgress,
                 inlineAgent, offeredOptions, hosted, ReportWinner, reasoning, apiMcpScope, approvalFrontier, mcp, decisions, url,
-                toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders, modelContext);
+                toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders, modelContext, hostedPlugins);
             if (decisions.Any(decision => decision.Approved) || approvalFrontier?.Parts.Any(part => LocalToolWire.Invocation(part) is { } call
                 && ApiChatApprovals.IsMcpRequest(call) && LocalToolWire.Name(call) != ApiChatApprovals.Review && call.Approval?.Approved == true) == true)
                 stream = ChatEventStream.ConfirmApprovalOutcome(stream, token);
@@ -294,7 +297,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 throw new ClientFailure("The gateway did not report one of the offered models.");
 
             if (reply is null) yield break;
-            if (supportsApiMcp) reply.SetMetadata(ApiChatApprovals.ScopeField, hosted is null ? apiMcpScope! : ApiChatApprovals.Scope(url, conversation.Id, provider));
+            if (supportsApiMcp) reply.SetMetadata(ApiChatApprovals.ScopeField, hosted is null ? apiMcpScope! : ApiChatApprovals.Scope(url, conversation.Id, provider, pluginBinding));
             mcp?.SaveCompleted(reply, url, model.Id);
             if (progress?.Stopped == true) yield break;
             if (native is not null)
@@ -424,7 +427,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         AppAgentDefinition? inlineAgent, IReadOnlyList<ChatProviderRequest> providers, HostedModelSelection? hosted,
         Action<CatalogItem> onModelSelected, ChatReasoningLevel reasoning, string? apiMcpScope, UIMessage? approvalFrontier,
         ResponsesMcp? mcp, IReadOnlyList<ResponsesMcp.Decision> decisions, string url, string? skillCatalogText, JsonArray? hostedSkills,
-        IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext)
+        IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext, JsonArray? hostedPlugins)
     {
         var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput,
             replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText,
@@ -433,6 +436,9 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         if (ChatRoutes.SupportsReasoning(conversation.Target)) payload = ChatWire.WithReasoning(payload, protocol, reasoning);
         if (hosted is not null) payload = hosted.AddTo(payload, protocol);
         if (hostedSkills is not null) payload = ChatWire.WithHostedSkills(payload, protocol, hostedSkills);
+        // Reuse the same package snapshot on continuation rounds; the host binds approvals to its tool configuration.
+        if (toolChoice != ChatToolChoice.None && hostedPlugins is { Count: > 0 })
+            payload = ChatWire.WithHostedPlugins(payload, protocol, hostedPlugins);
         if (modelContext is not null)
         {
             if (hosted is null) payload = modelContext.AddClientOptions(payload, protocol, model.Id);
@@ -456,7 +462,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)
         };
         request.Headers.Accept.ParseAdd("text/event-stream");
-        if (protocol == ChatProtocol.Responses && modelContext?.HasHosted == true)
+        var observeHosted = protocol == ChatProtocol.Responses && (modelContext?.HasHosted == true || hostedPlugins is { Count: > 0 });
+        if (observeHosted)
             request.Headers.TryAddWithoutValidation(Streaik.Tools.HostedToolActivity.ResponsesHeader, "1");
         foreach (var provider in providers)
             if (provider.Headers is { } headers)
@@ -474,7 +481,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (hosted?.ReportedWinner(protocol, item) is { } winner) onModelSelected(winner);
             native?.Apply(item);
             mcp?.Observe(item);
-            if (protocol == ChatProtocol.Responses && modelContext?.HasHosted == true)
+            if (observeHosted)
                 reply?.ObserveHostedTool(item);
         }, onProgress, token)) yield return delta;
     }

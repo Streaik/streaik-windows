@@ -271,12 +271,12 @@ public sealed partial class MainWindow
     };
 
     private ChatMcpTurn? CaptureChatMcp(AgentChatRoute? route, DateTimeToolSettings? clock = null, ChatSkillTurn? skills = null, bool preview = false,
-        bool ignoreToolChoice = false)
+        bool ignoreToolChoice = false, IReadOnlyList<ChatMcpServer>? pluginServers = null)
     {
         if (route is not { } active || active.Target is not (ChatTarget.Gateway or ChatTarget.Direct) || _edition.Profile is null ||
             !ignoreToolChoice && _preferences.ToolChoice == ChatToolChoice.None) return null;
         var options = ProjectChatMcpOptions(active, ChatMcpOptions, clock);
-        var turn = new ChatMcpTurn(active.Target, active.Protocol, options, SelectedChatMcp(_conversation.Id),
+        var turn = new ChatMcpTurn(active.Target, active.Protocol, options, SelectedChatMcp(_conversation.Id).Concat(pluginServers ?? []),
             (resources, model, goal, catalog, ct) => SearchMcpAsync(active, resources, model, goal, catalog, ct), EnabledChatLocalTools(),
             preview ? PreviewClientDiscovery(options) : skills);
         return turn.HasTools ? turn : null;

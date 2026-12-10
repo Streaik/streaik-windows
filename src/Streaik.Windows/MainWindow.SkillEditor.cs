@@ -93,7 +93,7 @@ public sealed partial class MainWindow
             finally { SetBusy(false); }
         };
 
-        await ShowSettingsDialogAsync(skill is null ? L.Text("CreateSkill") : L.Text("EditSkill"), body, 660, 460, modal =>
+        await ShowSettingsDialogAsync(L.Text("Skill"), body, 660, 460, modal =>
         {
             dialog = modal;
             modal.PrimaryButtonText = skill is null ? L.Text("Create") : L.Text("SaveNewVersion");

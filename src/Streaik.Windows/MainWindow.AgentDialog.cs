@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         var form = new AgentForm(this, entry, hosted, edit, lifetime.Token);
         var saved = false;
         var switchToEdit = false;
-        var task = ShowSettingsDialogAsync(edit ? L.Text(entry is null ? "CreateAgent" : "AgentEditAction") : entry?.Definition.Name ?? hosted?.Name ?? "",
+        var task = ShowSettingsDialogAsync(edit ? L.Text("Agent") : entry?.Definition.Name ?? hosted?.Name ?? "",
             form.View, 750, 540, dialog =>
             {
                 if (!edit && (entry is null || !CanChangeConnection || _agentLibraryIssue is not null)) return;
@@ -79,14 +79,16 @@ public sealed partial class MainWindow
     private sealed partial class AgentForm
     {
         private const string General = "General", ModelsSection = "Models", Details = "AgentDetailsTab", Realtime = "Realtime", ModelContext = "ModelContext",
-            Skills = "Skills", Tools = "Tools", Configuration = "Configuration";
-        private static readonly string[] Sections = [General, ModelsSection, Details, Realtime, ModelContext, Skills, Tools, Configuration];
+            Skills = "Skills", Tools = "Tools", Configuration = "Configuration", Plugins = "Plugins";
+        private static readonly string[] EditSections = [General, ModelsSection, Details, Realtime, ModelContext, Tools, Configuration, Skills, Plugins];
+        private static readonly string[] DetailsSections = [General, ModelsSection, Details, Realtime, ModelContext, Skills, Tools, Configuration];
         private readonly MainWindow _window;
         private readonly AppAgentEntry? _entry;
         private readonly CatalogItem? _hosted;
         private readonly bool _edit;
         private readonly CancellationToken _token;
         private readonly NavigationView _tabs;
+        private readonly string[] _sectionOrder;
         private readonly Dictionary<string, StackPanel> _sections = new(StringComparer.Ordinal);
         private readonly InfoBar _feedback = new() { IsClosable = false };
         private readonly CatalogItem[] _catalog;
@@ -105,7 +107,8 @@ public sealed partial class MainWindow
                 .OrderBy(model => model.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
             if (hosted is not null) { _data["name"] = hosted.Name; _data["description"] = hosted.Description; }
             _tabs = SectionNavigation(L.Text("AgentDetailsSections"));
-            foreach (var section in Sections)
+            _sectionOrder = edit ? EditSections : DetailsSections;
+            foreach (var section in _sectionOrder)
             {
                 var panel = new StackPanel { Spacing = 10 };
                 _sections.Add(section, panel);
@@ -114,7 +117,7 @@ public sealed partial class MainWindow
                     General => Icon.Settings, ModelsSection => Icon.Box, Details => Icon.Info, Realtime => Icon.Pulse,
                     ModelContext => ModelContextIcon, Skills => SkillsIcon, Tools => Icon.Wrench, _ => Icon.Options
                 };
-                AddSection(_tabs, L.Text(section), SettingsScroll(panel), FluentIconOf(icon));
+                AddSection(_tabs, L.Text(section), SettingsScroll(panel), edit ? null : FluentIconOf(icon));
             }
             View.RowDefinitions.Add(new() { Height = GridLength.Auto });
             View.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -146,6 +149,7 @@ public sealed partial class MainWindow
             BuildSkills(_sections[Skills]);
             BuildTools(_sections[Tools]);
             BuildConfiguration(_sections[Configuration]);
+            if (_edit) BuildPlugins(_sections[Plugins]);
             RefreshProviders();
         }
 
@@ -163,6 +167,7 @@ public sealed partial class MainWindow
         {
             definition = null;
             if (_attachingSkill) return Invalid(Skills, L.Text("AttachingAgentSkill"));
+            if (_attachingPlugin) return Invalid(Plugins, L.Text("AttachingAgentPlugin"));
             foreach (var (key, (input, initial, original)) in _requiredInputs)
             {
                 if (!input.IsReadOnly) Set(_data, key, input.Text == initial ? original?.DeepClone()
@@ -180,7 +185,7 @@ public sealed partial class MainWindow
 
         private bool Invalid(string section, string message)
         {
-            _tabs.SelectedItem = _tabs.MenuItems[Array.IndexOf(Sections, section)];
+            _tabs.SelectedItem = _tabs.MenuItems[Array.IndexOf(_sectionOrder, section)];
             Error(message);
             return false;
         }

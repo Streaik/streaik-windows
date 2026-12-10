@@ -1433,6 +1433,9 @@
   <data name="CreateAgent" xml:space="preserve"><value>Crear agente</value></data>
   <data name="Created" xml:space="preserve"><value>Fecha de creación</value></data>
   <data name="AgentEditAction" xml:space="preserve"><value>Editar</value></data>
+  <data name="Agent" xml:space="preserve"><value>Agente</value></data>
+  <data name="Skill" xml:space="preserve"><value>Skill</value></data>
+  <data name="Plugin" xml:space="preserve"><value>Complemento</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Solicitud de información</value></data>
   <data name="EmbeddedIcon" xml:space="preserve"><value>Icono incrustado</value></data>
   <data name="Enabled" xml:space="preserve"><value>Habilitado</value></data>
@@ -1606,6 +1609,13 @@
   <data name="DownloadPluginZip" xml:space="preserve"><value>Descargar {0} como ZIP</value></data>
   <data name="PluginZip" xml:space="preserve"><value>ZIP del plugin</value></data>
   <data name="SearchPlugins" xml:space="preserve"><value>Buscar plugins</value></data>
+  <data name="AgentPluginsUnsupported" xml:space="preserve"><value>Este agente usa un formato de plugins no compatible.</value></data>
+  <data name="AgentPluginsLoading" xml:space="preserve"><value>Cargando plugins…</value></data>
+  <data name="AttachingAgentPlugin" xml:space="preserve"><value>Preparando el archivo del plugin…</value></data>
+  <data name="AgentSavedPlugin" xml:space="preserve"><value>Plugin guardado {0}</value></data>
+  <data name="AgentNoPlugins" xml:space="preserve"><value>No hay plugins disponibles.</value></data>
+  <data name="AgentNoMatchingPlugins" xml:space="preserve"><value>No se encontraron plugins.</value></data>
+  <data name="AgentPluginMcpUnavailable" xml:space="preserve"><value>No se pudo conectar al servidor MCP del plugin {0}.</value></data>
   <data name="PluginComponentCounts" xml:space="preserve"><value>Skills: {0} · Servidores MCP: {1}</value></data>
   <data name="LoadingPlugins" xml:space="preserve"><value>Cargando plugins…</value></data>
   <data name="WorkingOnPlugins" xml:space="preserve"><value>Procesando…</value></data>

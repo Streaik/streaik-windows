@@ -1433,6 +1433,9 @@
   <data name="CreateAgent" xml:space="preserve"><value>Agent maken</value></data>
   <data name="Created" xml:space="preserve"><value>Aangemaakt</value></data>
   <data name="AgentEditAction" xml:space="preserve"><value>Bewerken</value></data>
+  <data name="Agent" xml:space="preserve"><value>Agent</value></data>
+  <data name="Skill" xml:space="preserve"><value>Skill</value></data>
+  <data name="Plugin" xml:space="preserve"><value>Plug-in</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Elicitation</value></data>
   <data name="EmbeddedIcon" xml:space="preserve"><value>Ingesloten pictogram</value></data>
   <data name="Enabled" xml:space="preserve"><value>Ingeschakeld</value></data>
@@ -1606,6 +1609,13 @@
   <data name="DownloadPluginZip" xml:space="preserve"><value>{0} downloaden als ZIP</value></data>
   <data name="PluginZip" xml:space="preserve"><value>Plugin-ZIP</value></data>
   <data name="SearchPlugins" xml:space="preserve"><value>Plugins zoeken</value></data>
+  <data name="AgentPluginsUnsupported" xml:space="preserve"><value>Deze agent gebruikt een niet-ondersteunde pluginindeling.</value></data>
+  <data name="AgentPluginsLoading" xml:space="preserve"><value>Plugins laden…</value></data>
+  <data name="AttachingAgentPlugin" xml:space="preserve"><value>Pluginarchief voorbereiden…</value></data>
+  <data name="AgentSavedPlugin" xml:space="preserve"><value>Opgeslagen plugin {0}</value></data>
+  <data name="AgentNoPlugins" xml:space="preserve"><value>Geen plugins beschikbaar.</value></data>
+  <data name="AgentNoMatchingPlugins" xml:space="preserve"><value>Geen overeenkomende plugins.</value></data>
+  <data name="AgentPluginMcpUnavailable" xml:space="preserve"><value>Verbinden met plugin-MCP-server {0} is mislukt.</value></data>
   <data name="PluginComponentCounts" xml:space="preserve"><value>Skills: {0} · MCP-servers: {1}</value></data>
   <data name="LoadingPlugins" xml:space="preserve"><value>Plugins laden…</value></data>
   <data name="WorkingOnPlugins" xml:space="preserve"><value>Bezig…</value></data>

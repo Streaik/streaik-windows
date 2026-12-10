@@ -193,7 +193,7 @@ public sealed partial class MainWindow
 
         try
         {
-            await ShowSettingsDialogAsync(L.Text(initial is null ? "CreatePlugin" : "EditPlugin"), body, 680, 540, modal =>
+            await ShowSettingsDialogAsync(L.Text("Plugin"), body, 680, 540, modal =>
             {
                 dialog = modal;
                 modal.Closing += (_, args) => { if (busy && !_closed) args.Cancel = true; };

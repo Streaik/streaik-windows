@@ -14,12 +14,14 @@ internal static class ApiChatApprovals
     internal const string Review = "streaik_mcp_result_review";
     internal const string HostedResult = "streaik_hosted_mcp_result";
 
-    internal static string Scope(string url, string chatId, ChatProviderRequest? provider)
+    internal static string Scope(string url, string chatId, ChatProviderRequest? provider, string? pluginBinding = null)
     {
         // Hosted receipts are bound to the original native tool configuration. Don't persist that configuration itself.
         var tools = provider is null ? default : PortableConversations.Value(provider.Options, "tools");
-        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
-        { url, chatId, tools = tools.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : tools })));
+        var native = tools.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : tools;
+        var scope = pluginBinding is null ? JsonSerializer.SerializeToUtf8Bytes(new { url, chatId, tools = native })
+            : JsonSerializer.SerializeToUtf8Bytes(new { url, chatId, tools = native, pluginBinding });
+        return Convert.ToHexString(SHA256.HashData(scope));
     }
 
     internal static bool IsMcpRequest(ToolInvocationPart call) => call.ProviderExecuted == true

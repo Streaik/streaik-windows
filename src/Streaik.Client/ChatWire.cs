@@ -269,6 +269,15 @@ internal static class ChatWire
         return body;
     }
 
+    internal static object WithHostedPlugins(object payload, ChatProtocol protocol, JsonArray plugins)
+    {
+        if (plugins.Count == 0) return payload;
+        var body = payload as JsonObject ?? JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
+        if (body["tools"] is not JsonArray tools) body["tools"] = tools = new();
+        tools.Add(HostedDescriptor(protocol, "plugins", new() { ["plugins"] = plugins.DeepClone() }));
+        return body;
+    }
+
     private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol, UIMessage message, string model, IReadOnlyList<LocalTool> tools, bool replayTools, bool currentTurn)
     {
         if (part.Type == "text") return true;
