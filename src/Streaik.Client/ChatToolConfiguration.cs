@@ -9,6 +9,16 @@ public readonly record struct ToolConfigurationKey(ToolConfigurationKind Kind, s
 
 public static class ChatToolConfiguration
 {
+    public static bool IsAsync(ChatMcpSettings settings, ToolConfigurationKey key) => key.Kind switch
+    {
+        ToolConfigurationKind.Client => settings.Tools.GetValueOrDefault(key.Id)?.Async == true,
+        ToolConfigurationKind.HostedServer => settings.Servers.GetValueOrDefault(key.Id)?.Async == true,
+        ToolConfigurationKind.DateTime => settings.DateTime.ToolOptions?.Async == true,
+        ToolConfigurationKind.ResourceSearch => settings.ResourceSearch.ToolOptions?.Async == true,
+        ToolConfigurationKind.SkillDiscovery => settings.SkillDiscovery.ToolOptions?.Async == true,
+        _ => false
+    };
+
     public static (ToolMethods Method, bool Search) Read(ChatMcpSettings settings, ToolConfigurationKey key)
     {
         if (key.Kind == ToolConfigurationKind.Client)
@@ -37,7 +47,7 @@ public static class ChatToolConfiguration
 
     // Apply a one-column edit to all selected rows as one preference update.
     public static ChatMcpSettings Patch(ChatMcpSettings settings, IEnumerable<ToolConfigurationKey> keys,
-        ToolMethods? method = null, bool? search = null)
+        ToolMethods? method = null, bool? search = null, bool? asyncTool = null)
     {
         Dictionary<string, McpToolOptions>? tools = null;
         Dictionary<string, McpServerOptions>? servers = null;
@@ -52,13 +62,14 @@ public static class ChatToolConfiguration
                     {
                         null => tool.Method, ToolMethods.Direct => "direct", ToolMethods.Programmatic => "programmatic",
                         ToolMethods.Direct | ToolMethods.Programmatic => "both", _ => null
-                    }, search ?? tool.Search);
-                    if (next.Method is null && !next.Search) tools.Remove(key.Id); else tools[key.Id] = next;
+                    }, search ?? tool.Search, asyncTool ?? tool.Async);
+                    if (next.Method is null && !next.Search && !next.Async) tools.Remove(key.Id); else tools[key.Id] = next;
                     break;
                 case ToolConfigurationKind.HostedServer:
                     servers ??= new(settings.Servers, StringComparer.Ordinal);
                     var server = servers.GetValueOrDefault(key.Id) ?? new();
-                    servers[key.Id] = server with { AllowedCallers = Callers(server.AllowedCallers), DeferLoading = search ?? server.DeferLoading };
+                    servers[key.Id] = server with { AllowedCallers = Callers(server.AllowedCallers), DeferLoading = search ?? server.DeferLoading,
+                        Async = asyncTool ?? server.Async };
                     break;
                 case ToolConfigurationKind.DateTime:
                     settings = settings with { DateTime = settings.DateTime with { ToolOptions = Hosted(settings.DateTime.ToolOptions) } };
@@ -73,7 +84,8 @@ public static class ChatToolConfiguration
         }
         return settings with { Tools = tools ?? settings.Tools, Servers = servers ?? settings.Servers };
 
-        HostedToolOptions Hosted(HostedToolOptions? options) => new(Callers(options?.AllowedCallers), search ?? options?.DeferLoading);
+        HostedToolOptions Hosted(HostedToolOptions? options) => new(Callers(options?.AllowedCallers), search ?? options?.DeferLoading,
+            asyncTool ?? options?.Async ?? false);
         string[]? Callers(string[]? saved) => method switch
         {
             null => saved, ToolMethods.Direct => ["direct"], ToolMethods.Programmatic => ["programmatic"],

@@ -1554,6 +1554,8 @@
   <data name="TranscriptionWordTimestamps" xml:space="preserve"><value>Marcas de tiempo por palabra</value></data>
   <data name="Tool" xml:space="preserve"><value>Herramienta</value></data>
   <data name="ToolSearchColumn" xml:space="preserve"><value>Búsqueda</value></data>
+  <data name="Async" xml:space="preserve"><value>Async</value></data>
+  <data name="Wait" xml:space="preserve"><value>Esperar</value></data>
   <data name="AllTools" xml:space="preserve"><value>Todas las herramientas</value></data>
   <data name="NamespaceGroup" xml:space="preserve"><value>Espacio de nombres: {0}</value></data>
   <data name="MethodForTool" xml:space="preserve"><value>Método para {0}</value></data>

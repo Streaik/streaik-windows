@@ -8,16 +8,17 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private sealed record ChatToolEditorRow(ToolConfigurationKey Key, string Label, string Source, string? Group, bool Method, bool Search);
+    private sealed record ChatToolEditorRow(ToolConfigurationKey Key, string Label, string Source, string? Group, bool Method, bool Search, bool Async = false);
 
     private FrameworkElement BuildChatToolEditor(List<ChatToolEditorRow> rows, Func<ChatMcpSettings> read,
-        Action<ToolConfigurationKey[], ToolMethods?, bool?> save)
+        Action<ToolConfigurationKey[], ToolMethods?, bool?, bool?> save)
     {
         var panel = new StackPanel();
         var sync = new List<Action>();
         var hasMethod = rows.Any(row => row.Method);
         var syncing = false;
-        AddRow(SettingsHeading(L.Text("Tool")), hasMethod ? SettingsHeading(L.Text("Method")) : null, SettingsHeading(L.Text("ToolSearchColumn")));
+        AddRow(SettingsHeading(L.Text("Tool")), hasMethod ? SettingsHeading(L.Text("Method")) : null,
+            SettingsHeading(L.Text("ToolSearchColumn")), SettingsHeading(L.Text("Async")));
         var sorted = rows.OrderBy(row => row.Group ?? "", StringComparer.CurrentCulture)
             .ThenBy(row => row.Label, StringComparer.CurrentCulture).ToArray();
         AddToolRow(L.Text("AllTools"), SettingsHeading(L.Text("AllTools")), sorted);
@@ -41,10 +42,10 @@ public sealed partial class MainWindow
             finally { syncing = false; }
         }
 
-        void Set(ToolConfigurationKey[] keys, ToolMethods? method, bool? search)
+        void Set(ToolConfigurationKey[] keys, ToolMethods? method, bool? search, bool? asyncTool = null)
         {
             if (syncing) return;
-            if (CanChangeConnection) save(keys, method, search);
+            if (CanChangeConnection) save(keys, method, search, asyncTool);
             Sync();
         }
 
@@ -97,19 +98,31 @@ public sealed partial class MainWindow
                 });
                 searchControl = toggle;
             }
-            AddRow(label, methodControl, searchControl);
+            ToggleSwitch? asyncControl = null;
+            var asyncKeys = targets.Where(row => row.Async).Select(row => row.Key).Distinct().ToArray();
+            if (asyncKeys.Length > 0)
+            {
+                var toggle = new ToggleSwitch { OnContent = null, OffContent = null, MinWidth = 0, IsEnabled = CanChangeConnection };
+                AutomationProperties.SetName(toggle, $"{L.Text("Async")}: {title}");
+                toggle.Toggled += (_, _) => Set(asyncKeys, null, null, toggle.IsOn);
+                sync.Add(() => toggle.IsOn = asyncKeys.All(key => ChatToolConfiguration.IsAsync(read(), key)));
+                asyncControl = toggle;
+            }
+            AddRow(label, methodControl, searchControl, asyncControl);
         }
 
-        void AddRow(FrameworkElement name, FrameworkElement? method, FrameworkElement? search)
+        void AddRow(FrameworkElement name, FrameworkElement? method, FrameworkElement? search, FrameworkElement? asyncControl)
         {
             var row = new Grid { ColumnSpacing = 12, Padding = new(0, 6, 0, 6), BorderThickness = new(0, 0, 0, 1),
                 BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"] };
             row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             if (hasMethod) row.ColumnDefinitions.Add(new() { Width = new(152) });
             row.ColumnDefinitions.Add(new() { Width = new(76) });
+            row.ColumnDefinitions.Add(new() { Width = new(76) });
             row.Children.Add(name);
             if (method is not null) { Grid.SetColumn(method, 1); row.Children.Add(method); }
             if (search is not null) { Grid.SetColumn(search, hasMethod ? 2 : 1); row.Children.Add(search); }
+            if (asyncControl is not null) { Grid.SetColumn(asyncControl, hasMethod ? 3 : 2); row.Children.Add(asyncControl); }
             panel.Children.Add(row);
         }
     }

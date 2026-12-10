@@ -242,6 +242,13 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         var url = new Uri(root, protocol.Path()).AbsoluteUri;
         var supportsApiMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat;
         var supportsResponsesMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.Responses;
+        await using var asyncTools = hostedSelection is null && inlineAgent is null && executeEditors && ClientAsyncToolRun.Eligible(modelContext, protocol, model.Id)
+            ? new ClientAsyncToolRun(protocol, model.Id, modelContext!, token) : null;
+        if (asyncTools is not null)
+        {
+            if (enabled.Any(tool => tool.Name == asyncTools.WaitName)) throw new ClientFailure("The Wait name conflicts with a local tool.");
+            enabled = [.. enabled, asyncTools.WaitTool()];
+        }
         if (enabled.Length > 0 || editor is not null || candidateOptions?.Values.Any(options => EditorTools.Native(protocol, options, executeEditors) is not null) == true
             || modelContext?.HasHosted == true || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null)
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
@@ -264,7 +271,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 : requestOptions is null ? [] : new[] { requestOptions };
             var roundEditor = EditorTools.Native(protocol, requestOptions, executeEditors);
             var native = protocol != ChatProtocol.ApiChat && (enabled.Length != 0 || roundEditor is not null)
-                ? new NativeToolCalls(protocol, roundEditor?.Name == EditorTools.ApplyPatch) : null;
+                ? new NativeToolCalls(protocol, roundEditor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
             var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider) : null;
             var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, EditorTools.WithNative(enabled, roundEditor),
                 native, toolOutput, onProgress,
@@ -292,7 +299,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 .Where(part => part.ProviderExecuted != true && definitions.Count != 0 && part.State is "input-available" or "approval-requested"
                     || supportsApiMcp && ApiChatApprovals.IsMcpRequest(part) && part.State == "approval-requested").ToArray();
             var count = calls.Length + mcpRequests.Length;
-            if (count == 0) yield break;
+            if (count == 0 && asyncTools?.Pending != true) yield break;
             if (round >= 8 || count > NativeToolCalls.MaxCalls || handled.Count + count > 32)
                 throw new ClientFailure("The reply reached its tool limit.");
             var reviews = new Dictionary<string, ChatToolApproval>(StringComparer.Ordinal);
@@ -322,6 +329,10 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 request.Display(reply);
             }
             onProgress?.Invoke();
+            var earlier = asyncTools?.EarlierIds();
+            var nativeItems = asyncTools?.Capture(native, reply) ?? default;
+            asyncTools?.ValidateBatch(nativeItems, calls);
+            ToolInvocationPart? wait = null;
             foreach (var call in calls)
             {
                 token.ThrowIfCancellationRequested();
@@ -333,20 +344,41 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                     {
                         if (protocol == ChatProtocol.ApiChat) reply.SetToolDecision(call.ToolCallId, approved, approved ? review.Result : null, local: call.ProviderExecuted != true);
                         else reply.SetLocalToolResult(call.ToolCallId, null, "The user declined the tool call.", protocol);
+                        asyncTools?.Final(call, null, "The user declined the tool call.");
                         onProgress?.Invoke();
                         continue;
                     }
+                }
+                if (asyncTools is not null && LocalToolWire.Name(call) == asyncTools.WaitName)
+                {
+                    if (wait is not null) throw new ClientFailure("The provider returned more than one Wait call.");
+                    wait = call;
+                    continue;
+                }
+                var local = definitions[LocalToolWire.Name(call)];
+                var input = (JsonElement)call.Input!;
+                if (asyncTools is not null && local.NativeEditorType is null && asyncTools.WantsAsync(call, nativeItems))
+                {
+                    input = asyncTools.ExecutionInput(call, out var handle);
+                    asyncTools.Launch(call, handle, ct => LocalPlugins.ExecuteAsync(local, input, toolContext!, ct), reply);
+                    continue;
                 }
                 onLocalToolActivity?.Invoke(true);
                 try
                 {
                     EditorMarkdown? preview = null;
-                    var (output, error) = await LocalPlugins.ExecuteAsync(definitions[LocalToolWire.Name(call)], (JsonElement)call.Input!, toolContext!, token,
+                    var (output, error) = await LocalPlugins.ExecuteAsync(local, input, toolContext!, token,
                         value => preview = value);
                     reply.SetLocalToolResult(call.ToolCallId, output, error, protocol, preview);
+                    asyncTools?.Final(call, output, error);
                     onProgress?.Invoke();
                 }
                 finally { onLocalToolActivity?.Invoke(false); }
+            }
+            if (asyncTools is not null)
+            {
+                await asyncTools.CollectAsync(wait, calls.Length == 0 || wait is not null && (asyncTools.WaitName == "wait_for_tasks" || calls.Length == 1), earlier!, reply);
+                asyncTools.Save(nativeItems, reply);
             }
             foreach (var request in mcpRequests)
             {
@@ -393,6 +425,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         if (modelContext is not null)
         {
             if (hosted is null) payload = modelContext.AddClientOptions(payload, protocol, model.Id);
+            if (tools.Any(tool => tool.Name == ClientAsyncToolRun.WaitNameFor(protocol, model.Id)))
+                payload = ClientAsyncToolRun.Configure(payload, protocol, model.Id, modelContext);
             payload = await modelContext.AddHostedAsync(payload, protocol, conversation.Id, token);
         }
         if (mcp is not null)

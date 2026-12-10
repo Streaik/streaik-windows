@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using static Streaik.Client.McpCatalog;
 
@@ -19,19 +20,22 @@ public sealed record McpChatPolicy(bool OpenWorld = true, bool Destructive = tru
     }
 }
 
-public sealed record HostedToolOptions(string[]? AllowedCallers = null, bool? DeferLoading = null)
+public sealed record HostedToolOptions(string[]? AllowedCallers = null, bool? DeferLoading = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Async = false)
 {
     internal static HostedToolOptions FromAgent(JsonElement tool) => new(
         Get(tool, "allowed_callers") is { ValueKind: JsonValueKind.Array } callers
             ? callers.EnumerateArray().Where(caller => caller.ValueKind == JsonValueKind.String).Select(caller => caller.GetString()!).ToArray() : null,
-        Get(tool, "defer_loading") is { ValueKind: JsonValueKind.True or JsonValueKind.False } defer ? defer.GetBoolean() : null);
+        Get(tool, "defer_loading") is { ValueKind: JsonValueKind.True or JsonValueKind.False } defer ? defer.GetBoolean() : null,
+        Get(tool, "async").ValueKind == JsonValueKind.True);
 
-    internal JsonObject ToWire()
+    internal JsonObject ToWire(bool allowAsync = false)
     {
         var options = new JsonObject();
         var callers = AllowedCallers?.Where(caller => caller is "direct" or "programmatic").Distinct(StringComparer.Ordinal).ToArray();
         if (callers is { Length: > 0 }) options["allowed_callers"] = JsonSerializer.SerializeToNode(callers);
         if (DeferLoading is { } defer) options["defer_loading"] = defer;
+        if (allowAsync && Async) options["async"] = true;
         return options;
     }
 }
@@ -73,13 +77,17 @@ public sealed record McpSearchSettings(bool Enabled = false, bool Hosted = false
     }
 }
 public sealed record McpServerOptions(string[]? AllowedTools = null, bool ReadOnly = false, string? Approval = null,
-    string[]? AllowedCallers = null, bool? DeferLoading = null);
-public sealed record McpToolOptions(string? Method = null, bool Search = false);
+    string[]? AllowedCallers = null, bool? DeferLoading = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Async = false);
+public sealed record WaitToolSettings(bool Enabled = false, bool Hosted = false);
+public sealed record McpToolOptions(string? Method = null, bool Search = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Async = false);
 public sealed record ChatMcpSettings
 {
     public McpExecution Execution { get; init; }
     public McpChatPolicy Policy { get; init; } = new();
     public DateTimeToolSettings DateTime { get; init; } = new();
+    public WaitToolSettings Wait { get; init; } = new();
     public McpSearchSettings ToolSearch { get; init; } = new();
     public McpSearchSettings ResourceSearch { get; init; } = new();
     public McpSearchSettings SkillDiscovery { get; init; } = new();
@@ -94,6 +102,7 @@ public sealed record ChatMcpSettings
         Execution = Enum.IsDefined(Execution) ? Execution : McpExecution.Client,
         Policy = Policy ?? new(),
         DateTime = DateTime is { } clock ? clock with { RequireApproval = HostedApproval(clock.RequireApproval) } : new(),
+        Wait = Wait ?? new(),
         ToolSearch = ToolSearch is { } tools ? tools with { RequireApproval = null } : new(),
         ResourceSearch = ResourceSearch is { } resources ? resources with { RequireApproval = HostedApproval(resources.RequireApproval) } : new(),
         SkillDiscovery = SkillDiscovery is { } skills ? skills with { RequireApproval = HostedApproval(skills.RequireApproval) } : new(),
@@ -106,7 +115,7 @@ public sealed record ChatMcpSettings
                 AllowedCallers = pair.Value.AllowedCallers?.Where(name => name is "direct" or "programmatic").Distinct().ToArray()
             }, StringComparer.Ordinal),
         Tools = (Tools ?? []).Where(pair => pair.Key is { Length: > 0 and <= 64 } && pair.Value is { } options &&
-            (options.Method is "direct" or "programmatic" or "both" || options.Search)).Take(1024).ToDictionary(pair => pair.Key, pair => pair.Value with
+            (options.Method is "direct" or "programmatic" or "both" || options.Search || options.Async)).Take(1024).ToDictionary(pair => pair.Key, pair => pair.Value with
             { Method = pair.Value.Method is "direct" or "programmatic" or "both" ? pair.Value.Method : null }, StringComparer.Ordinal)
     };
 
@@ -147,6 +156,8 @@ public sealed class ChatMcpTurn
     public bool HasTools => Tools.Count > 0 || _hosted.Count > 0;
     internal bool HasHosted => _hosted.Any(entry => !entry.Options.ContainsKey("execution"));
     internal bool DiscoversSkills => _hosted.Any(entry => entry.Type == "skill_discovery");
+    internal bool ClientWaitEnabled => _settings.Wait is { Enabled: true, Hosted: false };
+    internal bool AsyncEnabled(string name) => _settings.Tools.GetValueOrDefault(name) is { Async: true, Method: null or "direct" };
 
     public static bool SupportsRemoteExecution(McpServer server) => Endpoint(server.Remote.Endpoint) is { Scheme: "https", IsLoopback: false };
 
@@ -209,11 +220,14 @@ public sealed class ChatMcpTurn
         _settings = value;
         Tools = tools;
         if (target is not (ChatTarget.Gateway or ChatTarget.Direct)) return;
+        var hostedWait = target == ChatTarget.Gateway && protocol is ChatProtocol.ApiChat or ChatProtocol.Messages or ChatProtocol.Responses
+            && value.Wait is { Enabled: true, Hosted: true };
+        if (hostedWait) _hosted.Add(("wait", new(), null));
         tools.AddRange(ClientTools(localTools, skills));
         if (value.DateTime.IsActiveOn(target))
         {
             if (!value.DateTime.Hosted) tools.Add(LocalPlugins.CurrentDateTime);
-            else _hosted.Add(("date_time", BuiltInOptions(value.DateTime.ToolOptions, value.DateTime.RequireApproval), null));
+            else _hosted.Add(("date_time", BuiltInOptions(value.DateTime.ToolOptions, value.DateTime.RequireApproval, hostedWait), null));
         }
         if (value.SkillDiscovery is { Enabled: true, Hosted: true } && target == ChatTarget.Gateway)
             AddSearch("skill_discovery", value.SkillDiscovery);
@@ -250,6 +264,7 @@ public sealed class ChatMcpTurn
                 {
                     if (config.AllowedCallers is { Length: > 0 } callers) options["allowed_callers"] = JsonSerializer.SerializeToNode(callers);
                     if (config.DeferLoading is { } defer) options["defer_loading"] = defer;
+                    if (hostedWait && config.Async) options["async"] = true;
                 }
                 _hosted.Add(("mcp", options, entry));
             }
@@ -338,15 +353,15 @@ public sealed class ChatMcpTurn
         }
         void AddSearch(string type, McpSearchSettings settings)
         {
-            var options = type != "tool_search" ? BuiltInOptions(settings.ToolOptions, settings.RequireApproval) : new JsonObject();
+            var options = type != "tool_search" ? BuiltInOptions(settings.ToolOptions, settings.RequireApproval, hostedWait) : new JsonObject();
             if (settings.Model is { Length: > 0 and <= 512 } model && ChatDecisions.QualifiedProvider(model) is not null) options["model"] = model;
             _hosted.Add((type, options, null));
         }
     }
 
-    private static JsonObject BuiltInOptions(HostedToolOptions? toolOptions, string? requireApproval)
+    private static JsonObject BuiltInOptions(HostedToolOptions? toolOptions, string? requireApproval, bool allowAsync)
     {
-        var options = toolOptions?.ToWire() ?? new();
+        var options = toolOptions?.ToWire(allowAsync) ?? new();
         if (ChatMcpSettings.HostedApproval(requireApproval) is { } approval) options["require_approval"] = approval;
         return options;
     }

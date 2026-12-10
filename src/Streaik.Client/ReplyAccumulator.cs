@@ -25,6 +25,7 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
     internal void SetAnswerModel(CatalogItem selected) => _model = selected;
 
     internal void SetMetadata(string key, object value) => _metadata[key] = value;
+    internal JsonElement GetMetadata(string key) => _metadata.GetValueOrDefault(key) is JsonElement value ? value : default;
 
     internal void ObserveHostedTool(JsonElement item)
     {

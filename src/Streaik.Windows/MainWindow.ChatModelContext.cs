@@ -407,7 +407,7 @@ public sealed partial class MainWindow
                     var configurable = tool.Name != ChatMcpTurn.ToolSearchName;
                     rows.Add(new(new(ToolConfigurationKind.Client, tool.Name), ToolTitle(tool), tool.Source ?? L.Text("Local"),
                         current.UseNamespaces && caps.Namespaces ? ChatMcpTurn.ToolNamespace(tool) : null,
-                        caps.Method && configurable, configurable));
+                        caps.Method && configurable, configurable, configurable));
                 }
                 if (turn.Tools.Any(tool => tool.Name != ChatMcpTurn.ToolSearchName) && !caps.Search)
                     configuration.Children.Add(Caption(L.Text("ClientToolSearchRouteHint")));
@@ -417,7 +417,7 @@ public sealed partial class MainWindow
                     {
                         var editable = options.Execution == McpExecution.Hosted;
                         rows.Add(new(new(editable ? ToolConfigurationKind.HostedServer : ToolConfigurationKind.ProviderServer, entry.Server.Remote.Endpoint),
-                            entry.Server.Title, L.Text(editable ? "Hosted" : "Provider"), null, editable, editable));
+                            entry.Server.Title, L.Text(editable ? "Hosted" : "Provider"), null, editable, editable, editable));
                     }
                 AddHosted("date_time", ToolConfigurationKind.DateTime, "DateTimeTool", !_agentMode);
                 AddHosted("resource_search", ToolConfigurationKind.ResourceSearch, "ResourceSearch");
@@ -425,13 +425,13 @@ public sealed partial class MainWindow
 
                 void AddHosted(string type, ToolConfigurationKind kind, string label, bool include = true)
                 {
-                    if (include && hosted.Contains(type)) rows.Add(new(new(kind), L.Text(label), L.Text("Hosted"), null, true, true));
+                    if (include && hosted.Contains(type)) rows.Add(new(new(kind), L.Text(label), L.Text("Hosted"), null, true, true, true));
                 }
             }
             if (rows.Count == 0) configuration.Children.Add(Caption(L.Text("NoToolsEnabled")));
-            else configuration.Children.Add(BuildChatToolEditor(rows, () => current, (keys, method, defer) =>
+            else configuration.Children.Add(BuildChatToolEditor(rows, () => current, (keys, method, defer, asyncTool) =>
             {
-                var next = ChatToolConfiguration.Patch(current, keys, method, defer);
+                var next = ChatToolConfiguration.Patch(current, keys, method, defer, asyncTool);
                 var searchChanged = current.ToolSearch.Enabled && SearchAvailability(current).ToolSearch != SearchAvailability(next).ToolSearch;
                 Update(next);
                 if (searchChanged && ReferenceEquals(current, next)) DrawConfiguration();
@@ -460,6 +460,11 @@ public sealed partial class MainWindow
                     AddApproval(dateTime, 1, current.DateTime.RequireApproval, active.Target == ChatTarget.Gateway && current.DateTime.Hosted,
                         value => Update(current with { DateTime = current.DateTime with { RequireApproval = value } }));
                 }
+                var wait = AddToolRow(L.Text("Wait"), current.Wait.Enabled,
+                    enabled => Update(current with { Wait = current.Wait with { Enabled = enabled } }, true));
+                if (current.Wait.Enabled)
+                    AddChoice(wait, 0, Choice(L.Text("Execution"), ExecutionModes(current.Wait.Hosted), current.Wait.Hosted ? 1 : 0,
+                        index => Update(current with { Wait = current.Wait with { Hosted = index == 1 } }, true)));
             }
             AddSearchToolRow(L.Text("ToolSearch"), current.ToolSearch, available.ToolSearch,
                 value => Update(current with { ToolSearch = value }, true), alternateAvailable: available.AlternateToolSearch);

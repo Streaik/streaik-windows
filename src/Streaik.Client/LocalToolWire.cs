@@ -42,7 +42,7 @@ internal static class LocalToolWire
 
     internal static object NativeRequest(ChatProtocol protocol, string model, Conversation conversation, List<string> context,
         IReadOnlyList<LocalTool> tools, Func<UIMessagePart, UIMessage, bool> replay, ToolOutputPreferences? toolOutput = null,
-        IReadOnlyList<string>? deferredToolNames = null)
+        IReadOnlyList<string>? deferredToolNames = null, string? replayModel = null)
     {
         var messages = new List<object>();
         var native = tools.FirstOrDefault(tool => tool.NativeEditorType is not null);
@@ -54,6 +54,11 @@ internal static class LocalToolWire
 
         foreach (var message in conversation.Messages)
         {
+            if (message.Role == Role.assistant && ClientAsyncToolRun.Replay(message, protocol, replayModel ?? model) is { } asyncHistory)
+            {
+                messages.AddRange(asyncHistory.Select(item => (object)item));
+                continue;
+            }
             var parts = message.Parts.Where(part => replay(part, message))
                 .Select(part => toolOutput is not null && IsInvocation(part) ? FilterPart(part, toolOutput) : part).ToArray();
             var content = ChatAttachmentWire.NativeContent.From(parts);
@@ -132,7 +137,7 @@ internal static class LocalToolWire
 }
 
 /// <summary>Assembles provider-native call frames; none are actionable until the chat stream ends successfully.</summary>
-internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = false)
+internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = false, bool captureAsync = false)
 {
     internal const int MaxCalls = 16;
     private const int ArgumentLimit = 32 * 1024;
@@ -145,6 +150,10 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
     }
     private readonly Dictionary<string, Call> _calls = new(StringComparer.Ordinal);
     private bool _canContinue;
+    internal JsonElement ResponseOutput { get; private set; }
+    internal string? MessagesStop { get; private set; }
+    private readonly SortedDictionary<int, System.Text.Json.Nodes.JsonObject> _blocks = new();
+    internal JsonElement MessageOutput => JsonSerializer.SerializeToElement(_blocks.Values);
 
     public void Apply(JsonElement item)
     {
@@ -165,7 +174,8 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
         else if (protocol == ChatProtocol.Messages)
         {
             var block = Get(item, "content_block"); var delta = Get(item, "delta");
-            if (type == "message_delta" && Text(delta, "stop_reason") is { } reason) _canContinue = reason == "tool_use";
+            if (type == "message_delta" && Text(delta, "stop_reason") is { } reason)
+            { MessagesStop = reason; _canContinue = reason == "tool_use"; }
             if (type == "content_block_start" && Text(block, "type") == "tool_use")
             {
                 var call = GetCall(Index(item));
@@ -175,6 +185,8 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
             if (type == "content_block_delta" && Text(delta, "type") == "input_json_delta" && _calls.TryGetValue(Index(item), out var partial))
                 Append(partial, Text(delta, "partial_json"));
             if (type == "content_block_stop" && _calls.TryGetValue(Index(item), out var stopped)) stopped.Closed = true;
+            if (captureAsync && Get(item, "index") is { ValueKind: JsonValueKind.Number } position && position.TryGetInt32(out var index))
+                CaptureBlock(type, index, block, delta);
         }
         else if (protocol == ChatProtocol.Responses)
         {
@@ -188,9 +200,26 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
             {
                 _canContinue = true;
                 if (Get(Get(item, "response"), "output") is { ValueKind: JsonValueKind.Array } output)
+                {
+                    if (captureAsync) ResponseOutput = output.Clone();
                     foreach (var block in output.EnumerateArray()) AddResponseItem(block, true);
+                }
             }
         }
+    }
+
+    private void CaptureBlock(string? type, int index, JsonElement block, JsonElement delta)
+    {
+        if (type == "content_block_start" && block.ValueKind == JsonValueKind.Object)
+            _blocks.Add(index, System.Text.Json.Nodes.JsonNode.Parse(block.GetRawText())!.AsObject());
+        if (!_blocks.TryGetValue(index, out var current)) return;
+        if (type == "content_block_delta" && Text(delta, "type") is { } kind)
+        {
+            var key = kind switch { "text_delta" => "text", "thinking_delta" => "thinking", "signature_delta" => "signature", _ => null };
+            if (key is not null) current[key] = (current[key]?.ToString() ?? "") + Text(delta, key);
+        }
+        if (type == "content_block_stop" && _calls.TryGetValue(index.ToString(System.Globalization.CultureInfo.InvariantCulture), out var call) && call.Arguments.Length > 0)
+            current["input"] = System.Text.Json.Nodes.JsonNode.Parse(call.Arguments.ToString());
     }
 
     public IEnumerable<JsonElement> Completed()

@@ -154,10 +154,17 @@ public sealed class DirectChatClient : IDisposable
         var options = ChatProviderSettings.Prepare(ChatTarget.Direct, protocol, model.Id, providerSettings);
         var editor = EditorTools.Native(protocol, options, toolChoice != ChatToolChoice.None && toolContext is not null);
         tools = EditorTools.WithNative(tools, editor);
-        var definitions = tools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
+        await using var asyncTools = ClientAsyncToolRun.Eligible(modelContext, protocol, model.Id)
+            ? new ClientAsyncToolRun(protocol, model.Id, modelContext!, token) : null;
+        if (asyncTools is not null)
+        {
+            if (tools.Any(tool => tool.Name == asyncTools.WaitName)) throw new ClientFailure("The Wait name conflicts with a local tool.");
+            tools = [.. tools, asyncTools.WaitTool()];
+        }
+        var definitions = tools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         var nativeModel = model.Id[(model.Id.IndexOf('/') + 1)..];
         var url = new Uri(target.Base, protocol.Path());
         var supportsMcp = approveTool is not null && protocol == ChatProtocol.Responses && target.Profile.Id == "openai"
@@ -170,7 +177,7 @@ public sealed class DirectChatClient : IDisposable
         for (var round = 0; ; round++)
         {
             var mcp = supportsMcp ? new ResponsesMcp(gateway: false) : null;
-            var native = tools.Count != 0 ? new NativeToolCalls(protocol, editor?.Name == EditorTools.ApplyPatch) : null;
+            var native = tools.Count != 0 ? new NativeToolCalls(protocol, editor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
             var payload = ChatWire.Request(protocol, nativeModel, conversation, context, instructions, toolChoice, tools, toolOutput,
                 replayTools: tools.Count != 0, replayModel: model.Id, deferredToolNames: modelContext?.DeferredNames(protocol, model.Id));
             // Don't assume every OpenAI-compatible endpoint accepts stream_options.
@@ -179,6 +186,7 @@ public sealed class DirectChatClient : IDisposable
             if (options is not null) payload = ChatWire.WithProviderSettings(payload, protocol, options, direct: true);
             payload = ChatWire.WithReasoning(payload, protocol, reasoning);
             if (modelContext is not null) payload = modelContext.AddClientOptions(payload, protocol, model.Id);
+            payload = ClientAsyncToolRun.Configure(payload, protocol, model.Id, modelContext);
             if (mcp is not null) payload = ResponsesMcp.Replay(payload, conversation, url.AbsoluteUri, model.Id, gateway: false, decisions);
             var stream = ReadRoundAsync(payload, mcp, native, token);
             if (decisions.Any(decision => decision.Approved)) stream = ChatEventStream.ConfirmApprovalOutcome(stream, token);
@@ -190,7 +198,7 @@ public sealed class DirectChatClient : IDisposable
             if (native is not null) foreach (var part in native.Completed()) reply.Apply(part);
             var calls = native is null ? [] : LocalToolWire.Invocations(reply.Snapshot(true).Parts)
                 .Where(part => part.ProviderExecuted != true && part.State == "input-available").ToArray();
-            if (requests.Length + calls.Length == 0) yield break;
+            if (requests.Length + calls.Length == 0 && asyncTools?.Pending != true) yield break;
             count += requests.Length + calls.Length;
             if (round >= 8 || count > 32 || requests.Length + calls.Length > NativeToolCalls.MaxCalls)
                 throw new ClientFailure("The reply reached its tool limit.");
@@ -204,14 +212,33 @@ public sealed class DirectChatClient : IDisposable
                 pending.Display(reply!);
             }
             onProgress?.Invoke();
+            var earlier = asyncTools?.EarlierIds();
+            var nativeItems = asyncTools?.Capture(native, reply) ?? default;
+            asyncTools?.ValidateBatch(nativeItems, calls);
+            Streaik.Vercel.Models.ToolInvocationPart? wait = null;
             foreach (var call in calls)
             {
                 token.ThrowIfCancellationRequested();
                 var tool = definitions[LocalToolWire.Name(call)];
+                if (asyncTools is not null && tool.Name == asyncTools.WaitName)
+                {
+                    if (wait is not null) throw new ClientFailure("The provider returned more than one Wait call.");
+                    wait = call;
+                    continue;
+                }
                 var input = (JsonElement)call.Input!;
+                string? handle = null;
+                var launch = asyncTools is not null && tool.NativeEditorType is null && asyncTools.WantsAsync(call, nativeItems);
+                if (launch) input = asyncTools!.ExecutionInput(call, out handle);
                 if (tool.RequiresReview && (approveTool is null || !await approveTool(new(tool.DisplayName ?? tool.Name, input, tool.Source), token)))
                 {
                     reply.SetLocalToolResult(call.ToolCallId, null, "The user declined the tool call.", protocol);
+                    asyncTools?.Final(call, null, "The user declined the tool call.");
+                    continue;
+                }
+                if (launch)
+                {
+                    asyncTools!.Launch(call, handle, ct => LocalPlugins.ExecuteAsync(tool, input, toolContext!, ct), reply);
                     continue;
                 }
                 onLocalToolActivity?.Invoke(true);
@@ -220,9 +247,15 @@ public sealed class DirectChatClient : IDisposable
                     EditorMarkdown? preview = null;
                     var (output, error) = await LocalPlugins.ExecuteAsync(tool, input, toolContext!, token, value => preview = value);
                     reply.SetLocalToolResult(call.ToolCallId, output, error, protocol, preview);
+                    asyncTools?.Final(call, output, error);
                 }
                 finally { onLocalToolActivity?.Invoke(false); }
                 onProgress?.Invoke();
+            }
+            if (asyncTools is not null)
+            {
+                await asyncTools.CollectAsync(wait, calls.Length == 0 || wait is not null && (protocol == ChatProtocol.Responses || calls.Length == 1), earlier!, reply);
+                asyncTools.Save(nativeItems, reply);
             }
             foreach (var pending in requests)
             {

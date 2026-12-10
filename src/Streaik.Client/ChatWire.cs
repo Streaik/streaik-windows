@@ -155,7 +155,10 @@ internal static class ChatWire
                     else if (replayTools && apiMcpScope is not null && ApiChatApprovals.Replay(part, message, approvalFrontier, apiMcpScope, model) is { } mcp)
                         parts.Add(mcp);
                 }
-                if (parts.Any(part => part.Type != "step-start")) messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts });
+                var asyncHistory = replayTools && ClientAsyncToolRun.Replay(message, protocol, model) is not null
+                    ? new Dictionary<string, object> { [ClientAsyncToolRun.HistoryKey] = message.Metadata![ClientAsyncToolRun.HistoryKey] } : null;
+                if (parts.Any(part => part.Type != "step-start") || asyncHistory is not null)
+                    messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts, Metadata = asyncHistory });
             }
             return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, ToolChoice = choice,
                 Tools = localTools.Where(tool => tool.NativeEditorType is null).Select(tool => new Tool { Name = tool.Name, Description = tool.Description,
@@ -164,7 +167,8 @@ internal static class ChatWire
 
         if (localTools.Count != 0)
             return LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
-                (part, message) => ReplayPart(part, protocol, message, replayModel ?? model, localTools, replayTools, CurrentTurn(message)), toolOutput, deferredToolNames);
+                (part, message) => ReplayPart(part, protocol, message, replayModel ?? model, localTools, replayTools, CurrentTurn(message)), toolOutput, deferredToolNames,
+                replayModel ?? model);
 
         var turns = conversation.Messages.Select(message => (message.Role, Content: ChatAttachmentWire.NativeContent.From(message.Parts
             .Where(p => ReplayPart(p, protocol, message, model, localTools, replayTools, CurrentTurn(message))))))
