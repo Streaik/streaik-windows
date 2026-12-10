@@ -121,7 +121,7 @@ public static partial class SkillImport
 
     private static ClientFailure ExpandedLimit() => new("The expanded import exceeds 16 MiB.");
 
-    private static SkillDraft ParseManifest(byte[] bytes)
+    internal static SkillDraft ParseManifest(byte[] bytes)
     {
         try
         {

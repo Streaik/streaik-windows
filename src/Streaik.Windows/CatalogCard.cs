@@ -13,7 +13,7 @@ namespace Streaik.Windows;
 internal sealed record CatalogCardData(string Title, string Id, string? Subtitle, string? Description,
     string? Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
     Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
-    Action? HeaderDelete = null);
+    Action? HeaderDelete = null, Action? ExportZip = null);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 
@@ -43,6 +43,13 @@ public sealed class CatalogCard : Grid
         static void NoAction() { }
         return MeasureItemHeight(new("Ag\nAg", "model-id", "Provider", "Ag\nAg\nAg", "Transcription", "tag", null,
             NoAction, NoAction, ModelLimits: new(int.MaxValue, int.MaxValue)));
+    }
+
+    internal static double MeasurePluginItemHeight()
+    {
+        static void NoAction() { }
+        return MeasureItemHeight(new("Ag\nAg", "", "1.0.0", "Ag\nAg", null, "Skills: 0 · MCP servers: 0", null,
+            NoAction, IconOnlyDetails: true, Edit: NoAction, Delete: NoAction, ExportZip: NoAction));
     }
 
     internal static double MeasureProviderItemHeight()
@@ -89,7 +96,7 @@ public sealed class CatalogCard : Grid
         AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level2);
         identity.Children.Add(name);
         if (item.Subtitle is { } subtitle) identity.Children.Add(Text(subtitle, "CaptionTextBlockStyle", 1));
-        else if (!isModel) identity.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 1));
+        else if (!isModel && item.Id.Length > 0) identity.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 1));
         Grid.SetColumn(identity, 1);
         header.Children.Add(identity);
         if (item.HeaderDelete is { } deleteFromHeader)
@@ -122,8 +129,8 @@ public sealed class CatalogCard : Grid
                 body.Children.Add(kind);
             }
         }
-        else if (item.Subtitle is not null) body.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 1));
-        if (!string.IsNullOrWhiteSpace(item.Description)) body.Children.Add(Text(item.Description, "BodyTextBlockStyle", 3));
+        else if (item.Subtitle is not null && item.Id.Length > 0) body.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 1));
+        if (!string.IsNullOrWhiteSpace(item.Description)) body.Children.Add(Text(item.Description, "BodyTextBlockStyle", item.ExportZip is null ? 3 : 2));
         Grid.SetRow(body, 1);
         layout.Children.Add(body);
 
@@ -159,6 +166,7 @@ public sealed class CatalogCard : Grid
         if (item.LaunchControl is { } createLaunchControl) actions.Children.Add(createLaunchControl());
         if (isModel) actions.Children.Add(CopyModelIdButton(item.Id));
         if (item.Edit is { } edit) actions.Children.Add(MainWindow.IconButton(L.Ref("Edit", item.Title), Icon.Edit, (_, _) => edit()));
+        if (item.ExportZip is { } export) actions.Children.Add(MainWindow.IconButton(L.Ref("DownloadPluginZip", item.Title), Icon.ArrowDownload, (_, _) => export()));
         if (item.Delete is { } delete) actions.Children.Add(MainWindow.IconButton(L.Ref("Delete", item.Title), Icon.Delete, (_, _) => delete()));
         Grid.SetRow(actions, layout.RowDefinitions.Count - 1);
         layout.Children.Add(actions);

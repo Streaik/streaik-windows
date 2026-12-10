@@ -1583,4 +1583,70 @@
   <data name="Conversation" xml:space="preserve"><value>Gesprek</value></data>
   <data name="SaveDocumentAs" xml:space="preserve"><value>{0} opslaan als</value></data>
   <data name="OpenDocument" xml:space="preserve"><value>{0} openen</value></data>
+  <data name="AgentPluginsWebsite" xml:space="preserve"><value>Website van Agent Plugins</value></data>
+  <data name="AgentPluginsSpecification" xml:space="preserve"><value>Specificatie van Agent Plugins</value></data>
+  <data name="AddPlugin" xml:space="preserve"><value>Plugin toevoegen</value></data>
+  <data name="ImportPluginZip" xml:space="preserve"><value>ZIP importeren</value></data>
+  <data name="ImportPluginFolder" xml:space="preserve"><value>Map importeren</value></data>
+  <data name="DownloadPluginZip" xml:space="preserve"><value>{0} downloaden als ZIP</value></data>
+  <data name="PluginZip" xml:space="preserve"><value>Plugin-ZIP</value></data>
+  <data name="SearchPlugins" xml:space="preserve"><value>Plugins zoeken</value></data>
+  <data name="PluginComponentCounts" xml:space="preserve"><value>Skills: {0} · MCP-servers: {1}</value></data>
+  <data name="LoadingPlugins" xml:space="preserve"><value>Plugins laden…</value></data>
+  <data name="WorkingOnPlugins" xml:space="preserve"><value>Bezig…</value></data>
+  <data name="NoLocalPlugins" xml:space="preserve"><value>Geen plugins geïnstalleerd.</value></data>
+  <data name="NoMatchingPlugins" xml:space="preserve"><value>Geen overeenkomende plugins.</value></data>
+  <data name="PluginNoLongerAvailable" xml:space="preserve"><value>Deze plugin staat niet meer in de bibliotheek.</value></data>
+  <data name="PluginLibraryChanged" xml:space="preserve"><value>De verbinding is gewijzigd. Open de pluginbibliotheek opnieuw voordat je opslaat.</value></data>
+  <data name="PluginImported" xml:space="preserve"><value>{0} geïmporteerd.</value></data>
+  <data name="DeletePlugin" xml:space="preserve"><value>Plugin verwijderen</value></data>
+  <data name="DeletePluginConfirm" xml:space="preserve"><value>{0} uit deze bibliotheek verwijderen?</value></data>
+  <data name="CreatePlugin" xml:space="preserve"><value>Plugin maken</value></data>
+  <data name="EditPlugin" xml:space="preserve"><value>Plugin bewerken</value></data>
+  <data name="PluginSections" xml:space="preserve"><value>Pluginonderdelen</value></data>
+  <data name="PluginHomepage" xml:space="preserve"><value>Website</value></data>
+  <data name="PluginRepository" xml:space="preserve"><value>Bronrepository</value></data>
+  <data name="PluginAuthor" xml:space="preserve"><value>Auteur</value></data>
+  <data name="PluginAuthorName" xml:space="preserve"><value>Naam auteur</value></data>
+  <data name="PluginAuthorEmail" xml:space="preserve"><value>E-mailadres auteur</value></data>
+  <data name="PluginAuthorUrl" xml:space="preserve"><value>URL auteur</value></data>
+  <data name="PluginKeywords" xml:space="preserve"><value>Trefwoorden</value></data>
+  <data name="PluginKeywordsPerLine" xml:space="preserve"><value>Trefwoorden (één per regel)</value></data>
+  <data name="PluginPackagedSkills" xml:space="preserve"><value>Skills in dit pakket</value></data>
+  <data name="PluginLocalSkill" xml:space="preserve"><value>Lokale skill</value></data>
+  <data name="PluginSkillVersion" xml:space="preserve"><value>Skillversie</value></data>
+  <data name="PluginSkillManifest" xml:space="preserve"><value>SKILL.md</value></data>
+  <data name="PluginAddSkill" xml:space="preserve"><value>Skill toevoegen</value></data>
+  <data name="PluginRemoveSkill" xml:space="preserve"><value>Skill verwijderen</value></data>
+  <data name="PluginNoPackagedSkills" xml:space="preserve"><value>Geen skills in dit pakket.</value></data>
+  <data name="PluginDestinationFolder" xml:space="preserve"><value>Doelmap (optioneel)</value></data>
+  <data name="PluginPackageFiles" xml:space="preserve"><value>Pakketbestanden</value></data>
+  <data name="PluginRemoveFile" xml:space="preserve"><value>Bestand verwijderen</value></data>
+  <data name="PluginChooseFiles" xml:space="preserve"><value>Bestanden kiezen</value></data>
+  <data name="PluginNoPackageFiles" xml:space="preserve"><value>Geen pakketbestanden.</value></data>
+  <data name="PluginDiagnostics" xml:space="preserve"><value>Diagnostiek</value></data>
+  <data name="PluginTooManySelectedFiles" xml:space="preserve"><value>Selecteer maximaal 512 bestanden tegelijk.</value></data>
+  <data name="PluginManagedFile" xml:space="preserve"><value>Bewerk plugin.json of mcp.json in het eigen onderdeel.</value></data>
+  <data name="PluginDuplicateSelectedFile" xml:space="preserve"><value>De geselecteerde bestanden hebben dubbele namen.</value></data>
+  <data name="PluginFilesTooLarge" xml:space="preserve"><value>Het uitgepakte pluginpakket is groter dan 32 MiB.</value></data>
+  <data name="PluginInvalidName" xml:space="preserve"><value>Gebruik 1–64 kleine letters, cijfers, koppeltekens of punten. Begin en eindig met een letter of cijfer; gebruik geen dubbele koppeltekens of punten.</value></data>
+  <data name="PluginMcpServers" xml:space="preserve"><value>MCP-servers</value></data>
+  <data name="PluginTransport" xml:space="preserve"><value>Transport</value></data>
+  <data name="PluginServerName" xml:space="preserve"><value>Servernaam</value></data>
+  <data name="PluginEndpointUrl" xml:space="preserve"><value>Endpoint-URL</value></data>
+  <data name="PluginCommand" xml:space="preserve"><value>Opdracht</value></data>
+  <data name="PluginArgumentsJson" xml:space="preserve"><value>Argumenten (JSON)</value></data>
+  <data name="PluginEnvironmentJson" xml:space="preserve"><value>Omgevingsvariabelen (JSON)</value></data>
+  <data name="PluginWorkingDirectory" xml:space="preserve"><value>Werkmap</value></data>
+  <data name="PluginHeadersJson" xml:space="preserve"><value>Headers (JSON)</value></data>
+  <data name="PluginAddMcpServer" xml:space="preserve"><value>Server toevoegen</value></data>
+  <data name="PluginRemoveMcpServer" xml:space="preserve"><value>Server verwijderen</value></data>
+  <data name="PluginRemoveMcpFile" xml:space="preserve"><value>Ongeldige mcp.json verwijderen</value></data>
+  <data name="PluginServerNameRequired" xml:space="preserve"><value>Voer een servernaam in.</value></data>
+  <data name="PluginDuplicateServerName" xml:space="preserve"><value>Er bestaat al een server met de naam {0}.</value></data>
+  <data name="PluginMcpFileTooLarge" xml:space="preserve"><value>mcp.json is groter dan 256 KiB.</value></data>
+  <data name="PluginInvalidJson" xml:space="preserve"><value>{0}: voer geldige JSON in.</value></data>
+  <data name="PluginInvalidMcpFile" xml:space="preserve"><value>Ongeldige mcp.json.</value></data>
+  <data name="PluginNoMcpServers" xml:space="preserve"><value>Geen MCP-servers.</value></data>
+  <data name="PluginUnnamedServer" xml:space="preserve"><value>Naamloze server</value></data>
 </root>

@@ -28,6 +28,7 @@ public sealed partial class MainWindow
         if (id is "models" or "providers") return BuildCardCatalog(id, heading);
         if (id == "agents") return BuildAgentsPage(heading);
         if (id == "skills") return BuildSkillsPage(heading);
+        if (id == "plugins") return BuildPluginsPage(heading);
         if (id == "mcp") return BuildModelContextPage(heading);
         if (id == "images") return BuildImagesPage(heading);
         if (id == "videos") return BuildVideosPage(heading);
@@ -35,17 +36,7 @@ public sealed partial class MainWindow
         if (id == "transcriptions") return BuildTranscriptionsPage(heading);
         if (id == "files") return BuildFilesPage(heading);
 
-        var panel = new StackPanel { Padding = new(22, 16, 22, 22), Spacing = 14 };
-        panel.Children.Add(heading);
-        var (header, detail) = id switch
-        {
-            "videos" => ("Video generation", "Video generation, job tracking and playback are not wired yet."),
-            _ => ("Plugins", "Plugin discovery and management are not wired yet.")
-        };
-        panel.Children.Add(SettingsGroup(header, L.Text("NotAvailableInThisVersion"), BodyText(detail)));
-        return CenterColumn(new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch }, 960);
+        throw new InvalidOperationException($"No page was registered for {id}.");
     }
 
     private void StartCatalogChat(ChatTarget target, CatalogItem item)

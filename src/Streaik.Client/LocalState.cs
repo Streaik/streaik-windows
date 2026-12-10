@@ -147,6 +147,45 @@ public sealed class LocalState(string editionDirectory)
 
     private string AgentLibraryPath(string profile) => Path.Combine(editionDirectory, "agent-library", Key(profile) + ".json");
 
+    private const int AgentPluginLibraryLimit = 64 * 1024 * 1024;
+    private string AgentPluginsPath(string profile) => Path.Combine(editionDirectory, "agent-plugins", Key(profile) + ".json");
+
+    public AgentPluginPackage[] ReadAgentPlugins(string profile)
+    {
+        try
+        {
+            using var stream = File.OpenRead(AgentPluginsPath(profile));
+            if (stream.Length > 128 * 1024 * 1024) throw new JsonException();
+            var data = JsonSerializer.Deserialize<AgentPluginPackageData[]>(stream, Json) ?? throw new JsonException();
+            if (data.Length > 128 || data.Any(item => item is null)) throw new JsonException();
+            var packages = data.Select(AgentPluginPackage.Load).ToArray();
+            ValidateAgentPlugins(packages);
+            return packages;
+        }
+        catch (FileNotFoundException) { return []; }
+        catch (DirectoryNotFoundException) { return []; }
+        catch (Exception error) when (error is JsonException or ClientFailure)
+        { throw new ClientFailure("Windows could not read the local plugin library. It was not changed."); }
+    }
+
+    public AgentPluginPackage[] ChangeAgentPlugins(string profile, Func<AgentPluginPackage[], AgentPluginPackage[]> change)
+    {
+        var updated = change(ReadAgentPlugins(profile));
+        ValidateAgentPlugins(updated);
+        Write(AgentPluginsPath(profile), updated.Select(package => package.Data).ToArray());
+        return updated;
+    }
+
+    public static void ValidateAgentPlugins(AgentPluginPackage[] packages)
+    {
+        if (packages.Length > 128 || packages.Sum(package => package.Data.Files.Length + package.Data.DeniedPaths.Length) > 8192
+            || packages.Sum(package => package.Data.Files.Sum(file => (long)(file.Data?.Length ?? 0))) > AgentPluginLibraryLimit)
+            throw new ClientFailure("The plugin library is limited to 128 packages, 8,192 entries and 64 MiB of files.");
+        if (packages.Select(package => package.Data.Id).Distinct().Count() != packages.Length
+            || packages.Select(package => package.Manifest.Name).Distinct(StringComparer.Ordinal).Count() != packages.Length)
+            throw new ClientFailure("A plugin with this name already exists.");
+    }
+
     public IReadOnlyList<LocalSkill> ReadSkills(string profile)
     {
         // Unlike settings, unreadable library data must not be treated as empty and then overwritten.

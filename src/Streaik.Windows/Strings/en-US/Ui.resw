@@ -1849,4 +1849,70 @@
   <data name="Conversation" xml:space="preserve"><value>Conversation</value></data>
   <data name="SaveDocumentAs" xml:space="preserve"><value>Save {0} as</value></data>
   <data name="OpenDocument" xml:space="preserve"><value>Open {0}</value></data>
+  <data name="AgentPluginsWebsite" xml:space="preserve"><value>Agent Plugins website</value></data>
+  <data name="AgentPluginsSpecification" xml:space="preserve"><value>Agent Plugins specification</value></data>
+  <data name="AddPlugin" xml:space="preserve"><value>Add plugin</value></data>
+  <data name="ImportPluginZip" xml:space="preserve"><value>Import ZIP</value></data>
+  <data name="ImportPluginFolder" xml:space="preserve"><value>Import folder</value></data>
+  <data name="DownloadPluginZip" xml:space="preserve"><value>Download {0} as ZIP</value></data>
+  <data name="PluginZip" xml:space="preserve"><value>Plugin ZIP</value></data>
+  <data name="SearchPlugins" xml:space="preserve"><value>Search plugins</value></data>
+  <data name="PluginComponentCounts" xml:space="preserve"><value>Skills: {0} · MCP servers: {1}</value></data>
+  <data name="LoadingPlugins" xml:space="preserve"><value>Loading plugins…</value></data>
+  <data name="WorkingOnPlugins" xml:space="preserve"><value>Working…</value></data>
+  <data name="NoLocalPlugins" xml:space="preserve"><value>No plugins installed.</value></data>
+  <data name="NoMatchingPlugins" xml:space="preserve"><value>No matching plugins.</value></data>
+  <data name="PluginNoLongerAvailable" xml:space="preserve"><value>This plugin is no longer in the library.</value></data>
+  <data name="PluginLibraryChanged" xml:space="preserve"><value>The connection changed. Reopen the plugin library before saving.</value></data>
+  <data name="PluginImported" xml:space="preserve"><value>Imported {0}.</value></data>
+  <data name="DeletePlugin" xml:space="preserve"><value>Delete plugin</value></data>
+  <data name="DeletePluginConfirm" xml:space="preserve"><value>Delete {0} from this library?</value></data>
+  <data name="CreatePlugin" xml:space="preserve"><value>Create plugin</value></data>
+  <data name="EditPlugin" xml:space="preserve"><value>Edit plugin</value></data>
+  <data name="PluginSections" xml:space="preserve"><value>Plugin sections</value></data>
+  <data name="PluginHomepage" xml:space="preserve"><value>Homepage</value></data>
+  <data name="PluginRepository" xml:space="preserve"><value>Repository</value></data>
+  <data name="PluginAuthor" xml:space="preserve"><value>Author</value></data>
+  <data name="PluginAuthorName" xml:space="preserve"><value>Author name</value></data>
+  <data name="PluginAuthorEmail" xml:space="preserve"><value>Author email</value></data>
+  <data name="PluginAuthorUrl" xml:space="preserve"><value>Author URL</value></data>
+  <data name="PluginKeywords" xml:space="preserve"><value>Keywords</value></data>
+  <data name="PluginKeywordsPerLine" xml:space="preserve"><value>Keywords (one per line)</value></data>
+  <data name="PluginPackagedSkills" xml:space="preserve"><value>Packaged skills</value></data>
+  <data name="PluginLocalSkill" xml:space="preserve"><value>Local skill</value></data>
+  <data name="PluginSkillVersion" xml:space="preserve"><value>Skill version</value></data>
+  <data name="PluginSkillManifest" xml:space="preserve"><value>SKILL.md</value></data>
+  <data name="PluginAddSkill" xml:space="preserve"><value>Add skill</value></data>
+  <data name="PluginRemoveSkill" xml:space="preserve"><value>Remove skill</value></data>
+  <data name="PluginNoPackagedSkills" xml:space="preserve"><value>No packaged skills.</value></data>
+  <data name="PluginDestinationFolder" xml:space="preserve"><value>Destination folder (optional)</value></data>
+  <data name="PluginPackageFiles" xml:space="preserve"><value>Package files</value></data>
+  <data name="PluginRemoveFile" xml:space="preserve"><value>Remove file</value></data>
+  <data name="PluginChooseFiles" xml:space="preserve"><value>Choose files</value></data>
+  <data name="PluginNoPackageFiles" xml:space="preserve"><value>No package files.</value></data>
+  <data name="PluginDiagnostics" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="PluginTooManySelectedFiles" xml:space="preserve"><value>Select up to 512 files at a time.</value></data>
+  <data name="PluginManagedFile" xml:space="preserve"><value>Edit plugin.json or mcp.json in its own section.</value></data>
+  <data name="PluginDuplicateSelectedFile" xml:space="preserve"><value>The selected files contain duplicate names.</value></data>
+  <data name="PluginFilesTooLarge" xml:space="preserve"><value>The expanded plugin package exceeds 32 MiB.</value></data>
+  <data name="PluginInvalidName" xml:space="preserve"><value>Use 1–64 lowercase letters, digits, hyphens or periods. Start and end with a letter or digit; do not repeat hyphens or periods.</value></data>
+  <data name="PluginMcpServers" xml:space="preserve"><value>MCP servers</value></data>
+  <data name="PluginTransport" xml:space="preserve"><value>Transport</value></data>
+  <data name="PluginServerName" xml:space="preserve"><value>Server name</value></data>
+  <data name="PluginEndpointUrl" xml:space="preserve"><value>Endpoint URL</value></data>
+  <data name="PluginCommand" xml:space="preserve"><value>Command</value></data>
+  <data name="PluginArgumentsJson" xml:space="preserve"><value>Arguments (JSON)</value></data>
+  <data name="PluginEnvironmentJson" xml:space="preserve"><value>Environment (JSON)</value></data>
+  <data name="PluginWorkingDirectory" xml:space="preserve"><value>Working directory</value></data>
+  <data name="PluginHeadersJson" xml:space="preserve"><value>Headers (JSON)</value></data>
+  <data name="PluginAddMcpServer" xml:space="preserve"><value>Add server</value></data>
+  <data name="PluginRemoveMcpServer" xml:space="preserve"><value>Remove server</value></data>
+  <data name="PluginRemoveMcpFile" xml:space="preserve"><value>Remove invalid mcp.json</value></data>
+  <data name="PluginServerNameRequired" xml:space="preserve"><value>Enter a server name.</value></data>
+  <data name="PluginDuplicateServerName" xml:space="preserve"><value>A server named {0} already exists.</value></data>
+  <data name="PluginMcpFileTooLarge" xml:space="preserve"><value>mcp.json exceeds 256 KiB.</value></data>
+  <data name="PluginInvalidJson" xml:space="preserve"><value>{0}: enter valid JSON.</value></data>
+  <data name="PluginInvalidMcpFile" xml:space="preserve"><value>Invalid mcp.json.</value></data>
+  <data name="PluginNoMcpServers" xml:space="preserve"><value>No MCP servers.</value></data>
+  <data name="PluginUnnamedServer" xml:space="preserve"><value>Unnamed server</value></data>
 </root>

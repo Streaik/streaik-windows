@@ -96,6 +96,7 @@ public sealed partial class MainWindow : Window
         _cancelAgentImport?.Invoke();
         _refreshMcpPage?.Invoke();
         _refreshSkillsConnection?.Invoke();
+        _refreshPluginsPage?.Invoke();
         _refreshImagePage?.Invoke();
         _refreshVideoPage?.Invoke();
         _refreshSpeechPage?.Invoke();
@@ -170,6 +171,7 @@ public sealed partial class MainWindow : Window
                 if (_page == "mcp") _refreshMcpPage?.Invoke();
                 if (_page == "chat") RefreshChatControls();
                 else if (_page == "skills") _refreshSkillsConnection?.Invoke();
+                else if (_page == "plugins") _refreshPluginsPage?.Invoke();
                 else if (_page == "providers") _refreshProviderAvailability?.Invoke();
                 else ShowPage(_page);
                 QueueWelcome();
@@ -448,6 +450,8 @@ public sealed partial class MainWindow : Window
         _cancelAgentImport = null;
         _leaveSkillsPage?.Invoke();
         _leaveSkillsPage = _refreshSkillsConnection = null;
+        _leavePluginsPage?.Invoke();
+        _leavePluginsPage = _refreshPluginsPage = null;
         _leaveMcpPage?.Invoke();
         _leaveMcpPage = _refreshMcpPage = null;
         _leaveFilesPage?.Invoke();

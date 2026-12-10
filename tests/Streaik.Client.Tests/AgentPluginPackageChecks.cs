@@ -1,0 +1,181 @@
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using Streaik.Client;
+
+internal static class AgentPluginPackageChecks
+{
+    private const string Manifest = """
+        {"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"weekly.digest","version":"dev",
+         "author":{"name":"Example","email":"not an address","url":"not a URL"},"homepage":"offline notes",
+         "license":"local terms","keywords":["reports"],"extensions":{"net.example.client":17},"other":true}
+        """;
+    private const string Mcp = """
+        {"$schema":"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json","mcpServers":{
+          "local":{"type":"stdio","command":"./bin/fixture.exe","args":["${PLUGIN_DATA}/fixture","../opaque"],"cwd":"${PLUGIN_ROOT}"},
+          "remote":{"type":"streamable-http","url":"https://mcp.example.test/api","headers":{"X-Example":"${PLUGIN_ROOT}"}},
+          "legacy":{"type":"sse","url":"http://[::1]:4000/sse"},
+          "bad-url":{"type":"streamable-http","url":"http://mcp.example.test/api"},
+          "bad-header":{"type":"sse","url":"https://mcp.example.test/sse","headers":{"X-Test":"ok","x-test":"duplicate"}},
+          "bad-command":{"type":"stdio","command":"demo --flag"},
+          "bad-cwd":{"type":"stdio","command":"demo","cwd":"${PLUGIN_DATA}/../sibling"},
+          "bad-env":{"type":"stdio","command":"demo","env":{"plugin_data":"reserved"}},
+          "bad-variant":{"type":"stdio","command":"demo","url":"https://mcp.example.test"}}}
+        """;
+    private const string Skill = "---\nname: report\ndescription: Summarize reports\n---\n\nUse the included reference.\n";
+
+    public static async Task RunAsync(CancellationToken token)
+    {
+        AgentPluginFile[] contents = [FileOf("plugin.json", Manifest), FileOf("mcp.json", Mcp), FileOf("skills/report/SKILL.md", Skill),
+            FileOf("skills/report/references/guide.txt", "guide"), FileOf("skills/bad/SKILL.md", Skill),
+            FileOf("skills/area/deeper/SKILL.md", Skill), FileOf("net.example.client/example.json", "{}"), FileOf("bin/fixture.exe", "inert fixture")];
+        var package = Load(contents);
+        Check(package.Manifest.Name == "weekly.digest" && package.Manifest.Version == "dev" && package.Manifest.Author?.Email == "not an address"
+            && package.Manifest.Extensions?.GetProperty("net.example.client").GetInt32() == 17 && package.Matches("REPORTS")
+            && !package.Matches("missing"), "Valid metadata or unimplemented extensions were not retained.");
+        Check(package.Skills.SequenceEqual(["report"]) && package.Servers.Select(server => server.Name).SequenceEqual(["local", "remote", "legacy"]),
+            "Discovery must use fixed locations, skip individual invalid components, and preserve all portable transports.");
+        Check(package.Diagnostics.Count == 8 && package.Diagnostics.Any(issue => issue.Contains("ignored unknown field other")),
+            "Non-fatal schema and component errors must be reported.");
+        Check(package.Servers[0].Configuration.GetProperty("args")[0].GetString() == "${PLUGIN_DATA}/fixture"
+            && package.Servers[1].Configuration.GetProperty("headers").GetProperty("X-Example").GetString() == "${PLUGIN_ROOT}",
+            "The package library must not expand runtime configuration.");
+
+        foreach (var name in new[] { "a", "a.-2", "weekly.digest", new string('b', 64) }) Check(AgentPluginPackage.IsName(name), "Valid name rejected.");
+        foreach (var name in new[] { "", "A", "a--b", "a..b", "-a", "a.", "a\n", "ab_c", new string('b', 65) })
+            Check(!AgentPluginPackage.IsName(name), "Invalid name accepted.");
+        Fail(() => Load(FileOf("PLUGIN.JSON", Manifest)));
+        Fail(() => Load(FileOf("nested/plugin.json", Manifest)));
+        Fail(() => Load(FileOf("plugin.json", Manifest.Replace("1.0.0", "2.0.0"))));
+        Fail(() => Load(FileOf("plugin.json", Manifest.Replace("\"name\":\"weekly.digest\"", "\"name\":17"))));
+        Fail(() => Load(FileOf("plugin.json", Manifest.Replace("\"version\":\"dev\"", "\"version\":\"\\ud800\""))));
+        Fail(() => Load(FileOf("plugin.json", Manifest.Replace("\"name\":\"Example\"", "\"unknown\":\"Example\""))));
+        Check(Load(FileOf("plugin.json", Manifest.Replace("{\"net.example.client\":17}", "[]"))).Diagnostics.Count == 2,
+            "Non-object extension data should be ignored without rejecting the manifest.");
+        Check(Load(contents.Select(file => file.Path == "mcp.json" ? FileOf("mcp.json", Mcp.Replace("1.0.0", "2.0.0")) : file).ToArray()) is
+            { Skills.Count: 1, Servers.Count: 0 }, "An incompatible MCP schema should not disable skills.");
+        Check(Load(FileOf("plugin.json", Manifest), new("mcp.json", null), FileOf("skills", "not a folder")).Diagnostics.Count == 3,
+            "Wrong-kind fixed component locations must be reported independently.");
+        Check(Load(AgentPluginPackage.WriteManifest(new("empty"))).Diagnostics.Count == 0, "Missing optional locations are not errors.");
+
+        foreach (var path in new[] { "../outside.txt", "refs/../../outside.txt", "refs\\outside.txt", "refs/NUL.txt", "refs/guide.txt:stream", "/guide.txt" })
+            Fail(() => Load(FileOf("plugin.json", Manifest), FileOf(path, "blocked")));
+        Fail(() => Load(FileOf("plugin.json", Manifest), FileOf("Docs/readme.txt", "fixture"), FileOf("docs/another.txt", "fixture")));
+        Fail(() => Load(FileOf("plugin.json", Manifest), FileOf("docs", "fixture"), FileOf("docs/readme.txt", "fixture")));
+
+        using var zip = new MemoryStream();
+        await package.ExportZipAsync(zip, token);
+        zip.Position = 0;
+        var roundTrip = await AgentPluginPackage.ImportZipAsync(zip, token);
+        Check(roundTrip.Data.Id != package.Data.Id && roundTrip.Data.Files.Length == contents.Length
+            && roundTrip.Data.Files.All(file => contents.Single(original => original.Path == file.Path).Data!.SequenceEqual(file.Data!)),
+            "ZIP round trip modified inert package files.");
+        using var wrapped = MakeZip(("package/plugin.json", Manifest, 0), ("package/docs/", "", 0));
+        Check((await AgentPluginPackage.ImportZipAsync(wrapped, token)).Data.Files.Any(file => file is { Path: "docs", Data: null }),
+            "A single wrapping directory or empty directory marker was lost.");
+        const int linked = unchecked((int)0xa0000000);
+        using var linkedZip = MakeZip(("plugin.json", Manifest, 0), ("mcp.json", Mcp, 0), ("bin/fixture.exe", "outside", linked));
+        var linkedResult = await AgentPluginPackage.ImportZipAsync(linkedZip, token);
+        Check(linkedResult.Data.DeniedPaths.SequenceEqual(["bin/fixture.exe"]) && linkedResult.Servers.All(server => server.Name != "local")
+            && linkedResult.Servers.Count == 2, "A link and the MCP entry that references it must be skipped without losing other config.");
+        using var linkedManifest = MakeZip(("plugin.json", "outside", linked));
+        await FailAsync(() => AgentPluginPackage.ImportZipAsync(linkedManifest, token));
+        using var duplicateZip = MakeZip(("plugin.json", Manifest, 0), ("plugin.json", Manifest, 0));
+        await FailAsync(() => AgentPluginPackage.ImportZipAsync(duplicateZip, token));
+        using var badZip = new MemoryStream("not a ZIP"u8.ToArray());
+        await FailAsync(() => AgentPluginPackage.ImportZipAsync(badZip, token));
+
+        var scratch = Path.Combine(Path.GetTempPath(), "streaik-plugin-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var folder = Path.Combine(scratch, "folder");
+            Directory.CreateDirectory(folder);
+            foreach (var file in contents)
+            {
+                var target = Path.Combine(folder, file.Path);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                await File.WriteAllBytesAsync(target, file.Data!, token);
+            }
+            var fromFolder = await AgentPluginPackage.ImportFolderAsync(folder, token);
+            Check(fromFolder.Skills.Count == 1 && fromFolder.Servers.Count == 3
+                && fromFolder.Data.Files.Count(file => file.Data is not null) == contents.Length, "Folder import failed to preserve package components.");
+
+            var outside = Path.Combine(scratch, "unrelated");
+            Directory.CreateDirectory(outside);
+            await File.WriteAllTextAsync(Path.Combine(outside, "marker.txt"), "outside", token);
+            var link = Path.Combine(folder, "linked");
+            try { Directory.CreateSymbolicLink(link, outside); }
+            catch (Exception issue) when (OperatingSystem.IsWindows() && issue is IOException or UnauthorizedAccessException)
+            { /* Link creation needs Developer Mode or elevation on Windows. */ }
+            if (Directory.Exists(link))
+            {
+                var safe = await AgentPluginPackage.ImportFolderAsync(folder, token);
+                Check(safe.Data.DeniedPaths.Contains("linked") && safe.Data.Files.All(file => !file.Path.Contains("marker.txt")),
+                    "Folder import followed an outside link.");
+                Directory.Delete(link);
+            }
+
+            var stateDirectory = Path.Combine(scratch, "state");
+            var state = new LocalState(stateDirectory);
+            state.ChangeAgentPlugins("profile-a", _ => [fromFolder]);
+            var reloaded = new LocalState(stateDirectory).ReadAgentPlugins("profile-a").Single();
+            Check(reloaded.Data.Id == fromFolder.Data.Id && reloaded.Servers.Count == 3
+                && state.ReadAgentPlugins("profile-b").Length == 0, "Library persistence or profile separation failed.");
+            Fail(() => state.ChangeAgentPlugins("profile-a", items => [.. items, roundTrip]));
+            var replacement = AgentPluginPackage.WriteManifest(reloaded.Manifest with { Description = "Changed" });
+            var changed = AgentPluginPackage.Load(reloaded.Data with { Files = [replacement, .. reloaded.Data.Files.Where(file => file.Path != "plugin.json")] });
+            state.ChangeAgentPlugins("profile-a", _ => [changed]);
+            Check(state.ReadAgentPlugins("profile-a").Single() is { Manifest.Description: "Changed", Skills.Count: 1, Servers.Count: 3 },
+                "Editing metadata dropped package components.");
+            state.ChangeAgentPlugins("profile-a", _ => []);
+            Check(state.ReadAgentPlugins("profile-a").Length == 0, "Package deletion was not persisted.");
+            var store = Directory.GetFiles(Path.Combine(stateDirectory, "agent-plugins")).Single();
+            await File.WriteAllTextAsync(store, "invalid library", token);
+            Fail(() => state.ChangeAgentPlugins("profile-a", _ => [changed]));
+            Check(await File.ReadAllTextAsync(store, token) == "invalid library", "An unreadable library was overwritten.");
+        }
+        finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true); }
+
+        using var loopbacks = JsonDocument.Parse("""{"type":"streamable-http","url":"http://127.4.3.2:8001"}""");
+        Check(AgentPluginPackage.ValidateServer(loopbacks.RootElement) == "streamable-http", "The full IPv4 loopback block is permitted.");
+        foreach (var endpoint in new[] { "https://user@example.test", "https://example.test/#", "http://localhost.", "https://@example.test" })
+        {
+            var config = JsonSerializer.SerializeToElement(new { type = "streamable-http", url = endpoint });
+            Fail(() => AgentPluginPackage.ValidateServer(config));
+        }
+    }
+
+    private static AgentPluginFile FileOf(string path, string text) => new(path, Encoding.UTF8.GetBytes(text));
+    private static AgentPluginPackage Load(params AgentPluginFile[] files) => AgentPluginPackage.Load(new(Guid.NewGuid(), files, []));
+
+    private static MemoryStream MakeZip(params (string Path, string Text, int Attributes)[] files)
+    {
+        var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (path, text, attributes) in files)
+            {
+                var entry = zip.CreateEntry(path);
+                entry.ExternalAttributes = attributes;
+                using var target = entry.Open();
+                target.Write(Encoding.UTF8.GetBytes(text));
+            }
+        stream.Position = 0;
+        return stream;
+    }
+
+    private static void Check(bool result, string message) { if (!result) throw new InvalidOperationException(message); }
+
+    private static void Fail(Action action)
+    {
+        try { action(); }
+        catch (ClientFailure) { return; }
+        throw new InvalidOperationException("Expected the invalid plugin input to be rejected.");
+    }
+
+    private static async Task FailAsync(Func<Task> action)
+    {
+        try { await action(); }
+        catch (ClientFailure) { return; }
+        throw new InvalidOperationException("Expected invalid plugin import to be rejected.");
+    }
+}
