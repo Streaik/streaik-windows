@@ -40,6 +40,7 @@ public sealed class Preferences
 
     public bool ShowHistory { get; set; }
     public ChatToolChoice ToolChoice { get; set; }
+    public ChatToolPolicy ToolPolicy { get; set; } = new();
     public ChatReasoningLevel Reasoning { get; set; }
     public HashSet<string> LocalPlugins { get; set; } = [];
     public HashSet<string> PinnedPages { get; set; } = [];
@@ -71,6 +72,7 @@ public sealed class LocalState(string editionDirectory)
     {
         var preferences = Read<Preferences>(Path.Combine(editionDirectory, "settings.json")) ?? new();
         preferences.ToolOutput ??= new();
+        preferences.ToolPolicy = (preferences.ToolPolicy ?? new()).Normalized();
         preferences.ChatMaxFileSizeMb = ChatAttachments.NormalizeFileLimit(preferences.ChatMaxFileSizeMb);
         if (!Enum.IsDefined(preferences.Reasoning)) preferences.Reasoning = ChatReasoningLevel.Default;
         if (!Enum.IsDefined(preferences.DecisionEndpoint)) preferences.DecisionEndpoint = DecisionEndpoint.V1;

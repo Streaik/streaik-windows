@@ -166,9 +166,16 @@ internal static class ChatWire
         }
 
         if (localTools.Count != 0)
-            return LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
+        {
+            var payload = LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
                 (part, message) => ReplayPart(part, protocol, message, replayModel ?? model, localTools, replayTools, CurrentTurn(message)), toolOutput, deferredToolNames,
                 replayModel ?? model);
+            // A continuation can replay tool output without allowing another call.
+            if (choice is null) return payload;
+            var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), Json)!.AsObject();
+            body["tool_choice"] = protocol == ChatProtocol.Messages ? new JsonObject { ["type"] = choice } : JsonValue.Create(choice);
+            return body;
+        }
 
         var turns = conversation.Messages.Select(message => (message.Role, Content: ChatAttachmentWire.NativeContent.From(message.Parts
             .Where(p => ReplayPart(p, protocol, message, model, localTools, replayTools, CurrentTurn(message))))))

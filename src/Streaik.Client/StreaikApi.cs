@@ -214,7 +214,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         ToolOutputPreferences? toolOutput = null, Action? onProgress = null, AppAgentDefinition? inlineAgent = null,
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, HostedModelSelection? hostedSelection = null,
         Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
-        Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatSkillTurn? skills = null, ChatMcpTurn? modelContext = null)
+        Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatSkillTurn? skills = null, ChatMcpTurn? modelContext = null,
+        ChatToolPolicy? toolPolicy = null)
     {
         if (conversation.Target == ChatTarget.Direct) throw new ClientFailure("A Direct request cannot use the Streaik service client.");
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
@@ -254,6 +255,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
         var previous = reply is null ? [] : LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
             .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal);
+        var progress = conversation.Target == ChatTarget.Gateway && toolChoice != ChatToolChoice.None && toolPolicy?.Normalized() is { IsConfigured: true } policy
+            ? new ChatToolProgress(policy, previous) : null;
         var handled = new HashSet<string>(StringComparer.Ordinal);
         var approvalIds = new HashSet<string>(StringComparer.Ordinal);
         UIMessage? approvalFrontier = null;
@@ -273,7 +276,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             var native = protocol != ChatProtocol.ApiChat && (enabled.Length != 0 || roundEditor is not null)
                 ? new NativeToolCalls(protocol, roundEditor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
             var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider) : null;
-            var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, toolChoice, EditorTools.WithNative(enabled, roundEditor),
+            var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : toolChoice;
+            var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, roundChoice, EditorTools.WithNative(enabled, roundEditor),
                 native, toolOutput, onProgress,
                 inlineAgent, offeredOptions, hosted, ReportWinner, reasoning, apiMcpScope, approvalFrontier, mcp, decisions, url,
                 toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders, modelContext);
@@ -290,6 +294,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (reply is null) yield break;
             if (supportsApiMcp) reply.SetMetadata(ApiChatApprovals.ScopeField, hosted is null ? apiMcpScope! : ApiChatApprovals.Scope(url, conversation.Id, provider));
             mcp?.SaveCompleted(reply, url, model.Id);
+            if (progress?.Stopped == true) yield break;
             if (native is not null)
                 foreach (var part in native.Completed()) reply.Apply(part);
             var mcpRequests = mcp?.Requests() ?? [];
@@ -376,10 +381,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 finally { onLocalToolActivity?.Invoke(false); }
             }
             if (asyncTools is not null)
-            {
                 await asyncTools.CollectAsync(wait, calls.Length == 0 || wait is not null && (asyncTools.WaitName == "wait_for_tasks" || calls.Length == 1), earlier!, reply);
-                asyncTools.Save(nativeItems, reply);
-            }
             foreach (var request in mcpRequests)
             {
                 token.ThrowIfCancellationRequested();
@@ -388,6 +390,13 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 reply.SetToolDecision(request.Id, approved);
                 decisions.Add(new(request, approved));
                 onProgress?.Invoke();
+            }
+            // Keep the whole batch replayable before switching tool choice off for the final answer.
+            var stopped = progress?.Observe(reply.Snapshot(true).Parts, asyncTools) == true;
+            if (asyncTools is not null)
+            {
+                if (stopped) await asyncTools.DrainAsync(reply);
+                asyncTools.Save(nativeItems, reply);
             }
             approvalFrontier = reply.Snapshot(true);
             conversation.Messages.Add(approvalFrontier);

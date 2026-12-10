@@ -1256,6 +1256,12 @@
     <value>Herramientas</value>
   </data>
   <data name="ToolSections" xml:space="preserve"><value>Secciones de herramientas</value></data>
+  <data name="Choice" xml:space="preserve"><value>Elección</value></data>
+  <data name="MaximumToolCalls" xml:space="preserve"><value>Máx. de llamadas</value></data>
+  <data name="UnlimitedToolCalls" xml:space="preserve"><value>Sin límite</value></data>
+  <data name="ToolsThatEndTheTurn" xml:space="preserve"><value>Herramientas que finalizan el turno</value></data>
+  <data name="SelectStopTools" xml:space="preserve"><value>Seleccionar herramientas</value></data>
+  <data name="UnavailableStopTool" xml:space="preserve"><value>{0} (no disponible)</value></data>
   <data name="DateTimeTool" xml:space="preserve"><value>Fecha y hora</value></data>
   <data name="DeferredLoading" xml:space="preserve"><value>Buscar</value></data>
   <data name="RequireApproval" xml:space="preserve"><value>Requerir aprobación</value></data>
@@ -1560,7 +1566,6 @@
   <data name="NamespaceGroup" xml:space="preserve"><value>Espacio de nombres: {0}</value></data>
   <data name="MethodForTool" xml:space="preserve"><value>Método para {0}</value></data>
   <data name="SearchForTool" xml:space="preserve"><value>Buscar {0}</value></data>
-  <data name="SelectToolMethods" xml:space="preserve"><value>Seleccionar...</value></data>
   <data name="ClientToolSearchRouteHint" xml:space="preserve"><value>Esta ruta no envía opciones de búsqueda para las herramientas del cliente.</value></data>
   <data name="OpenFilesFolder" xml:space="preserve"><value>Abrir la carpeta Archivos</value></data>
   <data name="AddFiles" xml:space="preserve"><value>Añadir archivos</value></data>

@@ -150,6 +150,8 @@ public sealed partial class MainWindow
                 PreviewClientDiscovery(options)) : default;
         ShowToolBadge("DateTimeTool", Icon.Clock, active && !_agentMode && route is { } clockRoute && options.DateTime.IsActiveOn(clockRoute.Target),
             value => value with { DateTime = value.DateTime with { Enabled = false } });
+        ShowToolBadge("Wait", Icon.Clock, active && !_agentMode && options.Wait.Enabled && (!options.Wait.Hosted || route?.Target == ChatTarget.Gateway),
+            value => value with { Wait = value.Wait with { Enabled = false } });
         ShowToolBadge("ToolSearch", Icon.Search, available.ToolSearch && options.ToolSearch.Enabled,
             value => value with { ToolSearch = value.ToolSearch with { Enabled = false } });
         ShowToolBadge("ResourceSearch", Icon.Search, available.ResourceSearch && options.ResourceSearch.Enabled,
@@ -405,7 +407,7 @@ public sealed partial class MainWindow
                 foreach (var tool in turn.Tools)
                 {
                     var configurable = tool.Name != ChatMcpTurn.ToolSearchName;
-                    rows.Add(new(new(ToolConfigurationKind.Client, tool.Name), ToolTitle(tool), tool.Source ?? L.Text("Local"),
+                    rows.Add(new(new(ToolConfigurationKind.Client, tool.Name), ChatToolTitle(tool), tool.Source ?? L.Text("Local"),
                         current.UseNamespaces && caps.Namespaces ? ChatMcpTurn.ToolNamespace(tool) : null,
                         caps.Method && configurable, configurable, configurable));
                 }
@@ -438,13 +440,6 @@ public sealed partial class MainWindow
             }));
         }
 
-        static string ToolTitle(LocalTool tool) => tool.Name switch
-        {
-            ChatMcpTurn.ToolSearchName => L.Text("ToolSearch"), ChatMcpTurn.ResourceSearchName => L.Text("ResourceSearch"),
-            ChatMcpTurn.ReadName => L.Text("ReadResource"), ChatSkillTurn.Discover => L.Text("SkillDiscovery"),
-            var name when name == LocalPlugins.CurrentDateTime.Name => L.Text("DateTimeTool"),
-            _ => tool.DisplayName ?? tool.Name
-        };
         void DrawSearch()
         {
             search.Children.Clear();

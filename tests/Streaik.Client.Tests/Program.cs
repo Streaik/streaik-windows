@@ -348,16 +348,20 @@ try
     File.WriteAllText(settingsPath, """{"theme":"Dark","enterToSend":false,"chatDelayMilliseconds":40}""");
     var legacy = state.ReadPreferences();
     Check(legacy.Theme == "Dark" && legacy.ToolChoice == ChatToolChoice.Automatic, "Legacy settings lost the theme or did not default to Automatic.");
+    Check(legacy.ToolPolicy.MaxToolCalls is null && legacy.ToolPolicy.StopTools.Length == 0, "Legacy settings enabled a tool policy.");
     state.Save(legacy);
     var persisted = File.ReadAllText(settingsPath);
     Check(!persisted.Contains("enterToSend", StringComparison.Ordinal) && !persisted.Contains("chatDelayMilliseconds", StringComparison.Ordinal),
         "Removed preferences were written back.");
     var changed = new Preferences { UseBundledRuntimes = false, PinnedPages = ["models"], GatewayProtocol = ChatProtocol.Responses, ToolChoice = ChatToolChoice.None };
+    changed.ToolPolicy = new() { MaxToolCalls = 3, StopTools = [" finish ", "finish", ""] };
     state.Save(changed);
     var preferences = state.ReadPreferences();
     Check(!preferences.UseBundledRuntimes && preferences.PinnedPages.Contains("models") && preferences.GatewayProtocol == ChatProtocol.Responses
         && preferences.ToolChoice == ChatToolChoice.None,
         "Persisted settings did not round trip.");
+    Check(preferences.ToolPolicy.MaxToolCalls == 3 && preferences.ToolPolicy.StopTools.SequenceEqual(new[] { "finish" }),
+        "Tool policy was not restored and normalized.");
     state.Save("BYOK", conversation);
     var reloaded = state.History("BYOK", "hello").Single();
     Check(reloaded.Id == conversation.Id && state.History("entra-other").Count == 0, "History isolation or search failed.");

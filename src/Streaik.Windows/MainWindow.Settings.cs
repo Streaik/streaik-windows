@@ -402,7 +402,6 @@ public sealed partial class MainWindow
     private async Task ShowChatSettingsAsync()
     {
         if (!CanShowSettings) return;
-        var panel = SettingsPanel(L.Ref("General"));
         var switches = new List<ToggleSwitch>();
         foreach (var plugin in LocalPlugins.All)
         {
@@ -419,40 +418,18 @@ public sealed partial class MainWindow
             };
             switches.Add(toggle);
         }
-        var supported = ActiveChatRoute is { } route && ChatRoutes.SupportsToolChoice(route.Target);
-        var choices = new ComboBox
+        var (choice, refreshChoice) = BuildChatToolPolicySettings(ActiveChatRoute);
+        void RefreshTools()
         {
-            ItemsSource = new[] { "Automatic", "None" }, IsEnabled = supported && _turn is null,
-            SelectedIndex = _preferences.ToolChoice == ChatToolChoice.None ? 1 : 0
-        };
-        choices.Localize(AutomationProperties.NameProperty, "ToolChoice");
-        choices.SelectionChanged += (_, _) =>
-        {
-            if (!supported || _turn is not null || choices.SelectedIndex < 0) return;
-            _preferences.ToolChoice = choices.SelectedIndex == 1 ? ChatToolChoice.None : ChatToolChoice.Automatic;
-            SavePreferences();
-            RefreshChatControls();
-            ChatToolPreferencesChanged?.Invoke();
-        };
-        if (supported)
-        {
-            var card = new SettingsCard {  Content = choices }.Localize(SettingsCard.HeaderProperty, "ToolChoice");
-            card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 280
-                ? ContentAlignment.Vertical : ContentAlignment.Right;
-            panel.Children.Add(card);
+            refreshChoice();
+            var toolsEnabled = ActiveChatRoute is not { } route || !ChatRoutes.SupportsToolChoice(route.Target) || _preferences.ToolChoice != ChatToolChoice.None;
+            foreach (var toggle in switches) toggle.IsEnabled = CanChangeConnection && toolsEnabled;
         }
-        else panel.Children.Add(BodyText(L.Ref("HostedAgentsManageTheirOwnToolChoice")));
-        void RefreshGeneral()
-        {
-            choices.IsEnabled = supported && CanChangeConnection;
-            foreach (var toggle in switches) toggle.IsEnabled = CanChangeConnection && (!supported || choices.SelectedIndex != 1);
-        }
-        _refreshSettingsConnectionActions = RefreshGeneral;
-        choices.SelectionChanged += (_, _) => _refreshSettingsConnectionActions?.Invoke();
+        _refreshSettingsConnectionActions = RefreshTools;
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowChatSettingsTabsAsync(panel, CompactToolSwitches(switches), RefreshGeneral);
+            await ShowChatSettingsTabsAsync(CompactToolSwitches(switches), choice, RefreshTools);
         }
         finally { _refreshSettingsConnectionActions = null; }
     }

@@ -12,11 +12,20 @@ internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, Ch
     private const int WaitLimit = 600;
     private readonly CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
     private readonly Dictionary<string, Job> jobs = new(StringComparer.Ordinal);
-    private sealed record Job(string Id, Task<(JsonElement? Output, string? Error)> Result) { public bool Delivered { get; set; } }
+    private sealed record Job(string Id, string Name, Task<(JsonElement? Output, string? Error)> Result) { public bool Delivered { get; set; } }
     private readonly List<object> results = [];
+    private readonly Dictionary<string, int> runningResults = new(StringComparer.Ordinal);
     private bool Anthropic => Dialect(protocol, model) == "messages";
     internal string WaitName => Anthropic ? "wait" : "wait_for_tasks";
     internal bool Pending => jobs.Values.Any(job => !job.Delivered);
+    internal IReadOnlySet<string> PendingIds() => jobs.Values.Where(job => !job.Delivered).Select(job => job.Id).ToHashSet(StringComparer.Ordinal);
+    internal IEnumerable<(string Id, string Name)> DeliveredCalls() => jobs.Values.Where(job => job.Delivered).Select(job => (job.Id, job.Name));
+
+    internal async Task DrainAsync(ReplyAccumulator reply)
+    {
+        while (Pending) await CollectAsync(null, true, EarlierIds(), reply);
+    }
+
     private static string? Dialect(ChatProtocol protocol, string model) =>
         protocol is ChatProtocol.Messages or ChatProtocol.ApiChat && model.StartsWith("anthropic/", StringComparison.Ordinal) ? "messages"
             : protocol is ChatProtocol.Responses or ChatProtocol.ApiChat && model.StartsWith("openai/", StringComparison.Ordinal) ? "responses" : null;
@@ -134,7 +143,7 @@ internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, Ch
     {
         if (handle is not { Length: > 0 and <= 128 } key || key.Any(char.IsWhiteSpace) || jobs.Count >= 32 || jobs.ContainsKey(key))
             throw new ClientFailure("The provider returned an invalid or duplicate async task handle.");
-        jobs.Add(key, new(call.ToolCallId, Run()));
+        jobs.Add(key, new(call.ToolCallId, LocalToolWire.Name(call), Run()));
         if (Anthropic) Result(call.ToolCallId, $"Tool call {call.ToolCallId} is still running.", "running");
         reply.SetLocalToolResult(call.ToolCallId, JsonSerializer.SerializeToElement("Running…"), null, protocol);
 
@@ -206,13 +215,24 @@ internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, Ch
         }
         if (items.Count > 0) reply.SetMetadata(HistoryKey, JsonSerializer.SerializeToElement(new { model, dialect = Dialect(protocol, model), items }));
         results.Clear();
+        runningResults.Clear();
     }
 
     private void Result(string id, string output, string? status = null)
     {
         if (!Anthropic) results.Add(new { type = "function_call_output", call_id = id, output });
-        else if (status is null) results.Add(new { type = "tool_result", tool_use_id = id, content = output });
-        else results.Add(new { type = "tool_result", tool_use_id = id, content = output, status });
+        else
+        {
+            object result = status is null ? new { type = "tool_result", tool_use_id = id, content = output }
+                : new { type = "tool_result", tool_use_id = id, content = output, status };
+            if (status == "running") runningResults.Add(id, results.Count);
+            else if (runningResults.Remove(id, out var index))
+            {
+                results[index] = result;
+                return;
+            }
+            results.Add(result);
+        }
     }
 
     internal static JsonElement[]? Replay(UIMessage message, ChatProtocol protocol, string model) =>

@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         return _chatProviderOptions;
     }
 
-    private async Task ShowChatSettingsTabsAsync(StackPanel general, FrameworkElement localTools, Action refreshGeneral)
+    private async Task ShowChatSettingsTabsAsync(FrameworkElement localTools, FrameworkElement choice, Action refreshTools)
     {
         var route = ActiveChatRoute;
         var hostedTools = new StackPanel { Spacing = 8 };
@@ -34,8 +34,9 @@ public sealed partial class MainWindow
         tools.IsPaneOpen = true;
         AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedTools));
         AddSection(tools, L.Text("Local"), SettingsScroll(localTools));
+        AddSection(tools, L.Text("Choice"), SettingsScroll(choice));
         tools.Content = SectionContent(tools);
-        var sections = new List<(string Label, FrameworkElement Panel)> { ("General", general), ("Tools", tools) };
+        var sections = new List<(string Label, FrameworkElement Panel)> { ("Tools", tools) };
         AddChatMcpSettings(sections, hostedTools, route);
         if (hostedTools.Children.Count == 0) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
@@ -43,9 +44,9 @@ public sealed partial class MainWindow
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var (skills, refreshSkills) = BuildChatSkillsSettings(profile, route, lifetime.Token);
         sections.Add(("Skills", skills));
-        var refresh = refreshGeneral;
-        refreshGeneral = () => { refresh(); refreshSkills(); };
-        _refreshSettingsConnectionActions = refreshGeneral;
+        var refresh = refreshTools;
+        refreshTools = () => { refresh(); refreshSkills(); };
+        _refreshSettingsConnectionActions = refreshTools;
         if (model is null || profile is null || ChatProviderSettings.ProviderId(model.Id) is not { } provider
             || ChatProviderForms.Find(provider) is not { } registration)
         {
@@ -140,7 +141,7 @@ public sealed partial class MainWindow
 
         void Refresh()
         {
-            refreshGeneral();
+            refreshTools();
             reset.IsEnabled = Current() && !busy;
             host.IsEnabled = Current();
             if (dialog is null) return;

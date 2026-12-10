@@ -1505,6 +1505,12 @@
     <comment>Web: Tools</comment>
   </data>
   <data name="ToolSections" xml:space="preserve"><value>Tool sections</value></data>
+  <data name="Choice" xml:space="preserve"><value>Choice</value></data>
+  <data name="MaximumToolCalls" xml:space="preserve"><value>Maximum tool calls</value></data>
+  <data name="UnlimitedToolCalls" xml:space="preserve"><value>Unlimited</value></data>
+  <data name="ToolsThatEndTheTurn" xml:space="preserve"><value>Tools that end the turn</value></data>
+  <data name="SelectStopTools" xml:space="preserve"><value>Select tools</value></data>
+  <data name="UnavailableStopTool" xml:space="preserve"><value>{0} (unavailable)</value></data>
   <data name="DateTimeTool" xml:space="preserve"><value>Date time</value></data>
   <data name="DeferredLoading" xml:space="preserve"><value>Search</value></data>
   <data name="RequireApproval" xml:space="preserve"><value>Require approval</value></data>
@@ -1826,7 +1832,6 @@
   <data name="NamespaceGroup" xml:space="preserve"><value>Namespace: {0}</value></data>
   <data name="MethodForTool" xml:space="preserve"><value>Method for {0}</value></data>
   <data name="SearchForTool" xml:space="preserve"><value>Search for {0}</value></data>
-  <data name="SelectToolMethods" xml:space="preserve"><value>Select...</value></data>
   <data name="ClientToolSearchRouteHint" xml:space="preserve"><value>This route does not send search options for client tools.</value></data>
   <data name="OpenFilesFolder" xml:space="preserve"><value>Open Files folder</value></data>
   <data name="AddFiles" xml:space="preserve"><value>Add files</value></data>

@@ -142,7 +142,8 @@ public sealed class DirectChatClient : IDisposable
         string? instructions = null, ChatToolChoice toolChoice = ChatToolChoice.Automatic,
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, Action? onProgress = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
         Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatMcpTurn? modelContext = null,
-        LocalToolContext? toolContext = null, ToolOutputPreferences? toolOutput = null, Action<bool>? onLocalToolActivity = null, ChatSkillTurn? skills = null)
+        LocalToolContext? toolContext = null, ToolOutputPreferences? toolOutput = null, Action<bool>? onLocalToolActivity = null, ChatSkillTurn? skills = null,
+        ChatToolPolicy? toolPolicy = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (conversation.Target != ChatTarget.Direct || Resolve(model, protocol) is not { } target)
@@ -172,13 +173,15 @@ public sealed class DirectChatClient : IDisposable
         if (supportsMcp || tools.Count != 0) reply ??= new ReplyAccumulator(model, ChatTarget.Direct, _clock.GetUtcNow());
         var seen = supportsMcp || tools.Count != 0 ? LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
             .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal) : [];
+        var progress = toolChoice != ChatToolChoice.None && toolPolicy?.Normalized() is { IsConfigured: true } policy ? new ChatToolProgress(policy, seen) : null;
         var count = 0;
         List<ResponsesMcp.Decision> decisions = [];
         for (var round = 0; ; round++)
         {
             var mcp = supportsMcp ? new ResponsesMcp(gateway: false) : null;
             var native = tools.Count != 0 ? new NativeToolCalls(protocol, editor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
-            var payload = ChatWire.Request(protocol, nativeModel, conversation, context, instructions, toolChoice, tools, toolOutput,
+            var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : toolChoice;
+            var payload = ChatWire.Request(protocol, nativeModel, conversation, context, instructions, roundChoice, tools, toolOutput,
                 replayTools: tools.Count != 0, replayModel: model.Id, deferredToolNames: modelContext?.DeferredNames(protocol, model.Id));
             // Don't assume every OpenAI-compatible endpoint accepts stream_options.
             if (payload is ChatCompletionOptions completion && target.Profile.Id is "openai" or "openrouter")
@@ -194,6 +197,7 @@ public sealed class DirectChatClient : IDisposable
             decisions.Clear();
             if (reply is null) yield break;
             mcp?.SaveCompleted(reply, url.AbsoluteUri, model.Id);
+            if (progress?.Stopped == true) yield break;
             var requests = mcp?.Requests() ?? [];
             if (native is not null) foreach (var part in native.Completed()) reply.Apply(part);
             var calls = native is null ? [] : LocalToolWire.Invocations(reply.Snapshot(true).Parts)
@@ -253,10 +257,7 @@ public sealed class DirectChatClient : IDisposable
                 onProgress?.Invoke();
             }
             if (asyncTools is not null)
-            {
                 await asyncTools.CollectAsync(wait, calls.Length == 0 || wait is not null && (protocol == ChatProtocol.Responses || calls.Length == 1), earlier!, reply);
-                asyncTools.Save(nativeItems, reply);
-            }
             foreach (var pending in requests)
             {
                 token.ThrowIfCancellationRequested();
@@ -265,6 +266,13 @@ public sealed class DirectChatClient : IDisposable
                 reply!.SetToolDecision(pending.Id, approved);
                 decisions.Add(new(pending, approved));
                 onProgress?.Invoke();
+            }
+            // Count completed calls only after every result and approval in the round has been recorded.
+            var stopped = progress?.Observe(reply.Snapshot(true).Parts, asyncTools) == true;
+            if (asyncTools is not null)
+            {
+                if (stopped) await asyncTools.DrainAsync(reply);
+                asyncTools.Save(nativeItems, reply);
             }
             conversation.Messages.Add(reply!.Snapshot(true));
             reply.Reset();

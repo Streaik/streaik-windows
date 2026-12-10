@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Streaik.Client;
+using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
 
@@ -17,8 +18,8 @@ public sealed partial class MainWindow
         var sync = new List<Action>();
         var hasMethod = rows.Any(row => row.Method);
         var syncing = false;
-        AddRow(SettingsHeading(L.Text("Tool")), hasMethod ? SettingsHeading(L.Text("Method")) : null,
-            SettingsHeading(L.Text("ToolSearchColumn")), SettingsHeading(L.Text("Async")));
+        AddRow(SettingsHeading(L.Text("Tool")), hasMethod ? ToolColumn(Icon.Code, "Method") : null,
+            ToolColumn(Icon.Search, "ToolSearchColumn"), ToolColumn(Icon.Clock, "Async"));
         var sorted = rows.OrderBy(row => row.Group ?? "", StringComparer.CurrentCulture)
             .ThenBy(row => row.Label, StringComparer.CurrentCulture).ToArray();
         AddToolRow(L.Text("AllTools"), SettingsHeading(L.Text("AllTools")), sorted);
@@ -34,6 +35,15 @@ public sealed partial class MainWindow
         }
         Sync();
         return panel;
+
+        static FrameworkElement ToolColumn(Icon icon, string resource)
+        {
+            var glyph = FluentIconOf(icon);
+            var heading = new ContentControl { Content = glyph, IsTabStop = false, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(heading, L.Text(resource));
+            ToolTipService.SetToolTip(heading, L.Text(resource));
+            return heading;
+        }
 
         void Sync()
         {
@@ -77,9 +87,9 @@ public sealed partial class MainWindow
                     text.Text = (direct.IsChecked, code.IsChecked) switch
                     {
                         (true, true) => $"{direct.Text}, {code.Text}", (true, false) => direct.Text,
-                        (false, true) => code.Text, _ => L.Text("SelectToolMethods")
+                        (false, true) => code.Text, _ => ""
                     };
-                    AutomationProperties.SetHelpText(button, text.Text);
+                    AutomationProperties.SetHelpText(button, text.Text.Length > 0 ? text.Text : L.Text("Default"));
                 });
                 methodControl = button;
 

@@ -1256,6 +1256,12 @@
     <value>Tools</value>
   </data>
   <data name="ToolSections" xml:space="preserve"><value>Toolonderdelen</value></data>
+  <data name="Choice" xml:space="preserve"><value>Keuze</value></data>
+  <data name="MaximumToolCalls" xml:space="preserve"><value>Max. toolaanroepen</value></data>
+  <data name="UnlimitedToolCalls" xml:space="preserve"><value>Onbeperkt</value></data>
+  <data name="ToolsThatEndTheTurn" xml:space="preserve"><value>Tools die de chatbeurt beëindigen</value></data>
+  <data name="SelectStopTools" xml:space="preserve"><value>Selecteer tools</value></data>
+  <data name="UnavailableStopTool" xml:space="preserve"><value>{0} (niet beschikbaar)</value></data>
   <data name="DateTimeTool" xml:space="preserve"><value>Datum en tijd</value></data>
   <data name="DeferredLoading" xml:space="preserve"><value>Zoeken</value></data>
   <data name="RequireApproval" xml:space="preserve"><value>Goedkeuring vereisen</value></data>
@@ -1560,7 +1566,6 @@
   <data name="NamespaceGroup" xml:space="preserve"><value>Naamruimte: {0}</value></data>
   <data name="MethodForTool" xml:space="preserve"><value>Methode voor {0}</value></data>
   <data name="SearchForTool" xml:space="preserve"><value>Zoeken naar {0}</value></data>
-  <data name="SelectToolMethods" xml:space="preserve"><value>Selecteren...</value></data>
   <data name="ClientToolSearchRouteHint" xml:space="preserve"><value>Deze route verzendt geen zoekopties voor clienttools.</value></data>
   <data name="OpenFilesFolder" xml:space="preserve"><value>Map Bestanden openen</value></data>
   <data name="AddFiles" xml:space="preserve"><value>Bestanden toevoegen</value></data>

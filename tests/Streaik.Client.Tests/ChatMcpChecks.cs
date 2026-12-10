@@ -126,6 +126,11 @@ internal static class ChatMcpChecks
         Check(calls == 2, "one actual call per completed client tool round");
         await CheckHostedActivity();
         await CheckDeniedMutation();
+        foreach (var target in new[] { ChatTarget.Gateway, ChatTarget.Direct })
+        {
+            await CheckContinuation(target, _ => new() { MaxToolCalls = 1 });
+            await CheckContinuation(target, name => new() { StopTools = [name] });
+        }
 
         using var legacy = new HttpClient(new Handler(async (request, ct) =>
         {
@@ -208,18 +213,35 @@ internal static class ChatMcpChecks
             Check(approvals == 1 && round == 2 && calls == 2, "declined mutation is not sent to the MCP server");
         }
 
-        async Task CheckContinuation(ChatTarget target)
+        async Task CheckContinuation(ChatTarget target, Func<string, ChatToolPolicy>? configurePolicy = null)
         {
             var chat = Chat(target);
             var config = new ChatMcpTurn(target, ChatProtocol.Responses, settings, [selected]);
             var name = config.Tools.Single(tool => tool.DisplayName == "preview").Name;
+            var policy = configurePolicy?.Invoke(name);
             int round = 0;
             var handler = new Handler(async (request, ct) =>
             {
                 var payload = await request.Content!.ReadAsStringAsync(ct);
                 Check(payload.Contains(name) && payload.Contains("mcpResourceCatalog") && !payload.Contains("private-fixture") && !payload.Contains("fixture://hidden"), "request matches Context and contains no credential or hidden resource");
-                if (++round == 1) return Sse($$$"""{"type":"response.completed","response":{"status":"completed","output":[{"type":"function_call","id":"item_preview","call_id":"call_preview","name":"{{{name}}}","arguments":"{}"}]}}""");
+                using var body = JsonDocument.Parse(payload);
+                var noTools = body.RootElement.TryGetProperty("tool_choice", out var choice) && choice.GetString() == "none";
+                if (++round == 1)
+                {
+                    Check(!noTools, "the first request still offers tools with a policy configured");
+                    var ids = policy is null ? new[] { "preview" } : new[] { "preview", "parallel" };
+                    var output = ids.Select(id => new { type = "function_call", id = "item_" + id, call_id = "call_" + id, name, arguments = "{}" });
+                    return Sse(JsonSerializer.Serialize(new { type = "response.completed", response = new { status = "completed", output } }));
+                }
                 Check(payload.Contains("function_call_output") && payload.Contains("Fixture result") && !payload.Contains("not forwarded"), "completed call includes the result in the next request");
+                Check(noTools == (policy is not null), $"only a turn that reached its policy requests an answer without more tool calls ({target}, limit {policy?.MaxToolCalls}, tool choice: {choice.ValueKind})");
+                if (policy is not null)
+                {
+                    var resultIds = body.RootElement.GetProperty("input").EnumerateArray()
+                        .Where(item => item.TryGetProperty("type", out var kind) && kind.GetString() == "function_call_output")
+                        .Select(item => item.GetProperty("call_id").GetString()).ToArray();
+                    Check(resultIds.SequenceEqual(new[] { "call_preview", "call_parallel" }), "tool policy keeps all outputs from the parallel batch");
+                }
                 return Sse("""{"type":"response.completed","response":{"status":"completed","output":[]}}""");
             });
             var toolContext = local with { ActiveConversation = chat.Id };
@@ -228,14 +250,14 @@ internal static class ChatMcpChecks
                 var profile = ProviderDirectory.All.Single(profile => profile.Id == "openai");
                 using var direct = new DirectChatClient(_ => "inference-fixture", [profile], handler);
                 await foreach (var _ in direct.StreamChatAsync(ChatProtocol.Responses, Model, chat, token, context,
-                    modelContext: config, toolContext: toolContext)) { }
+                    modelContext: config, toolContext: toolContext, toolPolicy: policy)) { }
             }
             else
             {
                 using var gateway = new HttpClient(handler);
                 var api = new StreaikApi(gateway, new Uri("https://gateway.example.test"), (_, _, _) => ValueTask.CompletedTask);
                 await foreach (var _ in api.StreamChatAsync(ChatProtocol.Responses, Model, chat, token, context,
-                    modelContext: config, toolContext: toolContext)) { }
+                    modelContext: config, toolContext: toolContext, toolPolicy: policy)) { }
             }
             Check(round == 2, "client result continued exactly once");
         }

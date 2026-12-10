@@ -449,14 +449,14 @@ public sealed partial class MainWindow
                 await foreach (var _ in Direct!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                     assembler, run.Instructions, toolChoice, run.ProviderSettings, QueueRender, reasoning: reasoning, approveTool: ReviewToolAsync,
                     modelContext: mcp, toolContext: localContext, toolOutput: _preferences.ToolOutput with { }, onLocalToolActivity: OnLocalToolActivity,
-                    skills: skills)) { }
+                    skills: skills, toolPolicy: _preferences.ToolPolicy)) { }
             }
             else
             {
                 await foreach (var _ in ChatApi(run.Route.Target)!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                     assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
                     run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity, reasoning: reasoning, approveTool: ReviewToolAsync,
-                    skills: skills, modelContext: mcp)) { }
+                    skills: skills, modelContext: mcp, toolPolicy: _preferences.ToolPolicy)) { }
             }
             completed = true;
         }
