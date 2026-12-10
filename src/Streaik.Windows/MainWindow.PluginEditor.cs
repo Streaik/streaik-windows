@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -12,7 +13,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private async Task ShowPluginEditorAsync(AgentPluginPackage? initial, bool readOnly, string? profile, Func<AgentPluginPackage, Task> save)
+    private async Task ShowPluginEditorAsync(AgentPluginPackage? initial, string? profile, Func<AgentPluginPackage, Task> save)
     {
         var manifest = initial?.Manifest ?? new AgentPluginManifest("");
         var id = initial?.Data.Id ?? Guid.NewGuid();
@@ -22,57 +23,58 @@ public sealed partial class MainWindow
         error.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Assertive);
 
-        var name = PluginField("Name", manifest.Name, readOnly);
-        if (!readOnly) name.MaxLength = 64;
-        var version = PluginField("Version", manifest.Version, readOnly);
-        var description = PluginField("Description", manifest.Description, readOnly, multiline: true);
-        var homepage = PluginField("PluginHomepage", manifest.Homepage, readOnly);
-        var repository = PluginField("PluginRepository", manifest.Repository, readOnly);
-        var license = PluginField("License", manifest.License, readOnly);
+        var name = PluginField("Name", manifest.Name);
+        name.MaxLength = 64;
+        var version = PluginField("Version", manifest.Version);
+        var description = PluginField("Description", manifest.Description, multiline: true);
+        var homepage = PluginField("PluginHomepage", manifest.Homepage);
+        var repository = PluginField("PluginRepository", manifest.Repository);
+        var license = PluginField("License", manifest.License);
         var general = PluginPanel(name, version, description, homepage, repository, license);
-        var authorName = PluginField("PluginAuthorName", manifest.Author?.Name, readOnly);
-        var authorEmail = PluginField("PluginAuthorEmail", manifest.Author?.Email, readOnly);
-        var authorUrl = PluginField("PluginAuthorUrl", manifest.Author?.Url, readOnly);
+        var authorName = PluginField("PluginAuthorName", manifest.Author?.Name);
+        var authorEmail = PluginField("PluginAuthorEmail", manifest.Author?.Email);
+        var authorUrl = PluginField("PluginAuthorUrl", manifest.Author?.Url);
         var author = PluginPanel(authorName, authorEmail, authorUrl);
-        var keywords = PluginField("PluginKeywordsPerLine", string.Join('\n', manifest.Keywords ?? []), readOnly, multiline: true);
-        var originalKeywords = keywords.Text;
+        var keywords = new List<string>();
+        var keywordInput = new TextBox { MinWidth = 0 }.Localize(TextBox.PlaceholderTextProperty, "PluginKeyword")
+            .Localize(AutomationProperties.NameProperty, "PluginKeyword");
+        var addKeyword = IconButton(L.Ref("PluginAddKeyword"), Icon.Add);
+        addKeyword.IsEnabled = false;
+        var keywordRows = PluginPanel();
+        var keywordPanel = PluginPanel(PluginActionRow(keywordInput, addKeyword), keywordRows);
 
         var packed = PluginCombo("PluginPackagedSkills");
         var removeSkill = PluginAction("PluginRemoveSkill", Icon.Delete);
         var skillStatus = Caption("");
-        var skillPreview = PluginField("PluginSkillManifest", null, readOnly: true, multiline: true);
-        var skills = PluginPanel(packed, skillPreview, skillStatus);
-        var shelf = PluginCombo("PluginLocalSkill");
-        var revisions = PluginCombo("PluginSkillVersion");
+        var skillPreview = PluginField("PluginSkillManifest", null, multiline: true);
+        skillPreview.IsReadOnly = true;
+        var shelf = PluginCombo("Skills").Localize(ComboBox.PlaceholderTextProperty, "PluginSelectSkill");
+        shelf.IsEnabled = false;
         var addSkill = PluginAction("PluginAddSkill", Icon.Add);
-        IReadOnlyList<LocalSkill> local = [];
-        if (!readOnly)
-        {
-            skills.Children.Add(removeSkill);
-            skills.Children.Add(shelf);
-            skills.Children.Add(revisions);
-            skills.Children.Add(addSkill);
-        }
+        var moreSkills = new Button { Visibility = Visibility.Collapsed };
+        var catalogStatus = SkillsStatus();
+        var skills = PluginPanel(shelf, addSkill, moreSkills, catalogStatus, packed, skillStatus, skillPreview, removeSkill);
+        SkillDraft[] local = [];
+        var remote = new Dictionary<string, CentralSkill>(StringComparer.Ordinal);
+        var cursors = new HashSet<string>(StringComparer.Ordinal);
+        var gateway = _edition.Gateway;
+        string? cursor = null, localError = null, remoteError = null;
+        bool loadingLocal = true, loadingRemote = false, loadedRemote = false, embedding = false;
 
-        var destination = PluginField("PluginDestinationFolder", null, readOnly: false);
+        var destination = PluginField("PluginDestinationFolder", null);
         var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 225 };
         list.Localize(AutomationProperties.NameProperty, "PluginPackageFiles");
         var download = PluginAction("SaveACopy", Icon.ArrowDownload);
         var removeFile = PluginAction("PluginRemoveFile", Icon.Delete);
         var choose = PluginAction("PluginChooseFiles", Icon.Attach);
         var fileStatus = Caption("");
-        var attachments = PluginPanel(list, fileStatus, readOnly ? PluginPanel(download) : PluginPanel(download, removeFile));
-        if (!readOnly)
-        {
-            attachments.Children.Add(destination);
-            attachments.Children.Add(choose);
-        }
+        var attachments = PluginPanel(list, fileStatus, PluginPanel(download, removeFile), destination, choose);
 
-        var mcp = new PluginMcpForm(initial, readOnly);
+        var mcp = new PluginMcpForm(initial);
         var sections = new List<(string Label, FrameworkElement Panel)>
         {
             (L.Text("General"), general), (L.Text("PluginAuthor"), author),
-            (L.Text("PluginKeywords"), PluginPanel(keywords)), (L.Text("Skills"), skills),
+            (L.Text("PluginKeywords"), keywordPanel), (L.Text("Skills"), skills),
             (L.Text("ModelContext"), mcp.Panel), (L.Text("Files"), attachments)
         };
         if (initial?.Diagnostics.Count > 0)
@@ -92,35 +94,47 @@ public sealed partial class MainWindow
         var token = lifetime.Token;
         var busy = false;
         ContentDialog? dialog = null;
+        foreach (var keyword in manifest.Keywords ?? []) AppendKeyword(keyword);
+        keywordInput.TextChanged += (_, _) => UpdateKeywordAction();
+        keywordInput.KeyDown += (_, args) =>
+        {
+            if (args.Key != global::Windows.System.VirtualKey.Enter) return;
+            args.Handled = true;
+            if (!busy) AddPendingKeyword();
+        };
+        addKeyword.Click += (_, _) =>
+        {
+            if (busy) return;
+            AddPendingKeyword();
+            keywordInput.Focus(FocusState.Programmatic);
+        };
         packed.SelectionChanged += (_, _) => UpdateActions();
         list.SelectionChanged += (_, _) => UpdateActions();
-        shelf.SelectionChanged += (_, _) =>
+        shelf.SelectionChanged += (_, _) => UpdateActions();
+        moreSkills.Click += async (_, _) => { if (!busy) await LoadRemoteSkillsAsync(); };
+        addSkill.Click += async (_, _) => await RunPickerAsync(async () =>
         {
-            if (shelf.SelectedIndex < 0 || shelf.SelectedIndex >= local.Count) { revisions.ItemsSource = Array.Empty<int>(); return; }
-            var skill = local[shelf.SelectedIndex];
-            revisions.ItemsSource = skill.Versions.Select(revision => revision.Number).OrderDescending().ToArray();
-            revisions.SelectedItem = skill.DefaultVersion;
-            UpdateActions();
-        };
-        revisions.SelectionChanged += (_, _) => UpdateActions();
-        addSkill.Click += (_, _) =>
-        {
-            if (busy || shelf.SelectedIndex < 0 || shelf.SelectedIndex >= local.Count || revisions.SelectedItem is not int revision) return;
-            var selected = local[shelf.SelectedIndex].Versions.First(item => item.Number == revision).Draft;
+            if (shelf.SelectedItem is not ComboBoxItem { Tag: PluginSkillChoice choice }) return;
+            if (!CurrentProfile()) throw new ClientFailure(L.Text("PluginLibraryChanged"));
+            embedding = choice.Remote is not null;
+            UpdateCatalogStatus();
             try
             {
+                var selected = choice.Local ?? await DownloadSkillAsync(choice.Remote!);
+                token.ThrowIfCancellationRequested();
+                if (!CurrentProfile() || (choice.Remote is not null && !CurrentGateway()))
+                    throw new ClientFailure(L.Text("PluginLibraryChanged"));
                 var prefix = $"skills/{selected.Name}";
-                // Picking a new revision of the same skill replaces its packaged copy, not the local skill.
+                // Replace the packaged copy, leaving the source skill and its library unchanged.
                 var next = files.Where(file => !AtOrBelow(file.Path, prefix)).Concat(AgentPluginPackage.SkillFiles(selected)).ToList();
                 var nextDenied = denied.Where(path => !AtOrBelow(path, prefix)).ToList();
                 ValidateContents(next, nextDenied);
                 files = next;
                 denied = nextDenied;
                 RefreshFiles(selected.Name);
-                SetStatusText(error, null);
             }
-            catch (ClientFailure issue) { SetStatusText(error, issue.Message); }
-        };
+            finally { embedding = false; if (!token.IsCancellationRequested) UpdateCatalogStatus(); }
+        });
         removeSkill.Click += (_, _) =>
         {
             if (busy || packed.SelectedItem is not string skill) return;
@@ -173,25 +187,16 @@ public sealed partial class MainWindow
         download.Click += async (_, _) => await RunPickerAsync(async () =>
         {
             if (list.SelectedItem is not string path || files.FirstOrDefault(file => file.Path == path)?.Data is not { } data) return;
-            var fileName = Path.GetFileName(path);
-            var extension = Path.GetExtension(fileName);
-            var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.Downloads,
-                SuggestedFileName = extension.Length == 0 ? fileName : Path.GetFileNameWithoutExtension(fileName) };
-            InitializePluginPicker(picker);
-            picker.FileTypeChoices.Add(L.Text("Files"), [extension.Length == 0 ? ".bin" : extension]);
-            if (await picker.PickSaveFileAsync() is not { } target) return;
-            token.ThrowIfCancellationRequested();
-            await FileIO.WriteBytesAsync(target, data);
+            await SavePluginFileAsync(path, data, token);
         });
         RefreshFiles();
 
         try
         {
-            await ShowSettingsDialogAsync(readOnly ? manifest.Name : L.Text(initial is null ? "CreatePlugin" : "EditPlugin"), body, 680, 540, modal =>
+            await ShowSettingsDialogAsync(L.Text(initial is null ? "CreatePlugin" : "EditPlugin"), body, 680, 540, modal =>
             {
                 dialog = modal;
                 modal.Closing += (_, args) => { if (busy && !_closed) args.Cancel = true; };
-                if (readOnly) return;
                 modal.CloseButtonText = L.Text("Cancel");
                 modal.PrimaryButtonText = L.Text(initial is null ? "Create" : "Save");
                 modal.PrimaryButtonClick += async (_, args) =>
@@ -201,6 +206,7 @@ public sealed partial class MainWindow
                     SetStatusText(error, null);
                     try
                     {
+                        AddPendingKeyword();
                         var nextManifest = ReadForm();
                         if (!AgentPluginPackage.IsName(nextManifest.Name))
                         {
@@ -224,7 +230,8 @@ public sealed partial class MainWindow
                     catch (Exception issue) when (PluginUiError(issue)) { args.Cancel = true; SetStatusText(error, Problem(issue)); }
                     finally { SetBusy(false); deferral.Complete(); }
                 };
-                _ = LoadSkillShelfAsync();
+                _ = LoadLocalSkillsAsync();
+                _ = LoadRemoteSkillsAsync();
             });
         }
         finally { lifetime.Cancel(); }
@@ -242,9 +249,36 @@ public sealed partial class MainWindow
             return new(name.Text.Trim(), Optional(version, manifest.Version), Optional(description, manifest.Description),
                 a is { Name: null, Email: null, Url: null } && manifest.Author is null ? null : a,
                 Optional(homepage, manifest.Homepage), Optional(repository, manifest.Repository), Optional(license, manifest.License),
-                keywords.Text == originalKeywords ? manifest.Keywords : keywords.Text.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries),
+                keywords.SequenceEqual(manifest.Keywords ?? [], StringComparer.Ordinal) ? manifest.Keywords : keywords.ToArray(),
                 manifest.Extensions);
         }
+
+        void AppendKeyword(string keyword)
+        {
+            keywords.Add(keyword);
+            var label = BodyText(keyword);
+            label.VerticalAlignment = VerticalAlignment.Center;
+            var remove = IconButton(L.Ref("Remove", string.IsNullOrWhiteSpace(keyword) ? L.Text("PluginKeyword") : keyword), Icon.Delete);
+            var row = PluginActionRow(label, remove);
+            remove.Click += (_, _) =>
+            {
+                if (busy) return;
+                keywords.RemoveAt(keywordRows.Children.IndexOf(row));
+                keywordRows.Children.Remove(row);
+                keywordInput.Focus(FocusState.Programmatic);
+            };
+            keywordRows.Children.Add(row);
+        }
+
+        void AddPendingKeyword()
+        {
+            var keyword = keywordInput.Text.Trim();
+            if (keyword.Length == 0) return;
+            AppendKeyword(keyword);
+            keywordInput.Text = "";
+        }
+
+        void UpdateKeywordAction() => addKeyword.IsEnabled = !busy && !string.IsNullOrWhiteSpace(keywordInput.Text);
 
         void ValidateContents(List<AgentPluginFile> proposed, List<string> blocked)
         {
@@ -273,7 +307,9 @@ public sealed partial class MainWindow
         {
             removeSkill.IsEnabled = !busy && packed.SelectedIndex >= 0;
             removeFile.IsEnabled = download.IsEnabled = !busy && list.SelectedIndex >= 0;
-            addSkill.IsEnabled = !busy && shelf.SelectedIndex >= 0 && revisions.SelectedIndex >= 0;
+            shelf.IsEnabled = !busy && shelf.Items.Count > 0;
+            addSkill.IsEnabled = !busy && shelf.SelectedIndex >= 0;
+            moreSkills.IsEnabled = !busy && !loadingRemote;
             choose.IsEnabled = !busy;
             var bytes = packed.SelectedItem is string selected
                 ? files.FirstOrDefault(file => file.Path == $"skills/{selected}/SKILL.md")?.Data : null;
@@ -287,6 +323,8 @@ public sealed partial class MainWindow
             busy = value;
             if (dialog is not null) dialog.IsPrimaryButtonEnabled = !value;
             tabs.IsHitTestVisible = !value;
+            keywordInput.IsEnabled = !value;
+            UpdateKeywordAction();
             UpdateActions();
         }
 
@@ -297,25 +335,91 @@ public sealed partial class MainWindow
             SetStatusText(error, null);
             try { await work(); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception issue) when (PluginUiError(issue)) { SetStatusText(error, Problem(issue)); }
+            catch (Exception issue) when (PluginUiError(issue) || SkillCatalogError(issue)) { SetStatusText(error, Problem(issue)); }
             finally { if (!token.IsCancellationRequested) SetBusy(false); }
         }
 
-        async Task LoadSkillShelfAsync()
+        bool CurrentProfile() => !_closed && !_connecting && profile == _edition.Profile;
+        bool CurrentGateway() => CurrentProfile() && gateway is not null && ReferenceEquals(gateway, _edition.Gateway);
+
+        async Task<SkillDraft> DownloadSkillAsync(CentralSkill skill)
+        {
+            if (!CurrentGateway()) throw new ClientFailure(L.Text("PluginLibraryChanged"));
+            return await gateway!.ReadSkillManifestAsync(skill.Id, null, token);
+        }
+
+        async Task LoadLocalSkillsAsync()
         {
             try
             {
                 var result = profile is null ? _guestSkills : await Task.Run(() => _state.ReadSkills(profile), token);
-                if (token.IsCancellationRequested) return;
-                local = result.OrderBy(item => item.Current.Draft.Name, StringComparer.Ordinal).ToArray();
-                shelf.ItemsSource = local.Select(item => item.Current.Draft.Name).ToArray();
-                shelf.SelectedIndex = local.Count > 0 ? 0 : -1;
-                shelf.IsEnabled = revisions.IsEnabled = local.Count > 0;
+                if (CurrentProfile() && !token.IsCancellationRequested) local = result.Select(item => item.Current.Draft).ToArray();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception issue) when (PluginUiError(issue)) { if (!token.IsCancellationRequested) SetStatusText(error, Problem(issue)); }
+            catch (Exception issue) when (PluginUiError(issue)) { localError = Problem(issue); }
+            finally
+            {
+                loadingLocal = false;
+                if (CurrentProfile() && !token.IsCancellationRequested) RefreshSkillChoices();
+            }
+        }
+
+        async Task LoadRemoteSkillsAsync()
+        {
+            if (!CurrentGateway() || loadingRemote || (loadedRemote && cursor is null) || token.IsCancellationRequested) return;
+            loadingRemote = true;
+            remoteError = null;
+            UpdateCatalogStatus();
+            try
+            {
+                var page = await gateway!.ListSkillsAsync(cursor, token);
+                if (!CurrentGateway() || token.IsCancellationRequested) return;
+                if (page.NextCursor is { } next && !cursors.Add(next)) throw new ClientFailure(L.Text("CouldNotLoadAllSkills"));
+                foreach (var entry in page.Skills) remote.TryAdd(entry.Id, entry);
+                cursor = page.NextCursor;
+                loadedRemote = true;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception issue) when (SkillCatalogError(issue)) { remoteError = L.Text("CouldNotLoadProviderSkills"); }
+            finally
+            {
+                loadingRemote = false;
+                if (CurrentProfile() && !token.IsCancellationRequested) RefreshSkillChoices();
+            }
+        }
+
+        void RefreshSkillChoices()
+        {
+            var selected = (shelf.SelectedItem as ComboBoxItem)?.Tag as PluginSkillChoice;
+            var choices = local.Select(skill => new PluginSkillChoice(skill.Name, skill, null))
+                .Concat(remote.Values.Select(skill => new PluginSkillChoice(skill.Name, null, skill)))
+                .OrderBy(choice => choice.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            var sharedNames = choices.GroupBy(choice => choice.Name, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            shelf.ItemsSource = choices.Select(choice => new ComboBoxItem
+            {
+                Content = choice.Remote is { } entry && sharedNames.Contains(choice.Name) ? $"{choice.Name} ({entry.Id})" : choice.Name,
+                Tag = choice
+            }).ToArray();
+            shelf.SelectedIndex = Array.IndexOf(choices, selected);
+            UpdateCatalogStatus();
+            UpdateActions();
+        }
+
+        void UpdateCatalogStatus()
+        {
+            SetStatusText(catalogStatus, embedding ? L.Text("PluginEmbeddingSkill")
+                : loadingLocal || loadingRemote ? L.Text("LoadingSkills")
+                : localError ?? remoteError ?? (shelf.Items.Count == 0 ? L.Text("PluginNoAvailableSkills") : null));
+            moreSkills.Content = L.Text(remoteError is null ? "LoadMore" : "Retry");
+            moreSkills.Visibility = CurrentGateway() && (cursor is not null || remoteError is not null) ? Visibility.Visible : Visibility.Collapsed;
+            moreSkills.IsEnabled = !busy && !loadingRemote;
         }
     }
+
+    private sealed record PluginSkillChoice(string Name, SkillDraft? Local, CentralSkill? Remote);
+
+    private static bool SkillCatalogError(Exception issue) => issue is ClientFailure or HttpRequestException or IOException or JsonException or OperationCanceledException;
 
     private static bool AtOrBelow(string path, string root) => path.Equals(root, StringComparison.OrdinalIgnoreCase)
         || path.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase);
@@ -329,9 +433,21 @@ public sealed partial class MainWindow
         return panel;
     }
 
-    private static TextBox PluginField(string label, string? text, bool readOnly, bool multiline = false)
+    private static Grid PluginActionRow(FrameworkElement value, Button action)
     {
-        var box = new TextBox { Text = text ?? "", IsReadOnly = readOnly, MinWidth = 0, AcceptsReturn = multiline,
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        action.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(action, 1);
+        row.Children.Add(value);
+        row.Children.Add(action);
+        return row;
+    }
+
+    private static TextBox PluginField(string label, string? text, bool multiline = false)
+    {
+        var box = new TextBox { Text = text ?? "", MinWidth = 0, AcceptsReturn = multiline,
             TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap };
         if (multiline) { box.MinHeight = 78; box.MaxHeight = 210; }
         return box.Localize(TextBox.HeaderProperty, label);

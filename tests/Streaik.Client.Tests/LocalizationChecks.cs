@@ -37,6 +37,8 @@ internal static class LocalizationChecks
             "The Settings → General language field must match Web.");
         Require(english.TryGetValue("NoToolsEnabled", out var emptyTools) && emptyTools == "No tools enabled.",
             "Chat tool configuration must have a localized empty state.");
+        Require(new[] { english, dutch, spanish }.All(catalog => catalog["Plugins"] == "Plugins"),
+            "The Plugins page and navigation must use the official name in every supported language.");
         foreach (var translation in new[] { dutch, spanish })
         {
             Require(english.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(translation.Keys), "Resource keys diverged.");

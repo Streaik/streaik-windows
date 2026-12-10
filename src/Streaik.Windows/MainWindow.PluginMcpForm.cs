@@ -20,55 +20,49 @@ public sealed partial class MainWindow
         private readonly TextBlock _status = Caption("");
         private readonly Button _remove = PluginAction("PluginRemoveMcpServer", Icon.Delete);
         private readonly Button _reset = PluginAction("PluginRemoveMcpFile", Icon.Delete);
-        private readonly bool _readOnly;
         private ServerDraft? _selected;
         private bool _changing, _changed, _clearFile, _invalidFile;
 
-        public PluginMcpForm(AgentPluginPackage? package, bool readOnly)
+        public PluginMcpForm(AgentPluginPackage? package)
         {
-            _readOnly = readOnly;
-            _name = PluginField("PluginServerName", null, readOnly);
-            _url = PluginField("PluginEndpointUrl", null, readOnly);
-            _command = PluginField("PluginCommand", null, readOnly);
-            _args = PluginField("PluginArgumentsJson", null, readOnly, multiline: true);
-            _env = PluginField("PluginEnvironmentJson", null, readOnly, multiline: true);
-            _cwd = PluginField("PluginWorkingDirectory", null, readOnly);
-            _headers = PluginField("PluginHeadersJson", null, readOnly, multiline: true);
+            _name = PluginField("PluginServerName", null);
+            _url = PluginField("PluginEndpointUrl", null);
+            _command = PluginField("PluginCommand", null);
+            _args = PluginField("PluginArgumentsJson", null, multiline: true);
+            _env = PluginField("PluginEnvironmentJson", null, multiline: true);
+            _cwd = PluginField("PluginWorkingDirectory", null);
+            _headers = PluginField("PluginHeadersJson", null, multiline: true);
             _transport.ItemsSource = Transports;
-            _transport.IsEnabled = !readOnly;
             _remote = PluginPanel(_url, _headers);
             _stdio = PluginPanel(_command, _args, _env, _cwd);
             _form = PluginPanel(_name, _transport, _remote, _stdio);
             Panel = PluginPanel(_selector, _status);
-            if (!readOnly)
+            var add = PluginAction("PluginAddMcpServer", Icon.Add);
+            Panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, _remove } });
+            Panel.Children.Add(_reset);
+            add.Click += (_, _) =>
             {
-                var add = PluginAction("PluginAddMcpServer", Icon.Add);
-                Panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, _remove } });
-                Panel.Children.Add(_reset);
-                add.Click += (_, _) =>
-                {
-                    var next = new ServerDraft("", Transports[0]);
-                    _servers.Add(next);
-                    _changed = true;
-                    _clearFile = _invalidFile = false;
-                    RefreshSelector(next);
-                    _name.Focus(FocusState.Programmatic);
-                };
-                _remove.Click += (_, _) =>
-                {
-                    if (_selected is null) return;
-                    var index = _servers.IndexOf(_selected);
-                    _servers.RemoveAt(index);
-                    _changed = true;
-                    RefreshSelector(_servers.ElementAtOrDefault(Math.Min(index, _servers.Count - 1)));
-                };
-                _reset.Click += (_, _) =>
-                {
-                    _invalidFile = false;
-                    _changed = _clearFile = true;
-                    RefreshSelector(null);
-                };
-            }
+                var next = new ServerDraft("", Transports[0]);
+                _servers.Add(next);
+                _changed = true;
+                _clearFile = _invalidFile = false;
+                RefreshSelector(next);
+                _name.Focus(FocusState.Programmatic);
+            };
+            _remove.Click += (_, _) =>
+            {
+                if (_selected is null) return;
+                var index = _servers.IndexOf(_selected);
+                _servers.RemoveAt(index);
+                _changed = true;
+                RefreshSelector(_servers.ElementAtOrDefault(Math.Min(index, _servers.Count - 1)));
+            };
+            _reset.Click += (_, _) =>
+            {
+                _invalidFile = false;
+                _changed = _clearFile = true;
+                RefreshSelector(null);
+            };
             Panel.Children.Add(_form);
             _selector.SelectionChanged += (_, _) =>
             {
@@ -178,7 +172,7 @@ public sealed partial class MainWindow
 
         private void Capture()
         {
-            if (_changing || _readOnly || _selected is not { } draft) return;
+            if (_changing || _selected is not { } draft) return;
             var transport = _transport.SelectedItem as string ?? draft.Transport;
             var state = (_name.Text, transport, _url.Text, _command.Text, _args.Text, _env.Text, _cwd.Text, _headers.Text);
             if (state == (draft.Name, draft.Transport, draft.Url, draft.Command, draft.Args, draft.Env, draft.Cwd, draft.Headers)) return;

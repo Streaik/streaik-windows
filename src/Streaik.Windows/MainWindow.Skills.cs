@@ -35,8 +35,9 @@ public sealed partial class MainWindow
         search.Localize(AutomationProperties.NameProperty, "SearchSkills");
         var add = IconButton(L.Ref("AddSkill"), Icon.Add);
         add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        Grid.SetColumn(add, 1);
-        header.Children.Add(add);
+        var actions = ProtocolActions("AgentSkillsWebsite", "AgentSkillsSpecification", "https://agentskills.io", add);
+        Grid.SetColumn(actions, 1);
+        header.Children.Add(actions);
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         var create = new MenuFlyoutItem {  Icon = FluentIconOf(Icon.Add) }.Localize(MenuFlyoutItem.TextProperty, "New");
         var import = new MenuFlyoutItem {  Icon = new SymbolIcon(Symbol.OpenFile) }.Localize(MenuFlyoutItem.TextProperty, "Import");

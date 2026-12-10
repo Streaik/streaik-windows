@@ -854,7 +854,7 @@
     <value>Reproducción: {0}</value>
   </data>
   <data name="Plugins" xml:space="preserve">
-    <value>Complementos</value>
+    <value>Plugins</value>
   </data>
   <data name="Policy" xml:space="preserve">
     <value>Política</value>
@@ -1585,6 +1585,10 @@
   <data name="OpenDocument" xml:space="preserve"><value>Abrir {0}</value></data>
   <data name="AgentPluginsWebsite" xml:space="preserve"><value>Sitio web de Agent Plugins</value></data>
   <data name="AgentPluginsSpecification" xml:space="preserve"><value>Especificación de Agent Plugins</value></data>
+  <data name="AgentSkillsWebsite" xml:space="preserve"><value>Sitio web de Agent Skills</value></data>
+  <data name="AgentSkillsSpecification" xml:space="preserve"><value>Especificación de Agent Skills</value></data>
+  <data name="ModelContextProtocolWebsite" xml:space="preserve"><value>Sitio web de Model Context Protocol</value></data>
+  <data name="ModelContextProtocolSpecification" xml:space="preserve"><value>Especificación de Model Context Protocol</value></data>
   <data name="AddPlugin" xml:space="preserve"><value>Añadir plugin</value></data>
   <data name="ImportPluginZip" xml:space="preserve"><value>Importar ZIP</value></data>
   <data name="ImportPluginFolder" xml:space="preserve"><value>Importar carpeta</value></data>
@@ -1594,7 +1598,6 @@
   <data name="PluginComponentCounts" xml:space="preserve"><value>Skills: {0} · Servidores MCP: {1}</value></data>
   <data name="LoadingPlugins" xml:space="preserve"><value>Cargando plugins…</value></data>
   <data name="WorkingOnPlugins" xml:space="preserve"><value>Procesando…</value></data>
-  <data name="NoLocalPlugins" xml:space="preserve"><value>No hay plugins instalados.</value></data>
   <data name="NoMatchingPlugins" xml:space="preserve"><value>No hay plugins que coincidan.</value></data>
   <data name="PluginNoLongerAvailable" xml:space="preserve"><value>Este plugin ya no está en la biblioteca.</value></data>
   <data name="PluginLibraryChanged" xml:space="preserve"><value>La conexión ha cambiado. Vuelve a abrir la biblioteca de plugins antes de guardar.</value></data>
@@ -1611,10 +1614,12 @@
   <data name="PluginAuthorEmail" xml:space="preserve"><value>Correo del autor</value></data>
   <data name="PluginAuthorUrl" xml:space="preserve"><value>URL del autor</value></data>
   <data name="PluginKeywords" xml:space="preserve"><value>Palabras clave</value></data>
-  <data name="PluginKeywordsPerLine" xml:space="preserve"><value>Palabras clave (una por línea)</value></data>
+  <data name="PluginAddKeyword" xml:space="preserve"><value>Añadir palabra clave</value></data>
+  <data name="PluginKeyword" xml:space="preserve"><value>Palabra clave</value></data>
   <data name="PluginPackagedSkills" xml:space="preserve"><value>Skills del paquete</value></data>
-  <data name="PluginLocalSkill" xml:space="preserve"><value>Skill local</value></data>
-  <data name="PluginSkillVersion" xml:space="preserve"><value>Versión de la skill</value></data>
+  <data name="PluginSelectSkill" xml:space="preserve"><value>Selecciona una skill</value></data>
+  <data name="PluginNoAvailableSkills" xml:space="preserve"><value>No hay skills disponibles para añadir.</value></data>
+  <data name="PluginEmbeddingSkill" xml:space="preserve"><value>Descargando la skill y añadiéndola al plugin…</value></data>
   <data name="PluginSkillManifest" xml:space="preserve"><value>SKILL.md</value></data>
   <data name="PluginAddSkill" xml:space="preserve"><value>Añadir skill</value></data>
   <data name="PluginRemoveSkill" xml:space="preserve"><value>Quitar skill</value></data>

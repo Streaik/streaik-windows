@@ -139,10 +139,26 @@ internal static class SkillImportChecks
         var more = await api.ListSkillVersionsAsync("openai/skill_123", page.NextCursor, token);
         Require(more.NextCursor is null && more.Versions.Single().Version == "1", "Version pagination did not reach the final page.");
         await RejectAsync(() => api.ListSkillVersionsAsync("openai/skill_123", "repeat", token));
-        Require((await api.ReadSkillManifestAsync("openai/skill_123", "2", token)).Files.Length == 1
-            && (await api.ReadSkillManifestAsync("openai/skill_123", null, token)).Name == "release-notes", "Version/default manifest previews were not read.");
+        var versioned = await api.ReadSkillManifestAsync("openai/skill_123", "2", token);
+        var defaultSkill = await api.ReadSkillManifestAsync("openai/skill_123", null, token);
+        Require(versioned.Files.Length == 1 && defaultSkill.Name == "release-notes", "Version/default skill ZIPs were not read.");
         await RejectAsync(() => api.ReadSkillManifestAsync("openai/skill_123", "../content", token));
         Require(requests.Count == 5, "An invalid skill version reached the gateway.");
+
+        var plugin = AgentPluginPackage.Load(new(Guid.NewGuid(),
+            [AgentPluginPackage.WriteManifest(new("release-plugin")), .. AgentPluginPackage.SkillFiles(defaultSkill)], []));
+        using var pluginZip = new MemoryStream();
+        await plugin.ExportZipAsync(pluginZip, token);
+        pluginZip.Position = 0;
+        var reimported = await AgentPluginPackage.ImportZipAsync(pluginZip, token);
+        var resource = defaultSkill.Files.Single();
+        var skillFile = reimported.Data.Files.Single(file => file.Path == "skills/release-notes/SKILL.md");
+        using var skillMarkdown = new MemoryStream(skillFile.Data!);
+        var reimportedSkill = (await SkillImport.ReadAsync(skillMarkdown, "SKILL.md", LocalSkills.BundleLimit, token)).Drafts.Single();
+        Require(reimported.Skills.SequenceEqual(["release-notes"]) && reimported.Manifest.Extensions is null
+            && reimportedSkill.Instructions == defaultSkill.Instructions && reimportedSkill.Metadata?["label"] == "Ship 🚀"
+            && reimported.Data.Files.Single(file => file.Path == $"skills/release-notes/{resource.Path}").Data!.SequenceEqual(resource.Data),
+            "A plugin must carry the downloaded skill manifest and resource bytes without a gateway reference.");
 
         const string id = "openai/skill_123";
         var embedded = await api.EmbedAgentSkillAsync(id, OpenAIShellSkills.Latest, null, token);

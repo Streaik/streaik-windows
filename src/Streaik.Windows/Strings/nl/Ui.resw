@@ -854,7 +854,7 @@
     <value>Afspelen: {0}</value>
   </data>
   <data name="Plugins" xml:space="preserve">
-    <value>Complementos</value>
+    <value>Plugins</value>
   </data>
   <data name="Policy" xml:space="preserve">
     <value>Beleid</value>
@@ -1585,6 +1585,10 @@
   <data name="OpenDocument" xml:space="preserve"><value>{0} openen</value></data>
   <data name="AgentPluginsWebsite" xml:space="preserve"><value>Website van Agent Plugins</value></data>
   <data name="AgentPluginsSpecification" xml:space="preserve"><value>Specificatie van Agent Plugins</value></data>
+  <data name="AgentSkillsWebsite" xml:space="preserve"><value>Website van Agent Skills</value></data>
+  <data name="AgentSkillsSpecification" xml:space="preserve"><value>Specificatie van Agent Skills</value></data>
+  <data name="ModelContextProtocolWebsite" xml:space="preserve"><value>Website van Model Context Protocol</value></data>
+  <data name="ModelContextProtocolSpecification" xml:space="preserve"><value>Specificatie van Model Context Protocol</value></data>
   <data name="AddPlugin" xml:space="preserve"><value>Plugin toevoegen</value></data>
   <data name="ImportPluginZip" xml:space="preserve"><value>ZIP importeren</value></data>
   <data name="ImportPluginFolder" xml:space="preserve"><value>Map importeren</value></data>
@@ -1594,7 +1598,6 @@
   <data name="PluginComponentCounts" xml:space="preserve"><value>Skills: {0} · MCP-servers: {1}</value></data>
   <data name="LoadingPlugins" xml:space="preserve"><value>Plugins laden…</value></data>
   <data name="WorkingOnPlugins" xml:space="preserve"><value>Bezig…</value></data>
-  <data name="NoLocalPlugins" xml:space="preserve"><value>Geen plugins geïnstalleerd.</value></data>
   <data name="NoMatchingPlugins" xml:space="preserve"><value>Geen overeenkomende plugins.</value></data>
   <data name="PluginNoLongerAvailable" xml:space="preserve"><value>Deze plugin staat niet meer in de bibliotheek.</value></data>
   <data name="PluginLibraryChanged" xml:space="preserve"><value>De verbinding is gewijzigd. Open de pluginbibliotheek opnieuw voordat je opslaat.</value></data>
@@ -1611,10 +1614,12 @@
   <data name="PluginAuthorEmail" xml:space="preserve"><value>E-mailadres auteur</value></data>
   <data name="PluginAuthorUrl" xml:space="preserve"><value>URL auteur</value></data>
   <data name="PluginKeywords" xml:space="preserve"><value>Trefwoorden</value></data>
-  <data name="PluginKeywordsPerLine" xml:space="preserve"><value>Trefwoorden (één per regel)</value></data>
+  <data name="PluginAddKeyword" xml:space="preserve"><value>Trefwoord toevoegen</value></data>
+  <data name="PluginKeyword" xml:space="preserve"><value>Trefwoord</value></data>
   <data name="PluginPackagedSkills" xml:space="preserve"><value>Skills in dit pakket</value></data>
-  <data name="PluginLocalSkill" xml:space="preserve"><value>Lokale skill</value></data>
-  <data name="PluginSkillVersion" xml:space="preserve"><value>Skillversie</value></data>
+  <data name="PluginSelectSkill" xml:space="preserve"><value>Kies een skill</value></data>
+  <data name="PluginNoAvailableSkills" xml:space="preserve"><value>Geen skills beschikbaar om toe te voegen.</value></data>
+  <data name="PluginEmbeddingSkill" xml:space="preserve"><value>Skill downloaden en toevoegen aan de plugin…</value></data>
   <data name="PluginSkillManifest" xml:space="preserve"><value>SKILL.md</value></data>
   <data name="PluginAddSkill" xml:space="preserve"><value>Skill toevoegen</value></data>
   <data name="PluginRemoveSkill" xml:space="preserve"><value>Skill verwijderen</value></data>

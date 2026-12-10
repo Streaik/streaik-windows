@@ -151,20 +151,22 @@ public sealed partial class MainWindow
             var toolbar = new Grid { ColumnSpacing = 8 };
             toolbar.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             toolbar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            Grid.SetColumn(_refresh, 1); toolbar.Children.Add(_refresh);
             _search = new TextBox {  MinWidth = 0 }.Localize(TextBox.PlaceholderTextProperty, "Search6d7a3");
             _search.Localize(AutomationProperties.NameProperty, "SearchMCPServers");
             _tabs = FilterTabs(L.Ref("ModelContext"), new[] { ("installed", "Installed"), ("registry", "Registry") });
             if (heading is not null)
             {
                 _add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-                toolbar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
                 heading.VerticalAlignment = VerticalAlignment.Center;
-                toolbar.Children.Insert(0, heading);
-                Grid.SetColumn(_add, 2); toolbar.Children.Add(_add);
+                toolbar.Children.Add(heading);
+                var actions = ProtocolActions("ModelContextProtocolWebsite", "ModelContextProtocolSpecification", "https://modelcontextprotocol.io/", _refresh, _add);
+                Grid.SetColumn(actions, 1);
+                toolbar.Children.Add(actions);
             }
             else
             {
+                Grid.SetColumn(_refresh, 1);
+                toolbar.Children.Add(_refresh);
                 _add.VerticalAlignment = VerticalAlignment.Center;
                 _tabs.PaneFooter = _add;
             }

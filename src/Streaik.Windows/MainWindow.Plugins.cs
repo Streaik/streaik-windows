@@ -29,12 +29,9 @@ public sealed partial class MainWindow
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         heading.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(heading);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        actions.Children.Add(Link("AgentPluginsWebsite", "https://agent-plugins.org/", Icon.Globe));
-        actions.Children.Add(Link("AgentPluginsSpecification", "https://agent-plugins.org/specification", Icon.BookOpen));
         var add = IconButton(L.Ref("AddPlugin"), Icon.Add);
         add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        actions.Children.Add(add);
+        var actions = ProtocolActions("AgentPluginsWebsite", "AgentPluginsSpecification", "https://agent-plugins.org/", add);
         Grid.SetColumn(actions, 1);
         header.Children.Add(actions);
 
@@ -64,7 +61,7 @@ public sealed partial class MainWindow
         CancellationTokenSource? request = null;
 
         search.TextChanged += (_, _) => { Render(); scroll.ChangeView(null, 0, null, true); };
-        create.Click += async (_, _) => await OpenEditorAsync(null, readOnly: false);
+        create.Click += async (_, _) => await OpenEditorAsync(null);
         zip.Click += async (_, _) => await RunTransferAsync(ImportZipAsync);
         folder.Click += async (_, _) => await RunTransferAsync(ImportFolderAsync);
         _refreshPluginsPage = Refresh;
@@ -109,22 +106,24 @@ public sealed partial class MainWindow
             var visible = items.Where(item => item.Matches(query)).OrderBy(item => item.Manifest.Name, StringComparer.Ordinal)
                 .Select(item => new CatalogCardData(item.Manifest.Name, "", item.Manifest.Version, item.Manifest.Description,
                     null, L.Text("PluginComponentCounts", item.Skills.Count, item.Servers.Count), null,
-                    async () => await OpenEditorAsync(item, readOnly: true), IconOnlyDetails: true,
-                    Edit: async () => await OpenEditorAsync(item, readOnly: false),
+                    async () => { if (Ready() && CanShowSettings) await ShowPluginDetailsAsync(item); }, IconOnlyDetails: true,
+                    Edit: async () => await OpenEditorAsync(item),
                     Delete: async () => await DeleteAsync(item), ExportZip: async () => await RunTransferAsync((_, token) => ExportPluginAsync(item, token))))
                 .ToArray();
             cards.ItemsSource = visible;
+            search.Visibility = items.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            scroll.Visibility = visible.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             add.IsEnabled = Ready();
             SetStatusText(status, loading || (!loaded && _connecting) ? L.Text("LoadingPlugins")
                 : request is { IsCancellationRequested: false } ? L.Text("WorkingOnPlugins")
-                : loadError ?? message ?? (visible.Length == 0 && loaded ? L.Text(query.Length == 0 ? "NoLocalPlugins" : "NoMatchingPlugins") : null));
+                : loadError ?? message ?? (items.Length > 0 && visible.Length == 0 ? L.Text("NoMatchingPlugins") : null));
         }
 
-        async Task OpenEditorAsync(AgentPluginPackage? item, bool readOnly)
+        async Task OpenEditorAsync(AgentPluginPackage? item)
         {
             if (!Ready() || !CanShowSettings) return;
             var owner = profile;
-            await ShowPluginEditorAsync(item, readOnly, owner, async package =>
+            await ShowPluginEditorAsync(item, owner, async package =>
             {
                 await ChangeAsync(owner, library =>
                 {
@@ -252,7 +251,16 @@ public sealed partial class MainWindow
 
     private static bool PluginUiError(Exception error) => error is ClientFailure or IOException or UnauthorizedAccessException or COMException;
 
-    private static HyperlinkButton Link(string label, string url, Icon icon)
+    private static StackPanel ProtocolActions(string websiteLabel, string specificationLabel, string website, params UIElement[] buttons)
+    {
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        actions.Children.Add(ProtocolLink(websiteLabel, website, Icon.Globe));
+        actions.Children.Add(ProtocolLink(specificationLabel, website.TrimEnd('/') + "/specification", Icon.BookOpen));
+        foreach (var button in buttons) actions.Children.Add(button);
+        return actions;
+    }
+
+    private static HyperlinkButton ProtocolLink(string label, string url, Icon icon)
     {
         var link = new HyperlinkButton { NavigateUri = new(url), Content = FluentIconOf(icon), Padding = new(8), VerticalAlignment = VerticalAlignment.Center };
         return link.Localize(AutomationProperties.NameProperty, label).Localize(ToolTipService.ToolTipProperty, label);

@@ -1851,6 +1851,10 @@
   <data name="OpenDocument" xml:space="preserve"><value>Open {0}</value></data>
   <data name="AgentPluginsWebsite" xml:space="preserve"><value>Agent Plugins website</value></data>
   <data name="AgentPluginsSpecification" xml:space="preserve"><value>Agent Plugins specification</value></data>
+  <data name="AgentSkillsWebsite" xml:space="preserve"><value>Agent Skills website</value></data>
+  <data name="AgentSkillsSpecification" xml:space="preserve"><value>Agent Skills specification</value></data>
+  <data name="ModelContextProtocolWebsite" xml:space="preserve"><value>Model Context Protocol website</value></data>
+  <data name="ModelContextProtocolSpecification" xml:space="preserve"><value>Model Context Protocol specification</value></data>
   <data name="AddPlugin" xml:space="preserve"><value>Add plugin</value></data>
   <data name="ImportPluginZip" xml:space="preserve"><value>Import ZIP</value></data>
   <data name="ImportPluginFolder" xml:space="preserve"><value>Import folder</value></data>
@@ -1860,7 +1864,6 @@
   <data name="PluginComponentCounts" xml:space="preserve"><value>Skills: {0} · MCP servers: {1}</value></data>
   <data name="LoadingPlugins" xml:space="preserve"><value>Loading plugins…</value></data>
   <data name="WorkingOnPlugins" xml:space="preserve"><value>Working…</value></data>
-  <data name="NoLocalPlugins" xml:space="preserve"><value>No plugins installed.</value></data>
   <data name="NoMatchingPlugins" xml:space="preserve"><value>No matching plugins.</value></data>
   <data name="PluginNoLongerAvailable" xml:space="preserve"><value>This plugin is no longer in the library.</value></data>
   <data name="PluginLibraryChanged" xml:space="preserve"><value>The connection changed. Reopen the plugin library before saving.</value></data>
@@ -1877,10 +1880,12 @@
   <data name="PluginAuthorEmail" xml:space="preserve"><value>Author email</value></data>
   <data name="PluginAuthorUrl" xml:space="preserve"><value>Author URL</value></data>
   <data name="PluginKeywords" xml:space="preserve"><value>Keywords</value></data>
-  <data name="PluginKeywordsPerLine" xml:space="preserve"><value>Keywords (one per line)</value></data>
+  <data name="PluginAddKeyword" xml:space="preserve"><value>Add keyword</value></data>
+  <data name="PluginKeyword" xml:space="preserve"><value>Keyword</value></data>
   <data name="PluginPackagedSkills" xml:space="preserve"><value>Packaged skills</value></data>
-  <data name="PluginLocalSkill" xml:space="preserve"><value>Local skill</value></data>
-  <data name="PluginSkillVersion" xml:space="preserve"><value>Skill version</value></data>
+  <data name="PluginSelectSkill" xml:space="preserve"><value>Select a skill</value></data>
+  <data name="PluginNoAvailableSkills" xml:space="preserve"><value>No skills available to add.</value></data>
+  <data name="PluginEmbeddingSkill" xml:space="preserve"><value>Downloading skill and adding it to the plugin…</value></data>
   <data name="PluginSkillManifest" xml:space="preserve"><value>SKILL.md</value></data>
   <data name="PluginAddSkill" xml:space="preserve"><value>Add skill</value></data>
   <data name="PluginRemoveSkill" xml:space="preserve"><value>Remove skill</value></data>
