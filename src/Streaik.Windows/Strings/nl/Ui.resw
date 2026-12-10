@@ -780,6 +780,7 @@
   <data name="NoToolsEnabled" xml:space="preserve">
     <value>Geen tools ingeschakeld.</value>
   </data>
+  <data name="NoHostedChatTools" xml:space="preserve"><value>Geen gehoste tools om te configureren op deze route.</value></data>
   <data name="NoResourceFilesYet" xml:space="preserve">
     <value>Nog geen resourcebestanden.</value>
   </data>
@@ -1254,6 +1255,7 @@
   <data name="Tools" xml:space="preserve">
     <value>Tools</value>
   </data>
+  <data name="ToolSections" xml:space="preserve"><value>Toolonderdelen</value></data>
   <data name="DateTimeTool" xml:space="preserve"><value>Datum en tijd</value></data>
   <data name="DeferredLoading" xml:space="preserve"><value>Zoeken</value></data>
   <data name="RequireApproval" xml:space="preserve"><value>Goedkeuring vereisen</value></data>

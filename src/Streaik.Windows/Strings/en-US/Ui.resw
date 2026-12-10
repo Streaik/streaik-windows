@@ -935,6 +935,7 @@
   <data name="NoToolsEnabled" xml:space="preserve">
     <value>No tools enabled.</value>
   </data>
+  <data name="NoHostedChatTools" xml:space="preserve"><value>No hosted tools to configure on this route.</value></data>
   <data name="NoResourceFilesYet" xml:space="preserve">
     <value>No resource files yet.</value>
   </data>
@@ -1503,6 +1504,7 @@
     <value>Tools</value>
     <comment>Web: Tools</comment>
   </data>
+  <data name="ToolSections" xml:space="preserve"><value>Tool sections</value></data>
   <data name="DateTimeTool" xml:space="preserve"><value>Date time</value></data>
   <data name="DeferredLoading" xml:space="preserve"><value>Search</value></data>
   <data name="RequireApproval" xml:space="preserve"><value>Require approval</value></data>

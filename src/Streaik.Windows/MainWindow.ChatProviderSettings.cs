@@ -25,11 +25,19 @@ public sealed partial class MainWindow
         return _chatProviderOptions;
     }
 
-    private async Task ShowChatSettingsTabsAsync(StackPanel general, StackPanel tools, Action refreshGeneral)
+    private async Task ShowChatSettingsTabsAsync(StackPanel general, FrameworkElement localTools, Action refreshGeneral)
     {
-        var sections = new List<(string Label, FrameworkElement Panel)> { ("General", general), ("Tools", tools) };
         var route = ActiveChatRoute;
-        AddChatMcpSettings(sections, tools, route);
+        var hostedTools = new StackPanel { Spacing = 8 };
+        var tools = SectionNavigation(L.Text("ToolSections"), NavigationViewPaneDisplayMode.Left);
+        tools.OpenPaneLength = 120;
+        tools.IsPaneOpen = true;
+        AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedTools));
+        AddSection(tools, L.Text("Local"), SettingsScroll(localTools));
+        tools.Content = SectionContent(tools);
+        var sections = new List<(string Label, FrameworkElement Panel)> { ("General", general), ("Tools", tools) };
+        AddChatMcpSettings(sections, hostedTools, route);
+        if (hostedTools.Children.Count == 0) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
@@ -99,7 +107,7 @@ public sealed partial class MainWindow
         _refreshSettingsConnectionActions = Refresh;
         try
         {
-            await ShowSettingsDialogAsync(L.Text("ChatSettings"), TopSections(L.Text("ChatSettingsSections"), sections.ToArray()), 620, 545, value =>
+            await ShowSettingsDialogAsync(L.Text("Settings"), BuildSections(), 620, 545, value =>
             {
                 dialog = value;
                 dialog.PrimaryButtonText = L.Text("Save");
@@ -142,8 +150,10 @@ public sealed partial class MainWindow
 
         async Task ShowWithoutProviderAsync()
         {
-            try { await ShowSettingsDialogAsync(L.Text("ChatSettings"), TopSections(L.Text("ChatSettingsSections"), sections.ToArray()), 550, 420); }
+            try { await ShowSettingsDialogAsync(L.Text("Settings"), BuildSections(), 550, 420); }
             finally { lifetime.Cancel(); }
         }
+
+        Grid BuildSections() => TopSections(L.Text("ChatSettingsSections"), sections.ToArray(), unscrolledPanel: tools);
     }
 }

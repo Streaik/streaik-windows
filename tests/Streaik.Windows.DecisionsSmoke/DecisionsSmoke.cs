@@ -34,9 +34,10 @@ public partial class App : Application
             window.Activate();
             var agentsOnly = Environment.GetCommandLineArgs().Contains("--agents-only", StringComparer.Ordinal);
             var contextOnly = Environment.GetCommandLineArgs().Contains("--context-only", StringComparer.Ordinal);
-            await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly);
+            var chatSettingsOnly = Environment.GetCommandLineArgs().Contains("--chat-settings-only", StringComparer.Ordinal);
+            await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly);
             window.Close();
-            File.WriteAllText(result, contextOnly ? "Windows chat context passed." : agentsOnly
+            File.WriteAllText(result, chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
                 ? "Windows agent dialogs passed."
                 : "Agent dialogs, model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
             Environment.Exit(0);
@@ -232,18 +233,19 @@ internal sealed class Edition : IEditionSession
 
 public sealed partial class MainWindow
 {
-    internal async Task RunDecisionsSmokeAsync(bool agentsOnly, bool contextOnly)
+    internal async Task RunDecisionsSmokeAsync(bool agentsOnly, bool contextOnly, bool chatSettingsOnly)
     {
         await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);
         _appAgentChoices[AppAgentRole.Welcome] = new(false);
         _appAgentChoices[AppAgentRole.ConversationName] = new(false);
         _preferences.ShowMetrics = true;
         _preferences.ShowContextSize = true;
-        if (contextOnly)
+        if (contextOnly || chatSettingsOnly)
         {
             StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
             SelectRoute(ChatTarget.Gateway, ChatProtocol.ApiChat);
-            await CheckContextPreferencesAsync();
+            if (chatSettingsOnly) await CheckChatSettingsAsync();
+            else await CheckContextPreferencesAsync();
             return;
         }
         await CheckAgentDialogAsync();
@@ -660,13 +662,7 @@ public sealed partial class MainWindow
                 && _edition.Calls.Count == calls && _status.Contains("does not support", StringComparison.Ordinal),
                 "An incompatible file should leave the draft intact without dispatching a request.");
 
-            var chatSettings = ShowChatSettingsAsync();
-            if (_settingsDialog is not { Content: Grid chatBody } chatDialog || chatBody.Children[0] is not NavigationView chatTabs)
-                throw new InvalidOperationException("Chat settings must show its settings tabs.");
-            Check(!chatTabs.MenuItems.OfType<NavigationViewItem>().Any(item => Equals(item.Content, "Attachments")),
-                "Attachment conversion should not be in Chat settings.");
-            chatDialog.Hide();
-            await chatSettings.WaitAsync(TimeSpan.FromSeconds(10));
+            await CheckChatSettingsAsync();
 
             var settings = ShowUserSettingsAsync();
             if (_settingsDialog is not { Content: NavigationView settingsTabs } userDialog)
@@ -691,6 +687,38 @@ public sealed partial class MainWindow
         }
         finally { directory.Delete(recursive: true); }
 
+    }
+
+    private async Task CheckChatSettingsAsync()
+    {
+        var chatSettings = ShowChatSettingsAsync();
+        if (_settingsDialog is not { Content: Grid chatBody } chatDialog || chatBody.Children[0] is not NavigationView chatTabs)
+            throw new InvalidOperationException("Chat settings must show its settings tabs.");
+        Check(Equals(chatDialog.Title, L.Text("Settings")), "The chat dialog must use the Settings title.");
+        Check(!chatTabs.MenuItems.OfType<NavigationViewItem>().Any(item => Equals(item.Content, L.Text("Attachments"))),
+            "Attachment conversion should not be in Chat settings.");
+        var toolsTab = chatTabs.MenuItems.OfType<NavigationViewItem>().Single(item => Equals(item.Content, L.Text("Tools")));
+        if (toolsTab.Tag is not NavigationView { Content: ContentControl toolContent } toolTabs)
+            throw new InvalidOperationException("Tools must have its own section navigation.");
+        chatTabs.SelectedItem = toolsTab;
+        await WaitFor(() => toolTabs.IsLoaded);
+        var toolSections = toolTabs.MenuItems.OfType<NavigationViewItem>().ToArray();
+        Check(toolTabs.PaneDisplayMode == NavigationViewPaneDisplayMode.Left
+            && toolSections.Select(item => item.Content as string).SequenceEqual(new[] { L.Text("Hosted"), L.Text("Local") })
+            && Equals(toolTabs.SelectedItem, toolSections[0]) && toolContent.Content == toolSections[0].Tag,
+            "Tools must show Hosted first and Local second in a vertical list, with Hosted selected.");
+        if (!_agentMode && ActiveChatRoute?.Target is ChatTarget.Gateway or ChatTarget.Direct)
+            Check(toolContent.Content is ScrollViewer { Content: StackPanel hostedTools }
+                && hostedTools.Children.OfType<StackPanel>().SelectMany(card => card.Children.OfType<ToggleSwitch>())
+                    .Select(toggle => toggle.Header as string).SequenceEqual(new[] { L.Text("DateTimeTool"), L.Text("ToolSearch"), L.Text("ResourceSearch"), L.Text("SkillDiscovery") }),
+                "Hosted must contain the four configurable tools on model chat routes.");
+        toolTabs.SelectedItem = toolSections[1];
+        await WaitFor(() => toolContent.Content == toolSections[1].Tag);
+        Check(toolContent.Content is ScrollViewer { Content: Grid localTools }
+            && localTools.Children.OfType<ToggleSwitch>().Count() == LocalPlugins.All.Count(),
+            "Local must have one switch per local plugin.");
+        chatDialog.Hide();
+        await chatSettings.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private static Button? DialogButton(DependencyObject root, string name)

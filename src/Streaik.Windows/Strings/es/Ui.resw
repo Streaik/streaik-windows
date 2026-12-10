@@ -780,6 +780,7 @@
   <data name="NoToolsEnabled" xml:space="preserve">
     <value>No hay herramientas habilitadas.</value>
   </data>
+  <data name="NoHostedChatTools" xml:space="preserve"><value>No hay herramientas alojadas que configurar en esta ruta.</value></data>
   <data name="NoResourceFilesYet" xml:space="preserve">
     <value>Todavía no hay archivos de recursos.</value>
   </data>
@@ -1254,6 +1255,7 @@
   <data name="Tools" xml:space="preserve">
     <value>Herramientas</value>
   </data>
+  <data name="ToolSections" xml:space="preserve"><value>Secciones de herramientas</value></data>
   <data name="DateTimeTool" xml:space="preserve"><value>Fecha y hora</value></data>
   <data name="DeferredLoading" xml:space="preserve"><value>Buscar</value></data>
   <data name="RequireApproval" xml:space="preserve"><value>Requerir aprobación</value></data>

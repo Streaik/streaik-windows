@@ -264,7 +264,7 @@ public sealed partial class MainWindow
         { return null; }
     }
 
-    private void AddChatMcpSettings(List<(string Label, FrameworkElement Panel)> sections, StackPanel tools, AgentChatRoute? route)
+    private void AddChatMcpSettings(List<(string Label, FrameworkElement Panel)> sections, StackPanel search, AgentChatRoute? route)
     {
         if (route is not { Target: ChatTarget.Gateway or ChatTarget.Direct } active || _edition.Profile is null) return;
         var current = ChatMcpOptions;
@@ -272,8 +272,6 @@ public sealed partial class MainWindow
         var connected = SelectedChatMcp(chat).ToArray();
         var context = new StackPanel { Spacing = 8 };
         var configuration = new StackPanel { Spacing = 8 };
-        var search = new StackPanel { Spacing = 8 };
-        tools.Children.Insert(0, search);
         if (connected.Length != 0 || active.Target == ChatTarget.Gateway && InstalledMcpAvailable()) sections.Insert(1, ("Model Context", context));
         sections.Add(("Configuration", configuration));
         foreach (var panel in new[] { context, configuration, search })

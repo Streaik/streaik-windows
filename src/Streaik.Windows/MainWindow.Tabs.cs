@@ -55,10 +55,10 @@ public sealed partial class MainWindow
 
     private static string SelectedFilter(NavigationView tabs) => (tabs.SelectedItem as NavigationViewItem)?.Tag as string ?? "all";
 
-    private static Grid TopSections(string name, (string Label, FrameworkElement Panel)[] items)
+    private static Grid TopSections(string name, (string Label, FrameworkElement Panel)[] items, FrameworkElement? unscrolledPanel = null)
     {
         var tabs = SectionNavigation(name);
-        foreach (var (label, panel) in items) AddSection(tabs, label, SettingsScroll(panel));
+        foreach (var (label, panel) in items) AddSection(tabs, label, panel == unscrolledPanel ? panel : SettingsScroll(panel));
         var body = new Grid();
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });
         body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });

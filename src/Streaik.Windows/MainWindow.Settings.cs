@@ -403,7 +403,6 @@ public sealed partial class MainWindow
     {
         if (!CanShowSettings) return;
         var panel = SettingsPanel(L.Ref("General"));
-        var tools = SettingsPanel(L.Ref("Tools"));
         var switches = new List<ToggleSwitch>();
         foreach (var plugin in LocalPlugins.All)
         {
@@ -420,8 +419,6 @@ public sealed partial class MainWindow
             };
             switches.Add(toggle);
         }
-        tools.Children.Add(SettingsHeading(L.Text("Local")));
-        tools.Children.Add(CompactToolSwitches(switches));
         var supported = ActiveChatRoute is { } route && ChatRoutes.SupportsToolChoice(route.Target);
         var choices = new ComboBox
         {
@@ -455,7 +452,7 @@ public sealed partial class MainWindow
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowChatSettingsTabsAsync(panel, tools, RefreshGeneral);
+            await ShowChatSettingsTabsAsync(panel, CompactToolSwitches(switches), RefreshGeneral);
         }
         finally { _refreshSettingsConnectionActions = null; }
     }
