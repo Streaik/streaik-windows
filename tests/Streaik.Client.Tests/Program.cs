@@ -20,6 +20,16 @@ if (args is ["--verify-exchange", var inputPath, var outputPath, var newOutputPa
     return;
 }
 
+if (args is ["--provider-forms"])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+    await ChatProviderChecks.RunAsync(validateForms: true);
+    await ImageChecks.RunAsync(timeout.Token, validateForms: true);
+    await RealtimeTranscriptionChecks.RunAsync(timeout.Token, validateForms: true);
+    Console.WriteLine("Provider form output matches the catalog schemas.");
+    return;
+}
+
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 var token = deadline.Token;
 EntraConfigurationChecks.Run();

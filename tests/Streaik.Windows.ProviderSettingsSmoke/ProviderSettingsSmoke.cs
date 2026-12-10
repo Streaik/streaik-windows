@@ -16,6 +16,7 @@ public partial class App : Application
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         const string result = "provider-settings-smoke-result.txt";
+        var formsOnly = Environment.GetCommandLineArgs().Contains("--provider-forms");
         var window = new Window { Title = "Streaik provider settings smoke test" };
         try
         {
@@ -93,6 +94,14 @@ public partial class App : Application
                 && (string?)Tool("shell")["allowed_callers"]?[1] == "programmatic" && Tool("apply_patch").Count == 1, "Execution tool edits did not reach their native fields.");
             Check((string?)form.Draft["agent"]?["text"]?["format"]?["schema"]?["type"] == "object"
                 && (string?)form.Draft["environment"]?["network"]?["blocked_domains"]?[0] == "blocked.example", "Managed native fields or schema validation failed.");
+            ProviderFormSchemas.AssertOutput("openai", "language", model.Id, form.Draft);
+            if (formsOnly)
+            {
+                await CheckAnthropicAsync(root, scroll, formsOnly);
+                File.WriteAllText(result, "Edited OpenAI and Anthropic provider drafts match the catalog schemas.");
+                Environment.Exit(0);
+                return;
+            }
 
             var effort = Field<ComboBox>("reasoning", "Reasoning effort");
             var summary = Field<ComboBox>("reasoning", "Reasoning summary");
@@ -128,7 +137,7 @@ public partial class App : Application
         }
     }
 
-    private static async Task CheckAnthropicAsync(Grid root, ScrollViewer scroll)
+    private static async Task CheckAnthropicAsync(Grid root, ScrollViewer scroll, bool formsOnly = false)
     {
         var model = new CatalogItem("anthropic/fixture", "Claude", null, ["anthropic"], "language");
         var registration = ChatProviderForms.Find("Anthropic");
@@ -182,12 +191,19 @@ public partial class App : Application
         Choose("thinking", "Thinking mode", "disabled");
         Check(form.Draft["thinking"]?.AsObject().Count == 1, "Changing thinking variants retained incompatible fields.");
         Choose("output_config", "Effort", "xhigh");
+        Choose("headers", "Anthropic API version", "2023-06-01");
+        Card("container").IsExpanded = true;
+        Field<ToggleSwitch>("container", "PDF").IsOn = true;
+        Check((string?)form.Draft["output_config"]?["effort"] == "xhigh" && (string?)form.Draft["anthropic-version"] == "2023-06-01",
+            "The edited effort or API version was not recorded.");
+        Check((string?)form.Draft["container"]?["id"] == "container_fixture" && (string?)form.Draft["container"]?["skills"]?[0]?["version"] == "latest",
+            "Editing the container did not preserve its ID and write native skills.");
+        ProviderFormSchemas.AssertOutput("anthropic", "language", model.Id, form.Draft);
+        if (formsOnly) return;
+
         Field<TextBox>("output_config", "Output format").Text = "{\"type\":\"json_schema\",\"schema\":{\"type\":\"object\"}}";
         Field<TextBox>("output_config", "Task budget").Text = "5000";
         Field<TextBox>("budget", "Maximum list cost (USD)").Text = "1.25";
-        Card("container").IsExpanded = true;
-        Field<ToggleSwitch>("container", "PDF").IsOn = true;
-        Choose("headers", "Anthropic API version", "2023-06-01");
         Choose("web_fetch", "Citations", "false");
         Choose("web_fetch", "Use cache", "true");
         Choose("web_fetch", "Response inclusion", "excluded");
@@ -211,7 +227,6 @@ public partial class App : Application
             && (string?)form.Draft["container"]?["id"] == "container_fixture" && (string?)form.Draft["container"]?["skills"]?[0]?["version"] == "latest",
             "Nested JSON, USD minor units, or native container values were not preserved.");
 
-        Check((string?)form.Draft["anthropic-version"] == "2023-06-01", "The selected API version override was not recorded.");
         Choose("headers", "Anthropic API version", "2026-10-21");
         Check(!form.Draft.ContainsKey("anthropic-version"), "Selecting the effective API version default must clear the override.");
         Field<ToggleSwitch>("headers", "compact-2026-09-04").IsOn = true;

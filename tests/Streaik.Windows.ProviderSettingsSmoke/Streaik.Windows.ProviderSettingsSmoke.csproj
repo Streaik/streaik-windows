@@ -5,6 +5,7 @@
   </PropertyGroup>
   <Import Project="../../src/Streaik.Windows/WinUI.Shared.props" />
   <ItemGroup>
+    <Compile Include="../ProviderFormSchemas.cs" Link="ProviderFormSchemas.cs" />
     <Compile Include="ProviderSettingsSmoke.cs;$(StreaikShell)ChatProviderForms.cs;$(StreaikShell)ChatProviderFields.cs;$(StreaikShell)OpenAIChatSettingsForm*.cs;$(StreaikShell)AnthropicChatSettingsForm*.cs" />
   </ItemGroup>
 </Project>

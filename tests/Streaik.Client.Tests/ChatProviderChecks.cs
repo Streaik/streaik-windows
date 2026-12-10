@@ -6,7 +6,7 @@ using Streaik.Vercel.Models;
 
 internal static class ChatProviderChecks
 {
-    internal static async Task RunAsync()
+    internal static async Task RunAsync(bool validateForms = false)
     {
         var directory = Directory.CreateTempSubdirectory("streaik-chat-providers-");
         try
@@ -96,6 +96,13 @@ internal static class ChatProviderChecks
                         if (protocol == ChatProtocol.Responses)
                             Require(body["providerMetadata"] is null && !body.ContainsKey("MODEL") && !body.ContainsKey("Store") && (bool?)body["store"] == false
                                 && (string?)body["tool_choice"] == "none", "Native options replaced an application-owned Responses field.");
+                        if (validateForms)
+                            ProviderFormSchemas.AssertOutput("openai", "language", model, new
+                            {
+                                reasoning = native["reasoning"], prompt_cache_options = native["prompt_cache_options"],
+                                context_management = native["context_management"], service_tier = native["service_tier"],
+                                parallel_tool_calls = native["parallel_tool_calls"], include = native["include"]
+                            }, request.RequestUri.AbsolutePath);
                     }
                     return Sse(protocol);
                 }));
@@ -105,13 +112,13 @@ internal static class ChatProviderChecks
             }
 
             Require(JsonNode.DeepEquals(untouched, options), "Persistence or request preparation mutated the draft.");
-            await CheckAnthropicAsync(state);
+            await CheckAnthropicAsync(state, validateForms);
             await CheckSkillsAsync();
         }
         finally { directory.Delete(recursive: true); }
     }
 
-    private static async Task CheckAnthropicAsync(LocalState state)
+    private static async Task CheckAnthropicAsync(LocalState state, bool validateForms)
     {
         const string profile = "anthropic-profile";
         var model = new CatalogItem("anthropic/test", "Fixture", null, ["anthropic"], "language");
@@ -164,6 +171,13 @@ internal static class ChatProviderChecks
                 Require(!native.Any(entry => entry.Key.StartsWith("anthropic-", StringComparison.OrdinalIgnoreCase)), "HTTP headers escaped into the native body.");
                 foreach (var field in new[] { "max_tokens", "cache_control", "thinking", "output_config", "budget", "container", "context_management", "future_option" })
                     Require(JsonNode.DeepEquals(options[field], native[field]), "Changed Anthropic field: " + field);
+                if (validateForms)
+                    ProviderFormSchemas.AssertOutput("anthropic", "language", model.Id, new JsonObject
+                    {
+                        ["max_tokens"] = native["max_tokens"]!.DeepClone(), ["cache_control"] = native["cache_control"]!.DeepClone(),
+                        ["anthropic-version"] = request.Headers.GetValues("anthropic-version").Single(),
+                        ["anthropic-beta"] = request.Headers.GetValues("anthropic-beta").Single()
+                    }, request.RequestUri!.AbsolutePath);
                 Require((string?)body["model"] == model.Id && body["messages"]!.AsArray().Count > 0, "Provider settings changed routing or replaced the conversation.");
                 if (protocol == ChatProtocol.Messages)
                 {

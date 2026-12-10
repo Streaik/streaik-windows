@@ -13,7 +13,7 @@ internal static class ImageChecks
     private static readonly ImageLink Link = new(new("https://example.test/reference.png"));
     private static readonly ImageDraft Prompt = new(" A harbor ", []);
 
-    public static async Task RunAsync(CancellationToken token)
+    public static async Task RunAsync(CancellationToken token, bool validateForms = false)
     {
         var settings = new ImageSettings
         {
@@ -77,6 +77,12 @@ internal static class ImageChecks
             var body = await Json(request);
             Check(body.GetProperty("response_format").GetString() == "b64_json" && body.GetProperty("quality").GetString() == "hd"
                 && body.GetProperty("style").GetString() == "natural" && !body.TryGetProperty("output_format", out _), "Legacy DALL·E options and base64 response.");
+            if (validateForms)
+                ProviderFormSchemas.AssertOutput("openai", "image", DallE.Id, new
+                {
+                    n = body.GetProperty("n"), size = body.GetProperty("size"),
+                    quality = body.GetProperty("quality"), style = body.GetProperty("style")
+                }, request.RequestUri!.AbsolutePath);
             return NativeResponse();
         }, token);
 

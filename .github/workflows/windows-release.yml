@@ -55,9 +55,27 @@ jobs:
           repository: Streaik/streaik-tools
           path: streaik-tools
 
+      - name: Checkout latest catalog
+        uses: actions/checkout@v6
+        with:
+          repository: Streaik/streaik-catalog
+          path: streaik-catalog
+          persist-credentials: false
+
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: streaik-windows/global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check provider form output
+        working-directory: streaik-windows
+        run: |
+          npm ci --prefix ../streaik-catalog
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project tests/Streaik.Client.Tests -- --provider-forms
 
       - name: Publish Lite
         working-directory: streaik-windows

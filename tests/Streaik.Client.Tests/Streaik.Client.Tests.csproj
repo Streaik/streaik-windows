@@ -11,6 +11,7 @@
     <None Update="web-conversation.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Streaik.Windows/Strings/**/Ui.resw" Link="localization/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Streaik.Client/Streaik.Client.csproj" />
+    <Compile Include="../ProviderFormSchemas.cs" Link="ProviderFormSchemas.cs" />
     <Compile Include="../../src/Streaik.Windows/Byok/RuntimePair.cs" Link="RuntimePair.cs" />
     <Compile Include="../../src/Streaik.Windows/Byok/Edition.cs" Link="ByokEdition.cs" />
     <Compile Include="../../src/Streaik.Windows/EditionSession.cs" Link="EditionSession.cs" />

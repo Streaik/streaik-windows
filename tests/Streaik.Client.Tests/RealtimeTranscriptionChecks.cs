@@ -16,7 +16,7 @@ internal static class RealtimeTranscriptionChecks
     private const string MistralUrl = "wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=voxtral-mini-transcribe-realtime-3-0";
     private const string MistralReady = """{"type":"session.updated","session":{"audio_format":{"encoding":"pcm_s16le","sample_rate":16000},"target_streaming_delay_ms":480}}""";
 
-    public static async Task RunAsync(CancellationToken token)
+    public static async Task RunAsync(CancellationToken token, bool validateForms = false)
     {
         Check(new[] { OpenAI, Whisper, Google, Mistral, Model("mistral/voxtral-mini-transcribe-realtime-2602"),
             Model("mistral/voxtral-mini-transcribe-realtime-3") }.All(model => model.SupportsRealtime()), "known tagged model families");
@@ -26,14 +26,14 @@ internal static class RealtimeTranscriptionChecks
             && !Model("google/gemini-3.1-flash-live-preview").SupportsRealtime() && !Model("deepgram/nova-3").SupportsRealtime()
             && !(OpenAI with { Tags = [] }).SupportsRealtime() && !(OpenAI with { Type = "audio" }).SupportsRealtime(), "realtime gates on type, tag and supported protocol");
 
-        await CredentialsAsync(token);
+        await CredentialsAsync(token, validateForms);
         await OpenAIAsync(token);
         await GoogleAsync(token);
         await MistralAsync(token);
         await AbandonAsync(token);
     }
 
-    private static async Task CredentialsAsync(CancellationToken token)
+    private static async Task CredentialsAsync(CancellationToken token, bool validateForms)
     {
         ApiAccess? auth = null;
         string? path = null;
@@ -61,6 +61,10 @@ internal static class RealtimeTranscriptionChecks
             "OpenAI secret binds transcription and PCM24k");
         Check(target.Uri.AbsoluteUri == "wss://api.openai.com/v1/realtime?intent=transcription"
             && target.Subprotocols.SequenceEqual(["realtime", "openai-insecure-api-key.ek_fixture"]), "OpenAI socket authentication");
+        if (validateForms)
+            ProviderFormSchemas.AssertOutput("openai", "transcription", OpenAI.Id,
+                new { audio = new { input = new { transcription = new { languages = transcription.GetProperty("languages") } } } },
+                route: "websocket", tags: OpenAI.Tags);
         await Fetch(Whisper, "nl");
         Check(body.GetProperty("session").GetProperty("audio").GetProperty("input").GetProperty("transcription").GetProperty("language").ValueEquals("nl"),
             "Whisper language is scalar");
