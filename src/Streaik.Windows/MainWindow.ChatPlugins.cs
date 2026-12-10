@@ -25,8 +25,10 @@ public sealed partial class MainWindow
             foreach (var remote in package.Servers)
             {
                 // Treat package declarations as data: never start programs or inherit account credentials.
-                if (remote.Transport != "streamable-http" || PortableConversations.String(remote.Configuration, "url") is not { } url ||
-                    !Uri.TryCreate(url, UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps || endpoint.IsLoopback) continue;
+                var configuration = remote.Configuration;
+                if (remote.Transport != "streamable-http" || configuration.ValueKind != JsonValueKind.Object ||
+                    !configuration.TryGetProperty("url", out var url) || url.ValueKind != JsonValueKind.String ||
+                    !Uri.TryCreate(url.GetString(), UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps || endpoint.IsLoopback) continue;
                 if (++endpointCount > 32) throw new ClientFailure("A turn supports at most 32 plugin MCP endpoints.");
                 var title = $"{package.Manifest.Name}/{remote.Name}";
                 var id = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"plugin\n{title}\n{endpoint.AbsoluteUri}")).AsSpan(0, 16));
