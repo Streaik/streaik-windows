@@ -12,7 +12,7 @@ public sealed partial class MainWindow
         var file = AddItem(L.Text("File"), Icon.Document, addFile);
         if (canAddFile is not null) menu.Opening += (_, _) => file.IsEnabled = canAddFile();
         AddItem(L.Text("AddLink"), Icon.Link, addLink);
-        if (showModelContext is not null) AddItem(L.Text("ModelContext"), Icon.Wrench, showModelContext);
+        if (showModelContext is not null) AddItem(L.Text("ModelContext"), ModelContextIcon, showModelContext);
         return menu;
 
         MenuFlyoutItem AddItem(string label, Icon icon, Func<Task> action)

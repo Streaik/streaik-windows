@@ -20,7 +20,7 @@ public sealed partial class MainWindow
         return tabs;
     }
 
-    private static void AddSection(NavigationView tabs, string label, object tag, IconElement? icon = null)
+    private static NavigationViewItem AddSection(NavigationView tabs, string label, object tag, IconElement? icon = null)
     {
         var item = new NavigationViewItem { Content = label, Tag = tag, Icon = icon };
         if (icon is not null)
@@ -29,6 +29,7 @@ public sealed partial class MainWindow
             ToolTipService.SetToolTip(item, label);
         }
         tabs.MenuItems.Add(item);
+        return item;
     }
 
     private static readonly (string Key, string LabelKey)[] SourceTabs = [("all", "All"), ("local", "Local"), ("central", "Central")];
@@ -71,11 +72,15 @@ public sealed partial class MainWindow
     private static Grid TopSections(string name, (string Label, FrameworkElement Panel)[] items) =>
         TopSections(name, items.Select(item => (item.Label, item.Panel, (Icon?)null)).ToArray());
 
-    private static Grid TopSections(string name, (string Label, FrameworkElement Panel, Icon? Icon)[] items, FrameworkElement? unscrolledPanel = null)
+    private static Grid TopSections(string name, (string Label, FrameworkElement Panel, Icon? Icon)[] items,
+        FrameworkElement? unscrolledPanel = null, Action<FrameworkElement, NavigationViewItem>? configureItem = null)
     {
         var tabs = SectionNavigation(name);
         foreach (var (label, panel, icon) in items)
-            AddSection(tabs, label, panel == unscrolledPanel ? panel : SettingsScroll(panel), icon is { } glyph ? FluentIconOf(glyph) : null);
+        {
+            var item = AddSection(tabs, label, panel == unscrolledPanel ? panel : SettingsScroll(panel), icon is { } glyph ? FluentIconOf(glyph) : null);
+            configureItem?.Invoke(panel, item);
+        }
         var body = new Grid();
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });
         body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });

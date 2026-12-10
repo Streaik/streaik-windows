@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
 using Icon = FluentIcons.Common.Icon;
@@ -10,6 +11,7 @@ public sealed partial class MainWindow
 {
     private string? _chatProviderProfile;
     private Dictionary<string, JsonObject> _chatProviderOptions = new(StringComparer.OrdinalIgnoreCase);
+    private Action? _refreshChatSettingsCounts;
 
     private void LoadChatProviderSettings(string? profile)
     {
@@ -38,7 +40,7 @@ public sealed partial class MainWindow
         AddSection(tools, L.Text("Choice"), SettingsScroll(choice), FluentIconOf(Icon.RadioButton));
         tools.Content = SectionContent(tools);
         var sections = new List<(string Label, FrameworkElement Panel, Icon? Icon)> { (L.Text("Tools"), tools, Icon.Wrench) };
-        AddChatMcpSettings(sections, hostedTools, route);
+        var context = AddChatMcpSettings(sections, hostedTools, route);
         if (hostedTools.Children.Count == 0) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
@@ -156,6 +158,45 @@ public sealed partial class MainWindow
             finally { lifetime.Cancel(); }
         }
 
-        Grid BuildSections() => TopSections(L.Text("ChatSettingsSections"), sections.ToArray(), unscrolledPanel: tools);
+        Grid BuildSections()
+        {
+            NavigationViewItem? toolTab = null, contextTab = null, skillTab = null;
+            var grid = TopSections(L.Text("ChatSettingsSections"), sections.ToArray(), unscrolledPanel: tools, configureItem: (panel, item) =>
+            {
+                if (panel == tools) toolTab = item;
+                else if (panel == context) contextTab = item;
+                else if (panel == skills) skillTab = item;
+            });
+            _refreshChatSettingsCounts = RefreshCounts;
+            RefreshCounts();
+            return grid;
+
+            void RefreshCounts()
+            {
+                var active = ActiveChatRoute;
+                var turn = CaptureChatMcp(active, preview: true);
+                var toolCount = turn is not null
+                    ? turn.Tools.Count + turn.HostedPreview.Count(tool => tool.GetProperty("type").GetString() != "mcp")
+                    : active?.Target == ChatTarget.Agents ? EnabledChatLocalTools().Count : 0;
+                var mcpCount = active is { } current && _edition.Profile is not null
+                    ? ChatMcpTurn.ConnectedServers(current.Target, ChatMcpExecution(current), SelectedChatMcp(_conversation.Id)).Length : 0;
+                var skillCount = _preferences.ToolChoice != ChatToolChoice.None && ComposerSkillsFor(active) is { } selected
+                    ? selected.Local.Length + selected.Providers.Count(selected.ProviderNames.ContainsKey) : 0;
+                SetLabel(toolTab, "Tools", toolCount);
+                SetLabel(contextTab, "ModelContext", mcpCount);
+                SetLabel(skillTab, "Skills", skillCount);
+            }
+
+            static void SetLabel(NavigationViewItem? item, string resource, int count)
+            {
+                if (item is null) return;
+                var label = L.Text(resource);
+                if (count > 0) label = $"{label} ({count:N0})";
+                if (Equals(item.Content, label)) return;
+                item.Content = label;
+                AutomationProperties.SetName(item, label);
+                ToolTipService.SetToolTip(item, label);
+            }
+        }
     }
 }

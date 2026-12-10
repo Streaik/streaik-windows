@@ -163,8 +163,8 @@ public sealed partial class MainWindow
         var tabs = SectionNavigation("").Localize(AutomationProperties.NameProperty, "Transcriptions");
         var realtimePreview = BodyText("");
         realtimePreview.IsTextSelectionEnabled = true;
-        var completedTab = new NavigationViewItem { Tag = completed }.Localize(ContentControl.ContentProperty, "CompletedTranscriptions");
-        var realtimeTab = new NavigationViewItem { Tag = realtimePreview }.Localize(ContentControl.ContentProperty, "TranscriptionRealtime");
+        var completedTab = new NavigationViewItem { Tag = completed, Icon = FluentIconOf(Icon.Checkmark) }.Localize(ContentControl.ContentProperty, "CompletedTranscriptions");
+        var realtimeTab = new NavigationViewItem { Tag = realtimePreview, Icon = FluentIconOf(Icon.Pulse) }.Localize(ContentControl.ContentProperty, "TranscriptionRealtime");
         tabs.MenuItems.Add(completedTab);
         tabs.MenuItems.Add(realtimeTab);
         panel.Children.Add(tabs);

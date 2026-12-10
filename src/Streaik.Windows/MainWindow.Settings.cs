@@ -431,7 +431,7 @@ public sealed partial class MainWindow
             _refreshSettingsConnectionActions();
             await ShowChatSettingsTabsAsync(CompactToolSwitches(switches), choice, RefreshTools);
         }
-        finally { _refreshSettingsConnectionActions = null; }
+        finally { _refreshSettingsConnectionActions = null; _refreshChatSettingsCounts = null; }
     }
 
     private async Task ShowSettingsDialogAsync(string title, FrameworkElement body, double preferredWidth, double preferredHeight,

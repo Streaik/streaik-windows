@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Streaik.Client;
-using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
 
@@ -38,12 +37,7 @@ public sealed class McpCard : Grid
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var mark = new Grid { Width = 42, Height = 42 };
-        var fallback = new FluentIcons.WinUI.FluentIcon { Icon = Icon.Wrench, FontSize = 21,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        mark.Children.Add(fallback);
-        AutomationProperties.SetAccessibilityView(mark, AccessibilityView.Raw);
-        if (item.Listing?.Icons is { Length: > 0 } icons) AddArtwork(mark, fallback, icons, item.Artwork);
+        var mark = ArtworkMark(item.Listing?.Icons, item.Artwork, 42, 21, 24);
         header.Children.Add(new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = mark, Padding = new(0), VerticalAlignment = VerticalAlignment.Top });
         var name = Text(item.Title, "BodyStrongTextBlockStyle", 2);
         AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level2);
@@ -64,17 +58,30 @@ public sealed class McpCard : Grid
         return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = panel };
     }
 
-    private static void AddArtwork(Grid mark, FrameworkElement fallback, McpIcon[] icons,
-        Func<McpIcon[], string, CancellationToken, Task<byte[]?>> load)
+    internal static Grid ArtworkMark(McpIcon[]? icons, Func<McpIcon[], string, CancellationToken, Task<byte[]?>> load,
+        double size, double glyphSize, double imageSize)
     {
-        var image = new Image { Width = 24, Height = 24, Visibility = Visibility.Collapsed };
+        var mark = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        var fallback = new FluentIcons.WinUI.FluentIcon { Icon = MainWindow.ModelContextIcon, FontSize = glyphSize,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        mark.Children.Add(fallback);
+        AutomationProperties.SetAccessibilityView(mark, AccessibilityView.Raw);
+        if (icons is not { Length: > 0 }) return mark;
+        var image = new Image { Width = imageSize, Height = imageSize, Visibility = Visibility.Collapsed };
         mark.Children.Add(image);
         CancellationTokenSource? pending = null;
         mark.Unloaded += (_, _) => pending?.Cancel();
-        mark.Loaded += async (_, _) =>
+        mark.Loaded += async (_, _) => await RefreshArtworkAsync();
+        mark.ActualThemeChanged += async (_, _) => { if (mark.IsLoaded) await RefreshArtworkAsync(); };
+        return mark;
+
+        async Task RefreshArtworkAsync()
         {
             pending?.Cancel();
             using var request = pending = new();
+            image.Source = null;
+            image.Visibility = Visibility.Collapsed;
+            fallback.Visibility = Visibility.Visible;
             try
             {
                 var bytes = await load(icons, mark.ActualTheme == ElementTheme.Dark ? "dark" : "light", request.Token);
@@ -89,7 +96,7 @@ public sealed class McpCard : Grid
             }
             catch (Exception error) when (error is OperationCanceledException or IOException or ArgumentException or System.Runtime.InteropServices.COMException) { }
             finally { if (pending == request) pending = null; }
-        };
+        }
     }
 
     private static void MainWindowPlace(Grid grid, FrameworkElement element, int row) { Grid.SetRow(element, row); grid.Children.Add(element); }

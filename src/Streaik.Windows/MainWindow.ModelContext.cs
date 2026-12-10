@@ -13,6 +13,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
+    internal const Icon ModelContextIcon = Icon.Connector;
     private readonly McpLibrary _mcpLibrary;
     private readonly HttpClient _mcpHttp = IEditionSession.CreateRemoteClient();
     private readonly Dictionary<string, Dictionary<Guid, ChatMcpServer>> _mcpSelections = new(StringComparer.Ordinal);
@@ -20,6 +21,15 @@ public sealed partial class MainWindow
     private Action? _leaveMcpPage, _refreshMcpPage;
     private IEditionSession McpEdition => _edition;
     private string McpProfile => _edition.Profile ?? "local";
+
+    private Uri[] McpRegistrySources(out string? issue)
+    {
+        issue = null;
+        var urls = McpEdition.McpHostRegistries.ToList();
+        try { if (McpRegistrySettings.Load() is { } url) urls.Add(url); }
+        catch (ClientFailure error) { issue = error.Message; }
+        return urls.DistinctBy(url => url.AbsoluteUri, StringComparer.Ordinal).ToArray();
+    }
 
     private FrameworkElement BuildModelContextPage(TextBlock heading)
     {
@@ -139,10 +149,7 @@ public sealed partial class MainWindow
             _dialog = dialog;
             _lifetime = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
             _token = _lifetime.Token;
-            var urls = host.McpEdition.McpHostRegistries.ToList();
-            try { if (McpRegistrySettings.Load() is { } url) urls.Add(url); }
-            catch (ClientFailure error) { _registryConfigurationError = error.Message; }
-            _sources = urls.DistinctBy(url => url.AbsoluteUri, StringComparer.Ordinal).Select(url => new Registry(url)).ToArray();
+            _sources = host.McpRegistrySources(out _registryConfigurationError).Select(url => new Registry(url)).ToArray();
 
             Root = new Grid { Padding = heading is null ? new(0, 4, 0, 0) : new(20, 16, 20, 12), RowSpacing = 8 };
             for (int i = 0; i < 7; i++) Root.RowDefinitions.Add(new() { Height = i == 5 ? new(1, GridUnitType.Star) : GridLength.Auto });

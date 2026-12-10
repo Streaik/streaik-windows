@@ -112,7 +112,7 @@ public sealed partial class MainWindow
                 var icon = section switch
                 {
                     General => Icon.Settings, ModelsSection => Icon.Box, Details => Icon.Info, Realtime => Icon.Pulse,
-                    ModelContext => Icon.Link, Skills => SkillsIcon, Tools => Icon.Wrench, _ => Icon.Options
+                    ModelContext => ModelContextIcon, Skills => SkillsIcon, Tools => Icon.Wrench, _ => Icon.Options
                 };
                 AddSection(_tabs, L.Text(section), SettingsScroll(panel), FluentIconOf(icon));
             }

@@ -73,7 +73,7 @@ public sealed partial class MainWindow
         return _composerMeta;
     }
 
-    private (Button Button, TextBlock Caption) ContextBadge(string name, Icon icon, Func<bool> remove)
+    private (Button Button, TextBlock Caption) ContextBadge(string name, Icon icon, Func<bool> remove, FrameworkElement? mark = null)
     {
         var label = Caption("");
         label.MaxWidth = 180;
@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         label.TextTrimming = TextTrimming.CharacterEllipsis;
         label.VerticalAlignment = VerticalAlignment.Center;
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        content.Children.Add(MetaIcon(icon));
+        content.Children.Add(mark ?? MetaIcon(icon));
         content.Children.Add(label);
         content.Children.Add(MetaIcon(Icon.Dismiss));
         var button = new Button { Content = content, CornerRadius = new(12), Padding = new(7, 3, 7, 3), HorizontalAlignment = HorizontalAlignment.Left };
@@ -158,6 +158,7 @@ public sealed partial class MainWindow
             ? Visibility.Visible : Visibility.Collapsed;
         RefreshComposerUsage();
         ArrangeComposerMetadata(_composerMeta.ActualWidth);
+        _refreshChatSettingsCounts?.Invoke();
         if (skills is not null && _preferences.ToolChoice != ChatToolChoice.None) _ = LoadComposerSkillNamesAsync(skills);
 
         void ShowSkill((Guid? Local, string? Provider) key, string label)

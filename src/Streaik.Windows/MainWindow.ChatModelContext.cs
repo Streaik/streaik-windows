@@ -12,7 +12,11 @@ namespace Streaik.Windows;
 public sealed partial class MainWindow
 {
     private readonly Dictionary<(string Chat, Guid Server), CancellationTokenSource> _mcpDiscovering = [];
-    private readonly Dictionary<Guid, (Button Button, TextBlock Caption)> _mcpBadges = [];
+    private readonly Dictionary<Guid, (Button Button, TextBlock Caption, Grid MarkHost)> _mcpBadges = [];
+    private string[] _mcpBadgeEndpoints = [];
+    private string? _mcpBadgeProfile;
+    private CancellationTokenSource? _mcpBadgeLookup;
+    private Dictionary<string, McpIcon[]> _mcpBadgeArtwork = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (Button Button, TextBlock Caption)> _mcpToolBadges = [];
     private ChatMcpSettings _chatMcpSettings = new();
     private string? _chatMcpProfile;
@@ -126,6 +130,7 @@ public sealed partial class MainWindow
                 if (!_mcpDiscovering.ContainsKey((chat, entry.Server.Id))) _ = RestoreDiscoveryAsync(chat, entry);
         var connected = route is { } current ? ChatMcpTurn.ConnectedServers(current.Target, execution, entries)
             .ToDictionary(entry => entry.Server.Id) : [];
+        RefreshMcpBadgeRegistry(connected.Values.Select(entry => entry.Server));
         foreach (var id in _mcpBadges.Keys.Where(id => !connected.ContainsKey(id)).ToArray())
         {
             _contextBadges.Children.Remove(_mcpBadges[id].Button);
@@ -135,9 +140,19 @@ public sealed partial class MainWindow
         {
             if (!_mcpBadges.TryGetValue(id, out var badge))
             {
-                badge = ContextBadge(entry.Server.Title, Icon.Wrench, () => RemoveChatMcp(_conversation.Id, id));
+                var mark = new Grid();
+                var (button, caption) = ContextBadge(entry.Server.Title, ModelContextIcon, () => RemoveChatMcp(_conversation.Id, id), mark);
+                badge = (button, caption, mark);
                 _mcpBadges.Add(id, badge);
                 _contextBadges.Children.Add(badge.Button);
+            }
+            var icons = entry.Server.Listing?.Icons is { Length: > 0 } listed ? listed
+                : _mcpBadgeArtwork.GetValueOrDefault(entry.Server.Remote.Endpoint);
+            if (badge.MarkHost.Children.Count == 0 || !ReferenceEquals(badge.MarkHost.Tag, icons))
+            {
+                badge.MarkHost.Tag = icons;
+                badge.MarkHost.Children.Clear();
+                badge.MarkHost.Children.Add(McpCard.ArtworkMark(icons, LoadMcpArtworkAsync, 16, 14, 16));
             }
             SetContextBadgeLabel(badge.Button, badge.Caption, entry.Server.Title);
             badge.Button.IsEnabled = CanChangeConnection;
@@ -176,6 +191,57 @@ public sealed partial class MainWindow
             }
             SetContextBadgeLabel(badge.Button, badge.Caption, text);
             badge.Button.IsEnabled = CanChangeConnection;
+        }
+    }
+
+    private void RefreshMcpBadgeRegistry(IEnumerable<McpServer> connected)
+    {
+        var endpoints = connected.Where(server => server.Listing?.Icons is not { Length: > 0 })
+            .Select(server => server.Remote.Endpoint).Order(StringComparer.Ordinal).ToArray();
+        if (_mcpBadgeProfile == _edition.Profile && _mcpBadgeEndpoints.SequenceEqual(endpoints)) return;
+        _mcpBadgeProfile = _edition.Profile;
+        _mcpBadgeEndpoints = endpoints;
+        _mcpBadgeLookup?.Cancel();
+        _mcpBadgeLookup = null;
+        _mcpBadgeArtwork.Clear();
+        if (endpoints.Length > 0 && McpRegistrySources(out _) is { Length: > 0 } urls)
+            _ = LookupAsync(urls);
+
+        async Task LookupAsync(Uri[] urls)
+        {
+            using var request = _mcpBadgeLookup = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            try
+            {
+                var results = await Task.WhenAll(urls.Select(FindArtworkAsync));
+                if (request.IsCancellationRequested || _closed) return;
+                foreach (var (endpoint, icons) in results.SelectMany(result => result)) _mcpBadgeArtwork.TryAdd(endpoint, icons);
+                if (_page == "chat") RefreshComposerMetadata(ActiveChatRoute);
+            }
+            finally { if (ReferenceEquals(_mcpBadgeLookup, request)) _mcpBadgeLookup = null; }
+
+            async Task<Dictionary<string, McpIcon[]>> FindArtworkAsync(Uri url)
+            {
+                var matches = new Dictionary<string, McpIcon[]>(StringComparer.Ordinal);
+                var remaining = endpoints.ToHashSet(StringComparer.Ordinal);
+                var cursors = new HashSet<string>(StringComparer.Ordinal);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(12));
+                try
+                {
+                    string? cursor = null;
+                    for (var i = 0; i < 8 && remaining.Count > 0; i++)
+                    {
+                        var page = await McpCatalog.ReadAsync(_mcpHttp, url, cursor, timeout.Token);
+                        foreach (var listing in page.Servers)
+                            foreach (var remote in listing.Remotes)
+                                if (remaining.Remove(remote.Endpoint) && listing.Icons.Length > 0) matches[remote.Endpoint] = listing.Icons;
+                        cursor = page.NextCursor;
+                        if (cursor is null || !cursors.Add(cursor)) break;
+                    }
+                }
+                catch (Exception error) when (error is HttpRequestException or JsonException or IOException or ClientFailure or OperationCanceledException) { }
+                return matches;
+            }
         }
     }
 
@@ -267,15 +333,16 @@ public sealed partial class MainWindow
         { return null; }
     }
 
-    private void AddChatMcpSettings(List<(string Label, FrameworkElement Panel, Icon? Icon)> sections, StackPanel search, AgentChatRoute? route)
+    private StackPanel? AddChatMcpSettings(List<(string Label, FrameworkElement Panel, Icon? Icon)> sections, StackPanel search, AgentChatRoute? route)
     {
-        if (route is not { Target: ChatTarget.Gateway or ChatTarget.Direct } active || _edition.Profile is null) return;
+        if (route is not { Target: ChatTarget.Gateway or ChatTarget.Direct } active || _edition.Profile is null) return null;
         var current = ChatMcpOptions;
         var chat = _conversation.Id;
         var connected = SelectedChatMcp(chat).ToArray();
         var context = new StackPanel { Spacing = 8 };
         var configuration = new StackPanel { Spacing = 8 };
-        if (connected.Length != 0 || active.Target == ChatTarget.Gateway && InstalledMcpAvailable()) sections.Insert(1, (L.Text("ModelContext"), context, Icon.Link));
+        var showContext = connected.Length != 0 || active.Target == ChatTarget.Gateway && InstalledMcpAvailable();
+        if (showContext) sections.Insert(1, (L.Text("ModelContext"), context, ModelContextIcon));
         sections.Add((L.Text("Configuration"), configuration, Icon.Options));
         foreach (var panel in new[] { context, configuration, search })
         {
@@ -287,6 +354,7 @@ public sealed partial class MainWindow
         search.Loaded += (_, _) => { ChatToolPreferencesChanged += DrawSearch; DrawSearch(); };
         search.Unloaded += (_, _) => ChatToolPreferencesChanged -= DrawSearch;
         Draw();
+        return showContext ? context : null;
 
         void RefreshConnections()
         {
