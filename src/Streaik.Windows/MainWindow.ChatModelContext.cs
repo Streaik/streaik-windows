@@ -333,7 +333,8 @@ public sealed partial class MainWindow
         { return null; }
     }
 
-    private StackPanel? AddChatMcpSettings(List<(string Label, FrameworkElement Panel, Icon? Icon)> sections, StackPanel search, AgentChatRoute? route)
+    private StackPanel? AddChatMcpSettings(List<(string Label, FrameworkElement Panel, Icon? Icon)> sections, StackPanel search,
+        AgentChatRoute? route, Action<int> setHostedCount)
     {
         if (route is not { Target: ChatTarget.Gateway or ChatTarget.Direct } active || _edition.Profile is null) return null;
         var current = ChatMcpOptions;
@@ -342,8 +343,9 @@ public sealed partial class MainWindow
         var context = new StackPanel { Spacing = 8 };
         var configuration = new StackPanel { Spacing = 8 };
         var showContext = connected.Length != 0 || active.Target == ChatTarget.Gateway && InstalledMcpAvailable();
-        if (showContext) sections.Insert(1, (L.Text("ModelContext"), context, ModelContextIcon));
-        sections.Add((L.Text("Configuration"), configuration, Icon.Options));
+        if (showContext) sections.Insert(1, (L.Text("ModelContext"), context, null));
+        sections.Add((L.Text("Configuration"), configuration, null));
+        var enabledHostedCount = 0;
         foreach (var panel in new[] { context, configuration, search })
         {
             panel.Loaded += (_, _) => { ChatMcpSelectionChanged += RefreshConnections; RefreshConnections(); };
@@ -512,6 +514,7 @@ public sealed partial class MainWindow
         void DrawSearch()
         {
             search.Children.Clear();
+            enabledHostedCount = 0;
             var available = SearchUiAvailability(current);
             if (!_agentMode)
             {
@@ -537,6 +540,7 @@ public sealed partial class MainWindow
             if (!_agentMode)
                 AddSearchToolRow(L.Text("SkillDiscovery"), current.SkillDiscovery, true,
                     value => Update(current with { SkillDiscovery = value }, true), decisions: true, approval: true);
+            setHostedCount(enabledHostedCount);
         }
 
         string[] ExecutionModes(bool savedHosted = false) => active.Target == ChatTarget.Gateway || savedHosted
@@ -570,6 +574,7 @@ public sealed partial class MainWindow
 
         Grid AddToolRow(string label, bool enabled, Action<bool> change, bool canToggle = true)
         {
+            if (enabled) enabledHostedCount++;
             var row = new Grid { ColumnSpacing = 12 };
             for (var column = 0; column < 3; column++) row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             var toggle = Toggle(label, enabled, change);

@@ -28,25 +28,31 @@ public sealed partial class MainWindow
         return _chatProviderOptions;
     }
 
-    private async Task ShowChatSettingsTabsAsync(FrameworkElement localTools, FrameworkElement choice, Action refreshTools)
+    private async Task ShowChatSettingsTabsAsync(IReadOnlyList<ToggleSwitch> localSwitches, FrameworkElement choice, Action refreshTools)
     {
         var route = ActiveChatRoute;
         var hostedTools = new StackPanel { Spacing = 8 };
         var tools = SectionNavigation(L.Text("ToolSections"), NavigationViewPaneDisplayMode.Left);
         tools.OpenPaneLength = 152;
         tools.IsPaneOpen = true;
-        AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedTools), FluentIconOf(Icon.Cloud));
-        AddSection(tools, L.Text("Local"), SettingsScroll(localTools), FluentIconOf(Icon.Desktop));
+        var hostedTab = AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedTools), FluentIconOf(Icon.Cloud));
+        var localTab = AddSection(tools, L.Text("Local"), SettingsScroll(CompactToolSwitches(localSwitches)), FluentIconOf(Icon.Desktop));
         AddSection(tools, L.Text("Choice"), SettingsScroll(choice), FluentIconOf(Icon.RadioButton));
         tools.Content = SectionContent(tools);
-        var sections = new List<(string Label, FrameworkElement Panel, Icon? Icon)> { (L.Text("Tools"), tools, Icon.Wrench) };
-        var context = AddChatMcpSettings(sections, hostedTools, route);
+        var sections = new List<(string Label, FrameworkElement Panel, Icon? Icon)> { (L.Text("Tools"), tools, null) };
+        NavigationViewItem? toolTab = null;
+        var hostedCount = 0;
+        var context = AddChatMcpSettings(sections, hostedTools, route, count =>
+        {
+            hostedCount = count;
+            RefreshToolCounts();
+        });
         if (hostedTools.Children.Count == 0) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var (skills, refreshSkills) = BuildChatSkillsSettings(profile, route, lifetime.Token);
-        sections.Add((L.Text("Skills"), skills, SkillsIcon));
+        sections.Add((L.Text("Skills"), skills, null));
         var refresh = refreshTools;
         refreshTools = () => { refresh(); refreshSkills(); };
         _refreshSettingsConnectionActions = refreshTools;
@@ -160,7 +166,7 @@ public sealed partial class MainWindow
 
         Grid BuildSections()
         {
-            NavigationViewItem? toolTab = null, contextTab = null, skillTab = null;
+            NavigationViewItem? contextTab = null, skillTab = null;
             var grid = TopSections(L.Text("ChatSettingsSections"), sections.ToArray(), unscrolledPanel: tools, configureItem: (panel, item) =>
             {
                 if (panel == tools) toolTab = item;
@@ -173,30 +179,34 @@ public sealed partial class MainWindow
 
             void RefreshCounts()
             {
+                RefreshToolCounts();
                 var active = ActiveChatRoute;
-                var turn = CaptureChatMcp(active, preview: true);
-                var toolCount = turn is not null
-                    ? turn.Tools.Count + turn.HostedPreview.Count(tool => tool.GetProperty("type").GetString() != "mcp")
-                    : active?.Target == ChatTarget.Agents ? EnabledChatLocalTools().Count : 0;
                 var mcpCount = active is { } current && _edition.Profile is not null
                     ? ChatMcpTurn.ConnectedServers(current.Target, ChatMcpExecution(current), SelectedChatMcp(_conversation.Id)).Length : 0;
                 var skillCount = _preferences.ToolChoice != ChatToolChoice.None && ComposerSkillsFor(active) is { } selected
                     ? selected.Local.Length + selected.Providers.Count(selected.ProviderNames.ContainsKey) : 0;
-                SetLabel(toolTab, "Tools", toolCount);
                 SetLabel(contextTab, "ModelContext", mcpCount);
                 SetLabel(skillTab, "Skills", skillCount);
             }
+        }
 
-            static void SetLabel(NavigationViewItem? item, string resource, int count)
-            {
-                if (item is null) return;
-                var label = L.Text(resource);
-                if (count > 0) label = $"{label} ({count:N0})";
-                if (Equals(item.Content, label)) return;
-                item.Content = label;
-                AutomationProperties.SetName(item, label);
-                ToolTipService.SetToolTip(item, label);
-            }
+        void RefreshToolCounts()
+        {
+            var localCount = localSwitches.Count(toggle => toggle.IsOn);
+            SetLabel(toolTab, "Tools", hostedCount + localCount);
+            SetLabel(hostedTab, "Hosted", hostedCount);
+            SetLabel(localTab, "Local", localCount);
+        }
+
+        static void SetLabel(NavigationViewItem? item, string resource, int count)
+        {
+            if (item is null) return;
+            var label = L.Text(resource);
+            if (count > 0) label = $"{label} ({count:N0})";
+            if (Equals(item.Content, label) && AutomationProperties.GetName(item) == label) return;
+            item.Content = label;
+            AutomationProperties.SetName(item, label);
+            ToolTipService.SetToolTip(item, label);
         }
     }
 }

@@ -440,7 +440,7 @@ public sealed partial class MainWindow
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowChatSettingsTabsAsync(CompactToolSwitches(switches), choice, RefreshTools);
+            await ShowChatSettingsTabsAsync(switches, choice, RefreshTools);
         }
         finally { _refreshSettingsConnectionActions = null; _refreshChatSettingsCounts = null; }
     }
