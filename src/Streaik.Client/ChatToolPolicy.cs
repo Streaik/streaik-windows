@@ -32,6 +32,7 @@ internal sealed class ChatToolProgress(ChatToolPolicy policy, IEnumerable<string
         var pending = asyncTools?.PendingIds();
         foreach (var call in LocalToolWire.Invocations(parts))
         {
+            if (ProviderInputForm.IsCall(call)) continue;
             if (call.State is "output-available" or "output-error" or "approval-responded" or "output-denied" && pending?.Contains(call.ToolCallId) != true)
                 Complete(call.ToolCallId, LocalToolWire.Name(call));
         }

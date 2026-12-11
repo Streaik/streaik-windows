@@ -250,6 +250,7 @@ await SkillImportChecks.RunAsync(token);
 await ChatSkillChecks.RunAsync(token);
 await McpChecks.RunAsync(token);
 await ChatMcpChecks.RunAsync(token);
+await ProviderElicitationChecks.RunAsync(token);
 
 using (var http = new HttpClient(new FakeHandler((request, _) =>
 {

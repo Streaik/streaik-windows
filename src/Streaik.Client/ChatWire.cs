@@ -148,6 +148,14 @@ internal static class ChatWire
                 var parts = new List<UIMessagePart>();
                 foreach (var part in message.Parts)
                 {
+                    if (LocalToolWire.Invocation(part) is { } call && ProviderInputForm.IsCall(call))
+                    {
+                        if (ReferenceEquals(message, approvalFrontier) && ReferenceEquals(message, conversation.Messages.LastOrDefault())
+                            && call.State == "output-available" && (call.Approval is null || call.Approval.Approved == true)
+                            && ProviderInputForm.Parse(call) is not null)
+                            parts.Add(part);
+                        continue;
+                    }
                     if (ReplayPart(part, protocol, message, model, localTools, replayTools, CurrentTurn(message)))
                     {
                         var wire = LocalToolWire.IsInvocation(part) ? EditorMarkdown.Strip(part) : part;

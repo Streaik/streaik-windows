@@ -473,7 +473,8 @@ public sealed partial class MainWindow
                 await foreach (var _ in ChatApi(run.Route.Target)!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                     assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
                     run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity, reasoning: reasoning, approveTool: ReviewToolAsync,
-                    skills: skills, modelContext: mcp, toolPolicy: _preferences.ToolPolicy, hostedPlugins: hostedPlugins)) { }
+                    skills: skills, modelContext: mcp, toolPolicy: _preferences.ToolPolicy, hostedPlugins: hostedPlugins,
+                    elicitProvider: ElicitProviderAsync)) { }
             }
             completed = true;
         }
@@ -562,6 +563,18 @@ public sealed partial class MainWindow
             reviewingTool = true;
             SetChatProgress("Waiting for tool approval…");
             try { return await ShowToolApprovalAsync(request, ct); }
+            finally
+            {
+                reviewingTool = false;
+                if (!_closed) SetChatProgress(Responding);
+            }
+        }
+
+        async Task<ProviderInputAnswer> ElicitProviderAsync(ProviderInputForm request, CancellationToken ct)
+        {
+            reviewingTool = true;
+            SetChatProgress("Waiting for provider input…");
+            try { return await ShowProviderInputAsync(request, ct); }
             finally
             {
                 reviewingTool = false;

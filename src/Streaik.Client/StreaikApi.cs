@@ -215,7 +215,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, HostedModelSelection? hostedSelection = null,
         Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
         Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatSkillTurn? skills = null, ChatMcpTurn? modelContext = null,
-        ChatToolPolicy? toolPolicy = null, JsonArray? hostedPlugins = null)
+        ChatToolPolicy? toolPolicy = null, JsonArray? hostedPlugins = null,
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicitProvider = null)
     {
         if (conversation.Target == ChatTarget.Direct) throw new ClientFailure("A Direct request cannot use the Streaik service client.");
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
@@ -255,7 +256,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             enabled = [.. enabled, asyncTools.WaitTool()];
         }
         if (openAIManaged || enabled.Length > 0 || editor is not null || candidateOptions?.Values.Any(options => EditorTools.Native(protocol, options, executeEditors) is not null) == true
-            || modelContext?.HasHosted == true || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null)
+            || modelContext?.HasHosted == true || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null
+            || supportsApiMcp && elicitProvider is not null)
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
         var previous = reply is null ? [] : LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
             .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal);
@@ -300,25 +302,37 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (reply is null) yield break;
             if (supportsApiMcp) reply.SetMetadata(ApiChatApprovals.ScopeField, hosted is null ? apiMcpScope! : ApiChatApprovals.Scope(url, conversation.Id, provider, pluginBinding));
             mcp?.SaveCompleted(reply, url, model.Id);
-            if (progress?.Stopped == true) yield break;
             if (native is not null)
                 foreach (var part in native.Completed()) reply.Apply(part);
             var mcpRequests = mcp?.Requests() ?? [];
             var definitions = EditorTools.WithNative(enabled, protocol == ChatProtocol.ApiChat ? editor : roundEditor)
                 .ToDictionary(tool => tool.Name, StringComparer.Ordinal);
             var calls = LocalToolWire.Invocations(reply.Snapshot(true).Parts)
-                .Where(part => part.ProviderExecuted != true && definitions.Count != 0 && part.State is "input-available" or "approval-requested"
-                    || supportsApiMcp && ApiChatApprovals.IsMcpRequest(part) && part.State == "approval-requested").ToArray();
+                .Where(part => part.State is "input-available" or "approval-requested" && (ProviderInputForm.IsCall(part)
+                    ? supportsApiMcp
+                    : progress?.Stopped != true && (part.ProviderExecuted != true && definitions.Count != 0
+                        || supportsApiMcp && ApiChatApprovals.IsMcpRequest(part) && part.State == "approval-requested"))).ToArray();
+            if (progress?.Stopped == true && calls.Length == 0) yield break;
             var count = calls.Length + mcpRequests.Length;
             if (count == 0 && asyncTools?.Pending != true) yield break;
             if (round >= 8 || count > NativeToolCalls.MaxCalls || handled.Count + count > 32)
                 throw new ClientFailure("The reply reached its tool limit.");
             var reviews = new Dictionary<string, ChatToolApproval>(StringComparer.Ordinal);
+            var forms = new Dictionary<string, ProviderInputForm>(StringComparer.Ordinal);
             // Validate the entire batch first. History and incomplete calls cannot authorize execution.
             foreach (var call in calls)
             {
-                if (call.ToolCallId is not { Length: > 0 and <= 256 } id || !handled.Add(id) || previous.Contains(id)
-                    || call.ProviderExecuted != true && (!definitions.TryGetValue(LocalToolWire.Name(call), out var definition)
+                if (call.ToolCallId is not { Length: > 0 and <= 256 } id || !handled.Add(id) || previous.Contains(id))
+                    throw new ClientFailure("The service did not return a valid tool call ID.");
+                if (ProviderInputForm.IsCall(call))
+                {
+                    if (ProviderInputForm.Parse(call) is not { } form || elicitProvider is null || call.State == "approval-requested"
+                        && (call.Approval?.Id is not { Length: > 0 and <= 65536 } formId || !approvalIds.Add(formId)))
+                        throw new ClientFailure("The provider input request could not be answered.");
+                    forms.Add(id, form);
+                    continue;
+                }
+                if (call.ProviderExecuted != true && (!definitions.TryGetValue(LocalToolWire.Name(call), out var definition)
                         || definition.NativeEditorType == EditorTools.ApplyPatch && !EditorTools.IsPatchCall(call))
                     || call.Input is not JsonElement { ValueKind: JsonValueKind.Object } input)
                     throw new ClientFailure("The service did not return a valid request for an enabled local tool.");
@@ -347,6 +361,16 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             foreach (var call in calls)
             {
                 token.ThrowIfCancellationRequested();
+                if (forms.TryGetValue(call.ToolCallId, out var form))
+                {
+                    var answer = await elicitProvider!(form, token);
+                    token.ThrowIfCancellationRequested();
+                    var result = form.Result(answer);
+                    if (call.State == "approval-requested") reply.SetToolDecision(call.ToolCallId, approved: true, reviewedResult: result);
+                    else reply.SetLocalToolResult(call.ToolCallId, result, null, protocol);
+                    onProgress?.Invoke();
+                    continue;
+                }
                 if (reviews.TryGetValue(call.ToolCallId, out var review))
                 {
                     var approved = approveTool is not null && await approveTool(review, token);
