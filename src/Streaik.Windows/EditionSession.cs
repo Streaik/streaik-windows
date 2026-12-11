@@ -19,6 +19,8 @@ internal interface IEditionSession : IDisposable
     IEnumerable<Uri> McpHostRegistries => [];
     bool IsManagedMcp(Uri endpoint) => false;
     Task<string> AcquireMcpBearerAsync(Uri endpoint, CancellationToken token) => throw new ClientFailure("Microsoft MCP authentication is not configured.");
+    Task<string?> AcquireMcpDescriptorBearerAsync(Uri endpoint, bool required, CancellationToken token) =>
+        throw new ClientFailure("Microsoft MCP authentication is not configured.");
     static HttpClient CreateRemoteClient() => new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,

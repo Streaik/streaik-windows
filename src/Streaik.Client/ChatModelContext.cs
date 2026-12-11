@@ -167,7 +167,7 @@ public sealed class ChatMcpTurn
     public static ChatMcpServer[] ConnectedServers(ChatTarget target, McpExecution execution, IEnumerable<ChatMcpServer> selected) =>
         target is ChatTarget.Gateway or ChatTarget.Direct
             ? selected.Where(entry => (execution == McpExecution.Client || SupportsRemoteExecution(entry.Server)) &&
-                (execution == McpExecution.Provider || entry.Discovery is not null))
+                (execution != McpExecution.Client || entry.Discovery is not null))
                 .DistinctBy(entry => entry.Server.Remote.Endpoint, StringComparer.Ordinal).Take(16).ToArray()
             : [];
 
@@ -191,8 +191,8 @@ public sealed class ChatMcpTurn
     {
         var hostToolSearch = target == ChatTarget.Gateway && settings.ToolSearch.Hosted;
         var hostResourceSearch = target == ChatTarget.Gateway && settings.ResourceSearch.Hosted;
-        var resourceSearch = execution == (hostResourceSearch ? McpExecution.Hosted : McpExecution.Client) &&
-            servers.Any(entry => HasAssistantResources(entry.Discovery));
+        var resourceSearch = hostResourceSearch ? execution == McpExecution.Hosted && servers.Length != 0
+            : execution == McpExecution.Client && servers.Any(entry => HasAssistantResources(entry.Discovery));
         var deferredHostedTool = settings.DateTime is { Enabled: true, Hosted: true, ToolOptions.DeferLoading: true } ||
             settings.SkillDiscovery is { Enabled: true, Hosted: true, ToolOptions.DeferLoading: true } ||
             hostResourceSearch && resourceSearch && settings.ResourceSearch is { Enabled: true, ToolOptions.DeferLoading: true };
@@ -203,9 +203,8 @@ public sealed class ChatMcpTurn
                 servers.Any(entry => entry.Discovery?.HasResources == true) && settings.Tools.GetValueOrDefault(ReadName)?.Search == true));
         var toolSearch = execution switch
         {
-            McpExecution.Hosted when hostToolSearch => servers.Any(entry => ServerOptions(settings, entry.Server) is { DeferLoading: true } config &&
-                entry.Discovery!.Tools.Any(tool => AllowsName(config, tool) &&
-                    (!config.ReadOnly || Get(tool.Annotations, "readOnlyHint").ValueKind == JsonValueKind.True))),
+            McpExecution.Hosted when hostToolSearch => servers.Any(entry => ServerOptions(settings, entry.Server) is
+                { DeferLoading: true, AllowedTools: not { Length: 0 } }),
             McpExecution.Client when !hostToolSearch => servers.Any(entry => entry.Discovery!.Tools.Any(tool =>
                 AllowsName(ServerOptions(settings, entry.Server), tool) && settings.Policy.Allows(tool) &&
                 settings.Tools.GetValueOrDefault(ToolName(entry.Server, tool.Name))?.Search == true)),

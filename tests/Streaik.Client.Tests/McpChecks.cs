@@ -141,6 +141,19 @@ internal static class McpChecks
         await RejectAsync(() => McpEntra.ExchangeAsync(untrustedMetadata, root, new(Endpoint), id, scopes,
             (_, _) => throw new InvalidOperationException("Untrusted token exchange"), token), "foreign issuer");
         Assert(calls == 3, "no requests beyond trusted exchange");
+
+        using var missingMetadata = new HttpClient(new Handler((request, _) =>
+        {
+            Assert(request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/.well-known/oauth-protected-resource/team/mcp/calendar",
+                "descriptor credential resolution never probes the MCP endpoint");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }));
+        Assert(await McpEntra.ResolveBearerAsync(missingMetadata, root, new(Endpoint), id, scopes,
+            (_, _) => throw new InvalidOperationException("No credential is needed"), allowPublic: true, token) is null,
+            "a headerless public descriptor needs no bearer");
+        await RejectAsync(() => McpEntra.ResolveBearerAsync(missingMetadata, root, new(Endpoint), id, scopes,
+            (_, _) => throw new InvalidOperationException("Missing protected resource metadata"), allowPublic: false, token),
+            "required managed authentication cannot fall back to anonymous");
     }
 
     [SupportedOSPlatform("windows")]

@@ -163,12 +163,17 @@ public static class McpEntra
     }
 
     public static async Task<string> ExchangeAsync(HttpClient http, Uri root, Uri endpoint, Guid clientId,
-        IReadOnlyDictionary<string, string> scopes, Func<string, CancellationToken, Task<string>> acquireSubject, CancellationToken token)
+        IReadOnlyDictionary<string, string> scopes, Func<string, CancellationToken, Task<string>> acquireSubject, CancellationToken token) =>
+        (await ResolveBearerAsync(http, root, endpoint, clientId, scopes, acquireSubject, allowPublic: false, token))!;
+
+    public static async Task<string?> ResolveBearerAsync(HttpClient http, Uri root, Uri endpoint, Guid clientId,
+        IReadOnlyDictionary<string, string> scopes, Func<string, CancellationToken, Task<string>> acquireSubject, bool allowPublic, CancellationToken token)
     {
         if (!IsRuntimeEndpoint(root, endpoint)) throw new ClientFailure("The MCP endpoint is outside the configured Entra host.");
         var origin = root.GetLeftPart(UriPartial.Authority);
         var issuerBase = new Uri(root, "oauth/").AbsoluteUri;
-        using var resource = await RequestAsync(HttpMethod.Get, origin + "/.well-known/oauth-protected-resource" + endpoint.AbsolutePath, null);
+        using var resource = await RequestAsync(HttpMethod.Get, origin + "/.well-known/oauth-protected-resource" + endpoint.AbsolutePath, null, allowPublic);
+        if (resource is null) return null;
         var body = resource.RootElement;
         if (String(body, "resource") != endpoint.AbsoluteUri || Array(body, "authorization_servers").ToArray() is not [var authority]
             || String(authority) is not { } issuer || !issuer.StartsWith(issuerBase, StringComparison.Ordinal))
@@ -178,7 +183,7 @@ public static class McpEntra
             throw new ClientFailure("No trusted Entra scope is configured for this MCP server.");
         var tokenEndpoint = issuer + "/token";
         using var metadata = await RequestAsync(HttpMethod.Get, origin + "/.well-known/oauth-authorization-server" + new Uri(issuer).AbsolutePath, null);
-        var authorization = metadata.RootElement;
+        var authorization = metadata!.RootElement;
         if (String(authorization, "issuer") != issuer || String(authorization, "token_endpoint") != tokenEndpoint
             || !Array(authorization, "grant_types_supported").Any(value => String(value) == Grant))
             throw new ClientFailure("Unexpected MCP authorization server metadata.");
@@ -188,7 +193,7 @@ public static class McpEntra
             ["grant_type"] = Grant, ["subject_token_type"] = TokenType, ["subject_token"] = subject,
             ["resource"] = endpoint.AbsoluteUri, ["client_id"] = clientId.ToString()
         }));
-        var reply = result.RootElement;
+        var reply = result!.RootElement;
         if (String(reply, "token_type") != "Bearer" || String(reply, "issued_token_type") != TokenType
             || String(reply, "access_token", 24000) is not { } bearer || !Regex.IsMatch(bearer, @"\Amcp1\.[A-Za-z0-9_-]+\z")
             || Get(reply, "expires_in") is not { ValueKind: JsonValueKind.Number } expiry || !expiry.TryGetDouble(out var seconds)
@@ -196,10 +201,11 @@ public static class McpEntra
             throw new ClientFailure("Invalid MCP access token response.");
         return bearer;
 
-        async Task<JsonDocument> RequestAsync(HttpMethod method, string url, HttpContent? content)
+        async Task<JsonDocument?> RequestAsync(HttpMethod method, string url, HttpContent? content, bool allowNotFound = false)
         {
             using var request = new HttpRequestMessage(method, url) { Content = content };
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+            if (allowNotFound && response.StatusCode == HttpStatusCode.NotFound) return null;
             if (!response.IsSuccessStatusCode) throw new ClientFailure("Could not authenticate the MCP connection.");
             return await ReadJsonAsync(response.Content, 64 * 1024, token);
         }

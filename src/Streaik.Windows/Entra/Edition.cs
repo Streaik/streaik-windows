@@ -71,12 +71,24 @@ internal sealed class Edition : IEditionSession
     public bool IsManagedMcp(Uri endpoint) => ExactMcpScope(endpoint) is not null ||
         _configuration?.McpBackend is { Scopes.Count: > 0 } runtime && McpEntra.IsRuntimeEndpoint(runtime.BaseUrl, endpoint);
 
-    public Task<string> AcquireMcpBearerAsync(Uri endpoint, CancellationToken token)
+    public async Task<string> AcquireMcpBearerAsync(Uri endpoint, CancellationToken token) =>
+        (await ResolveMcpBearerAsync(endpoint, required: true, token))!;
+
+    public Task<string?> AcquireMcpDescriptorBearerAsync(Uri endpoint, bool required, CancellationToken token)
+    {
+        // First-party Gateway/Agent scopes are not endpoint-bound exchange tokens. For wire use,
+        // require an explicit bearer declaration rather than assuming a headerless endpoint is protected.
+        if (!required && ExactMcpScope(endpoint) is not null)
+            throw new ClientFailure("Use Client execution or configure explicit credentials for this MCP server.");
+        return ResolveMcpBearerAsync(endpoint, required, token);
+    }
+
+    private async Task<string?> ResolveMcpBearerAsync(Uri endpoint, bool required, CancellationToken token)
     {
         var account = _account ?? throw new ClientFailure("Sign in with Microsoft to connect to this MCP server.");
-        return ExactMcpScope(endpoint) is { } scope ? AcquireAsync(scope, token)
+        return ExactMcpScope(endpoint) is { } scope ? await AcquireAsync(scope, token)
             : _configuration is { McpBackend: { } runtime } config && McpEntra.IsRuntimeEndpoint(runtime.BaseUrl, endpoint)
-                ? McpEntra.ExchangeAsync(_http, runtime.BaseUrl, endpoint, config.ClientId, runtime.Scopes, AcquireAsync, token)
+                ? await McpEntra.ResolveBearerAsync(_http, runtime.BaseUrl, endpoint, config.ClientId, runtime.Scopes, AcquireAsync, !required, token)
                 : throw new ClientFailure("Microsoft authentication is not configured for this MCP URL.");
 
         async Task<string> AcquireAsync(string requestedScope, CancellationToken cancellationToken)

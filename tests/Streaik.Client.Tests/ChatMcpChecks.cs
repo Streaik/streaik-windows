@@ -98,9 +98,11 @@ internal static class ChatMcpChecks
 
         foreach (var protocol in Enum.GetValues<ChatProtocol>())
         {
+            using var notBrowserAccessible = new HttpClient(new Handler((_, _) => throw new InvalidOperationException("Hosted must not open a local MCP session")));
+            var descriptor = selected with { Discovery = null, Connection = new McpChatConnection(notBrowserAccessible, server) };
             var hosted = new ChatMcpTurn(ChatTarget.Gateway, protocol, new() { Execution = McpExecution.Hosted,
                 ToolSearch = new(true, true, "anthropic/search"), ResourceSearch = new(true, true),
-                Servers = new() { [Endpoint] = new(["preview"], true, "always", ["direct"], DeferLoading: true) } }, [selected]);
+                Servers = new() { [Endpoint] = new(["preview"], true, "always", ["direct"], DeferLoading: true) } }, [descriptor]);
             Check(hosted.Tools.Count == 0 && hosted.ResourceCatalog is null && hosted.HostedPreview.Length == 3 &&
                 hosted.SearchProviders.SequenceEqual(["anthropic"]) && !JsonSerializer.Serialize(hosted.HostedPreview).Contains("private-fixture"), "Hosted preview is safe and separate from Client definitions");
             var wire = (JsonObject)await hosted.AddHostedAsync(new JsonObject(), protocol, conversation.Id, token);
@@ -110,7 +112,8 @@ internal static class ChatMcpChecks
                 ChatProtocol.ApiChat => declaration["inputSchema"]!["mcp"]!, ChatProtocol.Messages => declaration["input_schema"]!["mcp"]!,
                 ChatProtocol.ChatCompletions => declaration["function"]!["parameters"]!["mcp"]!, _ => declaration
             };
-            Check(options["headers"]!["X-Fixture"]!.GetValue<string>() == "private-fixture" && options["execution"] is null &&
+            Check(options["server_url"]!.GetValue<string>() == Endpoint &&
+                options["headers"]!["X-Fixture"]!.GetValue<string>() == "private-fixture" && options["execution"] is null &&
                 options["allowed_tools"]!["tool_names"]![0]!.GetValue<string>() == "preview" && options["defer_loading"]!.GetValue<bool>(), "route-specific Hosted wire contract");
         }
 
@@ -307,10 +310,11 @@ internal static class ChatMcpChecks
         var hosted = new ChatMcpSettings { Execution = McpExecution.Hosted, ToolSearch = new(true, true), ResourceSearch = new(true, true) };
         Check(Available(hosted, selected) == (false, true), "hosted tool search requires explicit deferral");
         hosted = hosted with { Servers = new() { [Endpoint] = new(DeferLoading: true) } };
-        Check(Available(hosted, userOnly) == (true, false) && Available(hosted, templateOnly) == (true, true),
-            "hosted search independently checks deferral and assistant-visible resources");
-        Check(new ChatMcpTurn(target, protocol, hosted, [userOnly]).HostedPreview.Select(item => item.GetProperty("type").GetString())
-            .SequenceEqual(["mcp", "tool_search"]), "hosted resource search is omitted without assistant-visible resources");
+        var descriptor = selected with { Discovery = null };
+        Check(Available(hosted, descriptor) == (true, true) && Available(client, descriptor) == (false, false),
+            "hosted search uses descriptor options, while client search requires discovery");
+        Check(new ChatMcpTurn(target, protocol, hosted, [descriptor]).HostedPreview.Select(item => item.GetProperty("type").GetString())
+            .SequenceEqual(["mcp", "tool_search", "resource_search"]), "the gateway resolves searchable resources, not the client");
         var dismissed = hosted with { ToolSearch = hosted.ToolSearch with { Enabled = false } };
         var afterDismissal = new ChatMcpTurn(target, protocol, dismissed, [templateOnly]).HostedPreview;
         Check(afterDismissal.Select(item => item.GetProperty("type").GetString()).SequenceEqual(["mcp", "resource_search"]) &&
@@ -350,9 +354,9 @@ internal static class ChatMcpChecks
         Check(new ChatMcpTurn(target, protocol, standalone, []).HostedPreview.Any(item => item.GetProperty("type").GetString() == "tool_search"),
             "deferred hosted built-ins can be searched without connecting an MCP server");
 
-        var descriptor = selected with { Discovery = null };
-        Check(ChatMcpTurn.ConnectedServers(target, McpExecution.Provider, [descriptor]).Length == 1 && Available(hosted, descriptor) == (false, false),
-            "a provider descriptor can have a connection badge, but does not qualify for hosted search without discovery");
+        var provider = hosted with { Execution = McpExecution.Provider };
+        Check(ChatMcpTurn.ConnectedServers(target, McpExecution.Provider, [descriptor]).Length == 1 && Available(provider, descriptor) == (false, false),
+            "provider selection does not qualify for hosted search");
 
         var localTools = LocalPlugins.Enabled(["local-charts"]);
         var chart = localTools.Single();

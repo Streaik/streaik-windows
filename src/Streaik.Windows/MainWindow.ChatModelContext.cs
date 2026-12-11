@@ -64,15 +64,18 @@ public sealed partial class MainWindow
         if (execution != McpExecution.Client && !ChatMcpTurn.SupportsRemoteExecution(server)) throw new ClientFailure("Use Client execution for this server.");
         var profile = _edition.Profile;
         var key = (chat, server.Id);
+        var discover = execution == McpExecution.Client;
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, token);
-        if (!_mcpDiscovering.TryAdd(key, request)) return;
-        RefreshChatControls();
+        if (discover && !_mcpDiscovering.TryAdd(key, request)) return;
+        if (discover) RefreshChatControls();
         try
         {
             var managed = ManagedMcp(server) && profile is not null;
             var connection = new McpChatConnection(_mcpHttp, server, managed ? BearerAsync : null);
-            var discovery = execution == McpExecution.Provider ? null : await connection.DiscoverAsync(request.Token);
-            if (!current() || _closed || _edition.Profile != profile || _connecting || _conversation.Id != chat || ActiveChatRoute != route) return;
+            var discovery = discover ? await connection.DiscoverAsync(request.Token) : null;
+            request.Token.ThrowIfCancellationRequested();
+            if (!current() || _closed || _edition.Profile != profile || _connecting || _conversation.Id != chat || ActiveChatRoute != route ||
+                ChatMcpExecution(route) != execution) return;
             if (!_mcpSelections.TryGetValue(chat, out var selected)) _mcpSelections.Add(chat, selected = []);
             selected[server.Id] = new(server, discovery, connection, HeadersAsync);
 
@@ -86,17 +89,25 @@ public sealed partial class MainWindow
 
             async Task<IReadOnlyDictionary<string, string>> HeadersAsync(CancellationToken ct)
             {
-                if (_edition.Profile != profile || _closed || _connecting || !ChatMcpTurn.SupportsRemoteExecution(server) ||
-                    !_mcpSelections.TryGetValue(chat, out var active) || !active.TryGetValue(server.Id, out var entry) || !ReferenceEquals(entry.Connection, connection))
-                    throw new ClientFailure("The MCP connection changed. Select the server again.");
+                VerifySelection();
                 if (!managed) return McpCatalog.ResolveHeaders(server);
-                var proof = discovery ?? await connection.DiscoverAsync(ct);
-                return proof.Anonymous ? new Dictionary<string, string>() : new Dictionary<string, string> { ["authorization"] = "Bearer " + await BearerAsync(ct) };
+                var bearer = await McpEdition.AcquireMcpDescriptorBearerAsync(new Uri(server.Remote.Endpoint),
+                    server.Remote.RequiresEntra || server.Remote.Headers.Length != 0, ct);
+                VerifySelection();
+                return bearer is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["authorization"] = "Bearer " + bearer };
+
+                void VerifySelection()
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (_edition.Profile != profile || _closed || _connecting || !ChatMcpTurn.SupportsRemoteExecution(server) ||
+                        !_mcpSelections.TryGetValue(chat, out var active) || !active.TryGetValue(server.Id, out var entry) || !ReferenceEquals(entry.Connection, connection))
+                        throw new ClientFailure("The MCP connection changed. Select the server again.");
+                }
             }
         }
         finally
         {
-            _mcpDiscovering.Remove(key);
+            if (discover) _mcpDiscovering.Remove(key);
             if (!_closed)
             {
                 RefreshChatControls();
@@ -124,9 +135,13 @@ public sealed partial class MainWindow
         var execution = ChatMcpExecution(route);
         var entries = route?.Target is ChatTarget.Direct or ChatTarget.Gateway && _edition.Profile is not null
             ? SelectedChatMcp(chat).ToArray() : [];
-        if (execution != McpExecution.Provider && CanChangeConnection)
-            foreach (var entry in entries.Where(entry => entry.Discovery is null &&
-                (execution == McpExecution.Client || ChatMcpTurn.SupportsRemoteExecution(entry.Server))))
+        if (execution != McpExecution.Client)
+        {
+            foreach (var (key, request) in _mcpDiscovering.ToArray())
+                if (key.Chat == chat) request.Cancel();
+        }
+        else if (CanChangeConnection)
+            foreach (var entry in entries.Where(entry => entry.Discovery is null))
                 if (!_mcpDiscovering.ContainsKey((chat, entry.Server.Id))) _ = RestoreDiscoveryAsync(chat, entry);
         var connected = route is { } current ? ChatMcpTurn.ConnectedServers(current.Target, execution, entries)
             .ToDictionary(entry => entry.Server.Id) : [];
@@ -253,7 +268,7 @@ public sealed partial class MainWindow
         catch (OperationCanceledException) { }
         catch (ClientFailure error) { RemoveChatMcp(chat, entry.Server.Id); SetStatus(error.Message); }
 
-        bool Current() => !_closed && _conversation.Id == chat && CanChangeConnection && ChatMcpExecution(ActiveChatRoute) != McpExecution.Provider &&
+        bool Current() => !_closed && _conversation.Id == chat && CanChangeConnection && ChatMcpExecution(ActiveChatRoute) == McpExecution.Client &&
             SelectedChatMcp(chat).Any(item => ReferenceEquals(item, entry));
     }
 
