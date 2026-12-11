@@ -59,9 +59,11 @@ public static class ChatProviderSettings
         if (!Adapters.TryGetValue(provider, out var adapter))
             return target == ChatTarget.Direct && saved is { Count: > 0 }
                 ? new(provider, JsonSerializer.SerializeToElement(saved), null) : null;
-        if (!adapter.Routes.Contains(protocol)) return null;
         if (saved is null && !adapter.ApplyWhenUnset) return null;
         saved ??= new();
+        if (target == ChatTarget.Gateway && provider == "openai" && OpenAIManagedChat.Options(saved, modelId) is { } managed)
+            return new(provider, JsonSerializer.SerializeToElement(new JsonObject { [OpenAIManagedChat.OptionsField] = managed }), null);
+        if (!adapter.Routes.Contains(protocol)) return null;
         var options = adapter.Request(saved);
         return options.Count == 0 ? null : new(provider, JsonSerializer.SerializeToElement(options), adapter.Headers(saved, options));
     }

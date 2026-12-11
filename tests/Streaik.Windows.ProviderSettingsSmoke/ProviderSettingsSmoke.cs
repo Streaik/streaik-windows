@@ -29,8 +29,8 @@ public partial class App : Application
                 new(_ => Task.FromResult<IReadOnlyList<LocalSkill>>([]), null, null)));
             var cards = (StackPanel)form.View;
             string[] headers = ["Reasoning", "Context management", "Prompt caching", "Moderation", "Multi-agent", "Web search", "Image generation",
-                "File search", "Tool search", "Programmatic tool calling", "Code interpreter", "Shell", "Apply Patch", "Managed agent session",
-                "Managed environment session", "Other"];
+                "File search", "Tool search", "Programmatic tool calling", "Code interpreter", "Shell", "Apply Patch", "Agent",
+                "Environment", "Other"];
             Check(cards.Children.Select(card => card is SettingsExpander e ? e.Header : ((SettingsCard)card).Header).SequenceEqual(headers),
                 "Missing or reordered provider cards.");
 
@@ -72,13 +72,13 @@ public partial class App : Application
             Choose("tool_search", "Tool search execution", "client");
             Choose("code_interpreter", "Container network policy", "allowlist");
             Field<TextBox>("code_interpreter", "Allowed container domains").Text = "example.org";
-            Choose("agent", "Session response format", "json_schema");
-            var schema = Field<TextBox>("agent", "Session response JSON schema");
+            Choose("agent", "Response format", "json_schema");
+            var schema = Field<TextBox>("agent", "JSON schema");
             schema.Text = "{\"type\":\"object\"}";
             await Task.Delay(100); // WinUI raises TextChanged on its input/layout cycle.
             schema.Text = "[]";
-            Choose("environment", "Environment network access", "restricted");
-            Field<TextBox>("environment", "Environment blocked domains").Text = "blocked.example";
+            Choose("environment", "Network access", "restricted");
+            Field<TextBox>("environment", "Blocked domains").Text = "blocked.example";
             Choose("other", "Parallel tool calls", "false");
             await Task.Delay(100);
 

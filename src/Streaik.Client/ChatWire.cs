@@ -29,7 +29,8 @@ internal static class ChatWire
 
     // Native options are not a way to change the transport or opt into Gateway execution.
     private static readonly HashSet<string> DirectReservedFields = new(OwnedResponsesFields.Concat(OwnedMessagesFields)
-        .Concat(["gateway", "agent", "environment", "decisions", "hosted", "provider_settings", "providerOptions", "url", "base_url", "endpoint", "apiBaseUrl"]),
+        .Concat(["gateway", "agent", "environment", OpenAIManagedChat.OptionsField, OpenAIManagedChat.NativeOptionsField,
+            "decisions", "hosted", "provider_settings", "providerOptions", "url", "base_url", "endpoint", "apiBaseUrl"]),
         StringComparer.OrdinalIgnoreCase);
 
     public static object WithProviderSettings(object payload, ChatProtocol protocol, ChatProviderRequest provider, bool direct = false)
@@ -40,13 +41,15 @@ internal static class ChatWire
             chat.ProviderMetadata[provider.Provider] = provider.Options;
             return chat;
         }
-        if (!direct && protocol is not (ChatProtocol.Responses or ChatProtocol.Messages)) return payload;
+        if (!direct && protocol is not (ChatProtocol.Responses or ChatProtocol.Messages) && !OpenAIManagedChat.Configured(provider)) return payload;
 
         var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
         var messages = protocol == ChatProtocol.Messages;
         var owned = messages ? OwnedMessagesFields : OwnedResponsesFields;
         foreach (var property in provider.Options.EnumerateObject())
-            if (!owned.Contains(property.Name) && (!direct || !DirectReservedFields.Contains(property.Name)))
+            if (!direct && provider.Provider == "openai" && property.Name == OpenAIManagedChat.OptionsField)
+                body[OpenAIManagedChat.NativeOptionsField] = JsonNode.Parse(property.Value.GetRawText());
+            else if (!owned.Contains(property.Name) && (!direct || !DirectReservedFields.Contains(property.Name)))
                 body[property.Name] = JsonNode.Parse(property.Value.GetRawText());
         var toolsDisabled = messages && body["tool_choice"] is JsonObject choice && (string?)choice["type"] == "none"
             || direct && body["tool_choice"] is JsonValue value && value.TryGetValue<string>(out var toolChoice) && toolChoice == "none";

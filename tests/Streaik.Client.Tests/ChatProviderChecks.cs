@@ -6,6 +6,55 @@ using Streaik.Vercel.Models;
 
 internal static class ChatProviderChecks
 {
+    private static async Task CheckInlineAsync(JsonObject options)
+    {
+        var settings = new Dictionary<string, JsonObject> { ["openai"] = options };
+        var model = new CatalogItem("openai/test", "Fixture", null, [], "language");
+        foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.Responses, ChatProtocol.ChatCompletions, ChatProtocol.Messages })
+        {
+            const string activity = """{"type":"streaik_openai_agent_tool","id":"session","call_id":"session","name":"create_openai_agent_session","input":{},"output":{"session_reference":"test-reference"},"provider_executed":true}""";
+            var frames = protocol switch
+            {
+                ChatProtocol.ApiChat => """
+                    data: {"type":"tool-input-available","toolCallId":"session","toolName":"create_openai_agent_session","input":{},"providerExecuted":true,"dynamic":true}
+
+                    data: {"type":"tool-output-available","toolCallId":"session","output":{"session_reference":"test-reference"},"providerExecuted":true,"dynamic":true}
+                    """ + "\n\n",
+                ChatProtocol.Responses => $"data: {{\"type\":\"response.output_item.done\",\"item\":{activity}}}\n\n",
+                ChatProtocol.Messages => $"data: {{\"type\":\"content_block_start\",\"index\":1,\"content_block\":{activity}}}\n\n",
+                _ => $"data: {{\"choices\":[{{\"delta\":{{\"streaik_openai_agent_tools\":[{activity}]}}}}]}}\n\n"
+            };
+            var calls = 0;
+            using var http = new HttpClient(new Handler(async (request, token) =>
+            {
+                Require(!request.Headers.Contains("OpenAI-Beta"), "Inline agents used a Responses-only beta header.");
+                var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(token))!.AsObject();
+                var session = protocol == ChatProtocol.ApiChat ? body["providerMetadata"]?["openai"]?["managed_agents"] : body["streaik_openai_managed_agents"];
+                Require(session is not null && JsonNode.DeepEquals(session["agent"], options["agent"])
+                    && JsonNode.DeepEquals(session["environment"], options["environment"]), "The inline options did not reach the gateway.");
+                Require(body["agent"] is null && body["environment"] is null && body["multi_agent"] is null,
+                    "Agent options leaked into the ordinary protocol envelope.");
+                Require((string?)session!["session_reference"] == (calls == 0 ? null : "test-reference"), "The client did not replay the returned session reference.");
+                var response = Sse(protocol);
+                if (calls++ == 0)
+                {
+                    var end = await response.Content.ReadAsStringAsync(token);
+                    response.Content.Dispose();
+                    response.Content = new StringContent(frames + end, Encoding.UTF8, "text/event-stream");
+                }
+                return response;
+            }));
+            var api = new StreaikApi(http, new Uri("https://fixture.invalid/"), (_, _, _) => ValueTask.CompletedTask);
+            var conversation = new Conversation { Target = ChatTarget.Gateway, Messages = [PortableConversations.TextMessage(Role.user, "First")] };
+            var reply = new ReplyAccumulator(model, ChatTarget.Gateway, DateTimeOffset.UtcNow);
+            await foreach (var _ in api.StreamChatAsync(protocol, model, conversation, default, reply: reply, providerSettings: settings)) { }
+            conversation.Messages.Add(reply.Snapshot(true));
+            conversation.Messages.Add(PortableConversations.TextMessage(Role.user, "Next"));
+            await foreach (var _ in api.StreamChatAsync(protocol, model, conversation, default, providerSettings: settings)) { }
+            Require(calls == 2, "The inline run did not send two chat requests.");
+        }
+    }
+
     internal static async Task RunAsync(bool validateForms = false)
     {
         var directory = Directory.CreateTempSubdirectory("streaik-chat-providers-");
@@ -53,6 +102,10 @@ internal static class ChatProviderChecks
                 && (string?)loaded["openai"]["tools"]![6]!["environment"]!["skills"]![0]!["skill_id"] == "skill_fixture",
                 "Persistence changed native settings beyond transient data.");
 
+            var ordinary = (JsonObject)options.DeepClone();
+            ordinary.Remove("agent");
+            var ordinarySettings = new Dictionary<string, JsonObject> { ["openai"] = ordinary };
+            await CheckInlineAsync(options);
             foreach (var (target, protocol, model, supported) in new[]
             {
                 (ChatTarget.Gateway, ChatProtocol.ApiChat, "openai/test", true),
@@ -108,7 +161,7 @@ internal static class ChatProviderChecks
                 }));
                 var api = new StreaikApi(http, new Uri("https://fixture.invalid/"), (_, _, _) => ValueTask.CompletedTask);
                 await foreach (var _ in api.StreamChatAsync(protocol, new(model, "Fixture", null, [], "language"), conversation,
-                    default, toolChoice: ChatToolChoice.None, providerSettings: saved)) { }
+                    default, toolChoice: ChatToolChoice.None, providerSettings: ordinarySettings)) { }
             }
 
             Require(JsonNode.DeepEquals(untouched, options), "Persistence or request preparation mutated the draft.");

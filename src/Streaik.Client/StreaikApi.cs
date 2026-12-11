@@ -236,6 +236,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         var hostedSkills = skills is null ? null : await skills.PrepareHostedAsync(token);
         // Capture options before any request or tool runs. Hosted can change the answer provider once.
         var provider = ChatProviderSettings.Prepare(conversation.Target, protocol, model.Id, providerSettings);
+        var openAIManaged = OpenAIManagedChat.Configured(provider);
         var candidateOptions = hostedSelection?.Candidates.ToDictionary(candidate => candidate.Id,
             candidate => ChatProviderSettings.Prepare(conversation.Target, protocol, candidate.Id, providerSettings), StringComparer.Ordinal);
         var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).Concat(skills?.ClientTools ?? [])
@@ -246,14 +247,14 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         var supportsApiMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat;
         var supportsResponsesMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.Responses;
         var pluginBinding = supportsApiMcp && hostedPlugins is { Count: > 0 } ? AgentPluginArchives.Binding(hostedPlugins) : null;
-        await using var asyncTools = hostedSelection is null && inlineAgent is null && executeEditors && ClientAsyncToolRun.Eligible(modelContext, protocol, model.Id)
+        await using var asyncTools = hostedSelection is null && inlineAgent is null && !openAIManaged && executeEditors && ClientAsyncToolRun.Eligible(modelContext, protocol, model.Id)
             ? new ClientAsyncToolRun(protocol, model.Id, modelContext!, token) : null;
         if (asyncTools is not null)
         {
             if (enabled.Any(tool => tool.Name == asyncTools.WaitName)) throw new ClientFailure("The Wait name conflicts with a local tool.");
             enabled = [.. enabled, asyncTools.WaitTool()];
         }
-        if (enabled.Length > 0 || editor is not null || candidateOptions?.Values.Any(options => EditorTools.Native(protocol, options, executeEditors) is not null) == true
+        if (openAIManaged || enabled.Length > 0 || editor is not null || candidateOptions?.Values.Any(options => EditorTools.Native(protocol, options, executeEditors) is not null) == true
             || modelContext?.HasHosted == true || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null)
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
         var previous = reply is null ? [] : LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
@@ -432,7 +433,15 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput,
             replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText,
             deferredToolNames: modelContext?.DeferredNames(protocol, model.Id));
-        foreach (var provider in providers) payload = ChatWire.WithProviderSettings(payload, protocol, provider);
+        var openAIManaged = hosted is null && providers.Any(OpenAIManagedChat.Configured);
+        if (payload is ChatRequest chat && conversation.Target == ChatTarget.Gateway
+            && (openAIManaged || !model.Id.StartsWith("openai/agent/", StringComparison.Ordinal)))
+        {
+            foreach (var message in chat.Messages ?? []) message.Parts.RemoveAll(OpenAIManagedChat.IsSession);
+            chat.Messages?.RemoveAll(message => message.Parts.Count == 0 && message.Metadata is null);
+        }
+        foreach (var provider in providers) payload = ChatWire.WithProviderSettings(payload, protocol,
+            openAIManaged && OpenAIManagedChat.Configured(provider) ? OpenAIManagedChat.WithReference(provider, conversation, model.Id) : provider);
         if (ChatRoutes.SupportsReasoning(conversation.Target)) payload = ChatWire.WithReasoning(payload, protocol, reasoning);
         if (hosted is not null) payload = hosted.AddTo(payload, protocol);
         if (hostedSkills is not null) payload = ChatWire.WithHostedSkills(payload, protocol, hostedSkills);
@@ -481,6 +490,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (hosted?.ReportedWinner(protocol, item) is { } winner) onModelSelected(winner);
             native?.Apply(item);
             mcp?.Observe(item);
+            if (openAIManaged && reply is not null && protocol != ChatProtocol.ApiChat) OpenAIManagedChat.ObserveNative(reply, protocol, item);
             if (observeHosted)
                 reply?.ObserveHostedTool(item);
         }, onProgress, token)) yield return delta;
