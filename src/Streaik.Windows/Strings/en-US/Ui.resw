@@ -829,8 +829,12 @@
   </data>
   <data name="MySpeech" xml:space="preserve">
     <value>My speech</value>
-    <comment>Web: My speech</comment>
+    <comment>Windows library heading. Keep it short; do not mention files.</comment>
   </data>
+  <data name="StartVoiceSession" xml:space="preserve"><value>Start voice session</value></data>
+  <data name="StopVoiceSession" xml:space="preserve"><value>Stop voice session</value></data>
+  <data name="CancelVoiceConnection" xml:space="preserve"><value>Cancel voice connection</value></data>
+  <data name="DirectWebSocket" xml:space="preserve"><value>Direct WebSocket</value></data>
   <data name="MyVideos" xml:space="preserve">
     <value>My videos</value>
     <comment>Web: My videos</comment>

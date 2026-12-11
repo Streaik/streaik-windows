@@ -685,8 +685,12 @@
     <value>Mis imágenes</value>
   </data>
   <data name="MySpeech" xml:space="preserve">
-    <value>Mis archivos de voz</value>
+    <value>Mi voz</value>
   </data>
+  <data name="StartVoiceSession" xml:space="preserve"><value>Iniciar sesión de voz</value></data>
+  <data name="StopVoiceSession" xml:space="preserve"><value>Detener sesión de voz</value></data>
+  <data name="CancelVoiceConnection" xml:space="preserve"><value>Cancelar la conexión de voz</value></data>
+  <data name="DirectWebSocket" xml:space="preserve"><value>WebSocket directo</value></data>
   <data name="MyVideos" xml:space="preserve">
     <value>Mis vídeos</value>
   </data>

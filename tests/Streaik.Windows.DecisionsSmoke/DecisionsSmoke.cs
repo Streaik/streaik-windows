@@ -41,9 +41,11 @@ public partial class App : Application
             var chatSettingsOnly = Environment.GetCommandLineArgs().Contains("--chat-settings-only", StringComparer.Ordinal);
             var dictationOnly = Environment.GetCommandLineArgs().Contains("--dictation-only", StringComparer.Ordinal);
             var clipboardOnly = Environment.GetCommandLineArgs().Contains("--clipboard-only", StringComparer.Ordinal);
-            await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
+            var speechOnly = Environment.GetCommandLineArgs().Contains("--speech-only", StringComparer.Ordinal);
+            if (speechOnly) await window.RunSpeechSmokeAsync();
+            else await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
-            File.WriteAllText(result, clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
+            File.WriteAllText(result, speechOnly ? "Windows Speech UI and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
                 ? "Windows agent dialogs passed."
                 : "Agent dialogs, model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
             Environment.Exit(0);
@@ -70,6 +72,8 @@ internal sealed class Edition : IEditionSession
     internal readonly List<string> ImageCalls = [];
     internal readonly List<string> VideoCalls = [];
     internal readonly List<string> TranscriptionCalls = [];
+    internal readonly TaskCompletionSource SpeechRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal readonly TaskCompletionSource VoiceRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal TaskCompletionSource FinishVideo { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal readonly List<JsonElement> ApprovalRequests = [];
     internal string? LastReplyEffort { get; private set; }
@@ -164,6 +168,11 @@ internal sealed class Edition : IEditionSession
             }
             using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
             var body = document.RootElement;
+            if (path == "/gateway/api/speech" || path == "/gateway/api/realtime/token/" + RealtimeChatModels.Robotics)
+            {
+                (path.EndsWith("/speech", StringComparison.Ordinal) ? fixture.SpeechRequested : fixture.VoiceRequested).TrySetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            }
             if (path is "/gateway/api/transcriptions" or "/gateway/api/transcriptions/stream")
             {
                 if (!body.GetProperty("model").ValueEquals(RecordedDictation) || !body.GetProperty("audio").GetBytesFromBase64().AsSpan(0, 4).SequenceEqual("RIFF"u8))

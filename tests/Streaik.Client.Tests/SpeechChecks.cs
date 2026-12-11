@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Streaik.Client;
 
 internal static class SpeechChecks
@@ -106,7 +107,18 @@ internal static class SpeechChecks
             local.SaveSpeechSettings("a", native);
             var stored = local.ReadSpeechSettings("a");
             Check(stored.Route == SpeechRoute.AudioSpeech && stored.Native.StreamFormat == "sse" && stored.Vercel.Language == "nl"
-                && local.ReadSpeechSettings("b").Route == SpeechRoute.ApiSpeech, "profile settings, independent forms and default route");
+                && local.ReadSpeechSettings("b").Route == SpeechRoute.Automatic, "profile settings, independent forms and default route");
+            var path = Directory.GetFiles(folder, "*.json", SearchOption.AllDirectories).Single();
+            var legacy = JsonNode.Parse(await File.ReadAllTextAsync(path, token))!.AsObject();
+            legacy.Remove("routePreferenceVersion");
+            await File.WriteAllTextAsync(path, legacy.ToJsonString(), token);
+            Check(local.ReadSpeechSettings("a").Route == SpeechRoute.AudioSpeech, "legacy nondefault route survives migration");
+            legacy["route"] = "ApiSpeech";
+            await File.WriteAllTextAsync(path, legacy.ToJsonString(), token);
+            var migrated = local.ReadSpeechSettings("a");
+            Check(migrated.Route == SpeechRoute.Automatic && migrated.Native.StreamFormat == "sse", "legacy batch becomes automatic without discarding settings");
+            local.SaveSpeechSettings("a", migrated with { Route = SpeechRoute.ApiSpeech });
+            Check(local.ReadSpeechSettings("a").Route == SpeechRoute.ApiSpeech, "new explicit batch override survives reload");
             var library = local.SpeechLibrary("a");
             var clip = SpeechClip.Create(" Hello \n world ", Model.Id, pcm);
             await library.SaveAsync(clip, pcm.Bytes, token);

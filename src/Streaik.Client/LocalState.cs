@@ -88,8 +88,15 @@ public sealed class LocalState(string editionDirectory)
     }
     public void SaveImagePreferences(string profile, ImagePreferences preferences) => Write(ImagePreferencesPath(profile), preferences);
     private string ImagePreferencesPath(string profile) => Path.Combine(editionDirectory, "images", Key(profile) + ".json");
-    public SpeechSettings ReadSpeechSettings(string profile) => (Read<SpeechSettings>(SpeechSettingsPath(profile)) ?? new()).Normalized();
-    public void SaveSpeechSettings(string profile, SpeechSettings settings) => Write(SpeechSettingsPath(profile), settings.Normalized());
+    public SpeechSettings ReadSpeechSettings(string profile)
+    {
+        var settings = (Read<SpeechSettings>(SpeechSettingsPath(profile)) ?? new()).Normalized();
+        // The old batch default was written even when the user hadn't picked a route.
+        return settings is { RoutePreferenceVersion: 0, Route: SpeechRoute.ApiSpeech }
+            ? settings with { Route = SpeechRoute.Automatic } : settings;
+    }
+    public void SaveSpeechSettings(string profile, SpeechSettings settings) =>
+        Write(SpeechSettingsPath(profile), settings.Normalized() with { RoutePreferenceVersion = 1 });
     private string SpeechSettingsPath(string profile) => Path.Combine(editionDirectory, "speech-settings", Key(profile) + ".json");
     public SpeechLibrary SpeechLibrary(string profile) => new(Path.Combine(editionDirectory, "speech", Key(profile)));
     public TranscriptionSettings ReadTranscriptionSettings(string profile) => (Read<TranscriptionSettings>(TranscriptionSettingsPath(profile)) ?? new()).Normalized();

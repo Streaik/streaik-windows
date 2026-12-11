@@ -1,0 +1,161 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.WebSockets;
+using System.Text.Json;
+using Streaik.Client;
+using Socket = RealtimeTranscriptionChecks.ScriptedSocket;
+
+internal static class RealtimeSpeechChecks
+{
+    private static readonly CatalogItem Deepgram = new("deepgram/aura-2-asteria-en", "Deepgram", null, ["deepgram"], "speech") { Tags = ["realtime"] };
+    private static readonly CatalogItem Cartesia = new("cartesia/tts/sonic-3.6/voice_1", "Cartesia", null, ["cartesia"], "speech") { Tags = ["realtime"] };
+    private const string DeepgramUrl = "wss://api.deepgram.com/v1/speak?model=aura-2-asteria-en";
+    private const string CartesiaUrl = "wss://api.cartesia.ai/tts/websocket?cartesia_version=2026-08-14";
+
+    public static async Task RunAsync(CancellationToken token)
+    {
+        Check(new[] { Deepgram, Cartesia }.All(model => SpeechRoute.Automatic.Resolve(model) == SpeechRoute.WebSocket), "supported tagged speech is realtime by default");
+        Check(SpeechRoute.Automatic.Resolve(Deepgram with { Tags = [] }) == SpeechRoute.ApiSpeech
+            && SpeechRoute.Automatic.Resolve(Deepgram with { Id = "deepgram/aura-2-thalia-en" }) == SpeechRoute.ApiSpeech
+            && SpeechRoute.Automatic.Resolve(Cartesia with { Id = "cartesia/tts/sonic-3.5/voice_1" }) == SpeechRoute.ApiSpeech
+            && SpeechRoute.Automatic.Resolve(Cartesia with { Type = "audio" }) == SpeechRoute.ApiSpeech, "tag, type and provider model must match");
+        Check(new[] { SpeechRoute.ApiSpeech, SpeechRoute.ApiStream, SpeechRoute.AudioSpeech }.All(route => route.Resolve(Deepgram) == route), "explicit HTTP overrides win");
+
+        var text = new string('a', 999) + "🎧 This is spoken.";
+        var deepgram = new RealtimeSpeechRequest(Deepgram, text, new SpeechSettings
+        {
+            Vercel = new(Speed: .9), Providers = new() { ["deepgram"] = new() { ["sample_rate"] = 16000, ["mip_opt_out"] = false } }
+        }.Normalized());
+        var cartesia = new RealtimeSpeechRequest(Cartesia, "Hallo", new SpeechSettings { Vercel = new(Language: "nl", Speed: 1.1) }.Normalized());
+        await LeaseAsync(deepgram, cartesia, token);
+
+        using (var socket = new Socket())
+        {
+            var sent = new List<JsonElement>();
+            socket.OnSend = input => sent.Add(input.Clone());
+            socket.Push(new byte[] { 1, 2 }, WebSocketMessageType.Binary, head: 1);
+            socket.Push(new byte[] { 3, 4 }, WebSocketMessageType.Binary);
+            socket.Push("""{"type":"Flushed"}""", fragment: true);
+            var preview = new List<SpeechChunk>();
+            var audio = await deepgram.RunAsync(socket, preview.Add, token);
+            Check(sent.Count == 3 && sent[0].GetProperty("type").ValueEquals("Speak") && sent[1].GetProperty("text").GetString()!.StartsWith("🎧")
+                && sent[0].GetProperty("text").GetString() + sent[1].GetProperty("text").GetString() == text && sent[2].GetProperty("type").ValueEquals("Flush"), "Deepgram Speak/Flush preserves text and surrogate pairs");
+            Check(preview.Count == 2 && preview.All(chunk => chunk is { MediaType: "audio/pcm", PcmRate: 16000 }), "binary PCM feeds the shared preview");
+            CheckWav(audio, 16000, [1, 2, 3, 4]);
+        }
+
+        using (var socket = new Socket())
+        {
+            var sent = new List<JsonElement>();
+            socket.OnSend = input =>
+            {
+                sent.Add(input.Clone());
+                if (input.GetProperty("continue").GetBoolean()) return;
+                var context = input.GetProperty("context_id").GetString();
+                socket.Push("""{"type":"done","context_id":"unrelated"}""");
+                socket.Push($$"""{"type":"chunk","context_id":"{{context}}","data":"BQY=","done":true}""", fragment: true);
+            };
+            var preview = new List<SpeechChunk>();
+            var audio = await cartesia.RunAsync(socket, preview.Add, token);
+            Check(sent.Count == 2 && sent[0].GetProperty("model_id").ValueEquals("sonic-3.6") && sent[0].GetProperty("language").ValueEquals("nl")
+                && sent[0].GetProperty("voice").GetProperty("id").ValueEquals("voice_1") && sent[0].GetProperty("transcript").ValueEquals("Hallo")
+                && sent[0].GetProperty("output_format").GetProperty("encoding").ValueEquals("pcm_s16le")
+                && sent[1].GetProperty("transcript").ValueEquals("") && !sent[1].GetProperty("continue").GetBoolean(), "Cartesia sends its native context and terminates input");
+            Check(preview.Single().PcmRate == 24000, "Cartesia previews only matching context");
+            CheckWav(audio, 24000, [5, 6]);
+        }
+
+        using (var socket = new Socket())
+        {
+            socket.Push(new byte[] { 1, 2 }, WebSocketMessageType.Binary);
+            socket.CloseFromServer();
+            await Fails(() => deepgram.RunAsync(socket, null, token), "closed before completion");
+        }
+        using (var socket = new Socket())
+        {
+            socket.Push(new byte[] { 1 }, WebSocketMessageType.Binary);
+            socket.Push("""{"type":"Flushed"}""");
+            await Fails(() => deepgram.RunAsync(socket, null, token), "incomplete");
+        }
+        using (var socket = new Socket())
+        {
+            socket.Push("""{"type":"Error"}""");
+            await Fails(() => deepgram.RunAsync(socket, null, token), "reported");
+        }
+        using (var socket = new Socket())
+        using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token))
+        {
+            socket.Push(new byte[] { 1, 2 }, WebSocketMessageType.Binary);
+            socket.Push("""{"type":"Flushed"}""");
+            try
+            {
+                await deepgram.RunAsync(socket, _ => cancellation.Cancel(), cancellation.Token);
+                throw new InvalidOperationException("Realtime speech: a canceled socket returned a clip.");
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        }
+    }
+
+    private static async Task LeaseAsync(RealtimeSpeechRequest deepgram, RealtimeSpeechRequest cartesia, CancellationToken token)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var expires = now.ToUnixTimeSeconds() + 60;
+        int requests = 0;
+        using var http = new HttpClient(new Handler(async (request, ct) =>
+        {
+            requests++;
+            var provider = requests == 1 ? "deepgram" : "cartesia";
+            var path = requests == 1 ? deepgram.Path : cartesia.Path;
+            Check(request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/gateway/" + path
+                && request.Headers.CacheControl?.NoStore == true && request.Headers.Contains("X-Test-" + provider)
+                && await request.Content!.ReadAsStringAsync(ct) == "{}", "lease uses model-specific gateway path, authorization and empty body");
+            return new(HttpStatusCode.OK) { Content = new StringContent(Lease(requests == 1 ? DeepgramUrl : CartesiaUrl, "temporary", expires).GetRawText()) };
+        }));
+        var api = new StreaikApi(http, new("https://gateway.example.test/gateway/"), (request, access, _) =>
+        {
+            Check(access.Operation == ApiOperation.Speech && access.Provider == (access.Item == Deepgram ? "deepgram" : "cartesia"), "speech lease authorization context");
+            request.Headers.Add("X-Test-" + access.Provider, "fixture");
+            return ValueTask.CompletedTask;
+        });
+        var deepgramTarget = await api.RequestRealtimeSpeechTargetAsync(Deepgram, deepgram, token);
+        var cartesiaTarget = await api.RequestRealtimeSpeechTargetAsync(Cartesia, cartesia, token);
+        Check(deepgramTarget.Uri.AbsoluteUri == DeepgramUrl + "&encoding=linear16&sample_rate=16000&speed=0.9&mip_opt_out=false"
+            && deepgramTarget.Subprotocols.SequenceEqual(["bearer", "temporary"]), "Deepgram native parameters and bearer subprotocol");
+        Check(cartesiaTarget.Uri.AbsoluteUri == CartesiaUrl + "&access_token=temporary" && cartesiaTarget.Subprotocols.Length == 0, "Cartesia query lease");
+
+        foreach (var lease in new[] { Lease("wss://other.invalid/", "temporary", expires), Lease(DeepgramUrl + "&override=true", "temporary", expires),
+            Lease(DeepgramUrl, "two protocols", expires), Lease(DeepgramUrl, "a,b", expires), Lease(DeepgramUrl, "temporary", expires - 120) })
+            await Fails(() => Task.FromResult(deepgram.ReadTarget(lease, now)), "invalid or expired");
+
+        using var expired = new HttpClient(new Handler((request, _) =>
+        {
+            Check(request.RequestUri!.AbsolutePath.EndsWith(deepgram.Path, StringComparison.Ordinal), "automatic calls the lease endpoint, not HTTP speech");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Lease(DeepgramUrl, "temporary", expires - 120).GetRawText()) });
+        }));
+        var automatic = new StreaikApi(expired, new("https://gateway.example.test/"), (_, _, _) => ValueTask.CompletedTask);
+        await Fails(() => automatic.GenerateSpeechAsync(Deepgram, "Hello", new(), token), "invalid or expired");
+        using var timedOut = new HttpClient(new Handler((_, _) => Task.FromCanceled<HttpResponseMessage>(new CancellationToken(true))));
+        var timeoutApi = new StreaikApi(timedOut, new("https://gateway.example.test/"), (_, _, _) => ValueTask.CompletedTask);
+        await Fails(() => timeoutApi.GenerateSpeechAsync(Deepgram, "Hello", new(), token), "timed out");
+        await Fails(() => automatic.GenerateSpeechAsync(Deepgram, "Hello", new() { Vercel = new(OutputFormat: "mp3") }, token), "output format");
+    }
+
+    private static JsonElement Lease(string url, string token, long expiresAt) => JsonSerializer.SerializeToElement(new { url, token, expiresAt });
+
+    private static void CheckWav(SpeechAudio audio, int rate, byte[] pcm) =>
+        Check(audio is { MediaType: "audio/wav", Format: "wav" } && audio.Bytes.AsSpan().StartsWith("RIFF"u8)
+            && BinaryPrimitives.ReadInt32LittleEndian(audio.Bytes.AsSpan(24)) == rate && audio.Bytes[44..].SequenceEqual(pcm), "complete PCM is saved as WAV");
+
+    private static void Check(bool success, string message)
+    { if (!success) throw new InvalidOperationException("Realtime speech: " + message); }
+
+    private static async Task Fails(Func<Task> action, string message)
+    {
+        try { await action(); }
+        catch (ClientFailure error) when (error.Message.Contains(message, StringComparison.OrdinalIgnoreCase)) { return; }
+        throw new InvalidOperationException("Realtime speech: expected failure: " + message);
+    }
+
+    private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request, cancellationToken); }
+}

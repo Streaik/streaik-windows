@@ -246,6 +246,7 @@ ModelPickerChecks.Run();
 await ImageChecks.RunAsync(token);
 await VideoChecks.RunAsync(token);
 await SpeechChecks.RunAsync(token);
+await RealtimeSpeechChecks.RunAsync(token);
 await TranscriptionChecks.RunAsync(token);
 await TranscriptionSplitChecks.RunAsync(token);
 await RealtimeTranscriptionChecks.RunAsync(token);

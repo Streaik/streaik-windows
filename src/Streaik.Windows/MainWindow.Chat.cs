@@ -158,6 +158,7 @@ public sealed partial class MainWindow
         BuildRealtimeControls(right);
         _send = IconButton(L.Text("SendMessage"), Icon.Send, async (_, _) => await InvokeComposerActionAsync());
         _send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        BuildVoiceStartupIndicator();
         right.Children.Add(_send);
         _stop = IconButton(L.Ref("StopReply"), Icon.Stop, (_, _) => _turn?.Cancel());
         right.Children.Add(_stop);

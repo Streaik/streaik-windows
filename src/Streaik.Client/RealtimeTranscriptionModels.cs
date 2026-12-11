@@ -113,7 +113,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         throw InvalidCredential();
     }
 
-    private static bool IsProtocolToken(string token) => token.Length is > 0 and <= 4096
+    internal static bool IsProtocolToken(string token) => token.Length is > 0 and <= 4096
         && token.All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c));
 
     private static ClientFailure InvalidCredential() => new("The gateway did not return a valid microphone session credential.");

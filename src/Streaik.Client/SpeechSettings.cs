@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Streaik.Client;
 
 [JsonConverter(typeof(JsonStringEnumConverter<SpeechRoute>))]
-public enum SpeechRoute { ApiSpeech, ApiStream, AudioSpeech }
+public enum SpeechRoute { ApiSpeech, ApiStream, AudioSpeech, Automatic, WebSocket }
 
 public sealed record SpeechOptions(string? Voice = null, string? Instructions = null, double? Speed = null,
     string? OutputFormat = null, string? Language = null, string? StreamFormat = null)
@@ -29,7 +29,9 @@ public sealed record SpeechSettings
         ["elevenlabs"] = [new("stability", "Stability", 0, 1), new("similarity_boost", "Similarity boost", 0, 1), new("style", "Style", 0, 1), new("use_speaker_boost", "Speaker boost")]
     };
 
-    public SpeechRoute Route { get; init; }
+    public SpeechRoute Route { get; init; } = SpeechRoute.Automatic;
+    [JsonInclude]
+    internal int RoutePreferenceVersion { get; init; }
     public SpeechOptions Vercel { get; init; } = new();
     public SpeechOptions Native { get; init; } = new();
     public Dictionary<string, JsonObject> Providers { get; init; } = new(StringComparer.Ordinal);
@@ -53,7 +55,7 @@ public sealed record SpeechSettings
         }
         var speakers = (GoogleSpeakers ?? []).Take(2).Where(row => row?.Speaker is { } speaker && !string.IsNullOrWhiteSpace(speaker)
             && GoogleSpeechTranscript.Voices.Contains(row.Voice)).Select(row => row with { Speaker = row.Speaker.Trim()[..Math.Min(row.Speaker.Trim().Length, 128)] }).ToArray();
-        return this with { Route = Enum.IsDefined(Route) ? Route : SpeechRoute.ApiSpeech,
+        return this with { Route = Enum.IsDefined(Route) ? Route : SpeechRoute.Automatic,
             Vercel = (Vercel ?? new()).Normalize(false), Native = (Native ?? new()).Normalize(true), Providers = providers, GoogleSpeakers = speakers };
 
         static bool TryNumber(JsonValue value, out double number)
@@ -90,6 +92,9 @@ public static class SpeechRoutes
 {
     public const int MaxAudioBytes = 25 * 1024 * 1024;
     public const int MaxTextBytes = 10 * 1024 * 1024;
+    public static SpeechRoute Resolve(this SpeechRoute route, CatalogItem model) => route == SpeechRoute.Automatic
+        ? model.SupportsRealtimeSpeech() ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech : route;
+
     public static string Path(this SpeechRoute route) => route switch
     {
         SpeechRoute.ApiSpeech => "api/speech", SpeechRoute.ApiStream => "api/speech/stream",

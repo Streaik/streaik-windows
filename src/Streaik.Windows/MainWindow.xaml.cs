@@ -310,18 +310,18 @@ public sealed partial class MainWindow : Window
         void AddMediaRoutes(MenuFlyoutSubItem parent, InferenceRoute source)
         {
             if (_page == "speech")
-                foreach (var route in Enum.GetValues<SpeechRoute>())
-                    AddMediaRoute(route.Path(), "Speech route", route == _speechSettings.Route, () => SelectSpeechRoute(route));
+                foreach (var route in new[] { SpeechRoute.Automatic, SpeechRoute.ApiSpeech, SpeechRoute.ApiStream, SpeechRoute.AudioSpeech, SpeechRoute.WebSocket })
+                    AddMediaRoute(SpeechRouteLabel(route), "Speech route", route == _speechSettings.Route, () => SelectSpeechRoute(route));
             else if (_page == "transcriptions")
                 foreach (var route in Enum.GetValues<TranscriptionRoute>())
-                    AddMediaRoute(route.Path(), "Transcription route", route == _transcriptionSettings.Route, () => SelectTranscriptionRoute(route));
+                    AddMediaRoute("/" + route.Path(), "Transcription route", route == _transcriptionSettings.Route, () => SelectTranscriptionRoute(route));
             else
                 foreach (var route in Enum.GetValues<ImageRoute>())
-                    AddMediaRoute(route.Path(), "Image route", route == _imagePreferences.Route, () => SelectImageRoute(route));
+                    AddMediaRoute("/" + route.Path(), "Image route", route == _imagePreferences.Route, () => SelectImageRoute(route));
 
-            void AddMediaRoute(string path, string group, bool selected, Action select)
+            void AddMediaRoute(string label, string group, bool selected, Action select)
             {
-                var item = new RadioMenuFlyoutItem { Text = "/" + path, GroupName = group,
+                var item = new RadioMenuFlyoutItem { Text = label, GroupName = group,
                     IsChecked = source == _edition.SelectedRoute(ChatTarget.Gateway) && selected,
                     IsEnabled = _edition.RouteApi(source) is not null };
                 item.Click += async (_, _) =>

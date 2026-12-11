@@ -14,7 +14,8 @@ public sealed partial class MainWindow
         var version = _speechPageVersion;
         var route = _speechSettings.Route;
         var native = route == SpeechRoute.AudioSpeech;
-        var providers = SpeechChoices().Select(model => ChatDecisions.QualifiedProvider(model.Id)).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        var choices = SpeechChoices();
+        var providers = choices.Select(model => ChatDecisions.QualifiedProvider(model.Id)).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
         var draft = _speechSettings.Normalized();
         var inputs = new List<Func<string?>>();
         var body = new Grid { RowSpacing = 8 };
@@ -144,7 +145,7 @@ public sealed partial class MainWindow
             var options = compatible ? draft.Native : draft.Vercel;
             void Set(Func<SpeechOptions, SpeechOptions> change) => draft = compatible
                 ? draft with { Native = change(draft.Native) } : draft with { Vercel = change(draft.Vercel) };
-            if (general) panel.Children.Add(Caption($"{(compatible ? "OpenAI-compatible" : "Vercel")} · /{route.Path()}"));
+            if (general) panel.Children.Add(Caption(SpeechRouteLabel(SharedSpeechRoute(route, choices))));
             AddNumber(panel, "Speed", options.Speed, compatible ? .25 : .5, compatible ? 4 : 2, n => Set(value => value with { Speed = n }), placeholder: "1");
             if (compatible)
             {

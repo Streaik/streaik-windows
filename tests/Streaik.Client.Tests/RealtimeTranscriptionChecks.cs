@@ -316,10 +316,11 @@ internal static class RealtimeTranscriptionChecks
         public override string? CloseStatusDescription => null;
         public override string? SubProtocol => null;
         public override WebSocketState State => WebSocketState.Open;
-        public void Push(string value, WebSocketMessageType type = WebSocketMessageType.Text, bool fragment = false)
+        public void Push(string value, WebSocketMessageType type = WebSocketMessageType.Text, bool fragment = false) =>
+            Push(Encoding.UTF8.GetBytes(value), type, fragment ? 5 : 0);
+
+        public void Push(ReadOnlyMemory<byte> data, WebSocketMessageType type, int head = 0)
         {
-            var data = Encoding.UTF8.GetBytes(value).AsMemory();
-            var head = fragment ? 5 : 0;
             if (head > 0) incoming.Writer.TryWrite((data[..head], type, false));
             incoming.Writer.TryWrite((data[head..], type, true));
         }

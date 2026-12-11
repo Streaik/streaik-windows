@@ -1,0 +1,184 @@
+using System.Globalization;
+using System.Net.WebSockets;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using static Streaik.Client.RealtimeTranscriptionRequest;
+
+namespace Streaik.Client;
+
+public static class RealtimeSpeechModels
+{
+    private static readonly Regex CartesiaModel = new(@"^cartesia/tts/sonic-3\.6/[A-Za-z0-9_-]+\z", RegexOptions.CultureInvariant);
+
+    public static bool SupportsRealtimeSpeech(this CatalogItem model) => Provider(model) is not null;
+
+    internal static string? Provider(CatalogItem model) => model.Type == "speech" && model.Tags.Contains("realtime") ? model.Id switch
+    {
+        "deepgram/aura-2-asteria-en" => "deepgram",
+        var id when CartesiaModel.IsMatch(id) => "cartesia",
+        _ => null
+    } : null;
+}
+
+internal sealed class RealtimeSpeechRequest
+{
+    private const int FrameLimit = 2 * 1024 * 1024;
+    private const string DeepgramSocket = "wss://api.deepgram.com/v1/speak?model=aura-2-asteria-en";
+    private const string CartesiaSocket = "wss://api.cartesia.ai/tts/websocket?cartesia_version=2026-08-14";
+    private readonly string _text;
+    private readonly SpeechOptions _options;
+    private readonly bool? _optOut;
+    private readonly string _voice;
+    private readonly string _context = Guid.NewGuid().ToString();
+    private readonly int _rate = 24000;
+
+    internal string Provider { get; }
+    internal string Path { get; }
+
+    internal RealtimeSpeechRequest(CatalogItem model, string text, SpeechSettings settings)
+    {
+        Provider = RealtimeSpeechModels.Provider(model)
+            ?? throw new ClientFailure("This model does not support Direct WebSocket speech. Choose a Gateway route or a compatible model.");
+        if (GoogleSpeechTranscript.Parse(text) is not null)
+            throw new ClientFailure("Choose a Google speech model and a Gateway route for this transcript.");
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 100_000)
+            throw new ClientFailure("Enter between 1 and 100,000 characters for WebSocket speech.");
+        _text = text;
+        Path = "api/realtime/token/" + string.Join('/', model.Id.Split('/').Select(Uri.EscapeDataString));
+        _options = settings.ForProvider(Provider);
+        if (_options.OutputFormat is not (null or "wav")) throw Unsupported("The selected output format");
+        if (_options.Instructions is not null) throw Unsupported("Instructions");
+
+        var providerOptions = settings.Providers.GetValueOrDefault(Provider);
+        if (Provider == "deepgram")
+        {
+            _voice = model.Id["deepgram/".Length..];
+            if (_options.Language is not null) throw Unsupported("Language");
+            if (_options.Speed is < .7 or > 1.5) throw Unsupported("The selected speed");
+            if (providerOptions?["sample_rate"] is JsonValue rate)
+            {
+                if (!rate.TryGetValue<double>(out var value) || value is not (8000 or 16000 or 24000 or 32000 or 48000))
+                    throw Unsupported("The selected sample rate");
+                _rate = (int)value;
+            }
+            if (providerOptions?["bit_rate"] is not null) throw Unsupported("Bit rate");
+            if (providerOptions?["mip_opt_out"] is JsonValue optOut && optOut.TryGetValue<bool>(out var flag)) _optOut = flag;
+        }
+        else
+        {
+            _voice = model.Id[(model.Id.LastIndexOf('/') + 1)..];
+            if (_options.Speed is < .6 or > 1.5) throw Unsupported("The selected speed");
+        }
+        if (_options.Voice is { } voice && voice != _voice) throw Unsupported("The selected voice");
+    }
+
+    internal RealtimeSocketTarget ReadTarget(JsonElement lease, DateTimeOffset now)
+    {
+        var url = ReadString(lease, "url");
+        var token = ReadString(lease, "token");
+        if (Field(lease, "expiresAt") is not { ValueKind: JsonValueKind.Number } expiry || !expiry.TryGetInt64(out var seconds)
+            || seconds <= now.ToUnixTimeSeconds() || token is not { Length: > 0 and <= 4096 }
+            || token.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))) throw InvalidCredential();
+
+        if (Provider == "deepgram" && url == DeepgramSocket && IsProtocolToken(token))
+        {
+            var target = DeepgramSocket + $"&encoding=linear16&sample_rate={_rate}";
+            if (_options.Speed is { } speed) target += "&speed=" + speed.ToString(CultureInfo.InvariantCulture);
+            if (_optOut is { } optOut) target += optOut ? "&mip_opt_out=true" : "&mip_opt_out=false";
+            return new(new(target), ["bearer", token]);
+        }
+        if (Provider == "cartesia" && url == CartesiaSocket)
+            return new(new(CartesiaSocket + "&access_token=" + Uri.EscapeDataString(token)), []);
+        throw InvalidCredential();
+    }
+
+    internal IEnumerable<JsonObject> Input()
+    {
+        for (var start = 0; start < _text.Length;)
+        {
+            var end = Math.Min(start + 1000, _text.Length);
+            if (end < _text.Length && char.IsHighSurrogate(_text[end - 1]) && char.IsLowSurrogate(_text[end])) end--;
+            var part = _text[start..end];
+            yield return Provider == "deepgram" ? new() { ["type"] = "Speak", ["text"] = part } : CartesiaInput(part, true);
+            start = end;
+        }
+        yield return Provider == "deepgram" ? new() { ["type"] = "Flush" } : CartesiaInput("", false);
+    }
+
+    private JsonObject CartesiaInput(string transcript, bool more)
+    {
+        var body = new JsonObject
+        {
+            ["model_id"] = "sonic-3.6", ["voice"] = new JsonObject { ["id"] = _voice }, ["context_id"] = _context,
+            ["output_format"] = new JsonObject { ["container"] = "raw", ["encoding"] = "pcm_s16le", ["sample_rate"] = _rate },
+            ["max_buffer_delay_ms"] = 200, ["transcript"] = transcript, ["continue"] = more
+        };
+        if (_options.Language is { } language) body["language"] = language;
+        if (_options.Speed is { } speed) body["generation_config"] = new JsonObject { ["speed"] = speed };
+        return body;
+    }
+
+    internal async Task<SpeechAudio> RunAsync(WebSocket socket, Action<SpeechChunk>? preview, CancellationToken token)
+    {
+        foreach (var input in Input())
+            await socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token).ConfigureAwait(false);
+
+        using var pcm = new MemoryStream();
+        using var frame = new MemoryStream();
+        var buffer = new byte[16384];
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var packet = await socket.ReceiveAsync(buffer.AsMemory(), token).ConfigureAwait(false);
+            if (packet.MessageType == WebSocketMessageType.Close) throw new ClientFailure("The speech WebSocket closed before completion.");
+            if (frame.Length + packet.Count > FrameLimit) throw InvalidAudio();
+            frame.Write(buffer, 0, packet.Count);
+            if (!packet.EndOfMessage) continue;
+
+            if (packet.MessageType == WebSocketMessageType.Binary)
+            {
+                if (Provider != "deepgram") throw InvalidAudio();
+                Append(frame.ToArray());
+            }
+            else
+            {
+                using var document = JsonDocument.Parse(frame.GetBuffer().AsMemory(0, (int)frame.Length));
+                var data = document.RootElement;
+                if (data.ValueKind != JsonValueKind.Object) throw InvalidAudio();
+                var type = ReadString(data, "type");
+                if (type is "error" or "Error" || ReadString(data, "status") == "error" || ReadString(data, "message_type") == "error"
+                    || (Field(data, "status_code") is { ValueKind: JsonValueKind.Number } status && status.GetDouble() >= 400))
+                    throw new ClientFailure("The provider reported a WebSocket speech error. Check the selected model and settings.");
+                if (Provider == "deepgram" && type == "Flushed") break;
+                if (Provider == "cartesia" && ReadString(data, "context_id") == _context)
+                {
+                    if (type == "chunk")
+                    {
+                        if (Field(data, "data") is not { ValueKind: JsonValueKind.String } encoded || !encoded.TryGetBytesFromBase64(out var bytes)
+                            || bytes.Length == 0) throw InvalidAudio();
+                        Append(bytes);
+                    }
+                    if (type == "done" || type == "chunk" && Field(data, "done").ValueKind == JsonValueKind.True) break;
+                }
+            }
+            frame.SetLength(0);
+        }
+        token.ThrowIfCancellationRequested();
+        if (pcm.Length == 0 || pcm.Length % 2 != 0) throw InvalidAudio();
+        return new(SpeechWire.PcmWave(pcm.ToArray(), _rate), "audio/wav", "wav", DateTimeOffset.UtcNow, []);
+
+        void Append(byte[] bytes)
+        {
+            token.ThrowIfCancellationRequested();
+            if (pcm.Length + bytes.Length > SpeechRoutes.MaxAudioBytes) throw new ClientFailure("Speech audio is too large.");
+            if (bytes.Length == 0) return;
+            pcm.Write(bytes);
+            preview?.Invoke(new(bytes, "audio/pcm", _rate));
+        }
+    }
+
+    private static ClientFailure Unsupported(string setting) => new($"{setting} is not supported by this speech WebSocket. Change the setting or choose a Gateway route.");
+    private static ClientFailure InvalidAudio() => new("The provider returned invalid or incomplete WebSocket speech.");
+    private static ClientFailure InvalidCredential() => new("The gateway returned an invalid or expired speech credential.");
+}

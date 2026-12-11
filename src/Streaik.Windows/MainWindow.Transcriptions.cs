@@ -177,8 +177,8 @@ public sealed partial class MainWindow
         var columns = 1;
         completed.SizeChanged += (_, args) =>
         {
-            var count = args.NewSize.Width >= 620 ? 2 : 1;
-            if (count != columns) { columns = count; ArrangeCards(); }
+            var count = LibraryCardColumns(args.NewSize.Width);
+            if (count != columns) { columns = count; ArrangeLibraryCards(cards, columns); }
         };
         search.TextChanged += (_, _) => RenderCards();
         dictate.Click += async (_, _) => await ToggleTranscriptionDictationAsync(version, () => tabs.SelectedItem = completedTab);
@@ -296,21 +296,23 @@ public sealed partial class MainWindow
                 if (query.Length == 0 || entry.Transcript.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)
                     || entry.Model.Contains(query, StringComparison.OrdinalIgnoreCase) || entry.SourceName.Contains(query, StringComparison.CurrentCultureIgnoreCase))
                     cards.Children.Add(BuildTranscriptionCard(entry, version));
-            ArrangeCards();
+            ArrangeLibraryCards(cards, columns);
         }
+    }
 
-        void ArrangeCards()
+    private static int LibraryCardColumns(double width) => width >= 620 ? 2 : 1;
+
+    private static void ArrangeLibraryCards(Grid cards, int columns)
+    {
+        cards.ColumnDefinitions.Clear();
+        cards.RowDefinitions.Clear();
+        for (var i = 0; i < columns; i++) cards.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        for (var i = 0; i < cards.Children.Count; i++)
         {
-            cards.ColumnDefinitions.Clear();
-            cards.RowDefinitions.Clear();
-            for (var i = 0; i < columns; i++) cards.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-            for (var i = 0; i < cards.Children.Count; i++)
-            {
-                if (i % columns == 0) cards.RowDefinitions.Add(new() { Height = GridLength.Auto });
-                if (cards.Children[i] is not FrameworkElement card) continue;
-                Grid.SetRow(card, i / columns);
-                Grid.SetColumn(card, i % columns);
-            }
+            if (i % columns == 0) cards.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            if (cards.Children[i] is not FrameworkElement card) continue;
+            Grid.SetRow(card, i / columns);
+            Grid.SetColumn(card, i % columns);
         }
     }
 

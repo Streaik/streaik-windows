@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
 using FluentIcons.WinUI;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Streaik.Client;
@@ -37,6 +39,27 @@ public sealed partial class MainWindow
     private RealtimeRun? _realtimeChat;
     private Button _realtimeMicButton = null!, _realtimeCameraButton = null!, _realtimeTextButton = null!;
     private Image _realtimeCameraPreview = null!;
+    private FluentIcon _composerActionIcon = null!;
+    private ProgressRing _voiceStartupSpinner = null!;
+
+    private void BuildVoiceStartupIndicator()
+    {
+        _composerActionIcon = (FluentIcon)_send.Content;
+        _voiceStartupSpinner = new() { Width = 16, Height = 16, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        _voiceStartupSpinner.SetBinding(Control.ForegroundProperty, new Binding { Source = _send, Path = new PropertyPath("Foreground") });
+        AutomationProperties.SetAccessibilityView(_voiceStartupSpinner, AccessibilityView.Raw);
+        var content = new Grid();
+        _send.Content = content;
+        content.Children.Add(_composerActionIcon);
+        content.Children.Add(_voiceStartupSpinner);
+    }
+
+    private void SetVoiceStartupIndicator(bool starting)
+    {
+        _voiceStartupSpinner.IsActive = starting;
+        _voiceStartupSpinner.Visibility = starting ? Visibility.Visible : Visibility.Collapsed;
+        _composerActionIcon.Visibility = starting ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void BuildRealtimeControls(StackPanel toolbar)
     {
@@ -83,8 +106,9 @@ public sealed partial class MainWindow
         var run = _realtimeChat;
         var ready = run?.Session is not null || run?.Listening == true;
         var voiceAction = run is not null || model is not null || !HasComposerDraft && _turn is null && VoiceChatChoice() is not null;
-        SetAction(_send, voiceAction ? run is null ? "Start voice session" : ready ? "Stop voice session" : "Cancel voice session"
-            : L.Text("SendMessage"), voiceAction ? run is null ? Icon.Pulse : Icon.Stop : Icon.Send);
+        SetVoiceStartupIndicator(run is not null && !ready);
+        SetAction(_send, L.Text(voiceAction ? run is null ? "StartVoiceSession" : ready ? "StopVoiceSession" : "CancelVoiceConnection"
+            : "SendMessage"), voiceAction ? run is null ? Icon.Pulse : Icon.Stop : Icon.Send, _composerActionIcon);
         if (voiceAction)
         {
             _send.IsEnabled = run is not null || _edition.Gateway is not null && CanSubmitSpokenChat();
@@ -104,9 +128,9 @@ public sealed partial class MainWindow
         _realtimeTextButton.Visibility = run?.Session is not null && !string.IsNullOrWhiteSpace(_prompt.Text) ? Visibility.Visible : Visibility.Collapsed;
         _realtimeTextButton.IsEnabled = run?.Session is not null && run.Waiting == false && _prompt.Text.Trim().Length is > 0 and <= 16_000 && _chatAttachments.Count == 0;
 
-        static void SetAction(Button button, string label, Icon icon)
+        static void SetAction(Button button, string label, Icon icon, FluentIcon? glyph = null)
         {
-            ((FluentIcon)button.Content).Icon = icon;
+            (glyph ?? (FluentIcon)button.Content).Icon = icon;
             AutomationProperties.SetName(button, label);
             ToolTipService.SetToolTip(button, label);
         }
@@ -126,7 +150,7 @@ public sealed partial class MainWindow
         if ((native ?? transcriber?.Model) is not { } model || _edition.Gateway is not { } gateway || !CanSubmitSpokenChat()) return;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var run = _realtimeChat = new(_conversation, model, gateway, lifetime, ActiveChatRoute, _selectedAgentKey, native is not null);
-        SetStatus("Connecting voice session…");
+        SetStatus("");
         RefreshChatControls();
         try
         {
@@ -134,7 +158,7 @@ public sealed partial class MainWindow
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
             if (!CurrentRealtime(run)) return;
             run.Session = session;
-            SetStatus("");
+            RefreshChatControls();
             var updates = new Progress<RealtimeChatUpdate>(update => OnRealtimeUpdate(run, update));
             _ = ToggleRealtimeDeviceAsync(camera: false);
             await session.ReceiveTurnsAsync(updates);
@@ -151,6 +175,7 @@ public sealed partial class MainWindow
         if (_realtimeChat is not { } run) return;
         _realtimeChat = null;
         run.Lifetime.Cancel();
+        SetVoiceStartupIndicator(false);
         _realtimeCameraPreview.Source = null;
         _realtimeCameraPreview.Visibility = Visibility.Collapsed;
         if (!_closed && _conversation == run.Conversation)

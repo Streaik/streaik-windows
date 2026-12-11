@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Streaik.Client;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
@@ -46,6 +45,14 @@ public sealed partial class MainWindow
         var choices = PickedItems(SpeechModels, defaults, multiple);
         return choices.Length > 0 ? choices : SpeechModels.FirstOrDefault() is { } first ? [first] : [];
     }
+
+    private static SpeechRoute SharedSpeechRoute(SpeechRoute route, IEnumerable<CatalogItem> models) =>
+        models.Select(model => route.Resolve(model)).Distinct().Take(2).ToArray() is [var resolved] ? resolved : route;
+
+    private static string SpeechRouteLabel(SpeechRoute route) => route switch
+    {
+        SpeechRoute.Automatic => L.Text("Automatic"), SpeechRoute.WebSocket => L.Text("DirectWebSocket"), _ => "/" + route.Path()
+    };
 
     private bool CurrentSpeechPage(int version) => !_closed && _page == "speech" && _speechPageVersion == version;
     private bool CanEditSpeech => !_closed && _page == "speech" && !_connecting && _speechRun is null && !_importingSpeech && !ComposerDictating("speech");
@@ -174,11 +181,11 @@ public sealed partial class MainWindow
         var status = Caption("");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         panel.Children.Add(status);
-        var live = new MediaPlayerElement { Height = 56, AreTransportControlsEnabled = true, Visibility = Visibility.Collapsed };
+        var live = SpeechPlayer();
         live.Localize(AutomationProperties.NameProperty, "LiveSpeechPlayback");
         _speechLiveElement = live;
         panel.Children.Add(live);
-        var libraryTitle = SettingsHeading(L.Text("MySpeech"));
+        var libraryTitle = SettingsHeading("").Localize(TextBlock.TextProperty, "MySpeech");
         AutomationProperties.SetHeadingLevel(libraryTitle, AutomationHeadingLevel.Level2);
         panel.Children.Add(libraryTitle);
         var libraryNotice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
@@ -186,16 +193,15 @@ public sealed partial class MainWindow
         var libraryStatus = Caption("").Localize(TextBlock.TextProperty, "LoadingSpeech");
         AutomationProperties.SetLiveSetting(libraryStatus, AutomationLiveSetting.Polite);
         panel.Children.Add(libraryStatus);
-        var pendingLabel = BodyText("");
-        pendingLabel.VerticalAlignment = VerticalAlignment.Center;
-        pendingLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        var skeleton = VideoTile.Shimmer(SpeechCardHeight - 26);
-        var pendingContent = new Grid();
-        pendingContent.Children.Add(skeleton);
-        pendingContent.Children.Add(pendingLabel);
-        var pending = SpeechCard(pendingContent);
-        panel.Children.Add(pending);
-        var clips = new StackPanel { Spacing = 10 };
+        var pending = SpeechCard(VideoTile.Shimmer(SpeechCardHeight - 26));
+        var clips = new Grid { RowSpacing = 10, ColumnSpacing = 10 };
+        var columns = 1;
+        var hasPending = false;
+        clips.SizeChanged += (_, args) =>
+        {
+            var count = LibraryCardColumns(args.NewSize.Width);
+            if (count != columns) { columns = count; ArrangeLibraryCards(clips, columns); }
+        };
         panel.Children.Add(clips);
         Place(page, CenterColumn(new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -246,8 +252,10 @@ public sealed partial class MainWindow
         void RenderClips()
         {
             clips.Children.Clear();
+            if (hasPending) clips.Children.Add(pending);
             foreach (var clip in _speechClips.OrderByDescending(clip => clip.Timestamp)) clips.Children.Add(BuildSpeechCard(clip, version));
             Update();
+            ArrangeLibraryCards(clips, columns);
         }
 
         void Update()
@@ -257,7 +265,7 @@ public sealed partial class MainWindow
             var available = !_connecting && _edition.Gateway is not null;
             modelCaption.Text = choices.Length == 0 ? L.Text("SelectSpeechModel") : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
             AutomationProperties.SetHelpText(picker, modelCaption.Text);
-            ToolTipService.SetToolTip(picker, $"{modelCaption.Text}\n/{_speechSettings.Route.Path()} · Change in Account → Route");
+            ToolTipService.SetToolTip(picker, $"{modelCaption.Text}\n{SpeechRouteLabel(SharedSpeechRoute(_speechSettings.Route, choices))}");
             picker.IsEnabled = CanChangeConnection && CanEditSpeech && available && SpeechModels.Any();
             clear.IsEnabled = picker.IsEnabled;
             clear.Visibility = choices.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -268,9 +276,16 @@ public sealed partial class MainWindow
             send.IsEnabled = CanChangeConnection && CanEditSpeech && available && choices.Length > 0
                 && _speechLibrary is not null && !_loadingSpeech && !string.IsNullOrWhiteSpace(_speechDraft);
             send.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-            stop.Visibility = pending.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             stop.IsEnabled = _speechRun is { IsCancellationRequested: false };
-            pendingLabel.Text = _speechStatus ?? L.Text("GeneratingSpeech");
+            AutomationProperties.SetHelpText(stop, busy ? L.Text("GeneratingSpeech") : "");
+            if (busy != hasPending)
+            {
+                hasPending = busy;
+                if (busy) clips.Children.Insert(0, pending);
+                else clips.Children.Remove(pending);
+                ArrangeLibraryCards(clips, columns);
+            }
             error.Message = _speechError ?? "";
             error.IsOpen = _speechError is not null;
             warnings.Message = string.Join('\n', _speechWarnings);
@@ -318,7 +333,7 @@ public sealed partial class MainWindow
         _speechRun = run;
         _speechError = null;
         _speechWarnings = [];
-        _speechStatus = selector is null ? "Generating speech…" : ChoosingModel;
+        _speechStatus = null;
         CloseSpeechPlayback();
         RefreshSpeechRun();
         SpeechLivePreview? live = null;
@@ -329,16 +344,18 @@ public sealed partial class MainWindow
             if (selector is not null)
             {
                 var options = settings.Route == SpeechRoute.AudioSpeech ? settings.Native : settings.Vercel;
+                var route = SharedSpeechRoute(settings.Route, models) switch
+                {
+                    SpeechRoute.Automatic => null, SpeechRoute.WebSocket => "websocket", var http => "/" + http.Path()
+                };
                 var decision = new DecisionRequest(endpoint, selector.Model, selector.Instructions, models.Select(ChatDecisions.ModelOption).ToArray(),
-                    JsonSerializer.Serialize(new { text, route = "/" + settings.Route.Path(), options.Voice, options.Instructions,
+                    JsonSerializer.Serialize(new { text, route, options.Voice, options.Instructions,
                         options.Language, options.OutputFormat, options.Speed }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
                 var answer = await gateway.DecideAsync(decision, run.Token);
                 model = models.First(item => item.Id == answer.Choice);
             }
             run.Token.ThrowIfCancellationRequested();
-            _speechStatus = "Generating speech…";
-            _refreshSpeechPage?.Invoke();
-            if (settings.Route != SpeechRoute.ApiSpeech && _speechLiveElement is { } element && _closeSpeechPlayback is null)
+            if (settings.Route.Resolve(model) != SpeechRoute.ApiSpeech && _speechLiveElement is { } element && _closeSpeechPlayback is null)
                 _speechPreview = live = new SpeechLivePreview(element);
             var audio = await gateway.GenerateSpeechAsync(model, text, settings, run.Token, live is null ? null : live.Append);
             run.Token.ThrowIfCancellationRequested();
@@ -442,10 +459,10 @@ public sealed partial class MainWindow
         }
     }
 
-    private static Border SpeechCard(UIElement body) => new()
+    private static Border SpeechCard(UIElement body)
     {
-        Height = SpeechCardHeight, Padding = new(12), CornerRadius = new(8), BorderThickness = new(1),
-        BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
-        Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"], Child = body
-    };
+        var card = TranscriptionCard(body);
+        card.MinHeight = SpeechCardHeight;
+        return card;
+    }
 }

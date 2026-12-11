@@ -60,6 +60,9 @@ public sealed partial class StreaikApi
         if (text.Length == 0) throw new ClientFailure("Enter text to generate speech.");
         if (Encoding.UTF8.GetByteCount(text) > SpeechRoutes.MaxTextBytes) throw new ClientFailure("Speech text must be 10 MB or less.");
         settings = settings.Normalized();
+        settings = settings with { Route = settings.Route.Resolve(model) };
+        if (settings.Route == SpeechRoute.WebSocket)
+            return await GenerateRealtimeSpeechAsync(model, text, settings, preview, token).ConfigureAwait(false);
         var options = settings.ForProvider(provider);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(5));
@@ -231,7 +234,7 @@ internal static class SpeechWire
     private static byte[] Decode(JsonElement parent, string key) => Property(parent, key) is { ValueKind: JsonValueKind.String } base64
         && base64.TryGetBytesFromBase64(out var bytes) ? bytes : throw new ClientFailure("The gateway returned invalid speech audio.");
 
-    private static byte[] PcmWave(byte[] pcm, int rate)
+    internal static byte[] PcmWave(byte[] pcm, int rate)
     {
         using var result = new MemoryStream(pcm.Length + 44);
         using var writer = new BinaryWriter(result);

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
 using Windows.Media.Core;
@@ -25,47 +26,60 @@ public sealed partial class MainWindow
         _speechPreview = null;
     }
 
+    private static MediaPlayerElement SpeechPlayer() => new()
+    {
+        Height = 104, HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed,
+        AreTransportControlsEnabled = true,
+        TransportControls = new MediaTransportControls
+        {
+            IsCompact = true, IsZoomButtonVisible = false, IsZoomEnabled = false
+        }
+    };
+
     private Border BuildSpeechCard(SpeechClip clip, int version)
     {
-        var content = new Grid { RowSpacing = 4 };
-        content.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        content.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        content.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        var content = new StackPanel { Spacing = 4 };
+        var header = new Grid { ColumnSpacing = 6 };
+        header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var title = SettingsHeading(clip.Title);
         title.TextWrapping = TextWrapping.NoWrap;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
+        title.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level3);
         ToolTipService.SetToolTip(title, clip.Title);
-        Place(content, title, 0);
+        header.Children.Add(title);
+        var more = IconButton(L.Ref("MoreActions"), Icon.MoreHorizontal);
+        Grid.SetColumn(more, 1);
+        header.Children.Add(more);
+        content.Children.Add(header);
         var detail = Caption(clip.Model + (clip.CanPlay ? "" : " · Save a copy to open this format"));
         detail.TextWrapping = TextWrapping.NoWrap;
         detail.TextTrimming = TextTrimming.CharacterEllipsis;
-        Place(content, detail, 1);
-        var bar = new Grid { ColumnSpacing = 8 };
-        bar.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        bar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        Place(content, bar, 2);
-        var element = new MediaPlayerElement { AreTransportControlsEnabled = true, Visibility = Visibility.Collapsed };
+        content.Children.Add(detail);
+        var element = SpeechPlayer();
         AutomationProperties.SetName(element, L.Text("Playback", clip.Title));
-        bar.Children.Add(element);
+        content.Children.Add(element);
         var play = IconButton(L.Ref("Play", clip.Title), Icon.Play);
-        play.HorizontalAlignment = HorizontalAlignment.Left;
-        play.VerticalAlignment = VerticalAlignment.Center;
         play.Visibility = clip.CanPlay ? Visibility.Visible : Visibility.Collapsed;
-        bar.Children.Add(play);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        var save = new Button().Localize(ContentControl.ContentProperty, "SaveACopy");
-        AutomationProperties.SetName(save, L.Text("SaveACopyOf", clip.Title));
-        var delete = IconButton(L.Ref("Deletea92ec", clip.Title), Icon.Delete);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var save = IconButton(L.Ref("SaveACopy"), Icon.ArrowDownload);
+        save.Localize(AutomationProperties.NameProperty, "SaveACopyOf", clip.Title);
+        actions.Children.Add(play);
         actions.Children.Add(save);
-        actions.Children.Add(delete);
-        Grid.SetColumn(actions, 1);
-        bar.Children.Add(actions);
+        content.Children.Add(actions);
 
         var card = SpeechCard(content);
         MediaPlayer? player = null;
         MediaSource? source = null;
         IRandomAccessStream? stream = null;
         var activation = 0;
+        var delete = MenuItem(L.Ref("Deletef6fdb"), DeleteClip);
+        delete.Localize(AutomationProperties.NameProperty, "Deletea92ec", clip.Title);
+        delete.Icon = FluentIconOf(Icon.Delete);
+        var menu = new MenuFlyout();
+        menu.Items.Add(delete);
+        more.Flyout = menu;
         play.Click += async (_, _) =>
         {
             if (!CurrentSpeechPage(version) || _speechLibrary is not { } library || !card.IsLoaded) return;
@@ -100,7 +114,7 @@ public sealed partial class MainWindow
         save.Click += async (_, _) =>
         {
             if (!CurrentSpeechPage(version) || _speechLibrary is not { } library) return;
-            save.IsEnabled = delete.IsEnabled = false;
+            save.IsEnabled = more.IsEnabled = false;
             try
             {
                 var picker = new FileSavePicker { SuggestedFileName = "streaik-speech", SuggestedStartLocation = PickerLocationId.MusicLibrary };
@@ -119,9 +133,11 @@ public sealed partial class MainWindow
                 }
             }
             catch (Exception) { if (CurrentSpeechPage(version)) Report("Windows could not save a copy of this speech clip."); }
-            finally { if (CurrentSpeechPage(version)) save.IsEnabled = delete.IsEnabled = true; }
+            finally { if (CurrentSpeechPage(version)) save.IsEnabled = more.IsEnabled = true; }
         };
-        delete.Click += (_, _) =>
+        return card;
+
+        void DeleteClip()
         {
             if (!CurrentSpeechPage(version) || _speechLibrary is not { } library) return;
             if (_closeSpeechPlayback == Release) Release();
@@ -134,8 +150,7 @@ public sealed partial class MainWindow
                 _renderSpeechClips?.Invoke();
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Report("Windows could not delete this speech clip."); }
-        };
-        return card;
+        }
 
         void Failed(MediaPlayer sender, MediaPlayerFailedEventArgs args) => DispatcherQueue.TryEnqueue(() =>
         { if (ReferenceEquals(sender, player) && CurrentSpeechPage(version)) PlaybackError(); });
