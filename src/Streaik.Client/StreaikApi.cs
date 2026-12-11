@@ -29,6 +29,7 @@ public static class ChatRoutes
 
 public sealed record CatalogItem(string Id, string Name, string? Description, string[] Providers, string? Type)
 {
+    public string? OwnedBy { get; init; }
     public string[] Tags { get; init; } = [];
     public int? ContextWindow { get; init; }
     public int? MaxTokens { get; init; }
@@ -67,6 +68,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             return new CatalogItem(id, Text(entry, "name") is { Length: > 0 } name ? name : id,
                 Text(entry, "description"), Strings(entry, "providers"), Text(entry, "type"))
             {
+                OwnedBy = Text(entry, "owned_by"),
                 Tags = Strings(entry, "tags"), ContextWindow = TokenLimit(entry, "context_window"), MaxTokens = TokenLimit(entry, "max_tokens"),
                 Pricing = Property(entry, "pricing") is { ValueKind: JsonValueKind.Object } pricing ? pricing.Clone() : null
             };

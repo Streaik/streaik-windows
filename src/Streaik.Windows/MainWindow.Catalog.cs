@@ -29,6 +29,13 @@ public sealed partial class MainWindow
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "Search6d7a3");
         search.Localize(AutomationProperties.NameProperty, providers ? "SearchProviders" : "SearchModels");
+        var providerFilter = providers ? null : OverviewFilter("FilterProvider", "AllProviders",
+            catalog.Select(ModelPickerPresentation.ProviderId).OfType<string>(), ModelPickerPresentation.ProviderLabel);
+        var countryFilter = providers ? OverviewFilter("CountryOfOrigin", "AllCountries",
+            ProviderDirectory.All.Select(provider => provider.Country).OfType<string>(), code => CountryName(code) ?? code) : null;
+        var regionFilter = providers ? OverviewFilter("AIRegion", "AllRegions",
+            ProviderDirectory.All.SelectMany(provider => provider.Regions ?? []), ProviderRegionName) : null;
+        var filters = providers ? OverviewFilters(search, countryFilter!, regionFilter!) : OverviewFilters(search, providerFilter!);
         var summary = BodyText("");
         summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
@@ -55,11 +62,13 @@ public sealed partial class MainWindow
             };
         }
         Place(page, heading, 0);
-        Place(page, search, 1);
+        Place(page, filters, 1);
         Place(page, tabs, 2);
         Place(page, results, 3);
         tabs.SelectionChanged += (_, _) => Update(resetScroll: true);
         search.TextChanged += (_, _) => Update(resetScroll: true);
+        foreach (var filter in filters.Children.OfType<ComboBox>())
+            filter.SelectionChanged += (_, _) => Update(resetScroll: true);
         Update(resetScroll: false);
         return CenterColumn(page, 1120);
 
@@ -72,15 +81,22 @@ public sealed partial class MainWindow
                 var available = selected == "available" ? _models.Concat(_directModels)
                     .Select(model => ReplyIdentity.ProviderId(ChatTarget.Gateway, model)).OfType<string>()
                     .ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
-                var matches = ProviderDirectory.Search(query).Where(provider => available is null || available.Contains(provider.Id)).ToArray();
+                var country = OverviewFilterValue(countryFilter);
+                var region = OverviewFilterValue(regionFilter);
+                var matches = ProviderDirectory.Search(query).Where(provider => (available is null || available.Contains(provider.Id))
+                    && (country is null || string.Equals(provider.Country, country, StringComparison.OrdinalIgnoreCase))
+                    && (region is null || provider.Regions?.Contains(region, StringComparer.OrdinalIgnoreCase) == true)).ToArray();
                 cards.ItemsSource = matches.Select(ProviderCard).ToArray();
                 summary.Text = matches.Length > 0 ? "" : available is not null && _connecting ? L.Text("LoadingModels")
-                    : available is { Count: 0 } ? L.Text("NoProvidersHaveAvailableModels") : L.Text("NoProvidersMatchYourSearch");
+                    : available is { Count: 0 } && query.Length == 0 && country is null && region is null ? L.Text("NoProvidersHaveAvailableModels")
+                    : L.Text("NoProvidersMatchTheseFilters");
             }
             else
             {
-                var matches = catalog.Where(model => model.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
-                    || model.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+                var provider = OverviewFilterValue(providerFilter);
+                var matches = catalog.Where(model => (model.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || model.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    && (provider is null || string.Equals(ModelPickerPresentation.ProviderId(model), provider, StringComparison.OrdinalIgnoreCase))).ToArray();
                 var visible = matches.Where(model => ModelCapabilities.Matches(model, selected)).ToArray();
                 for (var i = 0; i < capabilities.Length; i++)
                 {
@@ -132,7 +148,7 @@ public sealed partial class MainWindow
             "search_data" => "ProviderSearchData", "app_tools" => "ProviderAppsTools", _ => null
         };
         var kind = categoryKey is null ? null : L.Text(categoryKey);
-        var regions = string.Join(" · ", (provider.Regions ?? []).Select(region => region == "World" ? L.Text("ProviderRegionWorld") : region));
+        var regions = string.Join(" · ", (provider.Regions ?? []).Select(ProviderRegionName));
         var language = CultureInfo.GetCultureInfo(L.Language);
         var links = new List<ProviderCardLink>();
         foreach (var (key, label, icon) in ProviderLinkKinds)
@@ -182,4 +198,6 @@ public sealed partial class MainWindow
         try { return new RegionInfo(code).EnglishName; }
         catch (ArgumentException) { return code; }
     }
+
+    private static string ProviderRegionName(string region) => region == "World" ? L.Text("ProviderRegionWorld") : region;
 }

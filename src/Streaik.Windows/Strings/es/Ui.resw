@@ -432,6 +432,18 @@
   <data name="ProviderSearchData" xml:space="preserve"><value>Búsqueda y datos</value></data>
   <data name="ProviderAppsTools" xml:space="preserve"><value>Aplicaciones y herramientas</value></data>
   <data name="ProviderRegionWorld" xml:space="preserve"><value>Mundial</value></data>
+  <data name="FilterProvider" xml:space="preserve"><value>Proveedor</value></data>
+  <data name="AllProviders" xml:space="preserve"><value>Todos los proveedores</value></data>
+  <data name="CountryOfOrigin" xml:space="preserve"><value>País de origen</value></data>
+  <data name="AllCountries" xml:space="preserve"><value>Todos los países</value></data>
+  <data name="AIRegion" xml:space="preserve"><value>Región de IA</value></data>
+  <data name="AllRegions" xml:space="preserve"><value>Todas las regiones</value></data>
+  <data name="NoProvidersMatchTheseFilters" xml:space="preserve"><value>Ningún proveedor coincide con estos filtros.</value></data>
+  <data name="AllOwners" xml:space="preserve"><value>Todos los propietarios</value></data>
+  <data name="AllTags" xml:space="preserve"><value>Todas las etiquetas</value></data>
+  <data name="ClearFilterSelection" xml:space="preserve"><value>Borrar selección</value></data>
+  <data name="FilterSelectedCount" xml:space="preserve"><value>{0} seleccionados</value></data>
+  <data name="NoAgentsMatchTheseFilters" xml:space="preserve"><value>No se encontraron agents coincidentes.</value></data>
   <data name="ProviderLinkWebsite" xml:space="preserve"><value>Sitio web</value></data>
   <data name="ProviderLinkDocs" xml:space="preserve"><value>Documentación</value></data>
   <data name="ProviderLinkPricing" xml:space="preserve"><value>Precios</value></data>

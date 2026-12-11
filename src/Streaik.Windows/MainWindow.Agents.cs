@@ -201,6 +201,9 @@ public sealed partial class MainWindow
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "AgentSearchPlaceholder");
         search.Localize(AutomationProperties.NameProperty, "SearchAgents");
+        var owners = new OverviewMultiFilter("Owner", "AllOwners");
+        var tags = new OverviewMultiFilter("Tags", "AllTags");
+        var filters = OverviewFilters(search, owners.Field, tags.Field);
         var header = new Grid { ColumnSpacing = 8 };
         header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -240,7 +243,7 @@ public sealed partial class MainWindow
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var tabs = FilterTabs(L.Ref("AgentSources"), SourceTabs);
         Place(page, header, 0);
-        Place(page, search, 1);
+        Place(page, filters, 1);
         Place(page, tabs, 2);
         Place(page, scroll, 3);
         var surface = CenterColumn(page, 1120);
@@ -261,6 +264,8 @@ public sealed partial class MainWindow
         import.Click += async (_, _) => await ImportAsync(PickAgentFilesAsync);
         tabs.SelectionChanged += (_, _) => Update(resetScroll: true);
         search.TextChanged += (_, _) => Update(resetScroll: true);
+        owners.Changed += () => Update(resetScroll: true);
+        tags.Changed += () => Update(resetScroll: true);
         Update(resetScroll: false);
         return surface;
 
@@ -334,14 +339,22 @@ public sealed partial class MainWindow
 #endif
             }
             centralStatus.Visibility = showCentral && centralStatus.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var localEntries = _effectiveAppAgents.Defaults.Select(entry => (Entry: entry, Owner: AgentFields.Owner(entry.Definition),
+                Tags: AgentFields.Tags(entry.Definition))).ToArray();
+            var centralEntries = hasDirectoryRoute && _agentCatalogReady ? _agents : [];
+            owners.SetOptions(localEntries.Select(agent => agent.Owner).Concat(centralEntries.Select(agent => agent.OwnedBy)));
+            tags.SetOptions(localEntries.SelectMany(agent => agent.Tags).Concat(centralEntries.SelectMany(agent => agent.Tags)));
             var query = search.Text.Trim();
             bool Match(string? text) => text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
+            bool FilterMatch(string? owner, string[] labels) => (!owners.IsActive || owners.Contains(owner))
+                && (!tags.IsActive || labels.Any(tags.Contains));
             var cards = new List<CatalogCardData>();
             if (showLocal)
             {
-                foreach (var entry in _effectiveAppAgents.Defaults.Where(a => Match(a.Id) || Match(a.Definition.Name) || Match(a.Definition.Description)
-                    || a.Definition.ConfiguredModels.Any(m => Match(m.Id)) || AgentFields.Tags(a.Definition).Any(Match)))
+                foreach (var (entry, owner, labels) in localEntries)
                 {
+                    if (!FilterMatch(owner, labels) || !(Match(entry.Id) || Match(entry.Definition.Name) || Match(entry.Definition.Description)
+                        || entry.Definition.ConfiguredModels.Any(m => Match(m.Id)) || labels.Any(Match))) continue;
                     var ids = entry.Definition.ConfiguredModels.Select(model => (model.Id, Provider: AgentProvider(model.Id))).ToArray();
                     var brand = ids.Select(model => model.Provider).FirstOrDefault(provider => provider?.FaviconUri() is not null);
                     var models = string.Join(" · ", ids.Select(model => model.Provider is null ? model.Id : model.Id[(model.Id.IndexOf('/') + 1)..]));
@@ -355,7 +368,8 @@ public sealed partial class MainWindow
             }
             if (showCentral && centralStatus.Text.Length == 0)
             {
-                foreach (var item in _agents.Where(a => Match(a.Id) || Match(a.Name) || Match(a.Description) || a.Tags.Any(Match)))
+                foreach (var item in centralEntries.Where(a => FilterMatch(a.OwnedBy, a.Tags)
+                    && (Match(a.Id) || Match(a.Name) || Match(a.Description) || a.Tags.Any(Match))))
                     cards.Add(new(item.Name, item.Id, null, item.Description, null, string.Join(" · ", item.Tags), AgentProvider(item.Id),
                         async () => await ShowAgentDialogAsync(hosted: item), () => StartCatalogChat(ChatTarget.Agents, item), IconOnlyDetails: true));
             }
@@ -364,7 +378,8 @@ public sealed partial class MainWindow
                 grid.Children.Add(new CatalogCard { MinHeight = 160, DataContext = card });
             empty.Visibility = cards.Count == 0 && (showLocal || centralStatus.Visibility == Visibility.Collapsed)
                 ? Visibility.Visible : Visibility.Collapsed;
-            empty.Text = query.Length > 0 ? L.Text("NoAgentsMatchYourSearch") : L.Text("NoAgentsAvailable");
+            empty.Text = owners.IsActive || tags.IsActive ? L.Text("NoAgentsMatchTheseFilters")
+                : query.Length > 0 ? L.Text("NoAgentsMatchYourSearch") : L.Text("NoAgentsAvailable");
             Arrange();
             if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);
         }

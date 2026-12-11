@@ -310,11 +310,12 @@ using (var http = new HttpClient(new FakeHandler(async (_, ct) => { await Task.D
 
 using (var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
 {
-    Content = new StringContent("""{"data":[{"id":"echo/test","name":"Fixture","type":"language","tags":["realtime"],"context_window":64000,"max_tokens":4096},{"id":"echo/test"},{"bad":true}]}""", Encoding.UTF8, "application/json")
+    Content = new StringContent("""{"data":[{"id":"echo/test","name":"Fixture","type":"language","owned_by":"Fixture Team","tags":["realtime"],"context_window":64000,"max_tokens":4096},{"id":"echo/test"},{"bad":true}]}""", Encoding.UTF8, "application/json")
 }))))
 {
     var entry = (await Api(http).CatalogAsync(token)).Single();
-    Check(entry.Id == model.Id && entry.Tags.SequenceEqual(new[] { "realtime" }) && entry.ContextWindow == 64000 && entry.MaxTokens == 4096,
+    Check(entry.Id == model.Id && entry.OwnedBy == "Fixture Team" && entry.Tags.SequenceEqual(new[] { "realtime" })
+        && entry.ContextWindow == 64000 && entry.MaxTokens == 4096,
         "Catalog projection or optional card metadata failed.");
 }
 
@@ -440,7 +441,7 @@ try
         {"name":"Local fixture","description":"Local description","instructions":"Initial instructions",
          "model":{"id":"fixture/chat","providerMetadata":{"legacy":true}},
          "models":[{"id":"fixture/chat","providerMetadata":{"future_option":123}},{"id":"fixture/other"}],
-         "speech":{"future_speech":{"mode":"fixture"}},"tags":["release notes","new"],
+         "speech":{"future_speech":{"mode":"fixture"}},"owned_by":"Local Team","tags":["release notes","new"],
          "mcpClient":{"capabilities":{"elicitation":{},"otherCapability":{}},"policy":{"readOnlyHint":true}},
          "tools":[{"type":"future_tool","config":{"key":42}},{"type":"tool_search","execution":"client","model":"fixture/decision"},{"type":"resource_search"}]}
         """)!.AsObject();
@@ -462,10 +463,10 @@ try
         && savedLocal.Definition.ConfiguredModels.Select(model => model.Id).SequenceEqual(["fixture/other", "fixture/chat"])
         && JsonNode.DeepEquals(savedData["model"], original["model"])
         && JsonNode.DeepEquals(savedData["models"]?[1], original["models"]?[0])
-        && AgentFields.Tags(savedLocal.Definition).SequenceEqual(["release notes", "new"])
+        && AgentFields.Owner(savedLocal.Definition) == "Local Team" && AgentFields.Tags(savedLocal.Definition).SequenceEqual(["release notes", "new"])
         && JsonNode.DeepEquals(savedData["mcpClient"], JsonNode.Parse("""{"capabilities":{"otherCapability":{}},"policy":{"readOnlyHint":true}}"""))
         && JsonNode.DeepEquals(savedData["speech"], original["speech"]) && JsonNode.DeepEquals(savedData["tools"], original["tools"]),
-        "Restart must preserve agent identity, tags, search settings, and unrelated fields, without re-advertising empty elicitation.");
+        "Restart must preserve agent identity, owner, tags, search settings, and unrelated fields, without re-advertising empty elicitation.");
     foreach (var mode in new[] { "form", "url" })
     {
         var elicitation = new JsonObject { [mode] = new JsonObject() };

@@ -13,6 +13,9 @@ public static class AgentFields
     public static string[] Strings(JsonNode? value) => value is JsonArray items
         ? items.Select(Text).Where(text => !string.IsNullOrWhiteSpace(text)).ToArray() : [];
 
+    public static string? Owner(AppAgentDefinition definition) => definition.Extra?.GetValueOrDefault("owned_by") is { ValueKind: JsonValueKind.String } owner
+        ? owner.GetString() : null;
+
     public static string[] Tags(AppAgentDefinition definition) => definition.Extra?.GetValueOrDefault("tags") is { ValueKind: JsonValueKind.Array } tags
         ? tags.EnumerateArray().Where(tag => tag.ValueKind == JsonValueKind.String).Select(tag => tag.GetString()!).ToArray() : [];
 

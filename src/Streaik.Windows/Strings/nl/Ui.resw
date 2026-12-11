@@ -432,6 +432,18 @@
   <data name="ProviderSearchData" xml:space="preserve"><value>Zoeken en data</value></data>
   <data name="ProviderAppsTools" xml:space="preserve"><value>Apps en tools</value></data>
   <data name="ProviderRegionWorld" xml:space="preserve"><value>Wereldwijd</value></data>
+  <data name="FilterProvider" xml:space="preserve"><value>Provider</value></data>
+  <data name="AllProviders" xml:space="preserve"><value>Alle providers</value></data>
+  <data name="CountryOfOrigin" xml:space="preserve"><value>Land van herkomst</value></data>
+  <data name="AllCountries" xml:space="preserve"><value>Alle landen</value></data>
+  <data name="AIRegion" xml:space="preserve"><value>AI-regio</value></data>
+  <data name="AllRegions" xml:space="preserve"><value>Alle regio’s</value></data>
+  <data name="NoProvidersMatchTheseFilters" xml:space="preserve"><value>Geen providers komen overeen met deze filters.</value></data>
+  <data name="AllOwners" xml:space="preserve"><value>Alle eigenaren</value></data>
+  <data name="AllTags" xml:space="preserve"><value>Alle labels</value></data>
+  <data name="ClearFilterSelection" xml:space="preserve"><value>Selectie wissen</value></data>
+  <data name="FilterSelectedCount" xml:space="preserve"><value>{0} geselecteerd</value></data>
+  <data name="NoAgentsMatchTheseFilters" xml:space="preserve"><value>Geen overeenkomende agents.</value></data>
   <data name="ProviderLinkWebsite" xml:space="preserve"><value>Website</value></data>
   <data name="ProviderLinkDocs" xml:space="preserve"><value>Documentatie</value></data>
   <data name="ProviderLinkPricing" xml:space="preserve"><value>Prijzen</value></data>

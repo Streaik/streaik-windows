@@ -523,6 +523,18 @@
   <data name="ProviderSearchData" xml:space="preserve"><value>Search &amp; data</value><comment>Web: Search &amp; data</comment></data>
   <data name="ProviderAppsTools" xml:space="preserve"><value>Apps &amp; tools</value><comment>Web: Apps &amp; tools</comment></data>
   <data name="ProviderRegionWorld" xml:space="preserve"><value>World</value><comment>Web: World</comment></data>
+  <data name="FilterProvider" xml:space="preserve"><value>Provider</value></data>
+  <data name="AllProviders" xml:space="preserve"><value>All providers</value></data>
+  <data name="CountryOfOrigin" xml:space="preserve"><value>Country of origin</value></data>
+  <data name="AllCountries" xml:space="preserve"><value>All countries</value></data>
+  <data name="AIRegion" xml:space="preserve"><value>AI region</value></data>
+  <data name="AllRegions" xml:space="preserve"><value>All regions</value></data>
+  <data name="NoProvidersMatchTheseFilters" xml:space="preserve"><value>No providers match these filters.</value></data>
+  <data name="AllOwners" xml:space="preserve"><value>All owners</value></data>
+  <data name="AllTags" xml:space="preserve"><value>All tags</value></data>
+  <data name="ClearFilterSelection" xml:space="preserve"><value>Clear selection</value></data>
+  <data name="FilterSelectedCount" xml:space="preserve"><value>{0} selected</value></data>
+  <data name="NoAgentsMatchTheseFilters" xml:space="preserve"><value>No matching agents.</value></data>
   <data name="ProviderLinkWebsite" xml:space="preserve"><value>Website</value><comment>Web: Website</comment></data>
   <data name="ProviderLinkDocs" xml:space="preserve"><value>Docs</value><comment>Web: Docs</comment></data>
   <data name="ProviderLinkPricing" xml:space="preserve"><value>Pricing</value><comment>Web: Pricing</comment></data>
