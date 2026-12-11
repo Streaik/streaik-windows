@@ -1,0 +1,185 @@
+using System.Diagnostics;
+using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Text.Json;
+using static Streaik.Client.RealtimeTranscriptionRequest;
+
+namespace Streaik.Client;
+
+public static class RealtimeChatModels
+{
+    public const string Robotics = "google/gemini-robotics-er-2-streaming-preview";
+    public static bool SupportsChat(this CatalogItem model) => model.Id == Robotics && model.Type == "language" && model.Tags.Contains("realtime");
+    public static bool SupportsCamera(this CatalogItem model) => model.SupportsChat() && model.Tags.Contains("video");
+}
+
+public sealed partial class StreaikApi
+{
+    public async Task<GeminiLiveChat> ConnectRealtimeChatAsync(CatalogItem model, CancellationToken cancellationToken)
+    {
+        if (!model.SupportsChat()) throw new ClientFailure("Choose a supported realtime chat model.");
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        startup.CancelAfter(TimeSpan.FromSeconds(25));
+        var socket = new ClientWebSocket();
+        var connected = false;
+        try
+        {
+            var setup = new { model = "models/" + model.Id["google/".Length..], generationConfig = new { responseModalities = new[] { "TEXT" } }, inputAudioTranscription = new { } };
+            var payload = new { sessionConfig = new { providerOptions = new { google = new { uses = 1, bidiGenerateContentSetup = setup } } } };
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, "api/realtime/token/" + model.Id)) { Content = JsonContent.Create(payload) };
+            request.Headers.Accept.ParseAdd("application/json");
+            request.Headers.CacheControl = new() { NoStore = true };
+            using var response = await SendAsync(request, new(ApiOperation.Chat, model, "google"), startup.Token).ConfigureAwait(false);
+            await using var body = await response.Content.ReadAsStreamAsync(startup.Token).ConfigureAwait(false);
+            var bytes = new byte[32 * 1024 + 1];
+            var length = await body.ReadAtLeastAsync(bytes, bytes.Length, false, startup.Token).ConfigureAwait(false);
+            if (length == bytes.Length) throw new ClientFailure("The gateway returned an oversized realtime credential.");
+            using var document = JsonDocument.Parse(bytes.AsMemory(0, length));
+            await socket.ConnectAsync(GeminiLiveChat.ReadTarget(document.RootElement, DateTimeOffset.UtcNow), RealtimeSocketHttp, startup.Token).ConfigureAwait(false);
+            var session = new GeminiLiveChat(socket, cancellationToken, model.SupportsCamera());
+            await session.StartAsync(new { setup }, startup.Token).ConfigureAwait(false);
+            connected = true;
+            return session;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { throw new ClientFailure("The Gemini Live connection timed out."); }
+        catch (Exception error) when (error is WebSocketException or JsonException)
+        { throw new ClientFailure("Could not connect to Gemini Live."); }
+        finally { if (!connected) socket.Dispose(); }
+    }
+}
+
+public sealed record RealtimeChatUpdate(string? Text = null, string? Input = null, bool TurnComplete = false);
+
+public sealed class GeminiLiveChat : IAsyncDisposable
+{
+    private const string Endpoint = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
+    private readonly WebSocket socket;
+    private readonly CancellationToken lifetime;
+    private readonly bool video;
+    private readonly SemaphoreSlim sending = new(1, 1);
+    private long lastFrame;
+    private int waiting;
+
+    internal GeminiLiveChat(WebSocket socket, CancellationToken lifetime, bool video) => (this.socket, this.lifetime, this.video) = (socket, lifetime, video);
+
+    internal static Uri ReadTarget(JsonElement payload, DateTimeOffset now)
+    {
+        if (ReadString(payload, "url") != Endpoint || Field(payload, "expiresAt") is not { ValueKind: JsonValueKind.Number } expiry
+            || !expiry.TryGetInt64(out var seconds) || seconds <= now.ToUnixTimeSeconds()
+            || ReadString(payload, "token") is not { Length: > 12 and <= 4096 } token || !token.StartsWith("auth_tokens/", StringComparison.Ordinal)
+            || token[12..].Any(c => !char.IsAsciiLetterOrDigit(c) && !"._~+=-".Contains(c)))
+            throw new ClientFailure("The gateway did not return a valid Gemini Live credential.");
+        return new($"{Endpoint}?access_token={Uri.EscapeDataString(token)}");
+    }
+
+    internal async Task StartAsync(object setup, CancellationToken token)
+    {
+        await socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(setup).AsMemory(), WebSocketMessageType.Text, true, token).ConfigureAwait(false);
+        using var message = await ReceiveAsync(token).ConfigureAwait(false);
+        if (message is null || Field(message.RootElement, "setupComplete").ValueKind != JsonValueKind.Object)
+            throw new ClientFailure("Gemini Live did not accept the session setup.");
+    }
+
+    public async Task<bool> SendPromptAsync(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 16_000 || Interlocked.CompareExchange(ref waiting, 1, 0) != 0) return false;
+        try
+        {
+            await SendAsync(new { clientContent = new { turns = new[] { new { role = "user", parts = new[] { new { text } } } }, turnComplete = true } }, lifetime).ConfigureAwait(false);
+            return true;
+        }
+        catch { Volatile.Write(ref waiting, 0); throw; }
+    }
+
+    public Task SendPcmAsync(ReadOnlyMemory<byte> pcm, CancellationToken token) => pcm.Length is > 0 and <= 32000
+        ? SendAsync(new { realtimeInput = new { audio = new { mimeType = "audio/pcm;rate=16000", data = Convert.ToBase64String(pcm.Span) } } }, token)
+        : Task.CompletedTask;
+
+    public Task EndAudioAsync() => SendAsync(new { realtimeInput = new { audioStreamEnd = true } }, lifetime);
+
+    public async Task SendJpegAsync(byte[] jpeg, CancellationToken token)
+    {
+        if (!video || jpeg.Length is 0 or > 180_000 || token.IsCancellationRequested || !sending.Wait(0)) return;
+        try
+        {
+            var now = Stopwatch.GetTimestamp();
+            if (lastFrame != 0 && Stopwatch.GetElapsedTime(lastFrame, now) < TimeSpan.FromSeconds(1)) return;
+            await WriteAsync(new { realtimeInput = new { video = new { mimeType = "image/jpeg", data = Convert.ToBase64String(jpeg) } } }).ConfigureAwait(false);
+            lastFrame = now;
+        }
+        finally { sending.Release(); }
+    }
+
+    private async Task SendAsync(object value, CancellationToken token)
+    {
+        await sending.WaitAsync(token).ConfigureAwait(false);
+        try { token.ThrowIfCancellationRequested(); await WriteAsync(value).ConfigureAwait(false); }
+        finally { sending.Release(); }
+    }
+
+    private async Task WriteAsync(object value)
+    {
+        try { await socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(value).AsMemory(), WebSocketMessageType.Text, true, lifetime).ConfigureAwait(false); }
+        catch (WebSocketException) { throw new ClientFailure("The Gemini Live session disconnected."); }
+    }
+
+    public async Task ReceiveTurnsAsync(IProgress<RealtimeChatUpdate> updates)
+    {
+        try
+        {
+            while (!lifetime.IsCancellationRequested)
+            {
+                using var frame = await ReceiveAsync(lifetime).ConfigureAwait(false);
+                if (frame is null || Field(frame.RootElement, "goAway").ValueKind != JsonValueKind.Undefined) break;
+                if (Field(frame.RootElement, "error").ValueKind != JsonValueKind.Undefined) throw new ClientFailure("Gemini Live rejected a session event.");
+                var content = Field(frame.RootElement, "serverContent");
+                if (ReadString(Field(content, "inputTranscription"), "text") is { Length: > 0 } input) updates.Report(new(Input: input));
+                var interrupted = Field(content, "interrupted").ValueKind == JsonValueKind.True;
+                var parts = Field(Field(content, "modelTurn"), "parts");
+                if (!interrupted && parts.ValueKind == JsonValueKind.Array)
+                    foreach (var part in parts.EnumerateArray())
+                        if (Field(part, "thought").ValueKind != JsonValueKind.True && ReadString(part, "text") is { Length: > 0 } delta)
+                            updates.Report(new(Text: delta));
+                if (interrupted || Field(content, "turnComplete").ValueKind == JsonValueKind.True)
+                {
+                    Volatile.Write(ref waiting, 0);
+                    updates.Report(new(TurnComplete: true));
+                }
+            }
+        }
+        catch (Exception error) when (error is JsonException or WebSocketException)
+        { throw new ClientFailure("The Gemini Live session disconnected."); }
+    }
+
+    private async Task<JsonDocument?> ReceiveAsync(CancellationToken token)
+    {
+        var buffer = new byte[16 * 1024];
+        using var message = new MemoryStream();
+        ValueWebSocketReceiveResult result;
+        do
+        {
+            result = await socket.ReceiveAsync(buffer.AsMemory(), token).ConfigureAwait(false);
+            if (result.MessageType == WebSocketMessageType.Close) return null;
+            if (message.Length + result.Count > 512_000) throw new JsonException("Oversized Live message.");
+            message.Write(buffer, 0, result.Count);
+        } while (!result.EndOfMessage);
+        return JsonDocument.Parse(message.GetBuffer().AsMemory(0, (int)message.Length));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            await sending.WaitAsync(timeout.Token).ConfigureAwait(false);
+            try
+            {
+                if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+                    await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", timeout.Token).ConfigureAwait(false);
+            }
+            finally { sending.Release(); }
+        }
+        catch (Exception error) when (error is WebSocketException or OperationCanceledException) { }
+        finally { socket.Dispose(); }
+    }
+}

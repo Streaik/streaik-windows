@@ -30,10 +30,19 @@ if (args is ["--provider-forms"])
     return;
 }
 
+if (args is ["--realtime-chat"])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    await RealtimeChatChecks.RunAsync(timeout.Token);
+    Console.WriteLine("Realtime chat checks passed.");
+    return;
+}
+
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 var token = deadline.Token;
 EntraConfigurationChecks.Run();
 LocalizationChecks.Run();
+await RealtimeChatChecks.RunAsync(token);
 await AgentPluginPackageChecks.RunAsync(token);
 await DocumentLibraryChecks.RunAsync(token);
 var model = new CatalogItem("echo/test", "Fixture", null, ["echo"], "language");

@@ -75,7 +75,10 @@ public sealed partial class MainWindow
             () => ModelChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
         {
             if (!CanChangeConnection) return;
-            _modelCandidates = ModelSelection.ApplyChange(ModelChoices().Select(item => item.Id), removed, added, multiple);
+            var previous = ModelChoices();
+            var realtime = added.FirstOrDefault(id => ChatModels.Any(model => model.Id == id && model.SupportsChat()));
+            _modelCandidates = realtime is not null ? [realtime]
+                : ModelSelection.ApplyChange(previous.Where(item => added.Length == 0 || !item.SupportsChat()).Select(item => item.Id), removed, added, multiple);
             _chatAgentSelection = null;
             UpdateDirectProtocolForModel();
             RefreshChatControls();
@@ -152,6 +155,7 @@ public sealed partial class MainWindow
         right.Children.Add(IconButton(L.Ref("Context"), Icon.Info, async (_, _) => await ShowContextAsync()));
         _chatDictate = BuildComposerDictation("chat", _prompt, () => !_agentMode && CanEditChatAttachments, _ => { }, SetStatus);
         right.Children.Add(_chatDictate);
+        BuildRealtimeControls(right);
         _send = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await SendAsync());
         _send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         right.Children.Add(_send);
@@ -229,6 +233,7 @@ public sealed partial class MainWindow
             && (!string.IsNullOrWhiteSpace(_prompt.Text) || _chatAttachments.Count != 0);
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
+        RefreshRealtimeChat();
         RefreshComposerMetadata(route);
         _refreshSpeechPage?.Invoke();
     }
@@ -291,6 +296,7 @@ public sealed partial class MainWindow
 
     private void RenderTurns()
     {
+        StopRealtimeChat(refresh: false);
         _savedComposerUsage = default;
         _summarizedChatMessages = 0;
         _liveComposerReply = null;
@@ -380,6 +386,7 @@ public sealed partial class MainWindow
 
     private async Task SendAsync()
     {
+        if (RealtimeChatChoice() is not null) { await SendRealtimePromptAsync(); return; }
         if (!CanChangeConnection || !_send.IsEnabled || ActiveChatRoute is not { } route || _edition.Profile is not { } profile) return;
         var input = _prompt.Text.Trim();
         var attachments = _chatAttachments.ToArray();

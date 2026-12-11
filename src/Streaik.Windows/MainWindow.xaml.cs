@@ -437,6 +437,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowPage(string page)
     {
+        if (page != "chat") StopRealtimeChat(refresh: false);
         CancelComposerDictation();
         if (_page == "speech") LeaveSpeechPage();
         if (_page == "transcriptions") LeaveTranscriptionsPage();

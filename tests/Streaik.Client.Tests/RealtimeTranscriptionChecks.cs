@@ -306,7 +306,7 @@ internal static class RealtimeTranscriptionChecks
         public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
     }
 
-    private sealed class ScriptedSocket : WebSocket
+    internal sealed class ScriptedSocket : WebSocket
     {
         private readonly Channel<(ReadOnlyMemory<byte> Data, WebSocketMessageType Type, bool End)> incoming =
             Channel.CreateUnbounded<(ReadOnlyMemory<byte>, WebSocketMessageType, bool)>();
