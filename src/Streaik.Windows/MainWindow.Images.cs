@@ -36,6 +36,7 @@ public sealed partial class MainWindow
     private string? _imageError;
     private Action? _refreshImagePage;
     private Action? _refreshImageReferences;
+    private bool _loadingImageReferences;
 
     private void LoadImagePreferences()
     {
@@ -80,7 +81,8 @@ public sealed partial class MainWindow
 
     private ImageDraft CurrentImageDraft(string? prompt = null) => new(prompt ?? _imagePrompt, _imageReferences.ToArray(), _imageMask, _imageMarkup);
     private bool CanEditImageDraft => !_closed && _page == "images" && !_connecting && !_generating && !ComposerDictating("images");
-    private bool CanAddImageReferences => CanEditImageDraft && _imagePreferences.Route != ImageRoute.Generations && _imageReferences.Count < MaxImageReferences;
+    private bool CanAddImageReferences => CanEditImageDraft && !_loadingImageReferences && _imagePreferences.Route != ImageRoute.Generations
+        && _imageReferences.Count < MaxImageReferences;
     private IEnumerable<CatalogItem> ImageModels => _models.Where(model => model.Type == "image");
 
     private CatalogItem[] ImageModelChoices()
@@ -121,6 +123,7 @@ public sealed partial class MainWindow
         prompt.TextCompositionStarted += (_, _) => composing = true;
         prompt.TextCompositionEnded += (_, _) => composing = false;
         prompt.LostFocus += (_, _) => composing = false;
+        EnableComposerFilePaste(prompt, LoadImageFilesAsync);
         panel.Children.Add(prompt);
 
         var toolbar = new Grid();
@@ -132,7 +135,7 @@ public sealed partial class MainWindow
         left.Children.Add(settings);
         toolbar.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 };
-        var dictate = BuildComposerDictation("images", prompt, () => CanEditImageDraft && CanChangeConnection,
+        var dictate = BuildComposerDictation("images", prompt, () => CanEditImageDraft && !_loadingImageReferences && CanChangeConnection,
             text => { _imagePrompt = text; _imageError = null; }, error => _imageError = error.ToString());
         right.Children.Add(dictate);
         var send = IconButton(L.Ref("GenerateImages"), Icon.Send, async (_, _) => await GenerateImagesAsync());
@@ -249,14 +252,14 @@ public sealed partial class MainWindow
             model.IsEnabled = CanChangeConnection && available && hasModels;
             clearModel.Visibility = choices.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             clearModel.IsEnabled = model.IsEnabled;
-            foreach (var remove in removeButtons) remove.IsEnabled = CanEditImageDraft;
+            foreach (var remove in removeButtons) remove.IsEnabled = CanEditImageDraft && !_loadingImageReferences;
             prompt.IsReadOnly = !CanEditImageDraft;
             // Synchronize the active textbox after success, including after a rebuild.
             if (!ComposerDictating(prompt) && prompt.Text != _imagePrompt) prompt.Text = _imagePrompt;
-            UpdateComposerDictation(dictate, prompt, CanEditImageDraft && CanChangeConnection);
+            UpdateComposerDictation(dictate, prompt, CanEditImageDraft && !_loadingImageReferences && CanChangeConnection);
             add.IsEnabled = CanAddImageReferences;
-            settings.IsEnabled = CanEditImageDraft;
-            send.IsEnabled = CanEditImageDraft && CanChangeConnection && available && _imageLibrary is not null && !_loadingImageLibrary
+            settings.IsEnabled = CanEditImageDraft && !_loadingImageReferences;
+            send.IsEnabled = CanEditImageDraft && !_loadingImageReferences && CanChangeConnection && available && _imageLibrary is not null && !_loadingImageLibrary
                 && candidates.Length > 0 && !string.IsNullOrWhiteSpace(_imagePrompt);
             send.Visibility = _generating ? Visibility.Collapsed : Visibility.Visible;
             stop.Visibility = _generating ? Visibility.Visible : Visibility.Collapsed;
@@ -297,7 +300,7 @@ public sealed partial class MainWindow
                 row.Children.Add(name);
                 var remove = IconButton(L.Ref("Remove", reference.Name), Icon.Dismiss, (_, _) =>
                 {
-                    if (!CanEditImageDraft) return;
+                    if (!CanEditImageDraft || _loadingImageReferences) return;
                     _imageReferences.Remove(reference);
                     _imageError = null;
                     RenderAttachments();
@@ -314,7 +317,7 @@ public sealed partial class MainWindow
 
     private async Task GenerateImagesAsync()
     {
-        if (!CanChangeConnection || !CanEditImageDraft || _edition.Gateway is not { } gateway
+        if (!CanChangeConnection || !CanEditImageDraft || _loadingImageReferences || _edition.Gateway is not { } gateway
             || _imageLibrary is not { } library || _loadingImageLibrary || string.IsNullOrWhiteSpace(_imagePrompt)) return;
         var (route, settings) = (_imagePreferences.Route, _imagePreferences.Settings);
         var draft = CurrentImageDraft(_imagePrompt.Trim());
@@ -453,30 +456,35 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task AddImageFilesAsync()
+    private Task AddImageFilesAsync() => LoadImageFilesAsync(async () => ComposerStorageFiles(await ImagePicker().PickMultipleFilesAsync()));
+
+    private async Task LoadImageFilesAsync(Func<Task<IReadOnlyList<ComposerFile>>> select)
     {
-        if (!CanAddImageReferences) return;
+        if (!CanEditImageDraft || _loadingImageReferences || _imagePreferences.Route == ImageRoute.Generations) return;
         var profile = _edition.Profile;
+        var route = _imagePreferences.Route;
+        _loadingImageReferences = true;
+        _refreshImagePage?.Invoke();
+        bool Current() => CanEditImageDraft && _edition.Profile == profile && _imagePreferences.Route == route;
         try
         {
-            var selected = await ImagePicker().PickMultipleFilesAsync();
-            if (!CanAddImageReferences || _edition.Profile != profile || selected.Count == 0) return;
+            var selected = await select();
+            if (!Current() || selected.Count == 0) return;
             if (_imageReferences.Count + selected.Count > MaxImageReferences) throw new ClientFailure($"Add up to {MaxImageReferences} reference images.");
             var size = _imageReferences.OfType<ImageFile>().Sum(file => file.Bytes.Length);
             var pending = new List<ImageFile>();
             foreach (var file in selected)
             {
                 var image = await ReadImageFileAsync(file, ImageRoutes.InputLimit - size);
+                if (!Current()) return;
                 size += image.Bytes.Length;
                 pending.Add(image);
             }
-            if (!CanAddImageReferences || _edition.Profile != profile || _imageReferences.Count + pending.Count > MaxImageReferences) return;
             _imageReferences.AddRange(pending);
             _imageError = null;
-            _refreshImageReferences?.Invoke();
         }
-        catch (Exception error) when (!_closed && _edition.Profile == profile) { _imageError = Problem(error); _refreshImagePage?.Invoke(); }
-        catch (Exception) when (_closed || _edition.Profile != profile) { }
+        catch (Exception error) { if (Current()) _imageError = Problem(error); }
+        finally { _loadingImageReferences = false; _refreshImageReferences?.Invoke(); }
     }
 
     private async Task AddImageLinkAsync()
@@ -518,10 +526,12 @@ public sealed partial class MainWindow
         return picker;
     }
 
-    private static async Task<ImageFile> ReadImageFileAsync(StorageFile file, int remaining = ImageRoutes.FileLimit)
+    private static Task<ImageFile> ReadImageFileAsync(StorageFile file) => ReadImageFileAsync(ComposerFile.FromStorage(file), ImageRoutes.FileLimit);
+
+    private static async Task<ImageFile> ReadImageFileAsync(ComposerFile file, int remaining)
     {
         if (!ImageMediaTypes.TryGetValue(file.FileType, out var type)) throw new ClientFailure("Choose an image file.");
-        using var stream = await file.OpenStreamForReadAsync();
+        using var stream = await file.OpenReadAsync(CancellationToken.None);
         if (stream.Length is <= 0 or > ImageRoutes.FileLimit) throw new ClientFailure("Choose a nonempty image file up to 20 MB.");
         if (stream.Length > remaining) throw new ClientFailure("Image attachments must total 40 MB or less.");
         var bytes = new byte[(int)stream.Length];

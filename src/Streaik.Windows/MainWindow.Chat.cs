@@ -137,6 +137,7 @@ public sealed partial class MainWindow
         _prompt.TextCompositionEnded += (_, _) => _composingPrompt = false;
         _prompt.LostFocus += (_, _) => _composingPrompt = false;
         _prompt.PreviewKeyDown += PromptKeyDown;
+        EnableComposerFilePaste(_prompt, LoadChatAttachmentsAsync);
         _dock.Children.Add(_prompt);
 
         var toolbar = new Grid();

@@ -11,7 +11,10 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 using Streaik.Client;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics.Imaging;
 using Windows.Storage;
+using Windows.Storage.Streams;
 
 namespace Streaik.Windows;
 
@@ -37,9 +40,10 @@ public partial class App : Application
             var contextOnly = Environment.GetCommandLineArgs().Contains("--context-only", StringComparer.Ordinal);
             var chatSettingsOnly = Environment.GetCommandLineArgs().Contains("--chat-settings-only", StringComparer.Ordinal);
             var dictationOnly = Environment.GetCommandLineArgs().Contains("--dictation-only", StringComparer.Ordinal);
-            await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly);
+            var clipboardOnly = Environment.GetCommandLineArgs().Contains("--clipboard-only", StringComparer.Ordinal);
+            await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
-            File.WriteAllText(result, dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
+            File.WriteAllText(result, clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
                 ? "Windows agent dialogs passed."
                 : "Agent dialogs, model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
             Environment.Exit(0);
@@ -248,11 +252,12 @@ internal sealed class Edition : IEditionSession
 
 public sealed partial class MainWindow
 {
-    internal async Task RunDecisionsSmokeAsync(bool agentsOnly, bool contextOnly, bool chatSettingsOnly, bool dictationOnly)
+    internal async Task RunDecisionsSmokeAsync(bool agentsOnly, bool contextOnly, bool chatSettingsOnly, bool dictationOnly, bool clipboardOnly)
     {
         await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);
         _appAgentChoices[AppAgentRole.Welcome] = new(false);
         _appAgentChoices[AppAgentRole.ConversationName] = new(false);
+        if (clipboardOnly) { await CheckComposerClipboardAsync(); return; }
         if (dictationOnly) { await CheckDictationAsync(); return; }
         _preferences.ShowMetrics = true;
         _preferences.ShowContextSize = true;
@@ -782,6 +787,56 @@ public sealed partial class MainWindow
         }
         finally { directory.Delete(recursive: true); }
 
+    }
+
+    private async Task CheckComposerClipboardAsync()
+    {
+        StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
+        var directory = Directory.CreateTempSubdirectory("streaik-clipboard-");
+        try
+        {
+            var documents = new List<IStorageItem>();
+            foreach (var name in new[] { "notes.txt", "draft.md" })
+            {
+                var path = Path.Combine(directory.FullName, name);
+                await File.WriteAllTextAsync(path, name);
+                documents.Add(await StorageFile.GetFileFromPathAsync(path));
+            }
+            var files = new DataPackage();
+            files.SetStorageItems(documents);
+            var text = new DataPackage();
+            text.SetText(@"C:\Documents\notes.txt");
+            Check(!HasComposerClipboardFiles(text.GetView()), "Plain text must not be interpreted as a file attachment.");
+            _prompt.Text = "Keep this prompt";
+            await LoadChatAttachmentsAsync(() => ReadComposerClipboardFilesAsync(files.GetView()));
+            Check(_attachmentBadges.Children.Count == 2 && _chatAttachments.Select(file => file.Name).SequenceEqual(documents.Select(file => file.Name)),
+                "Pasted documents lost their filenames or did not become draft attachments.");
+
+            using var png = new InMemoryRandomAccessStream();
+            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, png);
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, 1, 1, 96, 96, [10, 20, 30, 255]);
+            await encoder.FlushAsync();
+            png.Seek(0);
+            var image = new DataPackage();
+            image.SetBitmap(RandomAccessStreamReference.CreateFromStream(png));
+            await LoadChatAttachmentsAsync(() => ReadComposerClipboardFilesAsync(image.GetView()));
+            Check(_attachmentBadges.Children.Count == 3 && _chatAttachments[^1] is ChatFileAttachment { Name: "clipboard-image.png", MediaType: "image/png" }
+                && _prompt.Text == "Keep this prompt" && _edition.Calls.Count == 0, "Pasting images must add a draft PNG without changing text or sending.");
+
+            ShowPage("images");
+            SelectImageRoute(ImageRoute.Edits);
+            await LoadImageFilesAsync(() => ReadComposerClipboardFilesAsync(image.GetView()));
+            await LoadImageFilesAsync(() => ReadComposerClipboardFilesAsync(files.GetView()));
+            Check(_imageReferences is [ImageFile { Name: "clipboard-image.png" }] && _imageError == "Choose an image file."
+                && _edition.ImageCalls.Count == 0, "Images must accept a bitmap and reject documents without sending.");
+
+            ShowPage("videos");
+            await LoadVideoFilesAsync(() => ReadComposerClipboardFilesAsync(image.GetView()));
+            await LoadVideoFilesAsync(() => ReadComposerClipboardFilesAsync(files.GetView()));
+            Check(_videoReferences is [VideoFile { Name: "clipboard-image.png" }] && _videoError == "Choose a supported image, video, or audio file."
+                && _edition.VideoCalls.Count == 0, "Videos must accept a bitmap and reject documents without sending.");
+        }
+        finally { directory.Delete(recursive: true); }
     }
 
     private async Task CheckChatSettingsAsync()

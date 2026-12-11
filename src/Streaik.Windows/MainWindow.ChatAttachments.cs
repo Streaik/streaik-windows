@@ -145,7 +145,10 @@ public sealed partial class MainWindow
         return await picker.PickMultipleFilesAsync();
     }
 
-    private async Task LoadChatFilesAsync<T>(Func<Task<IReadOnlyList<T>>> select) where T : IStorageItem
+    private Task LoadChatFilesAsync<T>(Func<Task<IReadOnlyList<T>>> select) where T : IStorageItem =>
+        LoadChatAttachmentsAsync(async () => ComposerStorageFiles(await select()));
+
+    private async Task LoadChatAttachmentsAsync(Func<Task<IReadOnlyList<ComposerFile>>> select)
     {
         if (!CanEditChatAttachments) return;
         if (!_preferences.ChatFileUploadsEnabled) { SetStatus(L.Ref("ChatFileUploadsDisabled")); return; }
@@ -155,18 +158,16 @@ public sealed partial class MainWindow
         RefreshChatControls();
         try
         {
-            var items = await select();
-            if (!Current() || items.Count == 0) return;
-            var files = items.OfType<StorageFile>().ToArray();
-            if (files.Length != items.Count) throw new ClientFailure("Attach files, not folders.");
-            if (files.Length + _chatAttachments.Count > ChatAttachments.CountLimit) throw new ClientFailure(AttachmentCountError);
+            var files = await select();
+            if (!Current() || files.Count == 0) return;
+            if (files.Count + _chatAttachments.Count > ChatAttachments.CountLimit) throw new ClientFailure(AttachmentCountError);
             var pending = new List<ChatAttachment>();
             foreach (var file in files)
             {
-                var properties = await file.GetBasicPropertiesAsync();
+                var size = await file.GetSizeAsync();
                 if (!Current()) return;
                 pending.Add(new ChatFileAttachment(file.Name, ChatAttachments.MediaTypeForFile(file.Name, file.ContentType),
-                    (long)Math.Min(properties.Size, (ulong)long.MaxValue), async token => (await file.OpenReadAsync().AsTask(token)).AsStreamForRead()));
+                    size, file.OpenReadAsync));
             }
             ChatAttachments.ValidateDraft((ChatAttachment[])[.. _chatAttachments, .. pending],
                 _preferences.ChatFileUploadsEnabled, _preferences.ChatMaxFileSizeMb);

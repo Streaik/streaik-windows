@@ -66,6 +66,7 @@ public sealed partial class MainWindow
         prompt.TextCompositionStarted += (_, _) => composing = true;
         prompt.TextCompositionEnded += (_, _) => composing = false;
         prompt.LostFocus += (_, _) => composing = false;
+        EnableComposerFilePaste(prompt, LoadVideoFilesAsync);
         panel.Children.Add(prompt);
 
         var toolbar = new Grid();
@@ -247,18 +248,23 @@ public sealed partial class MainWindow
         [".ogg"] = "audio/ogg", [".flac"] = "audio/flac", [".opus"] = "audio/opus"
     };
 
-    private async Task AddVideoFilesAsync()
+    private Task AddVideoFilesAsync() => LoadVideoFilesAsync(async () =>
     {
-        if (!CanAddVideoMedia) return;
+        var picker = ImagePicker();
+        foreach (var extension in VideoMediaTypes.Keys) picker.FileTypeFilter.Add(extension);
+        return ComposerStorageFiles(await picker.PickMultipleFilesAsync());
+    });
+
+    private async Task LoadVideoFilesAsync(Func<Task<IReadOnlyList<ComposerFile>>> select)
+    {
+        if (!CanEditVideoDraft || _pickingVideoMedia) return;
         var session = _videoSession;
         _pickingVideoMedia = true;
         _refreshVideoPage?.Invoke();
         bool Current() => CanEditVideoDraft && ReferenceEquals(session, _videoSession);
         try
         {
-            var picker = ImagePicker();
-            foreach (var extension in VideoMediaTypes.Keys) picker.FileTypeFilter.Add(extension);
-            var files = await picker.PickMultipleFilesAsync();
+            var files = await select();
             if (!Current() || files.Count == 0) return;
             if (files.Count + _videoReferences.Count > MaxVideoReferences) throw new ClientFailure($"Add up to {MaxVideoReferences} references.");
             var remaining = VideoDraft.ByteLimit - CurrentVideoDraft().MediaBytes;
@@ -304,11 +310,13 @@ public sealed partial class MainWindow
         _refreshVideoReferences?.Invoke();
     }
 
-    private static async Task<VideoFile> ReadVideoFileAsync(StorageFile file, long remaining)
+    private static Task<VideoFile> ReadVideoFileAsync(StorageFile file, long remaining) => ReadVideoFileAsync(ComposerFile.FromStorage(file), remaining);
+
+    private static async Task<VideoFile> ReadVideoFileAsync(ComposerFile file, long remaining)
     {
         if (!ImageMediaTypes.TryGetValue(file.FileType, out var type) && !VideoMediaTypes.TryGetValue(file.FileType, out type))
             throw new ClientFailure("Choose a supported image, video, or audio file.");
-        using var stream = await file.OpenStreamForReadAsync();
+        using var stream = await file.OpenReadAsync(CancellationToken.None);
         if (stream.Length <= 0) throw new ClientFailure("Choose a nonempty media file.");
         if (stream.Length > remaining) throw new ClientFailure("Add up to 10 MB of files per video request, including frames.");
         var bytes = new byte[(int)stream.Length];
