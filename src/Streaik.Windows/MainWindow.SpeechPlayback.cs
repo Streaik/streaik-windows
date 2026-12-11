@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
 using Windows.Media.Core;
@@ -39,24 +38,12 @@ public sealed partial class MainWindow
     private Border BuildSpeechCard(SpeechClip clip, int version)
     {
         var content = new StackPanel { Spacing = 4 };
-        var header = new Grid { ColumnSpacing = 6 };
-        header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var title = SettingsHeading(clip.Title);
-        title.TextWrapping = TextWrapping.NoWrap;
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
-        title.VerticalAlignment = VerticalAlignment.Center;
-        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level3);
-        ToolTipService.SetToolTip(title, clip.Title);
-        header.Children.Add(title);
-        var more = IconButton(L.Ref("MoreActions"), Icon.MoreHorizontal);
-        Grid.SetColumn(more, 1);
-        header.Children.Add(more);
-        content.Children.Add(header);
-        var detail = Caption(clip.Model + (clip.CanPlay ? "" : " · Save a copy to open this format"));
-        detail.TextWrapping = TextWrapping.NoWrap;
-        detail.TextTrimming = TextTrimming.CharacterEllipsis;
-        content.Children.Add(detail);
+        var delete = new MenuFlyoutItem { Icon = FluentIconOf(Icon.Delete) }.Localize(MenuFlyoutItem.TextProperty, "Deletef6fdb");
+        delete.Localize(AutomationProperties.NameProperty, "Deletea92ec", clip.Title);
+        content.Children.Add(AudioCardHeader(clip.Model, delete));
+        content.Children.Add(AudioCardMetadata(clip.Timestamp, clip.GatewayCost));
+        content.Children.Add(CardPreview.Text(clip.TextPreview ?? clip.Title));
+        if (!clip.CanPlay) content.Children.Add(Caption("Save a copy to open this format"));
         var element = SpeechPlayer();
         AutomationProperties.SetName(element, L.Text("Playback", clip.Title));
         content.Children.Add(element);
@@ -74,12 +61,7 @@ public sealed partial class MainWindow
         MediaSource? source = null;
         IRandomAccessStream? stream = null;
         var activation = 0;
-        var delete = MenuItem(L.Ref("Deletef6fdb"), DeleteClip);
-        delete.Localize(AutomationProperties.NameProperty, "Deletea92ec", clip.Title);
-        delete.Icon = FluentIconOf(Icon.Delete);
-        var menu = new MenuFlyout();
-        menu.Items.Add(delete);
-        more.Flyout = menu;
+        delete.Click += async (_, _) => await DeleteClipAsync();
         play.Click += async (_, _) =>
         {
             if (!CurrentSpeechPage(version) || _speechLibrary is not { } library || !card.IsLoaded) return;
@@ -113,8 +95,8 @@ public sealed partial class MainWindow
         card.Unloaded += (_, _) => { if (_closeSpeechPlayback == Release) Release(); };
         save.Click += async (_, _) =>
         {
-            if (!CurrentSpeechPage(version) || _speechLibrary is not { } library) return;
-            save.IsEnabled = more.IsEnabled = false;
+            if (!save.IsEnabled || !CurrentSpeechPage(version) || _speechLibrary is not { } library) return;
+            save.IsEnabled = delete.IsEnabled = false;
             try
             {
                 var picker = new FileSavePicker { SuggestedFileName = "streaik-speech", SuggestedStartLocation = PickerLocationId.MusicLibrary };
@@ -126,30 +108,38 @@ public sealed partial class MainWindow
                 {
                     var original = library.AudioPath(clip);
                     if (string.Equals(original, file.Path, StringComparison.OrdinalIgnoreCase)) return;
-                    await using var bytes = File.OpenRead(original);
-                    await using var target = await file.OpenStreamForWriteAsync();
-                    target.SetLength(0);
-                    await bytes.CopyToAsync(target, _lifetime.Token);
+                    await Task.Run(async () =>
+                    {
+                        await using var bytes = new FileStream(original, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                        await using var target = await file.OpenStreamForWriteAsync();
+                        target.SetLength(0);
+                        await bytes.CopyToAsync(target, _lifetime.Token);
+                    }, _lifetime.Token);
                 }
             }
             catch (Exception) { if (CurrentSpeechPage(version)) Report("Windows could not save a copy of this speech clip."); }
-            finally { if (CurrentSpeechPage(version)) save.IsEnabled = more.IsEnabled = true; }
+            finally { save.IsEnabled = delete.IsEnabled = true; }
         };
         return card;
 
-        void DeleteClip()
+        async Task DeleteClipAsync()
         {
-            if (!CurrentSpeechPage(version) || _speechLibrary is not { } library) return;
+            if (!delete.IsEnabled || !CurrentSpeechPage(version) || _speechLibrary is not { } library) return;
+            delete.IsEnabled = save.IsEnabled = false;
             if (_closeSpeechPlayback == Release) Release();
+            play.IsEnabled = false;
             try
             {
                 if (_unsavedSpeech is { } unsaved && unsaved.Id == clip.Id) _unsavedSpeech = null;
-                else library.Remove(clip.Id);
+                else await Task.Run(() => library.Remove(clip.Id));
+                if (_closed || !ReferenceEquals(library, _speechLibrary)) return;
                 _speechClips.RemoveAll(item => item.Id == clip.Id);
-                _speechError = null;
+                if (CurrentSpeechPage(version)) _speechError = null;
                 _renderSpeechClips?.Invoke();
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Report("Windows could not delete this speech clip."); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            { if (CurrentSpeechPage(version)) Report("Windows could not delete this speech clip."); }
+            finally { delete.IsEnabled = play.IsEnabled = save.IsEnabled = true; }
         }
 
         void Failed(MediaPlayer sender, MediaPlayerFailedEventArgs args) => DispatcherQueue.TryEnqueue(() =>

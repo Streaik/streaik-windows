@@ -1,6 +1,4 @@
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Streaik.Client;
@@ -22,37 +20,16 @@ public sealed partial class MainWindow
 
     private Border BuildTranscriptionCard(CompletedTranscription entry, int version)
     {
-        var model = _models.FirstOrDefault(model => model.Id == entry.Model);
-        var providerId = ChatDecisions.QualifiedProvider(entry.Model);
-        var title = SettingsHeading(model is null ? ReplyIdentity.DisplayModelId(ChatTarget.Gateway, entry.Model, providerId, true) ?? entry.Model : ModelPickerPresentation.Label(model));
-        title.TextWrapping = TextWrapping.NoWrap;
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
-        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level3);
-        ToolTipService.SetToolTip(title, $"{entry.Model}\n{entry.SourceName}");
-        var header = new Grid { ColumnSpacing = 6 };
-        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        if (_preferences.ShowProviderLogo && providerId is not null && ProviderDirectory.Find(providerId) is { } provider)
-            header.Children.Add(new ProviderLogo(provider, _ => { }));
-        Grid.SetColumn(title, 1);
-        header.Children.Add(title);
-        var more = IconButton(L.Ref("MoreActions"), Icon.MoreHorizontal);
-        var menu = new MenuFlyout();
-        menu.Items.Add(MenuItem(L.Ref("Deletef6fdb"), Delete));
-        more.Flyout = menu;
-        Grid.SetColumn(more, 2);
-        header.Children.Add(more);
+        var modelName = _models.FirstOrDefault(model => model.Id == entry.Model)?.Name.Trim();
+        var delete = new MenuFlyoutItem { Icon = FluentIconOf(Icon.Delete) }.Localize(MenuFlyoutItem.TextProperty, "Deletef6fdb");
+        var header = AudioCardHeader(entry.Model, delete, modelName is { Length: > 0 } && modelName != entry.Model ? modelName : null, entry.SourceName);
 
-        var time = Caption(RelativeMessageTime(entry.Timestamp, DateTimeOffset.UtcNow));
-        ToolTipService.SetToolTip(time, entry.Timestamp.ToLocalTime().ToString("F"));
-        var text = BodyText(entry.Transcript.Text.Length == 0 ? L.Text("NoSpeechDetected") : entry.Transcript.Text);
+        var text = CardPreview.Text(entry.Transcript.Text.Length == 0 ? L.Text("NoSpeechDetected") : entry.Transcript.Text);
         text.IsTextSelectionEnabled = true;
-        text.MaxLines = 8;
-        text.TextTrimming = TextTrimming.CharacterEllipsis;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         actions.Children.Add(IconButton(L.Ref("CopyTranscript"), Icon.Copy, (_, _) => Copy()));
         var download = IconButton(L.Ref("SaveACopy"), Icon.ArrowDownload);
+        delete.Click += async (_, _) => await DeleteAsync();
         download.Click += async (_, _) =>
         {
             if (!CurrentTranscriptionsPage(version)) return;
@@ -74,20 +51,28 @@ public sealed partial class MainWindow
 
         var card = new StackPanel { Spacing = 8 };
         card.Children.Add(header);
-        card.Children.Add(time);
+        card.Children.Add(AudioCardMetadata(entry.Timestamp, entry.Transcript.GatewayCost));
         card.Children.Add(text);
         if (entry.Transcript.Segments.Length > 0)
         {
             var segments = new Expander { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch }
                 .Localize(Expander.HeaderProperty, "TranscriptionSegments");
-            segments.Expanding += (_, _) =>
+            var formatting = false;
+            segments.Expanding += async (_, _) =>
             {
-                if (segments.Content is not null) return;
-                var lines = entry.Transcript.Segments.Select(segment =>
-                    $"{segment.StartSecond:0.##}–{segment.EndSecond:0.##} s{(segment.Speaker is { } speaker ? $" · {speaker}" : "")}  {segment.Text}");
-                var body = BodyText(string.Join('\n', lines));
-                body.IsTextSelectionEnabled = true;
-                segments.Content = new ScrollViewer { MaxHeight = 220, Content = body };
+                if (formatting || segments.Content is not null) return;
+                formatting = true;
+                try
+                {
+                    var lines = await Task.Run(() => string.Join('\n', entry.Transcript.Segments.Select(segment =>
+                        $"{segment.StartSecond:0.##}–{segment.EndSecond:0.##} s{(segment.Speaker is { } speaker ? $" · {speaker}" : "")}  {segment.Text}")), _lifetime.Token);
+                    if (!CurrentTranscriptionsPage(version) || !segments.IsLoaded) return;
+                    var body = BodyText(lines);
+                    body.IsTextSelectionEnabled = true;
+                    segments.Content = new ScrollViewer { MaxHeight = 220, Content = body };
+                }
+                catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+                finally { formatting = false; }
             };
             card.Children.Add(segments);
         }
@@ -107,16 +92,19 @@ public sealed partial class MainWindow
             catch (Exception) { Report("CopyFailed"); }
         }
 
-        void Delete()
+        async Task DeleteAsync()
         {
-            if (!CurrentTranscriptionsPage(version) || _transcriptionLibrary is not { } library) return;
+            if (!delete.IsEnabled || !CurrentTranscriptionsPage(version) || _transcriptionLibrary is not { } library) return;
+            delete.IsEnabled = false;
             try
             {
-                library.Delete(entry.Id);
+                await Task.Run(() => library.Delete(entry.Id));
+                if (_closed || !ReferenceEquals(library, _transcriptionLibrary)) return;
                 _transcriptions.Remove(entry);
                 _renderTranscriptions?.Invoke();
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Report("DeleteTranscriptionFailed"); }
+            finally { delete.IsEnabled = true; }
         }
 
         void Report(string key)

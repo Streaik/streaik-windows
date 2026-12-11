@@ -48,7 +48,7 @@ public sealed class CatalogCard : Grid
     internal static double MeasurePluginItemHeight()
     {
         static void NoAction() { }
-        return MeasureItemHeight(new("Ag\nAg", "", "1.0.0", "Ag\nAg", null, "Skills: 0 · MCP servers: 0", null,
+        return MeasureItemHeight(new("Ag\nAg", "", "1.0.0", "Ag\nAg\nAg", null, "Skills: 0 · MCP servers: 0", null,
             NoAction, IconOnlyDetails: true, Edit: NoAction, Delete: NoAction, ExportZip: NoAction));
     }
 
@@ -130,7 +130,7 @@ public sealed class CatalogCard : Grid
             }
         }
         else if (item.Subtitle is not null && item.Id.Length > 0) body.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 1));
-        if (!string.IsNullOrWhiteSpace(item.Description)) body.Children.Add(Text(item.Description, "BodyTextBlockStyle", item.ExportZip is null ? 3 : 2));
+        if (!string.IsNullOrWhiteSpace(item.Description)) body.Children.Add(CardPreview.Text(item.Description));
         Grid.SetRow(body, 1);
         layout.Children.Add(body);
 

@@ -52,7 +52,7 @@ public sealed class McpCard : Grid
             header.Children.Add(action);
         }
         MainWindowPlace(panel, header, 0);
-        if (!string.IsNullOrWhiteSpace(item.Listing?.Description)) MainWindowPlace(panel, Text(item.Listing.Description, "BodyTextBlockStyle", 3), 1);
+        if (!string.IsNullOrWhiteSpace(item.Listing?.Description)) MainWindowPlace(panel, CardPreview.Text(item.Listing.Description), 1);
         if (!string.IsNullOrWhiteSpace(item.Status)) MainWindowPlace(panel, Text(item.Status, "CaptionTextBlockStyle", 1), 2);
         MainWindowPlace(panel, item.Footer(), 3);
         return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = panel };

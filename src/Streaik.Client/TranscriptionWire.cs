@@ -13,6 +13,8 @@ public sealed record Transcript(string Text, TranscriptSegment[] Segments, doubl
     public JsonElement? Words { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? ProviderMetadata { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public decimal? GatewayCost => GatewayAudioCost.Read(ProviderMetadata ?? default);
 }
 
 internal static partial class TranscriptionWire
@@ -93,11 +95,8 @@ internal static partial class TranscriptionWire
         return new(text, providerSegments.Length > 0 ? providerSegments : Segments(Property(item, "segments"), native),
             Number(item, "duration") ?? Number(item, "durationInSeconds"), Text(item, "language"))
         { Words = Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() : null,
-          ProviderMetadata = Property(google, "annotations").ValueKind == JsonValueKind.Array ? metadata.Clone() : CostMetadata(Cost(metadata)) };
+          ProviderMetadata = Property(google, "annotations").ValueKind == JsonValueKind.Array ? metadata.Clone() : CostMetadata(GatewayAudioCost.Read(metadata)) };
     }
-
-    internal static decimal? Cost(JsonElement metadata) => Property(Property(metadata, "gateway"), "cost") is { ValueKind: JsonValueKind.Number } value
-        && value.TryGetDecimal(out var cost) && cost >= 0 ? cost : null;
 
     internal static JsonElement? CostMetadata(decimal? cost) => cost is { } value ? JsonSerializer.SerializeToElement(new { gateway = new { cost = value } }) : null;
 

@@ -305,7 +305,7 @@ public sealed partial class MainWindow
         bool Current() => !_closed && ReferenceEquals(_speechLibrary, library);
         try
         {
-            var clips = await library.ListAsync(_lifetime.Token);
+            var clips = await Task.Run(() => library.ListAsync(_lifetime.Token), _lifetime.Token);
             if (Current()) _speechClips.AddRange(clips);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { if (Current()) _speechLibraryError = "Windows could not load your saved speech."; }
@@ -322,8 +322,6 @@ public sealed partial class MainWindow
         var models = SpeechChoices();
         var text = _speechDraft.Trim();
         if (models.Length == 0 || text.Length == 0) return;
-        if (Encoding.UTF8.GetByteCount(text) > SpeechRoutes.MaxTextBytes)
-        { _speechError = "Speech text must be 10 MB or less."; _refreshSpeechPage?.Invoke(); return; }
 
         var version = _speechPageVersion;
         var settings = _speechSettings;
@@ -348,21 +346,26 @@ public sealed partial class MainWindow
                 {
                     SpeechRoute.Automatic => null, SpeechRoute.WebSocket => "websocket", var http => "/" + http.Path()
                 };
-                var decision = new DecisionRequest(endpoint, selector.Model, selector.Instructions, models.Select(ChatDecisions.ModelOption).ToArray(),
-                    JsonSerializer.Serialize(new { text, route, options.Voice, options.Instructions,
-                        options.Language, options.OutputFormat, options.Speed }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+                var decision = await Task.Run(() =>
+                {
+                    if (Encoding.UTF8.GetByteCount(text) > SpeechRoutes.MaxTextBytes) throw new ClientFailure("Speech text must be 10 MB or less.");
+                    return new DecisionRequest(endpoint, selector.Model, selector.Instructions, models.Select(ChatDecisions.ModelOption).ToArray(),
+                        JsonSerializer.Serialize(new { text, route, options.Voice, options.Instructions,
+                            options.Language, options.OutputFormat, options.Speed }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+                }, run.Token);
                 var answer = await gateway.DecideAsync(decision, run.Token);
                 model = models.First(item => item.Id == answer.Choice);
             }
             run.Token.ThrowIfCancellationRequested();
             if (settings.Route.Resolve(model) != SpeechRoute.ApiSpeech && _speechLiveElement is { } element && _closeSpeechPlayback is null)
                 _speechPreview = live = new SpeechLivePreview(element);
-            var audio = await gateway.GenerateSpeechAsync(model, text, settings, run.Token, live is null ? null : live.Append);
+            Action<SpeechChunk>? onAudio = live is null ? null : live.Append;
+            var audio = await Task.Run(() => gateway.GenerateSpeechAsync(model, text, settings, run.Token, onAudio), run.Token);
             run.Token.ThrowIfCancellationRequested();
             live?.Complete();
-            var clip = SpeechClip.Create(GoogleSpeechTranscript.Parse(text)?.FirstTurn ?? text, model.Id, audio);
+            var clip = await Task.Run(() => SpeechClip.Create(GoogleSpeechTranscript.Parse(text)?.FirstTurn ?? text, model.Id, audio), run.Token);
             string? saveError = null;
-            try { await library.SaveAsync(clip, audio.Bytes, run.Token); }
+            try { await Task.Run(() => library.SaveAsync(clip, audio.Bytes, run.Token), run.Token); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 saveError = "Windows could not save this clip to My speech. Use Save a copy to keep it.";

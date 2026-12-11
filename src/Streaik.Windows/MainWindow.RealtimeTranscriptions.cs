@@ -46,7 +46,7 @@ public sealed partial class MainWindow
             if (string.IsNullOrWhiteSpace(result.Text)) return;
 
             var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, L.Text("MicrophoneTranscription"), DateTimeOffset.UtcNow, result);
-            try { await library.SaveAsync(entry, run.Token); }
+            try { await Task.Run(() => library.SaveAsync(entry, run.Token), run.Token); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             { if (Current()) _transcriptionError = L.Text("SaveTranscriptionFailed"); }
             if (_closed || !ReferenceEquals(library, _transcriptionLibrary)) return;

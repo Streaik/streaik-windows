@@ -193,7 +193,7 @@ internal static class RealtimeTranscriptionChecks
             using var document = JsonDocument.Parse(saved);
             var gateway = document.RootElement.GetProperty("transcript").GetProperty("providerMetadata").GetProperty("gateway");
             Check(gateway.EnumerateObject().Count() == 1 && gateway.GetProperty("cost").GetDecimal() == 0.0004m
-                && TranscriptionWire.Cost(JsonSerializer.Deserialize<CompletedTranscription>(saved, options)!.Transcript.ProviderMetadata!.Value) == 0.0004m,
+                && JsonSerializer.Deserialize<CompletedTranscription>(saved, options)!.Transcript.GatewayCost == 0.0004m,
                 "only numeric gateway cost survives serialization of complete native microphone usage");
         }
         else Check(result.ProviderMetadata is null, "unmetered sessions have no cost");

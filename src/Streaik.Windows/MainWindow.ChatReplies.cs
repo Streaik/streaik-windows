@@ -206,25 +206,29 @@ public sealed partial class MainWindow
             if (details.Count != 0) label += $" ({string.Join(" · ", details)})";
             AddBadge(Icon.NumberSymbol, label, $"{tokens:N0}");
         }
-        if (usage.Cost is { } cost) AddBadge(Icon.Money, L.Text("EstimatedCostActualCostsMayVary"), $"{cost:0.00######}");
+        if (usage.Cost is { } cost) view.Badges.Children.Add(CostBadge(cost));
         if (!_preferences.ShowMetrics) return;
         if (usage.TimeToFirstToken is { } ttft) AddBadge(Icon.Timer, L.Text("TimeToFirstToken"), $"{ttft:0.##} s");
         if (usage.TokensPerSecond is { } tps) AddBadge(Icon.TopSpeed, L.Text("TokensPerSecond"), $"{tps:N0} tok/s");
 
-        void AddBadge(Icon icon, string label, string text)
-        {
-            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            var graphic = FluentIconOf(icon);
-            graphic.FontSize = 14;
-            graphic.VerticalAlignment = VerticalAlignment.Center;
-            content.Children.Add(graphic);
-            var caption = Caption(text);
-            AutomationProperties.SetName(caption, $"{label}: {text}");
-            content.Children.Add(caption);
-            var badge = new Border { Style = (Style)Application.Current.Resources["ChatBadgeStyle"], Child = content, VerticalAlignment = VerticalAlignment.Center };
-            ToolTipService.SetToolTip(badge, label);
-            view.Badges.Children.Add(badge);
-        }
+        void AddBadge(Icon icon, string label, string text) => view.Badges.Children.Add(MetricBadge(icon, label, text));
+    }
+
+    private static Border CostBadge(double cost) => MetricBadge(Icon.Money, L.Text("EstimatedCostActualCostsMayVary"), $"{cost:0.00######}");
+
+    private static Border MetricBadge(Icon icon, string label, string text, string? tooltip = null)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var graphic = FluentIconOf(icon);
+        graphic.FontSize = 14;
+        graphic.VerticalAlignment = VerticalAlignment.Center;
+        content.Children.Add(graphic);
+        var caption = Caption(text);
+        AutomationProperties.SetName(caption, $"{label}: {text}");
+        content.Children.Add(caption);
+        var badge = new Border { Style = (Style)Application.Current.Resources["ChatBadgeStyle"], Child = content, VerticalAlignment = VerticalAlignment.Center };
+        ToolTipService.SetToolTip(badge, tooltip ?? label);
+        return badge;
     }
 
     private void RefreshChatPresentation()

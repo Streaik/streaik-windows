@@ -322,7 +322,7 @@ public sealed partial class MainWindow
         bool Current() => !_closed && ReferenceEquals(_transcriptionLibrary, library);
         try
         {
-            var entries = await library.ListAsync(_lifetime.Token);
+            var entries = await Task.Run(() => library.ListAsync(_lifetime.Token), _lifetime.Token);
             if (Current()) _transcriptions.AddRange(entries);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -392,10 +392,11 @@ public sealed partial class MainWindow
             if (!Current() || audio.IsEmpty) return;
             _transcriptionDictationStop = null;
             _refreshTranscriptionPage?.Invoke();
-            var transcript = await gateway.TranscribeAsync(model, MicrophoneRecording.FileName, audio, settings, run.Token, contentType: MicrophoneRecording.MediaType);
+            var transcript = await Task.Run(() => gateway.TranscribeAsync(model, MicrophoneRecording.FileName, audio, settings, run.Token,
+                contentType: MicrophoneRecording.MediaType), run.Token);
             if (!Current() || string.IsNullOrWhiteSpace(transcript.Text)) return;
             var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, L.Text("MicrophoneTranscription"), DateTimeOffset.UtcNow, transcript);
-            try { await library.SaveAsync(entry, run.Token); }
+            try { await Task.Run(() => library.SaveAsync(entry, run.Token), run.Token); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             { if (Current()) _transcriptionError = L.Text("SaveTranscriptionFailed"); }
             if (_closed || !ReferenceEquals(library, _transcriptionLibrary)) return;
@@ -444,11 +445,11 @@ public sealed partial class MainWindow
                         _transcriptionPreview = text;
                         _refreshTranscriptionPage?.Invoke();
                     });
-                    var transcript = await TranscribeFileAsync(file, model, settings, gateway, preview, run.Token);
+                    var transcript = await Task.Run(() => TranscribeFileAsync(file, model, settings, gateway, preview, run.Token), run.Token);
                     run.Token.ThrowIfCancellationRequested();
                     if (!CurrentTranscriptionsPage(version)) return;
                     var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, file.Name, DateTimeOffset.UtcNow, transcript);
-                    try { await library.SaveAsync(entry, run.Token); }
+                    try { await Task.Run(() => library.SaveAsync(entry, run.Token), run.Token); }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                     { if (CurrentTranscriptionsPage(version)) _transcriptionError = L.Text("SaveTranscriptionFailed"); }
                     if (!ReferenceEquals(library, _transcriptionLibrary) || _closed) return;

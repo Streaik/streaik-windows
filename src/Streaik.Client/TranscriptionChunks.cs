@@ -115,7 +115,7 @@ public static partial class TranscriptionChunks
 
         internal void Append(Transcript transcript, double offset, double end)
         {
-            try { cost += TranscriptionWire.Cost(transcript.ProviderMetadata ?? default); }
+            try { cost += transcript.GatewayCost; }
             catch (OverflowException) { cost = null; }
             var trimmed = transcript.Text.Trim();
             var next = trimmed.Length == 0 ? [] : Space().Split(trimmed);

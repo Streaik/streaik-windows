@@ -45,7 +45,7 @@ public partial class App : Application
             if (speechOnly) await window.RunSpeechSmokeAsync();
             else await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
-            File.WriteAllText(result, speechOnly ? "Windows Speech UI and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
+            File.WriteAllText(result, speechOnly ? "Windows audio card UI, image prompts, and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
                 ? "Windows agent dialogs passed."
                 : "Agent dialogs, model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
             Environment.Exit(0);
@@ -70,6 +70,7 @@ internal sealed class Edition : IEditionSession
     private readonly HttpClient _http;
     internal readonly List<string> Calls = [];
     internal readonly List<string> ImageCalls = [];
+    internal string? LastImagePrompt;
     internal readonly List<string> VideoCalls = [];
     internal readonly List<string> TranscriptionCalls = [];
     internal readonly TaskCompletionSource SpeechRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -239,6 +240,7 @@ internal sealed class Edition : IEditionSession
             {
                 var model = body.GetProperty("model").GetString()!;
                 fixture.ImageCalls.Add(model);
+                if (body.TryGetProperty("prompt", out var prompt) && prompt.ValueKind == JsonValueKind.String) fixture.LastImagePrompt = prompt.GetString();
                 const string png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJwAAAABJRU5ErkJggg==";
                 return Response(JsonSerializer.Serialize(new { images = new[] { png }, warnings = Array.Empty<string>(),
                     response = new { modelId = model, timestamp = "2026-12-05T17:21:00Z" } }));

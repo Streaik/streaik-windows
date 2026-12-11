@@ -22,7 +22,7 @@ internal static class SpeechChecks
         };
         var endpoint = "api/speech";
         var replyType = "application/json";
-        var replyBody = """{"audio":{"base64":"AQID","mediaType":"audio/wav","format":"wav"},"response":{"timestamp":"2026-12-01T00:00:00Z"},"warnings":[{"type":"unsupported","feature":"language"},"warn","warn"]}""";
+        var replyBody = """{"audio":{"base64":"AQID","mediaType":"audio/wav","format":"wav"},"response":{"timestamp":"2026-12-01T00:00:00Z"},"providerMetadata":{"gateway":{"cost":0}},"warnings":[{"type":"unsupported","feature":"language"},"warn","warn"]}""";
         long? declaredLength = null;
         JsonElement sent = default;
         ApiAccess? authorization = null;
@@ -51,19 +51,22 @@ internal static class SpeechChecks
         Check(providers.EnumerateObject().Count() == 1 && eleven.GetProperty("style").GetDouble() == .5
             && !eleven.GetProperty("use_speaker_boost").GetBoolean() && !eleven.TryGetProperty("model", out _), "only selected provider, correct nesting and explicit false");
         Check(preview.Count == 0 && batch.Bytes.SequenceEqual(new byte[] { 1, 2, 3 }) && batch.MediaType == "audio/wav"
-            && batch.Timestamp == DateTimeOffset.Parse("2026-12-01T00:00:00Z") && batch.Warnings.Count == 2, "buffered metadata, warnings and decoded audio");
+            && batch.Timestamp == DateTimeOffset.Parse("2026-12-01T00:00:00Z") && batch.Warnings.Count == 2 && batch.GatewayCost == 0,
+            "buffered metadata preserves a reported zero cost, warnings and decoded audio");
+        replyBody = replyBody.Replace("\"cost\":0", "\"cost\":-1", StringComparison.Ordinal);
+        Check((await api.GenerateSpeechAsync(Model, "Invalid cost", settings, token)).GatewayCost is null, "invalid costs are not prices");
 
         endpoint = "api/speech/stream";
         replyType = "text/event-stream";
         replyBody = ": heartbeat\r\n\r\ndata: {\"type\":\"stream-start\",\"warnings\":[\"notice\"]}\r\n\r\n"
             + "event: audio\r\ndata: {\"audio\":\"AQ==\",\r\ndata: \"audioFormat\":{\"type\":\"pcm16\",\"rate\":16000}}\r\n\r\n"
             + "data: {\"type\":\"audio\",\"audio\":\"AgME\",\"audioFormat\":{\"type\":\"pcm16\"}}\r\n\r\n"
-            + "data: {\"type\":\"finish\"}\r\n\r\n";
+            + "data: {\"type\":\"finish\",\"providerMetadata\":{\"gateway\":{\"cost\":0.00125}}}\r\n\r\n";
         var streamedSettings = settings with { Route = SpeechRoute.ApiStream };
         var pcm = await api.GenerateSpeechAsync(Model, "Stream", streamedSettings, token, preview.Add);
         Check(accepts == "text/event-stream" && sent.GetProperty("text")[0].GetProperty("type").ValueEquals("text")
             && sent.GetProperty("text")[0].GetProperty("text").ValueEquals("Stream") && sent.GetProperty("outputFormat").GetProperty("type").ValueEquals("wav"), "Vercel streaming request shape");
-        Check(preview.Count == 2 && preview.All(chunk => chunk.PcmRate == 16000) && pcm.MediaType == "audio/wav" && pcm.Warnings.SequenceEqual(["notice"])
+        Check(preview.Count == 2 && preview.All(chunk => chunk.PcmRate == 16000) && pcm.MediaType == "audio/wav" && pcm.Warnings.SequenceEqual(["notice"]) && pcm.GatewayCost == 0.00125m
             && BinaryPrimitives.ReadInt32LittleEndian(pcm.Bytes.AsSpan(24)) == 16000 && pcm.Bytes[44..].SequenceEqual(new byte[] { 1, 2, 3, 4 }), "SSE assembly and playable PCM container");
         PreviewChecks(pcm.Bytes);
         using (var stop = CancellationTokenSource.CreateLinkedTokenSource(token))
@@ -75,7 +78,7 @@ internal static class SpeechChecks
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         }
-        replyBody = replyBody[..replyBody.IndexOf("data: {\"type\":\"finish\"}", StringComparison.Ordinal)];
+        replyBody = replyBody[..replyBody.IndexOf("data: {\"type\":\"finish\"", StringComparison.Ordinal)];
         await Fails(() => api.GenerateSpeechAsync(Model, "Incomplete", streamedSettings, token), "truncated Vercel stream must not return a partial clip");
 
         endpoint = "v1/audio/speech";
@@ -86,7 +89,8 @@ internal static class SpeechChecks
             && sent.GetProperty("stream_format").ValueEquals("sse") && sent.GetProperty("voice").ValueEquals("native voice")
             && sent.GetProperty("voice_settings").GetProperty("style").GetDouble() == .5 && !sent.TryGetProperty("language", out _)
             && !sent.TryGetProperty("providerOptions", out _) && !sent.TryGetProperty("text", out _), "native request fields and top-level provider extensions");
-        Check(accepts.Contains("text/event-stream", StringComparison.Ordinal) && sse.Bytes.SequenceEqual(new byte[] { 1, 2, 3 }), "native SSE response");
+        Check(accepts.Contains("text/event-stream", StringComparison.Ordinal) && sse.Bytes.SequenceEqual(new byte[] { 1, 2, 3 }) && sse.GatewayCost is null,
+            "native SSE response does not imply a price");
         replyBody = "event: error\ndata: {}\n\n";
         await Fails(() => api.GenerateSpeechAsync(Model, "Error", native, token), "native SSE error is not an audio clip");
         replyType = "audio/mpeg";
@@ -122,11 +126,21 @@ internal static class SpeechChecks
             var library = local.SpeechLibrary("a");
             var clip = SpeechClip.Create(" Hello \n world ", Model.Id, pcm);
             await library.SaveAsync(clip, pcm.Bytes, token);
-            Check(clip.Title == "Hello world" && clip.Extension == ".wav" && (await library.ListAsync(token)).Single() == clip
+            Check(clip.Title == "Hello world" && clip.TextPreview == "Hello \n world" && clip.GatewayCost == 0.00125m
+                && clip.Extension == ".wav" && (await library.ListAsync(token)).Single() == clip
                 && (await File.ReadAllBytesAsync(library.AudioPath(clip), token)).SequenceEqual(pcm.Bytes)
                 && (await local.SpeechLibrary("b").ListAsync(token)).Count == 0, "clip metadata/bytes and history isolation");
             library.Remove(clip.Id);
             Check((await library.ListAsync(token)).Count == 0, "remove clip and metadata");
+
+            var oldClip = new SpeechClip(Guid.NewGuid(), "Legacy snippet", Model.Id, pcm.Timestamp, pcm.MediaType, pcm.Format);
+            var prefix = new string('漢', 2047);
+            var longClip = SpeechClip.Create(prefix + "🙂 additional speech", Model.Id, pcm);
+            await library.SaveAsync(oldClip, pcm.Bytes, token);
+            await library.SaveAsync(longClip, pcm.Bytes, token);
+            var clips = await library.ListAsync(token);
+            Check(clips.Contains(oldClip) && clips.Contains(longClip) && longClip.TextPreview == prefix + "…",
+                "legacy manifests and Unicode-safe bounded previews remain loadable");
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
     }

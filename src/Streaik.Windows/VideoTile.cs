@@ -53,7 +53,7 @@ public sealed class VideoTile : UserControl
                 _body.Children.Add(new NativeVideoPlayer(asset, videos.Count == 1 ? "Play generated video" : $"Play generated video {index + 1}"));
         if (job.Model.Length != 0)
             _body.Children.Add(new TextBlock { Text = job.Model, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
-        var prompt = new TextBlock { Text = job.Prompt, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis };
+        var prompt = CardPreview.Text(job.Prompt);
         ToolTipService.SetToolTip(prompt, job.Prompt);
         _body.Children.Add(prompt);
     }

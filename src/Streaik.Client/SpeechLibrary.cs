@@ -6,6 +6,11 @@ namespace Streaik.Client;
 
 public sealed record SpeechClip(Guid Id, string Title, string Model, DateTimeOffset Timestamp, string MediaType, string? Format)
 {
+    private const int PreviewLimit = 2048;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? TextPreview { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public decimal? GatewayCost { get; init; }
+
     [JsonIgnore] public string Extension => MediaType switch
     {
         "audio/mpeg" or "audio/mp3" => ".mp3", "audio/wav" or "audio/wave" or "audio/x-wav" => ".wav",
@@ -17,9 +22,22 @@ public sealed record SpeechClip(Guid Id, string Title, string Model, DateTimeOff
     };
 
     [JsonIgnore] public bool CanPlay => Extension is ".mp3" or ".wav" or ".ogg" or ".aac" or ".flac" or ".m4a" or ".webm";
-    public static SpeechClip Create(string text, string model, SpeechAudio audio) => new(Guid.NewGuid(),
-        string.Concat(string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).EnumerateRunes().Take(72).Select(r => r.ToString())),
-        model, audio.Timestamp, audio.MediaType, audio.Format);
+    public static SpeechClip Create(string text, string model, SpeechAudio audio)
+    {
+        var preview = new StringBuilder();
+        foreach (var rune in text.AsSpan().Trim().EnumerateRunes())
+        {
+            if (preview.Length + rune.Utf16SequenceLength > PreviewLimit)
+            {
+                preview.Append('…');
+                break;
+            }
+            preview.Append(rune.ToString());
+        }
+        var value = preview.ToString();
+        var title = string.Concat(string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).EnumerateRunes().Take(72).Select(r => r.ToString()));
+        return new(Guid.NewGuid(), title, model, audio.Timestamp, audio.MediaType, audio.Format) { TextPreview = value, GatewayCost = audio.GatewayCost };
+    }
 }
 
 public sealed class SpeechLibrary(string directory)

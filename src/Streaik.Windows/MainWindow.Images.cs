@@ -325,7 +325,6 @@ public sealed partial class MainWindow
         if (candidates.Length == 0) return;
         var selector = candidates.Length > 1 ? SelectorFor(AppAgentRole.SelectModel) : null;
         var endpoint = _preferences.DecisionEndpoint;
-        var appDefault = _imageModelSelection is null ? ResolveAppAgent(AppAgentRole.Image)?.Definition : null;
 
         using var run = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _imageRun = run;
@@ -344,9 +343,6 @@ public sealed partial class MainWindow
                 model = candidates.First(candidate => candidate.Id == answer.Choice);
             }
             run.Token.ThrowIfCancellationRequested();
-            if (appDefault is { Instructions: var instructions } && !string.IsNullOrWhiteSpace(instructions)
-                && appDefault.ConfiguredModels.Any(item => item.Type != "decision" && item.Id == model.Id))
-                draft = draft with { Prompt = $"{instructions}\n\n{draft.Prompt}" };
 
             _imageStatus = count == 1 ? "Generating image…" : "Generating images…";
             _pendingImageCount = count;

@@ -87,7 +87,10 @@ public sealed partial class StreaikApi
 }
 
 public sealed record SpeechChunk(byte[] Bytes, string MediaType, int? PcmRate);
-public sealed record SpeechAudio(byte[] Bytes, string MediaType, string? Format, DateTimeOffset Timestamp, IReadOnlyList<string> Warnings);
+public sealed record SpeechAudio(byte[] Bytes, string MediaType, string? Format, DateTimeOffset Timestamp, IReadOnlyList<string> Warnings)
+{
+    public decimal? GatewayCost { get; init; }
+}
 
 internal static class SpeechWire
 {
@@ -121,6 +124,7 @@ internal static class SpeechWire
         var mediaType = Binary;
         var timestamp = DateTimeOffset.UtcNow;
         int? rate = null;
+        decimal? cost = null;
         var warnings = new HashSet<string>(StringComparer.Ordinal);
         using var audio = new MemoryStream();
         var native = route == SpeechRoute.AudioSpeech;
@@ -147,6 +151,7 @@ internal static class SpeechWire
             format = Text(output, "format") ?? format;
             mediaType = AudioType(Text(output, "mediaType")) ?? TypeFor(format);
             timestamp = Timestamp(Property(value, "response")) ?? timestamp;
+            cost = GatewayAudioCost.Read(Property(value, "providerMetadata"));
             AddWarnings(value);
             Append(Decode(output, "base64"));
         }
@@ -167,9 +172,15 @@ internal static class SpeechWire
                     case "error" when native: throw new ClientFailure("The gateway reported a speech streaming error.");
                     case "error": warnings.Add("The speech provider reported a streaming error."); break;
                     case "stream-start" when !native: AddWarnings(item); break;
-                    case "response-metadata" when !native: timestamp = Timestamp(item) ?? timestamp; break;
+                    case "response-metadata" when !native:
+                        timestamp = Timestamp(item) ?? timestamp;
+                        cost = GatewayAudioCost.Read(Property(item, "providerMetadata")) ?? cost;
+                        break;
                     case "finish" when !native:
-                    case "speech.audio.done" when native: done = true; break;
+                    case "speech.audio.done" when native:
+                        cost = GatewayAudioCost.Read(Property(item, "providerMetadata")) ?? cost;
+                        done = true;
+                        break;
                     case "audio" when !native:
                     case "speech.audio.delta" when native:
                         if (!native)
@@ -216,7 +227,7 @@ internal static class SpeechWire
             else if (bytes.AsSpan().StartsWith("fLaC"u8)) (mediaType, format) = ("audio/flac", "flac");
             else if (bytes.AsSpan().StartsWith("PK\u0003\u0004"u8)) (mediaType, format) = ("application/zip", "zip");
         }
-        return new(bytes, mediaType, format, timestamp, warnings.ToArray());
+        return new(bytes, mediaType, format, timestamp, warnings.ToArray()) { GatewayCost = cost };
 
         void AddWarnings(JsonElement item)
         {
