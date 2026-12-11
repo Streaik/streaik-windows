@@ -1,0 +1,35 @@
+using System.Text.Json;
+using static Streaik.Client.RealtimeTranscriptionRequest;
+
+namespace Streaik.Client;
+
+public sealed record ChatTranscriber(CatalogItem Model, string? Language)
+{
+    public static ChatTranscriber? Choose(IEnumerable<CatalogItem> catalog, AppAgentDefinition? agent, AppAgentDefinition? fallback)
+    {
+        var candidates = new List<AppAgentModel>();
+        if (agent?.Extra?.GetValueOrDefault("transcription") is { ValueKind: JsonValueKind.Object } primary
+            && ReadString(primary, "id") is { Length: > 0 } id)
+        {
+            var metadata = Field(primary, "providerMetadata");
+            candidates.Add(new(id, ReadString(primary, "type")) { Extra = new() { ["providerMetadata"] = metadata } });
+        }
+        candidates.AddRange(fallback?.ConfiguredModels ?? []);
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Type is not (null or "transcription")) continue;
+            var model = catalog.FirstOrDefault(item => item.Id == candidate.Id && RealtimeTranscriptionModels.SupportsChatTurns(item));
+            if (model is null) continue;
+            var settings = Field(candidate.Extra?.GetValueOrDefault("providerMetadata") ?? default, model.Id.Split('/')[0]);
+            var input = Field(Field(Field(Field(settings, "session"), "audio"), "input"), "transcription");
+            var language = ReadString(input, "language") ?? FirstLanguage(Field(input, "languages")) ?? ReadString(settings, "language")
+                ?? FirstLanguage(Field(Field(Field(settings, "bidiGenerateContentSetup"), "inputAudioTranscription"), "languageCodes"));
+            return new(model, language);
+        }
+        return null;
+    }
+
+    private static string? FirstLanguage(JsonElement values) => values.ValueKind == JsonValueKind.Array
+        ? values.EnumerateArray().Where(value => value.ValueKind == JsonValueKind.String).Select(value => value.GetString())
+            .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) : null;
+}

@@ -50,7 +50,16 @@ public sealed partial class StreaikApi
 
 public sealed record RealtimeChatUpdate(string? Text = null, string? Input = null, bool TurnComplete = false);
 
-public sealed class GeminiLiveChat : IAsyncDisposable
+public interface IRealtimeChatSession : IAsyncDisposable
+{
+    bool SupportsVideo { get; }
+    Task<bool> SendPromptAsync(string text);
+    Task CaptureMicrophoneAsync(IPcmAudioSource source, CancellationToken token);
+    Task SendJpegAsync(byte[] jpeg, CancellationToken token);
+    Task ReceiveTurnsAsync(IProgress<RealtimeChatUpdate> updates);
+}
+
+public sealed class GeminiLiveChat : IRealtimeChatSession
 {
     private const string Endpoint = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
     private readonly WebSocket socket;
@@ -61,6 +70,8 @@ public sealed class GeminiLiveChat : IAsyncDisposable
     private int waiting;
 
     internal GeminiLiveChat(WebSocket socket, CancellationToken lifetime, bool video) => (this.socket, this.lifetime, this.video) = (socket, lifetime, video);
+
+    public bool SupportsVideo => video;
 
     internal static Uri ReadTarget(JsonElement payload, DateTimeOffset now)
     {
@@ -96,6 +107,45 @@ public sealed class GeminiLiveChat : IAsyncDisposable
         : Task.CompletedTask;
 
     public Task EndAudioAsync() => SendAsync(new { realtimeInput = new { audioStreamEnd = true } }, lifetime);
+
+    public async Task CaptureMicrophoneAsync(IPcmAudioSource source, CancellationToken token)
+    {
+        // AudioGraph can emit sub-10ms quanta. Batch to 40ms so WebSocket writes keep up with the device.
+        var chunk = new byte[1280];
+        var count = 0;
+        var sent = false;
+        try
+        {
+            await using var microphone = await source.StartAsync(16_000, token).ConfigureAwait(false);
+            await foreach (var frame in microphone.ReadAsync(token).ConfigureAwait(false))
+            {
+                if ((frame.Length & 1) != 0) throw new ClientFailure("The microphone returned an invalid audio frame.");
+                var rest = frame;
+                while (!rest.IsEmpty)
+                {
+                    var take = Math.Min(rest.Length, chunk.Length - count);
+                    rest[..take].CopyTo(chunk.AsMemory(count));
+                    count += take;
+                    rest = rest[take..];
+                    if (count != chunk.Length) continue;
+                    await SendPcmAsync(chunk, token).ConfigureAwait(false);
+                    sent = true;
+                    count = 0;
+                }
+            }
+            token.ThrowIfCancellationRequested();
+            throw new ClientFailure("The microphone stopped unexpectedly.");
+        }
+        finally
+        {
+            if (sent && !lifetime.IsCancellationRequested && socket.State == WebSocketState.Open)
+            {
+                try { await EndAudioAsync().ConfigureAwait(false); }
+                catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+                catch (ClientFailure) when (token.IsCancellationRequested) { }
+            }
+        }
+    }
 
     public async Task SendJpegAsync(byte[] jpeg, CancellationToken token)
     {
@@ -136,7 +186,9 @@ public sealed class GeminiLiveChat : IAsyncDisposable
                 if (ReadString(Field(content, "inputTranscription"), "text") is { Length: > 0 } input) updates.Report(new(Input: input));
                 var interrupted = Field(content, "interrupted").ValueKind == JsonValueKind.True;
                 var parts = Field(Field(content, "modelTurn"), "parts");
-                if (!interrupted && parts.ValueKind == JsonValueKind.Array)
+                if (!interrupted && ReadString(Field(content, "outputTranscription"), "text") is { Length: > 0 } output)
+                    updates.Report(new(Text: output));
+                else if (!interrupted && parts.ValueKind == JsonValueKind.Array)
                     foreach (var part in parts.EnumerateArray())
                         if (Field(part, "thought").ValueKind != JsonValueKind.True && ReadString(part, "text") is { Length: > 0 } delta)
                             updates.Report(new(Text: delta));

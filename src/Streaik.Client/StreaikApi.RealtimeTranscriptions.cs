@@ -13,7 +13,20 @@ public sealed partial class StreaikApi
     /// The optional listening callback is not marshalled to the UI thread.</summary>
     public async Task<Transcript> TranscribeRealtimeAsync(CatalogItem model, IPcmAudioSource source, CancellationToken stop,
         CancellationToken cancellationToken, IProgress<RealtimeTranscriptionUpdate>? preview = null, Action? onListening = null,
-        string? language = null)
+        string? language = null) => await RunRealtimeTranscriptionAsync(model, source, stop, cancellationToken, preview, onListening,
+            language, utterances: null).ConfigureAwait(false);
+
+    public async Task ListenForChatTurnsAsync(ChatTranscriber transcriber, IPcmAudioSource source, IProgress<string> utterances,
+        CancellationToken cancellationToken, Action? onListening = null)
+    {
+        if (!RealtimeTranscriptionModels.SupportsChatTurns(transcriber.Model)) throw new ClientFailure("Choose a compatible voice chat transcription model.");
+        await RunRealtimeTranscriptionAsync(transcriber.Model, source, cancellationToken, cancellationToken, preview: null,
+            onListening, transcriber.Language, utterances).ConfigureAwait(false);
+    }
+
+    private async Task<Transcript> RunRealtimeTranscriptionAsync(CatalogItem model, IPcmAudioSource source, CancellationToken stop,
+        CancellationToken cancellationToken, IProgress<RealtimeTranscriptionUpdate>? preview, Action? onListening, string? language,
+        IProgress<string>? utterances)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (RealtimeTranscriptionModels.Provider(model) is not { } provider)
@@ -33,7 +46,7 @@ public sealed partial class StreaikApi
             {
                 listening = true;
                 onListening?.Invoke();
-            }).ConfigureAwait(false);
+            }, utterances).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) when (stop.IsCancellationRequested && !listening)

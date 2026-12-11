@@ -10,6 +10,8 @@ public static class RealtimeTranscriptionModels
 
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
+    internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai";
+
     internal static bool IsGoogleLive(string model) => model is "google/gemini-3.5-transcribe-live" or GoogleLiveTranscriptionMeter.Model;
 
     internal static string? Provider(CatalogItem model) => model.Type == "transcription" && model.Tags.Contains("realtime") ? model.Id switch

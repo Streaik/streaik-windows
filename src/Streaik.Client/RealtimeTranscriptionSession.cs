@@ -39,14 +39,15 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private bool IsGoogle => request.Provider == "google";
 
     internal async Task<Transcript> RunAsync(IPcmAudioSource source, CancellationToken stop, CancellationToken cancellationToken,
-        CancellationToken startup, IProgress<RealtimeTranscriptionUpdate>? preview = null, Action? onListening = null)
+        CancellationToken startup, IProgress<RealtimeTranscriptionUpdate>? preview = null, Action? onListening = null,
+        IProgress<string>? utterances = null)
     {
         await ConfigureAsync(startup).ConfigureAwait(false);
         var capture = await source.StartAsync(IsOpenAI ? 24000 : 16000, startup).ConfigureAwait(false);
         using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var onStop = stop.Register(() => run.CancelAfter(TimeSpan.FromSeconds(15)));
-        var receive = ReceiveAsync(preview, run.Token);
-        var send = SendAudioAsync(capture, stop, run.Token, onListening);
+        var receive = ReceiveAsync(preview, run.Token, utterances is null ? null : new RealtimeChatUtterances(request.Provider, utterances));
+        var send = SendAudioAsync(capture, stop, run.Token, onListening, utterances is not null);
         try
         {
             if (await Task.WhenAny(receive, send).ConfigureAwait(false) == receive) await receive.ConfigureAwait(false);
@@ -117,9 +118,12 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         }
     }
 
-    private async Task<bool> SendAudioAsync(IPcmAudioCapture capture, CancellationToken stop, CancellationToken token, Action? onListening)
+    private async Task<bool> SendAudioAsync(IPcmAudioCapture capture, CancellationToken stop, CancellationToken token, Action? onListening, bool chat)
     {
         var sent = 0;
+        var chatAudio = chat && IsOpenAI ? new OpenAIChatAudio() : null;
+        ValueTask Send(ReadOnlyMemory<byte> frame) => SendFrameAsync(frame, token);
+        ValueTask Commit() => SendAsync(new() { ["type"] = "input_audio_buffer.commit" }, token);
         await using (capture.ConfigureAwait(false))
         using (stop.Register(capture.Stop))
         using (token.Register(capture.Stop))
@@ -130,11 +134,13 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             {
                 if (frame.IsEmpty) continue;
                 if (frame.Length % 2 != 0 || frame.Length > 128_000) throw new ClientFailure("The microphone returned an invalid audio frame.");
-                await SendFrameAsync(frame, token).ConfigureAwait(false);
+                if (chatAudio is not null) await chatAudio.PushAsync(frame, Send, Commit).ConfigureAwait(false);
+                else await Send(frame).ConfigureAwait(false);
                 sent = Math.Min(OpenAIMinimumBytes, sent + frame.Length);
             }
         }
         token.ThrowIfCancellationRequested();
+        if (chat && stop.IsCancellationRequested) return false;
         if (!stop.IsCancellationRequested) throw new ClientFailure("The microphone stopped unexpectedly.");
         if (sent == 0) return false;
         if (IsOpenAI && sent < OpenAIMinimumBytes)
@@ -154,7 +160,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         } } : new() { ["type"] = IsOpenAI ? "input_audio_buffer.append" : "input_audio.append", ["audio"] = audio }, token);
     }
 
-    private async Task ReceiveAsync(IProgress<RealtimeTranscriptionUpdate>? preview, CancellationToken token)
+    private async Task ReceiveAsync(IProgress<RealtimeTranscriptionUpdate>? preview, CancellationToken token, RealtimeChatUtterances? utterances)
     {
         while (true)
         {
@@ -167,6 +173,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             var root = packet.RootElement;
             CheckError(root);
             var type = ReadString(root, "type");
+            if (utterances is not null) { utterances.Receive(root); continue; }
             if (IsGoogle)
             {
                 var content = Field(root, "serverContent");

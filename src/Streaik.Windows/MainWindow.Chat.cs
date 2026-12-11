@@ -156,7 +156,7 @@ public sealed partial class MainWindow
         _chatDictate = BuildComposerDictation("chat", _prompt, () => !_agentMode && CanEditChatAttachments, _ => { }, SetStatus);
         right.Children.Add(_chatDictate);
         BuildRealtimeControls(right);
-        _send = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await SendAsync());
+        _send = IconButton(L.Text("SendMessage"), Icon.Send, async (_, _) => await InvokeComposerActionAsync());
         _send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         right.Children.Add(_send);
         _stop = IconButton(L.Ref("StopReply"), Icon.Stop, (_, _) => _turn?.Cancel());
@@ -236,6 +236,7 @@ public sealed partial class MainWindow
         RefreshRealtimeChat();
         RefreshComposerMetadata(route);
         _refreshSpeechPage?.Invoke();
+        if (_realtimeChat is { Native: false } voice) _ = DrainVoiceChatAsync(voice);
     }
 
     private CatalogItem[] ModelChoices()
@@ -320,7 +321,7 @@ public sealed partial class MainWindow
         FollowTranscript();
     }
 
-    private void AppendUserTurn(UIMessage message)
+    private TextBlock? AppendUserTurn(UIMessage message)
     {
         var row = new Grid();
         row.ColumnDefinitions.Add(new() { Width = new(15, GridUnitType.Star) });
@@ -335,9 +336,10 @@ public sealed partial class MainWindow
             bubble.Children.Add(label);
         }
         var prompt = PortableConversations.Text(message);
+        TextBlock? text = null;
         if (prompt.Length > 0)
         {
-            var text = BodyText(prompt);
+            text = BodyText(prompt);
             text.IsTextSelectionEnabled = true;
             bubble.Children.Add(new Border { Style = (Style)Application.Current.Resources["UserChatBubbleStyle"], Child = text });
         }
@@ -350,12 +352,13 @@ public sealed partial class MainWindow
         if (PartSummary(message) is { } other) bubble.Children.Add(BodyText(other));
         if (prompt.Length > 0)
         {
-            var copy = MessageCopyButton("message", () => prompt);
+            var copy = MessageCopyButton("message", () => PortableConversations.Text(message));
             copy.HorizontalAlignment = HorizontalAlignment.Right;
             bubble.Children.Add(copy);
         }
         row.Children.Add(bubble);
         _turns.Children.Add(row);
+        return text;
     }
 
     private void PlaceComposer()
@@ -381,15 +384,16 @@ public sealed partial class MainWindow
         if (_composingPrompt || e.Key != VirtualKey.Enter
             || InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down)) return;
         e.Handled = true;
-        if (_send.IsEnabled) await SendAsync();
+        if (RealtimeChatChoice() is not null) await SendRealtimePromptAsync();
+        else if (_realtimeChat is null && _send.IsEnabled && HasComposerDraft) await SendAsync();
     }
 
-    private async Task SendAsync()
+    private async Task SendAsync(string? spoken = null)
     {
-        if (RealtimeChatChoice() is not null) { await SendRealtimePromptAsync(); return; }
-        if (!CanChangeConnection || !_send.IsEnabled || ActiveChatRoute is not { } route || _edition.Profile is not { } profile) return;
-        var input = _prompt.Text.Trim();
-        var attachments = _chatAttachments.ToArray();
+        if (!CanChangeConnection || (spoken is null ? !_send.IsEnabled : !CanSubmitSpokenChat())
+            || ActiveChatRoute is not { } route || _edition.Profile is not { } profile) return;
+        var input = spoken ?? _prompt.Text.Trim();
+        var attachments = spoken is null ? _chatAttachments.ToArray() : [];
         if (input.Length == 0 && attachments.Length == 0) return;
         var convert = _preferences.ConvertAttachmentsToText;
         var uploadsEnabled = _preferences.ChatFileUploadsEnabled;
@@ -444,9 +448,12 @@ public sealed partial class MainWindow
             token.Token.ThrowIfCancellationRequested();
             conversation.Messages.Add(messageSent);
             committed = true;
-            ClearChatAttachments();
-            _prompt.Text = "";
-            _prompt.IsReadOnly = false;
+            if (spoken is null)
+            {
+                ClearChatAttachments();
+                _prompt.Text = "";
+                _prompt.IsReadOnly = false;
+            }
             AppendUserTurn(messageSent);
             displayedMessages = conversation.Messages.Count;
             PlaceComposer();

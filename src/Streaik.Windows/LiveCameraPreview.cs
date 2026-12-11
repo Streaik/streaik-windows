@@ -41,7 +41,7 @@ internal static class LiveCameraPreview
         finally { await reader.StopAsync(); }
     }
 
-    internal static Func<SoftwareBitmap, CancellationToken, Task> GeminiJpeg(Func<byte[], CancellationToken, Task> send)
+    internal static Func<SoftwareBitmap, CancellationToken, Task> JpegFrames(Func<byte[], CancellationToken, Task> send)
     {
         long last = 0;
         return async (image, token) =>

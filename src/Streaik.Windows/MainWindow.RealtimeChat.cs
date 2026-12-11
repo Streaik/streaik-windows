@@ -1,98 +1,148 @@
 using Microsoft.UI.Xaml;
+using FluentIcons.WinUI;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Streaik.Client;
 using Streaik.Vercel.Models;
 using System.Runtime.InteropServices;
+using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private sealed class RealtimeRun(Conversation conversation, CatalogItem model, StreaikApi gateway, CancellationTokenSource lifetime)
+    private sealed class RealtimeRun(Conversation conversation, CatalogItem model, StreaikApi gateway, CancellationTokenSource lifetime,
+        AgentChatRoute? route, string? agentKey, bool native)
     {
         public Conversation Conversation { get; } = conversation;
         public CatalogItem Model { get; } = model;
         public StreaikApi Gateway { get; } = gateway;
         public CancellationTokenSource Lifetime { get; } = lifetime;
-        public GeminiLiveChat? Session;
+        public AgentChatRoute? Route { get; } = route;
+        public string? AgentKey { get; } = agentKey;
+        public bool Native { get; } = native;
+        public IRealtimeChatSession? Session;
         public CancellationTokenSource? Microphone, Camera;
+        public WindowsMicrophone? TranscriptionMic;
+        public Queue<string> Utterances { get; } = new();
+        public bool Listening, Dispatching;
         public UIMessage? Input, Output;
+        public TextBlock? InputText;
         public ReplyView? Reply;
         public bool Waiting;
     }
 
     private RealtimeRun? _realtimeChat;
-    private Button _realtimeChatButton = null!;
-    private ToggleButton _realtimeMicButton = null!, _realtimeCameraButton = null!;
+    private Button _realtimeMicButton = null!, _realtimeCameraButton = null!, _realtimeTextButton = null!;
     private Image _realtimeCameraPreview = null!;
 
     private void BuildRealtimeControls(StackPanel toolbar)
     {
         _realtimeCameraPreview = new Image { Width = 160, Height = 120, Stretch = Stretch.Uniform,
-            HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
+            HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
         AutomationProperties.SetName(_realtimeCameraPreview, "Live camera preview");
         // The toolbar is built after the prompt; insert the preview above it.
         _dock.Children.Insert(_dock.Children.IndexOf(_prompt), _realtimeCameraPreview);
-        _realtimeChatButton = new Button { Content = "Realtime", Visibility = Visibility.Collapsed };
-        _realtimeChatButton.Click += async (_, _) => { if (_realtimeChat is null) await RunRealtimeChatAsync(); else StopRealtimeChat(); };
-        _realtimeMicButton = new ToggleButton { Content = "Microphone", Visibility = Visibility.Collapsed };
-        _realtimeMicButton.Click += async (_, _) => await ToggleRealtimeDeviceAsync(camera: false);
-        _realtimeCameraButton = new ToggleButton { Content = "Camera", Visibility = Visibility.Collapsed };
-        _realtimeCameraButton.Click += async (_, _) => await ToggleRealtimeDeviceAsync(camera: true);
+        _realtimeMicButton = IconButton("Mute microphone", Icon.Mic, async (_, _) =>
+        {
+            if (_realtimeChat?.TranscriptionMic is { } mic) { mic.IsMuted = !mic.IsMuted; RefreshRealtimeChat(); }
+            else await ToggleRealtimeDeviceAsync(camera: false);
+        });
+        _realtimeCameraButton = IconButton("Enable camera", Icon.Video, async (_, _) => await ToggleRealtimeDeviceAsync(camera: true));
+        _realtimeTextButton = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await SendRealtimePromptAsync());
         toolbar.Children.Add(_realtimeMicButton);
         toolbar.Children.Add(_realtimeCameraButton);
-        toolbar.Children.Add(_realtimeChatButton);
+        toolbar.Children.Add(_realtimeTextButton);
     }
 
     private CatalogItem? RealtimeChatChoice() => !_agentMode && ModelChatRoute.Target == ChatTarget.Gateway
         && ModelChoices() is [var model] && model.SupportsChat() ? model : null;
 
+    private bool HasComposerDraft => !string.IsNullOrWhiteSpace(_prompt.Text) || _chatAttachments.Count != 0;
+
+    private ChatTranscriber? VoiceChatChoice() => _edition.Gateway is null || RealtimeChatChoice() is not null ? null
+        : ChatTranscriber.Choose(_models, _agentMode ? SelectedAgentDefinition : ResolveAppAgent(AppAgentRole.Chat)?.Definition,
+            _agentMode ? null : ResolveAppAgent(AppAgentRole.Transcription)?.Definition);
+
+    private bool CanSubmitSpokenChat() => CanEditChatAttachments && !ChatMcpPending && CanChatOn(ActiveChatRoute?.Target)
+        && (SelectedChatItem(ActiveChatRoute) is not null || _agentMode && AgentChoices().Length > 1) && !ComposerDictating(_prompt);
+
     private bool CurrentRealtime(RealtimeRun run) => !_closed && _page == "chat" && _realtimeChat == run
         && ReferenceEquals(_conversation, run.Conversation) && ReferenceEquals(_edition.Gateway, run.Gateway)
-        && RealtimeChatChoice()?.Id == run.Model.Id && !run.Lifetime.IsCancellationRequested;
+        && (run.Native ? RealtimeChatChoice()?.Id == run.Model.Id
+            : ActiveChatRoute == run.Route && _selectedAgentKey == run.AgentKey && VoiceChatChoice()?.Model.Id == run.Model.Id)
+        && !run.Lifetime.IsCancellationRequested;
 
     private void RefreshRealtimeChat()
     {
-        if (_realtimeChatButton is null) return;
+        if (_realtimeMicButton is null || _send is null) return;
         if (_realtimeChat is { } active && !CurrentRealtime(active)) StopRealtimeChat(refresh: false);
         var model = RealtimeChatChoice();
         var run = _realtimeChat;
-        var ready = run?.Session is not null;
-        _realtimeChatButton.Visibility = model is null ? Visibility.Collapsed : Visibility.Visible;
-        _realtimeChatButton.IsEnabled = run is not null || CanChangeConnection && _edition.Gateway is not null && !ComposerDictating(_prompt);
-        _realtimeChatButton.Content = run is null ? "Realtime" : ready ? "End realtime" : "Cancel realtime";
+        var ready = run?.Session is not null || run?.Listening == true;
+        var voiceAction = run is not null || model is not null || !HasComposerDraft && _turn is null && VoiceChatChoice() is not null;
+        SetAction(_send, voiceAction ? run is null ? "Start voice session" : ready ? "Stop voice session" : "Cancel voice session"
+            : L.Text("SendMessage"), voiceAction ? run is null ? Icon.Pulse : Icon.Stop : Icon.Send);
+        if (voiceAction)
+        {
+            _send.IsEnabled = run is not null || _edition.Gateway is not null && CanSubmitSpokenChat();
+            _send.Visibility = Visibility.Visible;
+            _stop.Visibility = Visibility.Collapsed;
+        }
+        if (model is not null || run is not null) _chatDictate.Visibility = Visibility.Collapsed;
+        if (model is not null) _reasoning.Visibility = Visibility.Collapsed;
+        if (run is { Native: false }) _prompt.IsReadOnly = true;
         _realtimeMicButton.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
-        _realtimeCameraButton.Visibility = ready && model?.SupportsCamera() == true ? Visibility.Visible : Visibility.Collapsed;
-        _realtimeMicButton.IsChecked = run?.Microphone is not null;
-        _realtimeCameraButton.IsChecked = run?.Camera is not null;
-        _chatDictate.Visibility = model is not null ? Visibility.Collapsed : _chatDictate.Visibility;
-        if (model is not null) _send.IsEnabled = ready && run?.Waiting == false && _prompt.Text.Trim().Length is > 0 and <= 16_000 && _chatAttachments.Count == 0;
+        _realtimeCameraButton.Visibility = run?.Session?.SupportsVideo == true ? Visibility.Visible : Visibility.Collapsed;
+        var muted = run?.TranscriptionMic?.IsMuted ?? run?.Microphone is null;
+        SetAction(_realtimeMicButton, muted ? "Unmute microphone" : "Mute microphone", muted ? Icon.MicOff : Icon.Mic);
+        var camera = run?.Camera is not null;
+        SetAction(_realtimeCameraButton, camera ? "Disable camera" : "Enable camera", Icon.Video);
+        _realtimeCameraButton.Style = (Style)Application.Current.Resources[camera ? "AccentButtonStyle" : "SubtleButtonStyle"];
+        _realtimeTextButton.Visibility = run?.Session is not null && !string.IsNullOrWhiteSpace(_prompt.Text) ? Visibility.Visible : Visibility.Collapsed;
+        _realtimeTextButton.IsEnabled = run?.Session is not null && run.Waiting == false && _prompt.Text.Trim().Length is > 0 and <= 16_000 && _chatAttachments.Count == 0;
+
+        static void SetAction(Button button, string label, Icon icon)
+        {
+            ((FluentIcon)button.Content).Icon = icon;
+            AutomationProperties.SetName(button, label);
+            ToolTipService.SetToolTip(button, label);
+        }
+    }
+
+    private async Task InvokeComposerActionAsync()
+    {
+        if (_realtimeChat is not null) { StopRealtimeChat(); return; }
+        if (RealtimeChatChoice() is not null || !HasComposerDraft && VoiceChatChoice() is not null) await RunRealtimeChatAsync();
+        else await SendAsync();
     }
 
     private async Task RunRealtimeChatAsync()
     {
-        if (RealtimeChatChoice() is not { } model || _edition.Gateway is not { } gateway || !CanChangeConnection) return;
+        var native = RealtimeChatChoice();
+        var transcriber = native is null ? VoiceChatChoice() : null;
+        if ((native ?? transcriber?.Model) is not { } model || _edition.Gateway is not { } gateway || !CanSubmitSpokenChat()) return;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        var run = _realtimeChat = new(_conversation, model, gateway, lifetime);
-        SetStatus("Connecting to Gemini Live…");
+        var run = _realtimeChat = new(_conversation, model, gateway, lifetime, ActiveChatRoute, _selectedAgentKey, native is not null);
+        SetStatus("Connecting voice session…");
         RefreshChatControls();
         try
         {
-            await using var session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
+            if (transcriber is not null) { await RunVoiceChatAsync(run, transcriber); return; }
+            await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
             if (!CurrentRealtime(run)) return;
             run.Session = session;
-            SetStatus(""); RefreshChatControls();
+            SetStatus("");
             var updates = new Progress<RealtimeChatUpdate>(update => OnRealtimeUpdate(run, update));
+            _ = ToggleRealtimeDeviceAsync(camera: false);
             await session.ReceiveTurnsAsync(updates);
-            if (CurrentRealtime(run)) SetStatus("The Gemini Live session ended.");
+            if (CurrentRealtime(run)) SetStatus("The voice session ended.");
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception error) when (error is ClientFailure or IOException or HttpRequestException)
-        { if (CurrentRealtime(run)) SetStatus(error is ClientFailure ? error.Message : "Could not connect to Gemini Live."); }
+        catch (Exception error) when (error is ClientFailure or IOException or HttpRequestException or UnauthorizedAccessException or COMException)
+        { if (CurrentRealtime(run)) SetStatus(error is ClientFailure ? error.Message : "Could not start or continue the voice session."); }
         finally { if (_realtimeChat == run) StopRealtimeChat(); }
     }
 
@@ -112,7 +162,7 @@ public sealed partial class MainWindow
 
     private async Task SendRealtimePromptAsync()
     {
-        if (_realtimeChat is not { Session: { } session } run || !CurrentRealtime(run) || !_send.IsEnabled) return;
+        if (_realtimeChat is not { Session: { } session } run || !CurrentRealtime(run) || !_realtimeTextButton.IsEnabled) return;
         var text = _prompt.Text.Trim();
         run.Waiting = true;
         RefreshChatControls();
@@ -135,19 +185,30 @@ public sealed partial class MainWindow
         if (!CurrentRealtime(run)) return;
         if (update.Input is { } input)
         {
-            run.Input ??= PortableConversations.Message(Role.user, [new TextUIPart { Text = "" }], timestamp: DateTimeOffset.UtcNow);
-            Extend(run.Input, input);
+            if (run.Input is null && !string.IsNullOrWhiteSpace(input))
+            {
+                run.Input = PortableConversations.Message(Role.user, [new TextUIPart { Text = input }], timestamp: DateTimeOffset.UtcNow);
+                run.Conversation.Messages.Add(run.Input);
+                run.InputText = AppendUserTurn(run.Input);
+                PlaceComposer();
+            }
+            else if (run.Input is not null)
+            {
+                Extend(run.Input, input);
+                if (run.InputText is not null) run.InputText.Text = PortableConversations.Text(run.Input);
+            }
+            FollowTranscript();
         }
         if (update.Text is { } delta)
         {
-            CommitRealtimeInput(run);
             if (run.Output is null)
             {
                 run.Output = PortableConversations.Message(Role.assistant, [new TextUIPart { Text = "" }],
                     timestamp: DateTimeOffset.UtcNow);
                 run.Output.Metadata!["model"] = run.Model.Id;
-                run.Output.Metadata["provider"] = "google";
-                run.Reply = AppendReply(ChatTarget.Gateway, run.Model.Id, "google");
+                var provider = ReplyIdentity.ProviderId(ChatTarget.Gateway, run.Model);
+                if (provider is not null) run.Output.Metadata["provider"] = provider;
+                run.Reply = AppendReply(ChatTarget.Gateway, run.Model.Id, provider);
                 PlaceComposer();
             }
             Extend(run.Output, delta);
@@ -163,18 +224,11 @@ public sealed partial class MainWindow
         }
     }
 
-    private void CommitRealtimeInput(RealtimeRun run)
-    {
-        if (run.Input is not { } input) return;
-        run.Input = null;
-        run.Conversation.Messages.Add(input);
-        AppendUserTurn(input);
-    }
-
     private void CompleteRealtimeTurn(RealtimeRun run)
     {
         var changed = run.Input is not null || run.Output is not null;
-        CommitRealtimeInput(run);
+        run.Input = null;
+        run.InputText = null;
         if (run.Output is { } output)
         {
             run.Conversation.Messages.Add(output);
@@ -196,12 +250,11 @@ public sealed partial class MainWindow
 
     private async Task ToggleRealtimeDeviceAsync(bool camera)
     {
-        if (_realtimeChat is not { Session: { } session } run || !CurrentRealtime(run) || camera && !run.Model.SupportsCamera()) return;
+        if (_realtimeChat is not { Session: { } session } run || !CurrentRealtime(run) || camera && !session.SupportsVideo) return;
         if ((camera ? run.Camera : run.Microphone) is { } previous) { previous.Cancel(); return; }
         using var device = CancellationTokenSource.CreateLinkedTokenSource(run.Lifetime.Token);
         if (camera) run.Camera = device; else run.Microphone = device;
         RefreshRealtimeChat();
-        bool sent = false;
         try
         {
             if (camera)
@@ -209,13 +262,11 @@ public sealed partial class MainWindow
                 var preview = new SoftwareBitmapSource();
                 _realtimeCameraPreview.Source = preview;
                 _realtimeCameraPreview.Visibility = Visibility.Visible;
-                await LiveCameraPreview.CaptureAsync(preview, LiveCameraPreview.GeminiJpeg(session.SendJpegAsync), device.Token);
+                await LiveCameraPreview.CaptureAsync(preview, LiveCameraPreview.JpegFrames(session.SendJpegAsync), device.Token);
             }
             else
             {
-                await using var microphone = await new WindowsMicrophone().StartAsync(16_000, device.Token);
-                await foreach (var pcm in microphone.ReadAsync(device.Token))
-                { await session.SendPcmAsync(pcm, device.Token); sent = true; }
+                await session.CaptureMicrophoneAsync(new WindowsMicrophone(), device.Token);
             }
         }
         catch (OperationCanceledException) when (device.IsCancellationRequested) { }
@@ -227,8 +278,7 @@ public sealed partial class MainWindow
             if (CurrentRealtime(run))
             {
                 if (camera) { _realtimeCameraPreview.Source = null; _realtimeCameraPreview.Visibility = Visibility.Collapsed; }
-                else if (sent) try { await session.EndAudioAsync(); } catch (Exception error) when (error is ClientFailure or OperationCanceledException or ObjectDisposedException) { }
-                if (CurrentRealtime(run)) RefreshRealtimeChat();
+                RefreshRealtimeChat();
             }
         }
     }
