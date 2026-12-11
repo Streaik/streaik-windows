@@ -29,6 +29,8 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly byte[] receiveBuffer = new byte[8192];
     private readonly StringBuilder confirmed = new();
     private readonly StringBuilder partial = new();
+    private readonly GoogleLiveTranscriptionMeter? googleMeter = request.GooglePricing();
+    private string? googleLanguage;
     private string? committedOpenAIItem;
     private string? completedOpenAIItem;
     private int ending;
@@ -64,7 +66,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 else await receive.ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            return Snapshot();
+            return Snapshot() with { ProviderMetadata = TranscriptionWire.CostMetadata(googleMeter?.Finish()) };
         }
         finally
         {
@@ -168,11 +170,14 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (IsGoogle)
             {
                 var content = Field(root, "serverContent");
-                var final = ReadString(Field(content, "inputTranscription"), "text");
+                googleMeter?.Observe(root, content, Ending);
+                var finalPart = Field(content, "inputTranscription");
+                var final = ReadString(finalPart, "text");
                 var interim = ReadString(Field(content, "interimInputTranscription"), "text");
                 if (final is null && interim is null) continue;
                 if (final is not null)
                 {
+                    googleLanguage = ReadString(finalPart, "languageCode") ?? googleLanguage;
                     AppendConfirmed(final);
                     partial.Clear();
                 }
@@ -229,7 +234,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         partial.Append(text);
     }
 
-    private Transcript Snapshot() => new(confirmed.ToString(), []);
+    private Transcript Snapshot() => new(confirmed.ToString(), [], Language: googleLanguage);
     private void Publish(IProgress<RealtimeTranscriptionUpdate>? preview) => preview?.Report(new(Snapshot(), partial.ToString().Trim()));
 
     private async ValueTask SendAsync(JsonObject json, CancellationToken token)

@@ -10,9 +10,11 @@ public static class RealtimeTranscriptionModels
 
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
+    internal static bool IsGoogleLive(string model) => model is "google/gemini-3.5-transcribe-live" or GoogleLiveTranscriptionMeter.Model;
+
     internal static string? Provider(CatalogItem model) => model.Type == "transcription" && model.Tags.Contains("realtime") ? model.Id switch
     {
-        "google/gemini-3.5-transcribe-live" => "google",
+        var id when IsGoogleLive(id) => "google",
         "mistral/voxtral-mini-transcribe-realtime-2602" or "mistral/voxtral-mini-transcribe-realtime-3"
             or "mistral/voxtral-mini-transcribe-realtime-3-0" => "mistral",
         var id when OpenAI.IsMatch(id) => "openai",
@@ -25,6 +27,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     private const string GoogleSocket = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
     private string? Language { get; } = language?.Trim() is { Length: > 0 } value ? value : null;
     internal string Provider => provider;
+    internal GoogleLiveTranscriptionMeter? GooglePricing() => GoogleLiveTranscriptionMeter.Create(model);
     internal string Path => provider == "openai" ? "v1/realtime/client_secrets"
         : $"api/realtime/token/{provider}/{Uri.EscapeDataString(model.Id[(provider.Length + 1)..])}";
 

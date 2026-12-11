@@ -110,10 +110,13 @@ public static partial class TranscriptionChunks
         private readonly List<TranscriptSegment> segments = [];
         private double previousEnd, coveredUntil;
         private string? language, subtitles;
+        private decimal? cost = 0m;
         internal string Text => text.ToString();
 
         internal void Append(Transcript transcript, double offset, double end)
         {
+            try { cost += TranscriptionWire.Cost(transcript.ProviderMetadata ?? default); }
+            catch (OverflowException) { cost = null; }
             var trimmed = transcript.Text.Trim();
             var next = trimmed.Length == 0 ? [] : Space().Split(trimmed);
             var hasOverlap = offset < previousEnd;
@@ -150,7 +153,7 @@ public static partial class TranscriptionChunks
         internal Transcript Result()
         {
             var ordered = segments.OrderBy(segment => segment.StartSecond).ToArray();
-            var result = new Transcript(Text, ordered, previousEnd, language);
+            var result = new Transcript(Text, ordered, previousEnd, language) { ProviderMetadata = previousEnd > 0 ? TranscriptionWire.CostMetadata(cost) : null };
             if (subtitles is not ("srt" or "vtt")) return result;
             var output = new StringBuilder(subtitles == "vtt" ? "WEBVTT\n\n" : "");
             for (var i = 0; i < ordered.Length; i++)

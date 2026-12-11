@@ -11,6 +11,8 @@ public sealed record Transcript(string Text, TranscriptSegment[] Segments, doubl
     public string? SubtitleFormat { get; init; }
     public string? SubtitleText { get; init; }
     public JsonElement? Words { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? ProviderMetadata { get; init; }
 }
 
 internal static partial class TranscriptionWire
@@ -86,9 +88,29 @@ internal static partial class TranscriptionWire
         var metadata = Property(item, "providerMetadata");
         var providerSegments = native ? [] : Segments(Property(Property(metadata, "gladia"), "utterances"), true);
         if (!native && providerSegments.Length == 0) providerSegments = Segments(Property(Property(metadata, "openai"), "segments"), true);
+        var google = Property(metadata, "google");
+        if (!native && providerSegments.Length == 0) providerSegments = GoogleSegments(Property(google, "annotations"));
         return new(text, providerSegments.Length > 0 ? providerSegments : Segments(Property(item, "segments"), native),
             Number(item, "duration") ?? Number(item, "durationInSeconds"), Text(item, "language"))
-        { Words = Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() : null };
+        { Words = Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() : null,
+          ProviderMetadata = Property(google, "annotations").ValueKind == JsonValueKind.Array ? metadata.Clone() : CostMetadata(Cost(metadata)) };
+    }
+
+    internal static decimal? Cost(JsonElement metadata) => Property(Property(metadata, "gateway"), "cost") is { ValueKind: JsonValueKind.Number } value
+        && value.TryGetDecimal(out var cost) && cost >= 0 ? cost : null;
+
+    internal static JsonElement? CostMetadata(decimal? cost) => cost is { } value ? JsonSerializer.SerializeToElement(new { gateway = new { cost = value } }) : null;
+
+    private static TranscriptSegment[] GoogleSegments(JsonElement annotations)
+    {
+        if (annotations.ValueKind != JsonValueKind.Array) return [];
+        return [.. annotations.EnumerateArray().Where(word => Text(word, "type") == "word_info")
+            .Select(word => (Value: Text(word, "text"), Start: Offset(Text(word, "start_offset")), End: Offset(Text(word, "end_offset")), Speaker: Text(word, "speaker")))
+            .Where(word => word.Value is not null && word.Start is not null && word.End >= word.Start)
+            .Select(word => new TranscriptSegment(word.Value!, word.Start!.Value, word.End!.Value, word.Speaker))];
+
+        static double? Offset(string? value) => value is not null && value.EndsWith('s') && double.TryParse(value.AsSpan(0, value.Length - 1),
+            NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) && double.IsFinite(seconds) ? seconds : null;
     }
 
     private static TranscriptSegment[] Segments(JsonElement value, bool speaker)

@@ -26,7 +26,7 @@ public static class TranscriptionRoutes
     public static bool SupportsFile(this TranscriptionRoute route, CatalogItem model)
     {
         if (model.Type != "transcription" || ChatDecisions.QualifiedProvider(model.Id) is not ("openai" or "openrouter" or "google" or "gladia" or "deepgram")) return false;
-        if (model.Id == "google/gemini-3.5-transcribe-live" || model.Id.StartsWith("openai/gpt-live-transcribe", StringComparison.Ordinal)
+        if (RealtimeTranscriptionModels.IsGoogleLive(model.Id) || model.Id.StartsWith("openai/gpt-live-transcribe", StringComparison.Ordinal)
             || model.Id.StartsWith("openai/gpt-realtime", StringComparison.Ordinal) || model.Id.StartsWith("openai/gpt-4o-realtime", StringComparison.Ordinal)) return false;
         return route != TranscriptionRoute.ApiStream || OpenAIFileStream.IsMatch(model.Id) || model.Id.StartsWith("deepgram/", StringComparison.Ordinal);
     }

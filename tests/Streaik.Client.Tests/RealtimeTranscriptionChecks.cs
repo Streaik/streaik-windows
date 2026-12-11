@@ -11,6 +11,8 @@ internal static class RealtimeTranscriptionChecks
     private static readonly CatalogItem OpenAI = Model("openai/gpt-live-transcribe");
     private static readonly CatalogItem Whisper = Model("openai/gpt-realtime-whisper-2026-10-01");
     private static readonly CatalogItem Google = Model("google/gemini-3.5-transcribe-live");
+    private static readonly CatalogItem GoogleLive1 = Model("google/gemini-transcribe-live-1") with
+        { Pricing = JsonSerializer.SerializeToElement(new { input = "0.0000025", output = "0.000015" }) };
     private static readonly CatalogItem Mistral = Model("mistral/voxtral-mini-transcribe-realtime-3-0");
     private const string GoogleUrl = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
     private const string MistralUrl = "wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=voxtral-mini-transcribe-realtime-3-0";
@@ -18,8 +20,10 @@ internal static class RealtimeTranscriptionChecks
 
     public static async Task RunAsync(CancellationToken token, bool validateForms = false)
     {
-        Check(new[] { OpenAI, Whisper, Google, Mistral, Model("mistral/voxtral-mini-transcribe-realtime-2602"),
+        Check(new[] { OpenAI, Whisper, Google, GoogleLive1, Mistral, Model("mistral/voxtral-mini-transcribe-realtime-2602"),
             Model("mistral/voxtral-mini-transcribe-realtime-3") }.All(model => model.SupportsRealtime()), "known tagged model families");
+        Check(Enum.GetValues<TranscriptionRoute>().All(route => !route.SupportsFile(GoogleLive1))
+            && TranscriptionRoute.ApiTranscriptions.SupportsFile(Model("google/gemini-transcribe-1") with { Tags = [] }), "Google file and microphone model eligibility");
         var fileOnly = Model("openai/gpt-transcribe");
         Check(!fileOnly.SupportsRealtime() && Enum.GetValues<TranscriptionRoute>().All(route => route.SupportsFile(fileOnly)), "GPT Transcribe stays file-only");
         Check(!Model("openai/gpt-live-transcribe-latest").SupportsRealtime() && !Model("openai/gpt-realtime-2-transcribe").SupportsRealtime()
@@ -28,7 +32,9 @@ internal static class RealtimeTranscriptionChecks
 
         await CredentialsAsync(token, validateForms);
         await OpenAIAsync(token);
-        await GoogleAsync(token);
+        await GoogleAsync(Google, false, token);
+        await GoogleAsync(GoogleLive1, true, token);
+        await GoogleAsync(GoogleLive1, false, token);
         await MistralAsync(token);
         await AbandonAsync(token);
     }
@@ -139,7 +145,7 @@ internal static class RealtimeTranscriptionChecks
             "OpenAI shows interim text but returns only the committed transcript");
     }
 
-    private static async Task GoogleAsync(CancellationToken token)
+    private static async Task GoogleAsync(CatalogItem model, bool metered, CancellationToken token)
     {
         using var stop = new CancellationTokenSource();
         using var socket = new ScriptedSocket();
@@ -149,7 +155,7 @@ internal static class RealtimeTranscriptionChecks
         {
             if (packet.TryGetProperty("setup", out var setup))
             {
-                Check(source.SampleRate == 0 && setup.GetProperty("model").ValueEquals("models/gemini-3.5-transcribe-live"), "Google waits for setup before capturing");
+                Check(source.SampleRate == 0 && setup.GetProperty("model").ValueEquals("models/" + model.Id["google/".Length..]), "Google waits for setup before capturing");
                 socket.Push("""{"setupComplete":{}}""", WebSocketMessageType.Binary, fragment: true);
             }
             else
@@ -164,17 +170,33 @@ internal static class RealtimeTranscriptionChecks
                 {
                     Check(realtime.GetProperty("audioStreamEnd").GetBoolean() && source.Disposed, "Google streams end after releasing capture");
                     socket.Push("""{"serverContent":{"inputTranscription":{"text":"Two."}}}""", WebSocketMessageType.Binary, fragment: true);
+                    if (metered)
+                    {
+                        socket.Push("""{"usageMetadata":{"promptTokenCount":50}}""");
+                        socket.Push("""{"serverContent":{"turnComplete":true},"usageMetadata":{"promptTokenCount":100,"responseTokenCount":10,"totalTokenCount":110}}""");
+                    }
                     socket.CloseFromServer();
                 }
             }
         };
-        var result = await Session(socket, Google).RunAsync(source, stop.Token, token, token, new InlineProgress(update =>
+        var result = await Session(socket, model).RunAsync(source, stop.Token, token, token, new InlineProgress(update =>
         {
             previews.Add(update);
             if (update.Partial == "Draft") stop.Cancel();
         }));
         Check(source.SampleRate == 16000 && result.Text == "One. Two." && previews[0] is { Confirmed.Text: "One.", Partial: "Draft" }
             && previews[^1].Partial.Length == 0, "Google parses fragmented binary JSON and excludes interim and output transcripts");
+        if (metered)
+        {
+            var options = JsonSerializerOptions.Web;
+            var saved = JsonSerializer.Serialize(new CompletedTranscription(Guid.NewGuid(), model.Id, "Microphone", DateTimeOffset.UtcNow, result), options);
+            using var document = JsonDocument.Parse(saved);
+            var gateway = document.RootElement.GetProperty("transcript").GetProperty("providerMetadata").GetProperty("gateway");
+            Check(gateway.EnumerateObject().Count() == 1 && gateway.GetProperty("cost").GetDecimal() == 0.0004m
+                && TranscriptionWire.Cost(JsonSerializer.Deserialize<CompletedTranscription>(saved, options)!.Transcript.ProviderMetadata!.Value) == 0.0004m,
+                "only numeric gateway cost survives serialization of complete native microphone usage");
+        }
+        else Check(result.ProviderMetadata is null, "unmetered sessions have no cost");
     }
 
     private static async Task MistralAsync(CancellationToken token)
