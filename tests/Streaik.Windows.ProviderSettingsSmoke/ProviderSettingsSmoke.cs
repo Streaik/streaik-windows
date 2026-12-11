@@ -28,9 +28,9 @@ public partial class App : Application
             var form = registration!.Create(new(model, options, () => changes++, default,
                 new(_ => Task.FromResult<IReadOnlyList<LocalSkill>>([]), null, null)));
             var cards = (StackPanel)form.View;
-            string[] headers = ["Reasoning", "Context management", "Prompt caching", "Moderation", "Multi-agent", "Web search", "Image generation",
-                "File search", "Tool search", "Programmatic tool calling", "Code interpreter", "Shell", "Apply Patch", "Agent",
-                "Environment", "Other"];
+            string[] headers = ["Reasoning", "Web search", "Image generation", "Tool search", "Programmatic tool calling", "Code interpreter",
+                "Shell", "Apply Patch", "Multi-agent", "File search", "Prompt caching", "Context management", "Moderation",
+                "Agent", "Environment", "Other"];
             Check(cards.Children.Select(card => card is SettingsExpander e ? e.Header : ((SettingsCard)card).Header).SequenceEqual(headers),
                 "Missing or reordered provider cards.");
 

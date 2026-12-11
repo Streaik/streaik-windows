@@ -35,8 +35,8 @@ public sealed partial class MainWindow
         var tools = SectionNavigation(L.Text("ToolSections"), NavigationViewPaneDisplayMode.Left);
         tools.OpenPaneLength = 152;
         tools.IsPaneOpen = true;
-        var hostedTab = AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedTools), FluentIconOf(Icon.Cloud));
-        var localTab = AddSection(tools, L.Text("Local"), SettingsScroll(CompactToolSwitches(localSwitches)), FluentIconOf(Icon.Desktop));
+        AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedTools), FluentIconOf(Icon.Cloud));
+        AddSection(tools, L.Text("Local"), SettingsScroll(CompactToolSwitches(localSwitches)), FluentIconOf(Icon.Desktop));
         AddSection(tools, L.Text("Choice"), SettingsScroll(choice), FluentIconOf(Icon.RadioButton));
         tools.Content = SectionContent(tools);
         var sections = new List<(string Label, FrameworkElement Panel, Icon? Icon)> { (L.Text("Tools"), tools, null) };
@@ -194,8 +194,6 @@ public sealed partial class MainWindow
         {
             var localCount = localSwitches.Count(toggle => toggle.IsOn);
             SetLabel(toolTab, "Tools", hostedCount + localCount);
-            SetLabel(hostedTab, "Hosted", hostedCount);
-            SetLabel(localTab, "Local", localCount);
         }
 
         static void SetLabel(NavigationViewItem? item, string resource, int count)
