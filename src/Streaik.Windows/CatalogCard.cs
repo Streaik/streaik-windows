@@ -13,9 +13,10 @@ namespace Streaik.Windows;
 internal sealed record CatalogCardData(string Title, string Id, string? Subtitle, string? Description,
     string? Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
     Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
-    Action? HeaderDelete = null, Action? ExportZip = null);
+    Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<ProviderCardLink>? ProviderLinks = null);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
+internal sealed record ProviderCardLink(Uri Uri, Icon Icon, string Name);
 
 // The repeater creates only cards near the viewport and rebinds their data context on reuse.
 public sealed class CatalogCard : Grid
@@ -57,7 +58,7 @@ public sealed class CatalogCard : Grid
         // Reserve a wrapped title, country, ID, all three description lines, a badge, and the details action.
         static void NoAction() { }
         return MeasureItemHeight(new("Ag\nAg", "provider-id", "Country", "Ag\nAg\nAg", "Provider", "Region", null,
-            NoAction, IconOnlyDetails: true));
+            NoAction, IconOnlyDetails: true, ProviderLinks: []));
     }
 
     private static double MeasureItemHeight(CatalogCardData item)
@@ -70,6 +71,7 @@ public sealed class CatalogCard : Grid
     private static Border Build(CatalogCardData item)
     {
         var isModel = item.ModelLimits is not null;
+        var isProvider = item.ProviderLinks is not null;
         var layout = new Grid { RowSpacing = 8 };
         layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
@@ -119,7 +121,7 @@ public sealed class CatalogCard : Grid
         var kind = item.Kind is { Length: > 0 } label
             ? new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = Text(label, "CaptionTextBlockStyle", 1) }
             : null;
-        if (kind?.Child is TextBlock badge) badge.MaxWidth = 120;
+        if (kind?.Child is TextBlock badge) badge.MaxWidth = isProvider ? 176 : 120;
         var body = new StackPanel { Spacing = 6 };
         if (isModel)
         {
@@ -158,10 +160,14 @@ public sealed class CatalogCard : Grid
         }
         else layout.RowDefinitions.RemoveAt(2);
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        actions.Children.Add(isModel || item.IconOnlyDetails
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = isProvider ? 2 : 8 };
+        var details = isModel || item.IconOnlyDetails
             ? MainWindow.IconButton(L.Ref("Details", item.Title), Icon.Info, (_, _) => item.ShowDetails())
-            : ActionButton(L.Text("Detailsdc3de"), item.Title, item.ShowDetails));
+            : ActionButton(L.Text("Detailsdc3de"), item.Title, item.ShowDetails);
+        if (isProvider) details.Width = 32;
+        actions.Children.Add(details);
+        if (item.ProviderLinks is { } providerLinks)
+            foreach (var link in providerLinks) actions.Children.Add(ProviderLinkButton(link));
         if (item.StartChat is { } start) actions.Children.Add(MainWindow.IconButton(L.Ref("StartChat", item.Title), Icon.Chat, (_, _) => start()));
         if (item.LaunchControl is { } createLaunchControl) actions.Children.Add(createLaunchControl());
         if (isModel) actions.Children.Add(CopyModelIdButton(item.Id));
@@ -179,6 +185,18 @@ public sealed class CatalogCard : Grid
             metadata.ColumnDefinitions.Add(new() { Width = width });
             metadata.Children.Add(element);
         }
+    }
+
+    private static HyperlinkButton ProviderLinkButton(ProviderCardLink link)
+    {
+        var button = new HyperlinkButton
+        {
+            NavigateUri = link.Uri, Content = MainWindow.FluentIconOf(link.Icon), Width = 32, Height = 36, Padding = new(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(button, link.Name);
+        ToolTipService.SetToolTip(button, link.Name);
+        return button;
     }
 
     private static Border TokenBadge(Icon icon, string label, int count)

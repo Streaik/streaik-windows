@@ -517,6 +517,19 @@
     <value>Frames per second</value>
     <comment>Web: Frames per second</comment>
   </data>
+  <data name="ProviderModelBuilder" xml:space="preserve"><value>Model builder</value><comment>Web: Model builder</comment></data>
+  <data name="ProviderInferenceCompute" xml:space="preserve"><value>Inference &amp; compute</value><comment>Web: Inference &amp; compute</comment></data>
+  <data name="ProviderMediaVoice" xml:space="preserve"><value>Media &amp; voice</value><comment>Web: Media &amp; voice</comment></data>
+  <data name="ProviderSearchData" xml:space="preserve"><value>Search &amp; data</value><comment>Web: Search &amp; data</comment></data>
+  <data name="ProviderAppsTools" xml:space="preserve"><value>Apps &amp; tools</value><comment>Web: Apps &amp; tools</comment></data>
+  <data name="ProviderRegionWorld" xml:space="preserve"><value>World</value><comment>Web: World</comment></data>
+  <data name="ProviderLinkWebsite" xml:space="preserve"><value>Website</value><comment>Web: Website</comment></data>
+  <data name="ProviderLinkDocs" xml:space="preserve"><value>Docs</value><comment>Web: Docs</comment></data>
+  <data name="ProviderLinkPricing" xml:space="preserve"><value>Pricing</value><comment>Web: Pricing</comment></data>
+  <data name="ProviderLinkTerms" xml:space="preserve"><value>Terms</value><comment>Web: Terms</comment></data>
+  <data name="ProviderLinkPrivacy" xml:space="preserve"><value>Privacy</value><comment>Web: Privacy</comment></data>
+  <data name="ProviderLinkConsole" xml:space="preserve"><value>Console</value><comment>Web: Console</comment></data>
+  <data name="ProviderLinkName" xml:space="preserve"><value>{0} {1}</value><comment>Web: {{provider}} {{link}}</comment></data>
   <data name="Gateway" xml:space="preserve">
     <value>Gateway</value>
     <comment>Web: Gateway</comment>
@@ -1521,6 +1534,8 @@
   <data name="DateTimeTool" xml:space="preserve"><value>Date time</value></data>
   <data name="DeferredLoading" xml:space="preserve"><value>Search</value></data>
   <data name="RequireApproval" xml:space="preserve"><value>Require approval</value></data>
+  <data name="Approval" xml:space="preserve"><value>Approval</value><comment>Web: Approval</comment></data>
+  <data name="Allowed" xml:space="preserve"><value>Allowed</value><comment>Web: Allowed</comment></data>
   <data name="Always" xml:space="preserve"><value>Always</value></data>
   <data name="Never" xml:space="preserve"><value>Never</value></data>
   <data name="ReasoningLow" xml:space="preserve"><value>Low</value></data>

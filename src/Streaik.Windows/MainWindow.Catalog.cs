@@ -5,12 +5,19 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Streaik.Client;
+using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
     private static readonly (string Key, string Label)[] ProviderTabs = [("all", "All"), ("available", "Available")];
+    private static readonly (string Key, string Label, Icon Icon)[] ProviderLinkKinds =
+    [
+        ("homepage", "ProviderLinkWebsite", Icon.Globe), ("docs", "ProviderLinkDocs", Icon.BookOpen),
+        ("pricing", "ProviderLinkPricing", Icon.Money), ("termsOfService", "ProviderLinkTerms", Icon.Document),
+        ("privacyPolicy", "ProviderLinkPrivacy", Icon.LockClosed), ("console", "ProviderLinkConsole", Icon.Code)
+    ];
     private Action? _refreshProviderAvailability;
 
     private FrameworkElement BuildCardCatalog(string id, TextBlock heading)
@@ -117,15 +124,23 @@ public sealed partial class MainWindow
     private CatalogCardData ProviderCard(ProviderProfile provider)
     {
         var country = CountryName(provider.Country);
-        var kind = provider.Category switch
+        // Match the labels in the web Providers view, including categories with no badge.
+        var categoryKey = provider.Category switch
         {
-            "model_provider" => "Model provider", "media_voice" => "Media & voice", "gateway_router" => "Gateway / router",
-            "inference_compute" => "Inference & compute", "app_tools" => "Apps & tools", "search_data" => "Search & data",
-            _ => "Provider"
+            "model_provider" => "ProviderModelBuilder", "gateway_router" => "Gateway",
+            "inference_compute" => "ProviderInferenceCompute", "media_voice" => "ProviderMediaVoice",
+            "search_data" => "ProviderSearchData", "app_tools" => "ProviderAppsTools", _ => null
         };
-        var regions = string.Join(" · ", provider.Regions ?? []);
+        var kind = categoryKey is null ? null : L.Text(categoryKey);
+        var regions = string.Join(" · ", (provider.Regions ?? []).Select(region => region == "World" ? L.Text("ProviderRegionWorld") : region));
+        var language = CultureInfo.GetCultureInfo(L.Language);
+        var links = new List<ProviderCardLink>();
+        foreach (var (key, label, icon) in ProviderLinkKinds)
+            if (provider.PublicLink(key) is { } uri)
+                links.Add(new(uri, icon, L.Text("ProviderLinkName", provider.Name, L.Text(label).ToLower(language))));
         return new(provider.Name, provider.Id, country, provider.Description, kind, regions, provider,
-            async () => await ShowCatalogDetailsAsync(provider.Name, provider.Id, provider.Description, kind, country, regions), IconOnlyDetails: true);
+            async () => await ShowCatalogDetailsAsync(provider.Name, provider.Id, provider.Description, kind, country, regions),
+            IconOnlyDetails: true, ProviderLinks: links);
     }
 
     private CatalogCardData ModelCard(CatalogItem model)
@@ -149,7 +164,7 @@ public sealed partial class MainWindow
             ModelLimits: new(model.ContextWindow, model.MaxTokens));
     }
 
-    private Task ShowCatalogDetailsAsync(string title, string id, string? description, string kind, string? subtitle, string hint)
+    private Task ShowCatalogDetailsAsync(string title, string id, string? description, string? kind, string? subtitle, string hint)
     {
         var panel = new StackPanel { Spacing = 12 };
         foreach (var value in new[] { id, description, kind, subtitle, hint }.Where(value => !string.IsNullOrWhiteSpace(value)))

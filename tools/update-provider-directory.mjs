@@ -16,6 +16,20 @@ function verified(file) {
 }
 
 const ids = new Set();
+// Same public links and HTTPS-only policy as the web provider overview.
+const providerLinkKeys = ['homepage', 'docs', 'pricing', 'termsOfService', 'privacyPolicy', 'console'];
+function publicLinks(urls) {
+  return Object.fromEntries(providerLinkKeys.flatMap(key => {
+    const value = urls?.[key];
+    if (typeof value !== 'string') return [];
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'https:' && !url.username && !url.password) return [[key, url.href]];
+    } catch { /* A missing or invalid URL has no footer action. */ }
+    return [];
+  }));
+}
+
 const nativeChatEndpoints = new Set(['/v1/chat/completions', '/v1/responses', '/v1/messages']);
 function tokenPricing(id) {
   const file = `pricing/providers/${id}.json`;
@@ -47,7 +61,9 @@ const providers = verified('providers/index.json').map(({ id, file }) => {
   const grouped = endpoints?.language === undefined && chatEndpoints !== undefined ? { ...endpoints, language } : endpoints;
   const base = grouped && apiBaseUrl ? apiBaseUrl : undefined;
   const pricing = base && language?.some(endpoint => nativeChatEndpoints.has(endpoint)) ? tokenPricing(id) : undefined;
+  const links = publicLinks(urls);
   return { id, name, description, category, country: providerCountry, regions: inferenceRegions, homepageOrigin,
+    ...(Object.keys(links).length && { urls: links }),
     apiBaseUrl: base, endpoints: grouped, tokenPricing: pricing };
 });
 

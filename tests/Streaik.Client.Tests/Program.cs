@@ -101,6 +101,17 @@ Check(openAi.FaviconUri() is { Host: "t0.gstatic.com", Scheme: "https", Absolute
     && (openAi with { HomepageOrigin = "https://example.test/path?dummy=private#anchor" }).FaviconUri()!.Query.Contains("url=https%3A%2F%2Fexample.test%2F&", StringComparison.Ordinal)
     && (openAi with { HomepageOrigin = "https://user:password@example.test" }).FaviconUri() is null,
     "Favicons must use Google and only pass the public homepage origin.");
+Check(openAi.PublicLink("homepage") is { Scheme: "https", Host: "openai.com" }
+    && openAi.PublicLink("docs") is { Scheme: "https" }
+    && openAi.PublicLink("not-listed") is null, "The directory must include available provider links without inventing missing ones.");
+var linkFixture = openAi with { Urls = new Dictionary<string, string>
+{
+    ["docs"] = "https://example.test/docs?view=api#start", ["homepage"] = "http://example.test",
+    ["pricing"] = "https://user:password@example.test", ["console"] = "/console"
+} };
+Check(linkFixture.PublicLink("docs")?.AbsoluteUri == "https://example.test/docs?view=api#start"
+    && linkFixture.PublicLink("homepage") is null && linkFixture.PublicLink("pricing") is null && linkFixture.PublicLink("console") is null,
+    "Provider links must preserve full HTTPS URLs and reject HTTP, credentials, and relative links.");
 Check(ReplyIdentity.ProviderId(ChatTarget.Gateway, model) == "echo"
     && ReplyIdentity.ProviderId(ChatTarget.Agents, model with { Providers = [] }) is null
     && ReplyIdentity.ProviderId(ChatTarget.Agents, model with { Providers = ["echo", "openai"] }) is null,

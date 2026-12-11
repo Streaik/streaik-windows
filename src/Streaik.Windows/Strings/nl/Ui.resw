@@ -426,6 +426,19 @@
   <data name="FramesPerSecond" xml:space="preserve">
     <value>Beelden per seconde</value>
   </data>
+  <data name="ProviderModelBuilder" xml:space="preserve"><value>Modelontwikkelaar</value></data>
+  <data name="ProviderInferenceCompute" xml:space="preserve"><value>Inferentie en rekenkracht</value></data>
+  <data name="ProviderMediaVoice" xml:space="preserve"><value>Media en spraak</value></data>
+  <data name="ProviderSearchData" xml:space="preserve"><value>Zoeken en data</value></data>
+  <data name="ProviderAppsTools" xml:space="preserve"><value>Apps en tools</value></data>
+  <data name="ProviderRegionWorld" xml:space="preserve"><value>Wereldwijd</value></data>
+  <data name="ProviderLinkWebsite" xml:space="preserve"><value>Website</value></data>
+  <data name="ProviderLinkDocs" xml:space="preserve"><value>Documentatie</value></data>
+  <data name="ProviderLinkPricing" xml:space="preserve"><value>Prijzen</value></data>
+  <data name="ProviderLinkTerms" xml:space="preserve"><value>Voorwaarden</value></data>
+  <data name="ProviderLinkPrivacy" xml:space="preserve"><value>Privacy</value></data>
+  <data name="ProviderLinkConsole" xml:space="preserve"><value>Console</value></data>
+  <data name="ProviderLinkName" xml:space="preserve"><value>{1} van {0}</value></data>
   <data name="Gateway" xml:space="preserve">
     <value>Gateway</value>
   </data>
@@ -1272,6 +1285,8 @@
   <data name="DateTimeTool" xml:space="preserve"><value>Datum en tijd</value></data>
   <data name="DeferredLoading" xml:space="preserve"><value>Zoeken</value></data>
   <data name="RequireApproval" xml:space="preserve"><value>Goedkeuring vereisen</value></data>
+  <data name="Approval" xml:space="preserve"><value>Goedkeuring</value></data>
+  <data name="Allowed" xml:space="preserve"><value>Toegestaan</value></data>
   <data name="Always" xml:space="preserve"><value>Altijd</value></data>
   <data name="Never" xml:space="preserve"><value>Nooit</value></data>
   <data name="ReasoningLow" xml:space="preserve"><value>Laag</value></data>

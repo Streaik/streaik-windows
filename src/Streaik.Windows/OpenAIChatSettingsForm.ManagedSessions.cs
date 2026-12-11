@@ -8,7 +8,6 @@ internal sealed partial class OpenAIChatSettingsForm
     {
         OptionalCard("agent", "Agent", "Use agent", Option("agent"), () => new(), (fields, agent) =>
         {
-            fields.Text("Model", agent.At("model"));
             fields.Text("Instructions", agent.At("instructions"), multiline: true);
             var reasoning = agent.At("reasoning");
             var text = agent.At("text");

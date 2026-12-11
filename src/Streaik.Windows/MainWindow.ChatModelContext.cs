@@ -440,7 +440,7 @@ public sealed partial class MainWindow
                 {
                     server.Children.Add(Toggle(L.Text("ReadOnly"), options.ReadOnly, enabled => SaveOption(value => value with { ReadOnly = enabled })));
                     if (ChatMcpSettings.ProviderSupported(active.Protocol))
-                        server.Children.Add(Choice("Approval", ["Default", "Always", "Never"], options.Approval == "always" ? 1 : options.Approval == "never" ? 2 : 0,
+                        server.Children.Add(Choice(L.Text("Approval"), [L.Text("Default"), L.Text("Always"), L.Text("Never")], options.Approval == "always" ? 1 : options.Approval == "never" ? 2 : 0,
                             index => SaveOption(value => value with { Approval = index == 0 ? null : index == 1 ? "always" : "never" })));
                 }
                 context.Children.Add(server);
@@ -459,7 +459,7 @@ public sealed partial class MainWindow
                         });
                         fields.Items.Add(toggle);
                     }
-                    server.Children.Add(new DropDownButton {  Flyout = fields, IsEnabled = CanChangeConnection }.Localize(ContentControl.ContentProperty, "AllowedTools"));
+                    server.Children.Add(new DropDownButton { Flyout = fields, IsEnabled = CanChangeConnection }.Localize(ContentControl.ContentProperty, "Allowed"));
                 }
                 void SaveOption(Func<McpServerOptions, McpServerOptions> patch)
                 {
@@ -562,7 +562,7 @@ public sealed partial class MainWindow
             ? [L.Text("Client"), L.Text("Hosted")] : [L.Text("Client")];
 
         void AddApproval(Grid row, int column, string? saved, bool hosted, Action<string?> save) =>
-            AddChoice(row, column, Choice(L.Text("RequireApproval"), [L.Text("Default"), L.Text("Always"), L.Text("Never")],
+            AddChoice(row, column, Choice(L.Text("Approval"), [L.Text("Default"), L.Text("Always"), L.Text("Never")],
                 saved switch { "always" => 1, "never" => 2, _ => 0 }, index =>
                 { if (hosted) save(index switch { 1 => "always", 2 => "never", _ => null }); }), hosted);
 
@@ -590,17 +590,27 @@ public sealed partial class MainWindow
         Grid AddToolRow(string label, bool enabled, Action<bool> change, bool canToggle = true)
         {
             if (enabled) enabledHostedCount++;
-            var row = new Grid { ColumnSpacing = 12 };
-            for (var column = 0; column < 3; column++) row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            var header = new Grid { ColumnSpacing = 12 };
+            header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            var title = BodyText(label);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            header.Children.Add(title);
+
             var toggle = Toggle(label, enabled, change);
             toggle.IsEnabled &= canToggle;
-            toggle.Header = label;
             toggle.OnContent = toggle.OffContent = null;
             toggle.VerticalAlignment = VerticalAlignment.Center;
-            var card = new StackPanel { Spacing = 4 };
-            card.Children.Add(toggle);
-            card.Children.Add(row);
-            search.Children.Add(card);
+            Grid.SetColumn(toggle, 1);
+            header.Children.Add(toggle);
+
+            var row = new Grid { ColumnSpacing = 12, Visibility = Visibility.Collapsed };
+            for (var column = 0; column < 3; column++) row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            var card = new StackPanel { Spacing = 8, Children = { header, row } };
+            search.Children.Add(new Border
+            {
+                Style = (Style)Application.Current.Resources["CatalogCardStyle"], Padding = new(12), Child = card
+            });
             return row;
         }
 
@@ -611,6 +621,7 @@ public sealed partial class MainWindow
             choice.HorizontalAlignment = HorizontalAlignment.Stretch;
             Grid.SetColumn(choice, column);
             row.Children.Add(choice);
+            row.Visibility = Visibility.Visible;
         }
 
         ToggleSwitch Toggle(string label, bool initial, Action<bool> change)

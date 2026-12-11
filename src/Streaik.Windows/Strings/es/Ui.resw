@@ -426,6 +426,19 @@
   <data name="FramesPerSecond" xml:space="preserve">
     <value>Fotogramas por segundo</value>
   </data>
+  <data name="ProviderModelBuilder" xml:space="preserve"><value>Desarrollo de modelos</value></data>
+  <data name="ProviderInferenceCompute" xml:space="preserve"><value>Inferencia y cómputo</value></data>
+  <data name="ProviderMediaVoice" xml:space="preserve"><value>Multimedia y voz</value></data>
+  <data name="ProviderSearchData" xml:space="preserve"><value>Búsqueda y datos</value></data>
+  <data name="ProviderAppsTools" xml:space="preserve"><value>Aplicaciones y herramientas</value></data>
+  <data name="ProviderRegionWorld" xml:space="preserve"><value>Mundial</value></data>
+  <data name="ProviderLinkWebsite" xml:space="preserve"><value>Sitio web</value></data>
+  <data name="ProviderLinkDocs" xml:space="preserve"><value>Documentación</value></data>
+  <data name="ProviderLinkPricing" xml:space="preserve"><value>Precios</value></data>
+  <data name="ProviderLinkTerms" xml:space="preserve"><value>Condiciones</value></data>
+  <data name="ProviderLinkPrivacy" xml:space="preserve"><value>Privacidad</value></data>
+  <data name="ProviderLinkConsole" xml:space="preserve"><value>Consola</value></data>
+  <data name="ProviderLinkName" xml:space="preserve"><value>{1} de {0}</value></data>
   <data name="Gateway" xml:space="preserve">
     <value>Puerta de enlace</value>
   </data>
@@ -1272,6 +1285,8 @@
   <data name="DateTimeTool" xml:space="preserve"><value>Fecha y hora</value></data>
   <data name="DeferredLoading" xml:space="preserve"><value>Buscar</value></data>
   <data name="RequireApproval" xml:space="preserve"><value>Requerir aprobación</value></data>
+  <data name="Approval" xml:space="preserve"><value>Aprobación</value></data>
+  <data name="Allowed" xml:space="preserve"><value>Permitidas</value></data>
   <data name="Always" xml:space="preserve"><value>Siempre</value></data>
   <data name="Never" xml:space="preserve"><value>Nunca</value></data>
   <data name="ReasoningLow" xml:space="preserve"><value>Bajo</value></data>
