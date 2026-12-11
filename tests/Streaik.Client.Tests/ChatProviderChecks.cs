@@ -29,11 +29,11 @@ internal static class ChatProviderChecks
             {
                 Require(!request.Headers.Contains("OpenAI-Beta"), "Inline agents used a Responses-only beta header.");
                 var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(token))!.AsObject();
-                var session = protocol == ChatProtocol.ApiChat ? body["providerMetadata"]?["openai"]?["managed_agents"] : body["streaik_openai_managed_agents"];
+                var session = protocol == ChatProtocol.ApiChat ? body["providerMetadata"]?["openai"] : body;
                 Require(session is not null && JsonNode.DeepEquals(session["agent"], options["agent"])
                     && JsonNode.DeepEquals(session["environment"], options["environment"]), "The inline options did not reach the gateway.");
-                Require(body["agent"] is null && body["environment"] is null && body["multi_agent"] is null,
-                    "Agent options leaked into the ordinary protocol envelope.");
+                Require(body["streaik_openai_managed_agents"] is null && session!["managed_agents"] is null && body["multi_agent"] is null,
+                    "The request included a retired or unrelated wrapper.");
                 Require((string?)session!["session_reference"] == (calls == 0 ? null : "test-reference"), "The client did not replay the returned session reference.");
                 var response = Sse(protocol);
                 if (calls++ == 0)

@@ -7,8 +7,6 @@ namespace Streaik.Client;
 
 internal static class OpenAIManagedChat
 {
-    internal const string OptionsField = "managed_agents";
-    internal const string NativeOptionsField = "streaik_openai_managed_agents";
     private const string Activity = "streaik_openai_agent_tool";
     private const string SessionTool = "create_openai_agent_session";
 
@@ -24,7 +22,7 @@ internal static class OpenAIManagedChat
     }
 
     internal static bool Configured(ChatProviderRequest? request) => request is { Provider: "openai" } &&
-        Value(request.Options, OptionsField).ValueKind == JsonValueKind.Object;
+        (Value(request.Options, "agent").ValueKind == JsonValueKind.Object || Value(request.Options, "environment").ValueKind == JsonValueKind.Object);
 
     internal static ChatProviderRequest WithReference(ChatProviderRequest request, Conversation conversation, string model)
     {
@@ -36,7 +34,7 @@ internal static class OpenAIManagedChat
             .Select(part => String(Value(part, "output"), "session_reference")).FirstOrDefault(value => !string.IsNullOrEmpty(value));
         if (token is null) return request;
         var options = JsonNode.Parse(request.Options.GetRawText())!.AsObject();
-        options[OptionsField]!["session_reference"] = token;
+        options["session_reference"] = token;
         return request with { Options = JsonSerializer.SerializeToElement(options) };
     }
 
