@@ -131,14 +131,15 @@ public sealed partial class MainWindow
             try
             {
                 if (_unsavedSpeech is { } unsaved && unsaved.Id == clip.Id) _unsavedSpeech = null;
-                else await Task.Run(() => library.Remove(clip.Id));
+                else await Task.Run(() => library.RemoveAsync(clip, _lifetime.Token));
                 if (_closed || !ReferenceEquals(library, _speechLibrary)) return;
                 _speechClips.RemoveAll(item => item.Id == clip.Id);
                 if (CurrentSpeechPage(version)) _speechError = null;
                 _renderSpeechClips?.Invoke();
             }
+            catch (OperationCanceledException) { }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            { if (CurrentSpeechPage(version)) Report("Windows could not delete this speech clip."); }
+            { if (CurrentSpeechPage(version)) Report(error is ContentStorageFailure ? error.Message : "Windows could not delete this speech clip."); }
             finally { delete.IsEnabled = play.IsEnabled = save.IsEnabled = true; }
         }
 

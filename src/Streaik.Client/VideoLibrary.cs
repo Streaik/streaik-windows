@@ -3,16 +3,31 @@ using System.Text.Json;
 namespace Streaik.Client;
 
 public sealed record VideoJob(Guid Id, DateTimeOffset StartedAt, string Model, string Prompt, string? Operation = null,
-    IReadOnlyList<VideoAsset>? Videos = null, string? Error = null);
+    IReadOnlyList<VideoAsset>? Videos = null, string? Error = null)
+{
+    internal string? ContentId { get; init; }
+    internal string? ContentRevision { get; init; }
+    internal JsonElement? ContentDocument { get; init; }
+    internal string? ContentGateway { get; init; }
+}
+
+public interface IVideoLibrary
+{
+    string? LocalFolder { get; }
+    Task<IReadOnlyList<VideoJob>> ListAsync(CancellationToken token);
+    Task<VideoJob> SaveAsync(VideoJob job);
+    bool CanResume(VideoJob job) => job.Operation is not null;
+}
 
 /// <summary>One manifest per job; completed video files are stored beside it, not as JSON blobs.</summary>
-public sealed class VideoLibrary(string folder)
+public sealed class VideoLibrary(string folder) : IVideoLibrary
 {
     private sealed record SavedAsset(Uri? Url, string? MediaType);
     private sealed record Manifest(int Version, Guid Id, DateTimeOffset StartedAt, string Model, string Prompt,
         string? Operation, SavedAsset[]? Videos, string? Error);
 
     public string Folder => folder;
+    string IVideoLibrary.LocalFolder => Folder;
 
     public async Task<IReadOnlyList<VideoJob>> ListAsync(CancellationToken token)
     {
@@ -73,11 +88,13 @@ public sealed class VideoLibrary(string folder)
     }
 
     private string ManifestPath(Guid id) => Path.Combine(folder, id.ToString("N") + ".json");
-    private string AssetPath(Guid id, int index, string mediaType) => Path.Combine(folder, $"{id:N}-{index}" + (mediaType.ToLowerInvariant() switch
+    private string AssetPath(Guid id, int index, string mediaType) => Path.Combine(folder, $"{id:N}-{index}" + MediaExtension(mediaType));
+
+    internal static string MediaExtension(string mediaType) => mediaType.ToLowerInvariant() switch
     {
         "video/mp4" => ".mp4", "video/webm" => ".webm", "video/quicktime" => ".mov", "video/x-msvideo" => ".avi",
         "video/mpeg" => ".mpeg", "video/x-matroska" => ".mkv", "video/x-ms-wmv" => ".wmv", _ => ".video"
-    }));
+    };
 
     private static async Task CommitAsync(string path, Func<string, Task> write)
     {

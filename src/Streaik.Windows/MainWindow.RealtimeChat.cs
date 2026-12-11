@@ -264,13 +264,21 @@ public sealed partial class MainWindow
         if (changed) SaveRealtimeConversation(run);
     }
 
-    private void SaveRealtimeConversation(RealtimeRun run)
+    private async void SaveRealtimeConversation(RealtimeRun run)
     {
-        if (_edition.Profile is not { } profile || !ReferenceEquals(_edition.Gateway, run.Gateway)) return;
+        if (_conversationLibrary is not { } library || !ReferenceEquals(_edition.Gateway, run.Gateway)) return;
         run.Conversation.RememberChatCandidates([run.Model.Id], []);
         run.Conversation.Updated = DateTimeOffset.UtcNow;
-        try { _state.Save(profile, run.Conversation); RefreshHistory(); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SetStatus(L.Text("WindowsCouldNotSaveThisConversation")); }
+        _savingRealtime++;
+        try
+        {
+            await library.SaveAsync(run.Conversation, _lifetime.Token);
+            if (!_closed && ReferenceEquals(library, _conversationLibrary)) RefreshHistory();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { if (!_closed && ReferenceEquals(library, _conversationLibrary)) SetStatus(error is ContentStorageFailure ? error.Message : L.Text("WindowsCouldNotSaveThisConversation")); }
+        finally { _savingRealtime--; if (!_closed) _refreshSettingsConnectionActions?.Invoke(); }
     }
 
     private async Task ToggleRealtimeDeviceAsync(bool camera)

@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     private ImageFile? _imageMarkup;
     private readonly ObservableCollection<ImageGalleryItem> _imageGallery = [];
     private readonly List<string> _imageWarnings = [];
-    private ImageLibrary? _imageLibrary;
+    private IImageLibrary? _imageLibrary;
     private bool _loadingImageLibrary;
     private string? _imageLibraryError;
     private int _pendingImageCount;
@@ -57,6 +57,8 @@ public sealed partial class MainWindow
 
     private void ResetImagesForProfile()
     {
+        _imageRun?.Cancel();
+        _pendingImageCount = 0;
         _imageModelSelection = null;
         _imagePrompt = "";
         _imageReferences.Clear();
@@ -222,7 +224,8 @@ public sealed partial class MainWindow
         _refreshImageReferences = RenderAttachments;
         if (_imageLibrary is null && _edition.Profile is { } profile)
         {
-            _imageLibrary = _state.ImageLibrary(profile);
+            _imageLibrary = _centralContent is { } content && _contentMedia is { } cache && _contentLifetime is { } life
+                ? new CentralImageLibrary(content, cache, life.Token) : _state.ImageLibrary(profile);
             _ = LoadImageLibraryAsync(_imageLibrary, profile);
         }
         RenderAttachments();
@@ -265,7 +268,8 @@ public sealed partial class MainWindow
             stop.Visibility = _generating ? Visibility.Visible : Visibility.Collapsed;
             stop.IsEnabled = _imageRun?.IsCancellationRequested != true;
             folder.Visibility = _imageGallery.Any(item => item.Saved is not null) ? Visibility.Visible : Visibility.Collapsed;
-            folder.IsEnabled = _imageLibrary is not null && !_connecting;
+            folder.Visibility = _centralContent is null ? Visibility.Visible : Visibility.Collapsed;
+            folder.IsEnabled = _imageLibrary?.LocalFolder is not null && !_connecting;
             libraryNotice.Message = _imageLibraryError ?? "";
             libraryNotice.IsOpen = _imageLibraryError is not null;
             libraryStatus.Text = _loadingImageLibrary ? L.Text("LoadingSavedImages") : _edition.Profile is null ? L.Text("SignInToViewYourSavedImages") : "";
@@ -358,7 +362,7 @@ public sealed partial class MainWindow
                 try { saved = await library.SaveAsync(reply, model.Id, route, draft); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                    if (!_closed)
+                    if (CurrentLibrary())
                     {
                         RemovePendingImages(_pendingImageCount);
                         // Keep the latest failed write available to preview/export without retaining unbounded image bytes.
@@ -366,12 +370,12 @@ public sealed partial class MainWindow
                             if (_imageGallery[i].Unsaved is not null) _imageGallery.RemoveAt(i);
                         for (var i = 0; i < reply.Images.Count; i++)
                             _imageGallery.Insert(i, new(Unsaved: reply.Images[i], UnsavedModel: reply.ModelId));
-                        _imageError = "Windows could not save the generated images to My images. Open a preview to save a copy.";
+                        _imageError = error is ContentStorageFailure ? error.Message : "Windows could not save the generated images to My images. Open a preview to save a copy.";
                         _imageStatus = null;
                     }
                     return;
                 }
-                if (_closed) return;
+                if (!CurrentLibrary()) return;
                 RemovePendingImages(batch);
                 var index = _pendingImageCount;
                 if (saved.Count > 0)
@@ -384,18 +388,20 @@ public sealed partial class MainWindow
             _imageStatus = null;
             _refreshImageReferences?.Invoke();
         }
-        catch (OperationCanceledException) when (run.IsCancellationRequested) { _imageStatus = "Image generation stopped."; }
+        catch (OperationCanceledException) { if (CurrentLibrary()) _imageStatus = "Image generation stopped."; }
         catch (Exception error) when (!_closed) { _imageError = Problem(error); _imageStatus = null; }
         catch (Exception) when (_closed) { }
         finally
         {
             _imageRun = null;
-            if (!_closed)
+            if (CurrentLibrary())
             {
                 RemovePendingImages(_pendingImageCount);
                 RefreshImageRun();
             }
         }
+
+        bool CurrentLibrary() => !_closed && ReferenceEquals(library, _imageLibrary);
     }
 
     private void RefreshImageRun()
@@ -411,7 +417,7 @@ public sealed partial class MainWindow
             _imageGallery.RemoveAt(0);
     }
 
-    private async Task LoadImageLibraryAsync(ImageLibrary library, string profile)
+    private async Task LoadImageLibraryAsync(IImageLibrary library, string profile)
     {
         bool Current() => !_closed && ReferenceEquals(_imageLibrary, library) && _edition.Profile == profile;
         _loadingImageLibrary = true;
@@ -420,9 +426,9 @@ public sealed partial class MainWindow
             var images = await Task.Run(() => library.ListAsync(_lifetime.Token), _lifetime.Token);
             if (Current()) foreach (var image in images) _imageGallery.Add(new(image));
         }
-        catch (OperationCanceledException) when (_closed) { }
+        catch (OperationCanceledException) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        { if (Current()) _imageLibraryError = "Windows could not load your saved images."; }
+        { if (Current()) _imageLibraryError = error is ContentStorageFailure ? error.Message : "Windows could not load your saved images."; }
         finally
         {
             if (Current())
@@ -435,13 +441,13 @@ public sealed partial class MainWindow
 
     private async Task OpenImageFolderAsync()
     {
-        if (_closed || _connecting || _page != "images" || _imageLibrary is not { } library) return;
+        if (_closed || _connecting || _page != "images" || _imageLibrary?.LocalFolder is not { } path) return;
         var profile = _edition.Profile;
         bool Current() => !_closed && !_connecting && _page == "images" && _edition.Profile == profile;
         try
         {
-            Directory.CreateDirectory(library.Folder);
-            var folder = await StorageFolder.GetFolderFromPathAsync(library.Folder);
+            Directory.CreateDirectory(path);
+            var folder = await StorageFolder.GetFolderFromPathAsync(path);
             if (Current() && !await Launcher.LaunchFolderAsync(folder)) throw new IOException();
         }
         catch (Exception)

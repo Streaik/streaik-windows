@@ -1205,6 +1205,8 @@
   <data name="TheAssistantRequestedDeletionOfFromYourLocalHistoryThisCannotBeUn" xml:space="preserve">
     <value>De assistent wil ‘{0}’ uit je lokale geschiedenis verwijderen. Dit kan niet ongedaan worden gemaakt.</value>
   </data>
+  <data name="Storage" xml:space="preserve"><value>Opslag</value></data>
+  <data name="DeleteCentralConversationApproval" xml:space="preserve"><value>De assistent wil ‘{0}’ uit je centrale geschiedenis verwijderen. Dit kan niet ongedaan worden gemaakt.</value></data>
   <data name="TheCentralAgentCatalogIsUnavailable" xml:space="preserve">
     <value>De centrale agentcatalogus is niet beschikbaar.</value>
   </data>

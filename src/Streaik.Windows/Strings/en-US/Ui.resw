@@ -1447,6 +1447,8 @@
   <data name="TheAssistantRequestedDeletionOfFromYourLocalHistoryThisCannotBeUn" xml:space="preserve">
     <value>The assistant requested deletion of “{0}” from your local history. This cannot be undone.</value>
   </data>
+  <data name="Storage" xml:space="preserve"><value>Storage</value></data>
+  <data name="DeleteCentralConversationApproval" xml:space="preserve"><value>The assistant requested deletion of “{0}” from your central history. This cannot be undone.</value></data>
   <data name="TheCentralAgentCatalogIsUnavailable" xml:space="preserve">
     <value>The central agent catalog is unavailable.</value>
   </data>

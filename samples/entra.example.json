@@ -2,5 +2,7 @@
   "tenantId": "00000000-0000-0000-0000-000000000000",
   "clientId": "00000000-0000-0000-0000-000000000000",
   "gatewayBase": "https://gateway.example.com/",
-  "gatewayScope": "api://GATEWAY-API-ID/access_as_user"
+  "gatewayScope": "api://GATEWAY-API-ID/access_as_user",
+  "contentBase": "https://content.example.com/",
+  "contentScopes": ["api://CONTENT-API-ID/access_as_user"]
 }

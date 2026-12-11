@@ -5,8 +5,15 @@ namespace Streaik.Client;
 
 public sealed record LibraryImage(string Path, string Model, DateTimeOffset CreatedAt, double? Cost);
 
+public interface IImageLibrary
+{
+    string? LocalFolder { get; }
+    Task<IReadOnlyList<LibraryImage>> ListAsync(CancellationToken token);
+    Task<IReadOnlyList<LibraryImage>> SaveAsync(ImageBatch batch, string model, ImageRoute route, ImageDraft draft);
+}
+
 /// <summary>AI Happey's versioned generation manifest with ordinary image files beside it.</summary>
-public sealed class ImageLibrary(string folder)
+public sealed class ImageLibrary(string folder) : IImageLibrary
 {
     private const string Manifest = "generation.json";
     private const int Version = 1;
@@ -18,6 +25,7 @@ public sealed class ImageLibrary(string folder)
     };
 
     public string Folder { get; } = Path.GetFullPath(folder);
+    string IImageLibrary.LocalFolder => Folder;
     private sealed record Output(string File, string MediaType, double? Cost);
     private sealed record Generation(int Version, string Id, DateTimeOffset CreatedAt, string Model, string Prompt,
         JsonObject Options, JsonObject Response, IReadOnlyList<Output> Outputs);
@@ -119,13 +127,16 @@ public sealed class ImageLibrary(string folder)
 
     private static bool Ordinary(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0;
 
-    private static double? Cost(ImageBatch batch, int index)
+    internal static double? Cost(ImageBatch batch, int index)
     {
         if (batch.Response["providerMetadata"] is not JsonObject providers || providers["gateway"] is not JsonObject gateway) return null;
         if (gateway["images"] is JsonArray images && index < images.Count && images[index] is JsonObject image
             && Number(image["cost"]) is { } perImage) return perImage;
         return Number(gateway["cost"]) / batch.Images.Count;
     }
+
+    internal static string MediaType(GeneratedImage image) => MediaTypes.TryGetValue(image.Extension, out var type)
+        ? type : throw new IOException("Invalid image format.");
 
     private static double? Number(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number)
         && double.IsFinite(number) ? number : null;

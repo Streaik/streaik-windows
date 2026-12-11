@@ -80,6 +80,11 @@ public sealed class LocalState(string editionDirectory)
         return preferences;
     }
     public void Save(Preferences preferences) => Write(Path.Combine(editionDirectory, "settings.json"), preferences);
+    public bool PrefersLocalContent(string profile, Uri contentBase) => Read<string>(ContentPreferencePath(profile, contentBase)) == "local";
+    public void SaveContentPreference(string profile, Uri contentBase, bool local) =>
+        Write(ContentPreferencePath(profile, contentBase), local ? "local" : "central");
+    private string ContentPreferencePath(string profile, Uri contentBase) =>
+        Path.Combine(editionDirectory, "content-settings", Key(profile), Key(contentBase.AbsoluteUri) + ".json");
     public ImagePreferences ReadImagePreferences(string profile)
     {
         var saved = Read<ImagePreferences>(ImagePreferencesPath(profile));

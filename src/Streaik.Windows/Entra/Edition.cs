@@ -11,6 +11,7 @@ internal sealed class Edition : IEditionSession
     private IPublicClientApplication? _identity;
     private IAccount? _account;
     private EntraSettings? _configuration;
+    private long _contentSession;
     private readonly Preferences _preferences;
     private StreaikApi? _agents;
     public string? Profile { get; private set; }
@@ -19,6 +20,7 @@ internal sealed class Edition : IEditionSession
     public StreaikApi? Gateway { get; private set; }
     public StreaikApi? Agents => OffersAgents ? _agents : null;
     public StreaikApi? AgentDirectory => _agents;
+    public ContentClient? Content { get; private set; }
     public RouteAvailability Routes => RouteAvailability.Resolve(_preferences, false, false, true, _configuration?.AgentBackend is not null);
     internal bool OffersGateway => Routes.Has(InferenceRoute.CloudGateway);
     internal bool OffersAgents => Routes.Has(InferenceRoute.CloudAgents);
@@ -139,6 +141,23 @@ internal sealed class Edition : IEditionSession
             Profile = $"entra:{configuration.TenantId}:{account.HomeAccountId.Identifier}:{configuration.Gateway}:{agentBackend?.BaseUrl}";
             Gateway = Create(configuration.Gateway, configuration.GatewayScope, account);
             _agents = agentBackend is null ? null : Create(agentBackend.BaseUrl, agentBackend.Scope, account);
+            var contentSession = Interlocked.Increment(ref _contentSession);
+            Content = configuration.ContentBackend is { } content ? new(_http, content.BaseUrl, async token =>
+            {
+                if (Volatile.Read(ref _contentSession) != contentSession) throw new ContentStorageFailure("Microsoft sign-in changed.");
+                try
+                {
+                    var result = await _identity.AcquireTokenSilent(content.Scopes, account).ExecuteAsync(token);
+                    token.ThrowIfCancellationRequested();
+                    if (Volatile.Read(ref _contentSession) != contentSession || string.IsNullOrWhiteSpace(result.AccessToken))
+                        throw new ContentStorageFailure("Microsoft sign-in changed.");
+                    return result.AccessToken;
+                }
+                catch (MsalException)
+                {
+                    throw new ContentStorageFailure("Could not authorize Central storage. Check the desktop app's Content API permissions.");
+                }
+            }) : null;
         }
         catch (MsalException) { throw new ClientFailure("Microsoft sign-in did not complete. Check the desktop registration and the configured API permissions, then try again."); }
     }
@@ -146,6 +165,8 @@ internal sealed class Edition : IEditionSession
     public async Task SignOutAsync()
     {
         Gateway = _agents = null;
+        Interlocked.Increment(ref _contentSession);
+        Content = null;
         Profile = null;
         UserIdentity = null;
         _account = null;

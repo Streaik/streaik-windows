@@ -63,7 +63,7 @@ public sealed partial class StreaikApi
         }
     }
 
-    public async Task<VideoResult> GetVideoStatusAsync(string operation, CancellationToken token)
+    public async Task<VideoResult> GetVideoStatusAsync(string operation, CancellationToken token, bool preserveUnrecognizedOperation = false)
     {
         var provider = VideoOperationProvider(operation) ?? throw new ClientFailure("The video job has an invalid operation reference.");
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, $"{VideoRoute}/{operation}"));
@@ -79,9 +79,9 @@ public sealed partial class StreaikApi
                 _ => throw new ClientFailure("The gateway returned an invalid video status.")
             };
         }
-        catch (ClientFailure error) when (error.StatusCode == HttpStatusCode.NotFound)
+        catch (ClientFailure error) when (!preserveUnrecognizedOperation && error.StatusCode == HttpStatusCode.NotFound)
         { return new(Error: "This video job is no longer available."); }
-        catch (ClientFailure error) when (error.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Gone)
+        catch (ClientFailure error) when (!preserveUnrecognizedOperation && error.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Gone)
         { return new(Error: "The gateway can no longer check this video job."); }
     }
 

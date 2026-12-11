@@ -40,7 +40,15 @@ public sealed record SpeechClip(Guid Id, string Title, string Model, DateTimeOff
     }
 }
 
-public sealed class SpeechLibrary(string directory)
+public interface ISpeechLibrary
+{
+    Task<IReadOnlyList<SpeechClip>> ListAsync(CancellationToken token);
+    Task SaveAsync(SpeechClip clip, byte[] audio, CancellationToken token);
+    string AudioPath(SpeechClip clip);
+    Task RemoveAsync(SpeechClip clip, CancellationToken token);
+}
+
+public sealed class SpeechLibrary(string directory) : ISpeechLibrary
 {
     private const int ManifestLimit = 16 * 1024;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -94,4 +102,6 @@ public sealed class SpeechLibrary(string directory)
         var path = Folder(id);
         if (Directory.Exists(path)) Directory.Delete(path, true);
     }
+
+    Task ISpeechLibrary.RemoveAsync(SpeechClip clip, CancellationToken token) { Remove(clip.Id); return Task.CompletedTask; }
 }

@@ -10,6 +10,7 @@ internal interface IEditionSession : IDisposable
     StreaikApi? Gateway { get; }
     StreaikApi? Agents { get; }
     StreaikApi? AgentDirectory { get; }
+    ContentClient? Content => null;
     DirectChatClient? Direct => null;
     RouteAvailability Routes { get; }
     Uri? RouteUrl(InferenceRoute route);

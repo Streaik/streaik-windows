@@ -98,12 +98,17 @@ public sealed partial class MainWindow
             delete.IsEnabled = false;
             try
             {
-                await Task.Run(() => library.Delete(entry.Id));
+                await Task.Run(() => library.DeleteAsync(entry, _lifetime.Token));
                 if (_closed || !ReferenceEquals(library, _transcriptionLibrary)) return;
                 _transcriptions.Remove(entry);
                 _renderTranscriptions?.Invoke();
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Report("DeleteTranscriptionFailed"); }
+            catch (OperationCanceledException) { }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                if (error is not ContentStorageFailure) Report("DeleteTranscriptionFailed");
+                else if (CurrentTranscriptionsPage(version)) { _transcriptionError = error.Message; _refreshTranscriptionPage?.Invoke(); }
+            }
             finally { delete.IsEnabled = true; }
         }
 

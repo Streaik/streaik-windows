@@ -42,6 +42,7 @@ using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 var token = deadline.Token;
 EntraConfigurationChecks.Run();
 LocalizationChecks.Run();
+await ContentStorageChecks.RunAsync(token);
 await RealtimeChatChecks.RunAsync(token);
 await AgentPluginPackageChecks.RunAsync(token);
 await DocumentLibraryChecks.RunAsync(token);

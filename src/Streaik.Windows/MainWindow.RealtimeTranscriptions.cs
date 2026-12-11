@@ -48,7 +48,7 @@ public sealed partial class MainWindow
             var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, L.Text("MicrophoneTranscription"), DateTimeOffset.UtcNow, result);
             try { await Task.Run(() => library.SaveAsync(entry, run.Token), run.Token); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            { if (Current()) _transcriptionError = L.Text("SaveTranscriptionFailed"); }
+            { if (Current()) _transcriptionError = error is ContentStorageFailure ? error.Message : L.Text("SaveTranscriptionFailed"); }
             if (_closed || !ReferenceEquals(library, _transcriptionLibrary)) return;
             _transcriptions.Add(entry);
             _renderTranscriptions?.Invoke();

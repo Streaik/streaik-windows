@@ -146,12 +146,13 @@ public sealed partial class MainWindow
             var version = ++historyVersion;
             try
             {
-                var items = await Task.Run(() => ConversationDocuments.List(_state.History(profile), token), token);
+                if (_conversationLibrary is not { } chats) return;
+                var items = await Task.Run(async () => ConversationDocuments.List(await chats.ListAsync(token), token), token);
                 if (!Current() || version != historyVersion) return;
                 conversationFiles = items;
                 historyIssue = null;
             }
-            catch (Exception) { if (Current() && version == historyVersion) historyIssue = L.Text("CouldNotReadConversationFiles"); }
+            catch (Exception error) { if (Current() && version == historyVersion) historyIssue = error is ContentStorageFailure ? error.Message : L.Text("CouldNotReadConversationFiles"); }
             if (Current() && version == historyVersion) Render();
         }
 

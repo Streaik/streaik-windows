@@ -6,12 +6,14 @@ namespace Streaik.Windows;
 
 internal sealed record EntraAgentBackend(Uri BaseUrl, string Scope);
 internal sealed record EntraMcpBackend(Uri BaseUrl, IReadOnlyDictionary<string, string> Scopes);
+internal sealed record EntraContentBackend(Uri BaseUrl, string[] Scopes);
 
 internal sealed record EntraSettings(Guid TenantId, Guid ClientId, Uri Gateway, string GatewayScope, EntraAgentBackend? AgentBackend,
-    EntraMcpBackend? McpBackend = null)
+    EntraMcpBackend? McpBackend = null, EntraContentBackend? ContentBackend = null)
 {
     private sealed record Configuration(Guid TenantId, Guid ClientId, string? GatewayBase, string? AgentsBase, string? GatewayScope,
-        string? AgentsScope, string? McpBase, string? McpScope, Dictionary<string, string>? McpScopes);
+        string? AgentsScope, string? McpBase, string? McpScope, Dictionary<string, string>? McpScopes,
+        JsonElement ContentBase, JsonElement ContentScopes);
 
     public static EntraSettings Load()
     {
@@ -48,7 +50,27 @@ internal sealed record EntraSettings(Guid TenantId, Guid ClientId, Uri Gateway, 
                 throw new ClientFailure("Configure a valid Entra MCP base URL.");
             mcpBackend = new(mcp, scopes);
         }
-        return new(config.TenantId, config.ClientId, gateway, config.GatewayScope, agentBackend, mcpBackend);
+        return new(config.TenantId, config.ClientId, gateway, config.GatewayScope, agentBackend, mcpBackend, Content(config));
+    }
+
+    private static EntraContentBackend? Content(Configuration config)
+    {
+        // Content is optional even in the Entra edition. A partial or invalid pair must not break sign-in.
+        if (config.ContentBase.ValueKind != JsonValueKind.String || config.ContentScopes.ValueKind != JsonValueKind.Array) return null;
+        var scopes = new HashSet<string>(StringComparer.Ordinal);
+        string? resource = null;
+        foreach (var item in config.ContentScopes.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || !ValidScope(item.GetString())) return null;
+            var scope = item.GetString()!;
+            var audience = scope[..scope.LastIndexOf('/')];
+            if (resource is not null && resource != audience) return null;
+            resource = audience;
+            scopes.Add(scope);
+        }
+        if (scopes.Count == 0) return null;
+        try { return new(Remote(config.ContentBase.GetString(), "Content"), [.. scopes]); }
+        catch (ClientFailure) { return null; }
     }
 
     private static bool ValidScope([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? scope) =>

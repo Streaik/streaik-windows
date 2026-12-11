@@ -4,7 +4,14 @@ namespace Streaik.Client;
 
 public sealed record CompletedTranscription(Guid Id, string Model, string SourceName, DateTimeOffset Timestamp, Transcript Transcript);
 
-public sealed class TranscriptionLibrary(string directory)
+public interface ITranscriptionLibrary
+{
+    Task<IReadOnlyList<CompletedTranscription>> ListAsync(CancellationToken token);
+    Task SaveAsync(CompletedTranscription entry, CancellationToken token);
+    Task DeleteAsync(CompletedTranscription entry, CancellationToken token);
+}
+
+public sealed class TranscriptionLibrary(string directory) : ITranscriptionLibrary
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -48,5 +55,6 @@ public sealed class TranscriptionLibrary(string directory)
     }
 
     public void Delete(Guid id) => File.Delete(EntryPath(id));
+    Task ITranscriptionLibrary.DeleteAsync(CompletedTranscription entry, CancellationToken token) { Delete(entry.Id); return Task.CompletedTask; }
     private string EntryPath(Guid id) => Path.Combine(directory, $"{id:N}.json");
 }

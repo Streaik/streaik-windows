@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     private string _speechDraft = "";
     private string? _speechStatus, _speechError, _speechLibraryError;
     private IReadOnlyList<string> _speechWarnings = [];
-    private SpeechLibrary? _speechLibrary;
+    private ISpeechLibrary? _speechLibrary;
     private readonly List<SpeechClip> _speechClips = [];
     private (Guid Id, byte[] Bytes)? _unsavedSpeech;
     private CancellationTokenSource? _speechRun;
@@ -233,7 +233,8 @@ public sealed partial class MainWindow
         RenderClips();
         if (_speechLibrary is null && _edition.Profile is { } profile)
         {
-            _speechLibrary = _state.SpeechLibrary(profile);
+            _speechLibrary = _centralContent is { } content && _contentMedia is { } cache && _contentLifetime is { } life
+                ? new CentralSpeechLibrary(content, cache, life.Token) : _state.SpeechLibrary(profile);
             _ = LoadSpeechLibraryAsync(_speechLibrary);
         }
         Update();
@@ -299,7 +300,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task LoadSpeechLibraryAsync(SpeechLibrary library)
+    private async Task LoadSpeechLibraryAsync(ISpeechLibrary library)
     {
         _loadingSpeech = true;
         bool Current() => !_closed && ReferenceEquals(_speechLibrary, library);
@@ -308,8 +309,8 @@ public sealed partial class MainWindow
             var clips = await Task.Run(() => library.ListAsync(_lifetime.Token), _lifetime.Token);
             if (Current()) _speechClips.AddRange(clips);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { if (Current()) _speechLibraryError = "Windows could not load your saved speech."; }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { if (Current()) _speechLibraryError = error is ContentStorageFailure ? error.Message : "Windows could not load your saved speech."; }
+        catch (OperationCanceledException) { }
         finally
         {
             if (Current()) { _loadingSpeech = false; _renderSpeechClips?.Invoke(); }
@@ -368,7 +369,8 @@ public sealed partial class MainWindow
             try { await Task.Run(() => library.SaveAsync(clip, audio.Bytes, run.Token), run.Token); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                saveError = "Windows could not save this clip to My speech. Use Save a copy to keep it.";
+                saveError = error is ContentStorageFailure ? error.Message + " Use Save a copy to keep this clip."
+                    : "Windows could not save this clip to My speech. Use Save a copy to keep it.";
                 if (CurrentSpeechPage(version))
                 {
                     if (_unsavedSpeech is { } old) _speechClips.RemoveAll(item => item.Id == old.Id);

@@ -5,7 +5,7 @@ using Streaik.Vercel.Models;
 namespace Streaik.Client;
 
 public sealed record LocalToolContext(IReadOnlyList<CatalogItem> Catalog, LocalState State, string Profile, string ActiveConversation,
-    Func<Conversation, CancellationToken, Task<bool>> ConfirmDelete);
+    Func<Conversation, CancellationToken, Task<bool>> ConfirmDelete, ConversationLibrary? History = null);
 
 public sealed record LocalPlugin(string Id, string Label, string Description, IReadOnlyList<LocalTool> Tools);
 
@@ -52,12 +52,12 @@ public static class LocalPlugins
                 [Query with { MinLength = 0 }, Provider with { Required = false }, Type, Limit(true)], (a, c) => Models(a, c, true)),
             Tool("local_ai_models_list_by_provider", "List Gateway models by provider, optionally filtered by type.", [Provider, Type, Limit()], (a, c) => Models(a, c, false))
         ]),
-        new("local-conversations", "Chat history", "Allow the selected model to request text from this profile’s local conversations. Deletion requires confirmation.", [
-            Tool("local_conversations_list_all", "List local conversation summaries for the current profile.", [], (_, c) => ListHistory(c)),
-            Tool("local_conversations_search_text", "Search local conversations. All query words must occur in the same text part.",
-                [Query, Limit()], (a, c) => SearchHistory(a, c)),
-            Tool("local_conversations_get_conversation", "Get the text of a local conversation by ID.", [ConversationId], (a, c) => GetHistory(a, c)),
-            Tool("local_conversations_delete_conversation", "Request user confirmation to delete a local conversation by ID.", [ConversationId], DeleteHistory)
+        new("local-conversations", "Chat history", "Allow the selected model to request text from this profile’s active conversation store. Deletion requires confirmation.", [
+            Tool("local_conversations_list_all", "List conversation summaries for the current profile.", [], (_, c, ct) => ListHistory(c, ct)),
+            Tool("local_conversations_search_text", "Search conversations. All query words must occur in the same text part.",
+                [Query, Limit()], SearchHistory),
+            Tool("local_conversations_get_conversation", "Get the text of a conversation by ID.", [ConversationId], GetHistory),
+            Tool("local_conversations_delete_conversation", "Request user confirmation to delete a conversation by ID.", [ConversationId], DeleteHistory)
         ]),
         new("local-charts", "Charts", "Teach the model how to include native bar and line charts in Windows replies.", [
             Tool("local_chart_instructions", "Get the format and an example for displaying a native bar or line chart in your reply. Call when a chart would help.",
@@ -109,6 +109,7 @@ public static class LocalPlugins
             return output.GetRawText().Length <= 128 * 1024 ? (output, null) : (null, "Result is too large. Try a narrower search.");
         }
         catch (ClientFailure error) { return (null, error.Message); }
+        catch (ContentStorageFailure error) { return (null, error.Message); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return (null, "Windows could not access the local store."); }
     }
 
@@ -180,14 +181,16 @@ public static class LocalPlugins
             PortableConversations.Value(PortableConversations.Value(part, "providerMetadata"), "streaik"), "attachmentName") is null)
         .Select(part => PortableConversations.String(part, "text")).OfType<string>().Where(text => !string.IsNullOrWhiteSpace(text));
 
-    private static object ListHistory(LocalToolContext c) => new { conversations = c.State.History(c.Profile).Select(record => new
+    private static ConversationLibrary History(LocalToolContext c) => c.History ?? new(c.State, c.Profile);
+
+    private static async ValueTask<object> ListHistory(LocalToolContext c, CancellationToken ct) => new { conversations = (await History(c).ListAsync(ct)).Select(record => new
     { record.Id, metadata = new { name = record.Title }, messageCount = Visible(record).Count(), activityAt = record.Updated }) };
 
-    private static object SearchHistory(JsonElement args, LocalToolContext c)
+    private static async ValueTask<object> SearchHistory(JsonElement args, LocalToolContext c, CancellationToken ct)
     {
         var query = Words(Arg(args, "query"));
         if (query.Length == 0) throw new ClientFailure("Enter at least one search word.");
-        var matches = c.State.History(c.Profile).SelectMany(record => Visible(record).SelectMany(message => TextParts(message)
+        var matches = (await History(c).ListAsync(ct)).SelectMany(record => Visible(record).SelectMany(message => TextParts(message)
             .Where(text => Match(query, text)).Select(text => new { conversationId = record.Id, title = record.Title,
                 messageId = message.Id, message.Role, text = Excerpt(text, query), activityAt = record.Updated })));
         return new { results = matches.Take(Max(args, 20, 50)).ToArray() };
@@ -200,12 +203,12 @@ public static class LocalPlugins
         return (start > 0 ? "…" : "") + text.Substring(start, Math.Min(400, text.Length - start)) + (text.Length - start > 400 ? "…" : "");
     }
 
-    private static Conversation FindHistory(JsonElement args, LocalToolContext c) => c.State.Find(c.Profile, Arg(args, "conversationId"))
+    private static async Task<Conversation> FindHistory(JsonElement args, ConversationLibrary history, CancellationToken ct) => await history.FindAsync(Arg(args, "conversationId"), ct)
         ?? throw new ClientFailure("Conversation not found.");
 
-    private static object GetHistory(JsonElement args, LocalToolContext c)
+    private static async ValueTask<object> GetHistory(JsonElement args, LocalToolContext c, CancellationToken ct)
     {
-        var record = FindHistory(args, c);
+        var record = await FindHistory(args, History(c), ct);
         return new { record.Id, metadata = new { name = record.Title, updatedAt = record.Updated }, messages = Visible(record)
             .Select(message => new { message.Id, message.Role, parts = TextParts(message).Select(text => new { type = "text", text }).ToArray() })
             .Where(message => message.parts.Length != 0) };
@@ -213,11 +216,12 @@ public static class LocalPlugins
 
     private static async ValueTask<object> DeleteHistory(JsonElement args, LocalToolContext c, CancellationToken ct)
     {
-        var record = FindHistory(args, c);
+        var history = History(c);
+        var record = await FindHistory(args, history, ct);
         if (record.Id == c.ActiveConversation) throw new ClientFailure("The active conversation cannot be deleted by a tool.");
         if (!await c.ConfirmDelete(record, ct)) throw new ClientFailure("The user declined to delete this conversation.");
         ct.ThrowIfCancellationRequested();
-        c.State.Delete(c.Profile, record.Id);
+        await history.DeleteAsync(record, ct);
         return new { deletedId = record.Id, status = "deleted" };
     }
 

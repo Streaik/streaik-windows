@@ -15,8 +15,26 @@ internal static class EntraConfigurationChecks
         };
 
         var gatewayOnly = EntraSettings.Parse(deployment.ToJsonString());
-        if (gatewayOnly.AgentBackend is not null || gatewayOnly.McpBackend is not null || gatewayOnly.Gateway.AbsoluteUri != "https://gateway.example.test/prefix/")
+        if (gatewayOnly.AgentBackend is not null || gatewayOnly.McpBackend is not null || gatewayOnly.ContentBackend is not null
+            || gatewayOnly.Gateway.AbsoluteUri != "https://gateway.example.test/prefix/")
             throw new InvalidOperationException("Gateway-only Entra configuration did not load correctly.");
+
+        deployment["contentBase"] = "https://content.example.test/shared";
+        ContentDisabled(deployment);
+        deployment["contentScopes"] = new JsonArray("api://content/access_as_user", "api://content/extra", "api://content/access_as_user");
+        if (EntraSettings.Parse(deployment.ToJsonString()).ContentBackend is not { BaseUrl.AbsoluteUri: "https://content.example.test/shared/", Scopes.Length: 2 })
+            throw new InvalidOperationException("Entra did not load optional Content settings.");
+        deployment["contentBase"] = "https://content.example.test/?query=unsupported";
+        ContentDisabled(deployment);
+        deployment["contentBase"] = "https://content.example.test";
+        deployment["contentScopes"] = new JsonArray("api://content/access_as_user", "api://another/access_as_user");
+        ContentDisabled(deployment);
+        deployment["contentScopes"] = "not an array";
+        ContentDisabled(deployment);
+        deployment.Remove("contentBase");
+        deployment["contentScopes"] = new JsonArray("api://content/access_as_user");
+        ContentDisabled(deployment);
+        deployment.Remove("contentScopes");
 
         deployment["mcpScope"] = "api://mcp/access_as_user";
         Rejects(deployment, "MCP scope without trusted runtime URL");
@@ -58,5 +76,11 @@ internal static class EntraConfigurationChecks
         try { EntraSettings.Parse(deployment.ToJsonString()); }
         catch (ClientFailure) { return; }
         throw new InvalidOperationException($"Entra accepted {scenario}.");
+    }
+
+    private static void ContentDisabled(JsonObject deployment)
+    {
+        if (EntraSettings.Parse(deployment.ToJsonString()).ContentBackend is not null)
+            throw new InvalidOperationException("Invalid optional Content settings must leave Entra usable without Central storage.");
     }
 }

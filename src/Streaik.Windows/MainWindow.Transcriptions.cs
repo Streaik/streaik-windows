@@ -15,7 +15,7 @@ public sealed partial class MainWindow
     private TranscriptionSettings _transcriptionSettings = new();
     private readonly List<StorageFile> _transcriptionFiles = [];
     private readonly List<CompletedTranscription> _transcriptions = [];
-    private TranscriptionLibrary? _transcriptionLibrary;
+    private ITranscriptionLibrary? _transcriptionLibrary;
     private CancellationTokenSource? _transcriptionRun;
     private CancellationTokenSource? _transcriptionDictationStop;
     private bool _loadingTranscriptions, _pickingTranscriptionFiles;
@@ -204,7 +204,8 @@ public sealed partial class MainWindow
         RenderCards();
         if (_transcriptionLibrary is null && _edition.Profile is { } profile)
         {
-            _transcriptionLibrary = _state.TranscriptionLibrary(profile);
+            _transcriptionLibrary = _centralContent is { } content && _contentLifetime is { } life
+                ? new CentralTranscriptionLibrary(content, life.Token) : _state.TranscriptionLibrary(profile);
             _ = LoadTranscriptionsAsync(_transcriptionLibrary);
         }
         Update();
@@ -316,7 +317,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task LoadTranscriptionsAsync(TranscriptionLibrary library)
+    private async Task LoadTranscriptionsAsync(ITranscriptionLibrary library)
     {
         _loadingTranscriptions = true;
         bool Current() => !_closed && ReferenceEquals(_transcriptionLibrary, library);
@@ -326,8 +327,8 @@ public sealed partial class MainWindow
             if (Current()) _transcriptions.AddRange(entries);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        { if (Current()) _transcriptionError = L.Text("LoadTranscriptionsFailed"); }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        { if (Current()) _transcriptionError = error is ContentStorageFailure ? error.Message : L.Text("LoadTranscriptionsFailed"); }
+        catch (OperationCanceledException) { }
         finally
         {
             if (Current()) { _loadingTranscriptions = false; _renderTranscriptions?.Invoke(); _refreshTranscriptionPage?.Invoke(); }
@@ -398,7 +399,7 @@ public sealed partial class MainWindow
             var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, L.Text("MicrophoneTranscription"), DateTimeOffset.UtcNow, transcript);
             try { await Task.Run(() => library.SaveAsync(entry, run.Token), run.Token); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            { if (Current()) _transcriptionError = L.Text("SaveTranscriptionFailed"); }
+            { if (Current()) _transcriptionError = error is ContentStorageFailure ? error.Message : L.Text("SaveTranscriptionFailed"); }
             if (_closed || !ReferenceEquals(library, _transcriptionLibrary)) return;
             _transcriptions.Add(entry);
             _renderTranscriptions?.Invoke();
@@ -451,7 +452,7 @@ public sealed partial class MainWindow
                     var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, file.Name, DateTimeOffset.UtcNow, transcript);
                     try { await Task.Run(() => library.SaveAsync(entry, run.Token), run.Token); }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                    { if (CurrentTranscriptionsPage(version)) _transcriptionError = L.Text("SaveTranscriptionFailed"); }
+                    { if (CurrentTranscriptionsPage(version)) _transcriptionError = error is ContentStorageFailure ? error.Message : L.Text("SaveTranscriptionFailed"); }
                     if (!ReferenceEquals(library, _transcriptionLibrary) || _closed) return;
                     _transcriptions.Add(entry);
                     _transcriptionFiles.Remove(file);

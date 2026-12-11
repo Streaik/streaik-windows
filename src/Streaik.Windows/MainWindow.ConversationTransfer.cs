@@ -15,22 +15,23 @@ public sealed partial class MainWindow
         HistoryTransferStatus.Text = message;
     }
 
-    private async Task ExportConversationAsync(string profile, string id)
+    private async Task ExportConversationAsync(ConversationLibrary library, string id)
     {
-        if (_transferring || !CanChangeConnection || _edition.Profile != profile) return;
+        if (_transferring || !CanChangeConnection || !ReferenceEquals(_conversationLibrary, library)) return;
         _transferring = true;
         try
         {
-            if (_state.Find(profile, id) is not { } conversation) return;
+            if (await library.FindAsync(id, _lifetime.Token) is not { } conversation || _closed || !ReferenceEquals(_conversationLibrary, library)) return;
             var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
                 SuggestedFileName = "Conversation_" + string.Concat(conversation.Title.Select(c => char.IsAsciiLetterOrDigit(c) || c == '-' ? c : '_')) };
             WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
             picker.FileTypeChoices.Add("Conversation JSON", new List<string> { ".json" });
-            if (await picker.PickSaveFileAsync() is not { } file || _closed || _edition.Profile != profile) return;
+            if (await picker.PickSaveFileAsync() is not { } file || _closed || !ReferenceEquals(_conversationLibrary, library)) return;
             await FileIO.WriteTextAsync(file, PortableConversations.Write(conversation));
             if (!_closed) SetHistoryTransferStatus(L.Text("ConversationExported"));
         }
-        catch (Exception e) when (IsTransferError(e)) { if (!_closed) SetHistoryTransferStatus(L.Text("WindowsCouldNotExportThisConversation")); }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (IsTransferError(e)) { if (!_closed && ReferenceEquals(_conversationLibrary, library)) SetHistoryTransferStatus(e is ContentStorageFailure ? e.Message : L.Text("WindowsCouldNotExportThisConversation")); }
         finally { _transferring = false; }
     }
 

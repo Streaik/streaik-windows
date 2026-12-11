@@ -5,7 +5,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private sealed record VideoSession(string Profile, string Scope, VideoLibrary Library, CancellationTokenSource Lifetime);
+    private sealed record VideoSession(string Profile, string Scope, ContentClient? Central, IVideoLibrary Library, CancellationTokenSource Lifetime);
     private VideoSession? _videoSession;
     private readonly ObservableCollection<VideoTileItem> _videoGallery = [];
     private VideoSettings _videoSettings = new();
@@ -21,7 +21,7 @@ public sealed partial class MainWindow
         var (profile, scope) = (_edition.Profile, _edition.Gateway?.VideoGatewayScope);
         if (_videoSession is { } previous)
         {
-            if (previous.Profile == profile && previous.Scope == scope) return;
+            if (previous.Profile == profile && previous.Scope == scope && ReferenceEquals(previous.Central, _centralContent)) return;
             previous.Lifetime.Cancel();
             previous.Lifetime.Dispose();
         }
@@ -38,7 +38,10 @@ public sealed partial class MainWindow
         if (profile is null || scope is null) return;
         try { _videoSettings = _state.ReadVideoSettings(profile); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _videoStorageError = "Windows could not read your video settings."; }
-        var session = new VideoSession(profile, scope, _state.VideoLibrary(profile, scope), CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token));
+        var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        IVideoLibrary library = _centralContent is { } content && _contentMedia is { } cache
+            ? new CentralVideoLibrary(content, scope, cache, lifetime.Token) : _state.VideoLibrary(profile, scope);
+        var session = new VideoSession(profile, scope, _centralContent, library, lifetime);
         _videoSession = session;
         _ = LoadVideosAsync(session);
     }
@@ -51,12 +54,16 @@ public sealed partial class MainWindow
         {
             var jobs = await Task.Run(() => session.Library.ListAsync(token), token);
             if (!CurrentVideoSession(session)) return;
-            foreach (var job in jobs) _videoGallery.Add(new(job));
-            foreach (var job in jobs.Where(job => job.Operation is not null)) _ = PollVideoAsync(session, job);
+            foreach (var job in jobs)
+            {
+                var resume = session.Library.CanResume(job);
+                _videoGallery.Add(new(job, job.Operation is not null && !resume ? "This video job belongs to another gateway or cannot be resumed." : null));
+                if (resume) _ = PollVideoAsync(session, job);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        { if (CurrentVideoSession(session)) _videoStorageError = "Windows could not load saved videos."; }
+        { if (CurrentVideoSession(session)) _videoStorageError = error is ContentStorageFailure ? error.Message : "Windows could not load saved videos."; }
         finally
         {
             if (CurrentVideoSession(session)) { _loadingVideos = false; _refreshVideoPage?.Invoke(); }
@@ -75,6 +82,7 @@ public sealed partial class MainWindow
         using var submission = CancellationTokenSource.CreateLinkedTokenSource(session.Lifetime.Token);
         var token = submission.Token;
         _videoSubmit = submission;
+        _refreshSettingsConnectionActions?.Invoke();
         _videoError = null;
         var placeholder = new VideoJob(Guid.Empty, DateTimeOffset.UtcNow, "", draft.Prompt);
         SetVideoTile(new(placeholder, selector is not null ? ChoosingModel : "Starting video generation…"));
@@ -126,6 +134,7 @@ public sealed partial class MainWindow
             if (CurrentVideoSession(session))
             {
                 _videoSubmit = null;
+                _refreshSettingsConnectionActions?.Invoke();
                 var pending = _videoGallery.FirstOrDefault(item => item.Job.Id == Guid.Empty);
                 if (pending is not null) _videoGallery.Remove(pending);
                 _refreshVideoPage?.Invoke();
@@ -139,18 +148,32 @@ public sealed partial class MainWindow
         try
         {
             var retrying = false;
+            var rejected = false;
             var result = await VideoPolling.WaitAsync(async cancellation =>
             {
                 // Pause checks during reconnect; do not send an old operation to a different gateway or account.
                 if (_connecting || !CurrentVideoSession(session) || _edition.Gateway is not { } gateway) return new();
-                var reply = await gateway.GetVideoStatusAsync(job.Operation!, cancellation);
-                return ReferenceEquals(gateway, _edition.Gateway) ? reply : new();
+                try
+                {
+                    var reply = await gateway.GetVideoStatusAsync(job.Operation!, cancellation, preserveUnrecognizedOperation: session.Central is not null);
+                    return ReferenceEquals(gateway, _edition.Gateway) ? reply : new();
+                }
+                catch (ClientFailure error) when (session.Central is not null && error.StatusCode is
+                    System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Gone)
+                {
+                    // This gateway might not own an operation saved by the web app. Never replace that record with a local error.
+                    if (!ReferenceEquals(gateway, _edition.Gateway)) return new();
+                    rejected = true;
+                    return new(Error: "The current gateway could not resume this video job.");
+                }
             }, retry =>
             {
                 if (retry == retrying) return;
                 retrying = retry;
                 if (CurrentVideoSession(session)) SetVideoTile(new(job, retry ? "Could not check video status. Retrying…" : null));
             }, token);
+            if (!CurrentVideoSession(session)) return;
+            if (rejected) { SetVideoTile(new(job, result.Error)); _refreshVideoPage?.Invoke(); return; }
             var finished = job with { Operation = null, Videos = result.Videos, Error = result.Error };
             finished = await SaveVideoJobAsync(session, finished, "Windows could not save the video result. It is available for this session.");
             if (CurrentVideoSession(session))
@@ -167,7 +190,7 @@ public sealed partial class MainWindow
         try { return await Task.Run(() => session.Library.SaveAsync(job)); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            if (CurrentVideoSession(session)) { _videoStorageError = errorMessage; _refreshVideoPage?.Invoke(); }
+            if (CurrentVideoSession(session)) { _videoStorageError = error is ContentStorageFailure ? error.Message : errorMessage; _refreshVideoPage?.Invoke(); }
             return job;
         }
     }

@@ -180,7 +180,7 @@ public sealed partial class MainWindow
             status.Text = _connecting ? L.Text("Connecting") : _edition.Gateway is null ? L.Text("ConnectToAStreaikGatewayToGenerateVideos") : "";
             status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             libraryStatus.Visibility = _loadingVideos ? Visibility.Visible : Visibility.Collapsed;
-            folder.Visibility = _videoSession is not null && _videoGallery.Any(item => item.Job.Videos is { Count: > 0 })
+            folder.Visibility = _videoSession?.Library.LocalFolder is not null && _videoGallery.Any(item => item.Job.Videos is { Count: > 0 })
                 ? Visibility.Visible : Visibility.Collapsed;
             folder.IsEnabled = !_connecting;
         }
@@ -219,11 +219,11 @@ public sealed partial class MainWindow
 
     private async Task OpenVideoFolderAsync()
     {
-        if (_videoSession is not { } session || !Current()) return;
+        if (_videoSession is not { } session || session.Library.LocalFolder is not { } path || !Current()) return;
         bool Current() => CurrentVideoSession(session) && !_connecting && _page == "videos";
         try
         {
-            var folder = await StorageFolder.GetFolderFromPathAsync(session.Library.Folder);
+            var folder = await StorageFolder.GetFolderFromPathAsync(path);
             if (Current() && !await Launcher.LaunchFolderAsync(folder)) throw new IOException();
         }
         catch (Exception)

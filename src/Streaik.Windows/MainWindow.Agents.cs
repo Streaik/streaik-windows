@@ -145,6 +145,7 @@ public sealed partial class MainWindow
         if (_closed || _edition.Profile != profile || conversation.Name is not null || input.Length == 0
             || PrepareAppAgentText(AppAgentRole.ConversationName, route, input) is not { } run) return;
         var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var library = _conversationLibrary;
         _nameRequests.Add(id, request);
         _ = RunAsync();
 
@@ -154,9 +155,18 @@ public sealed partial class MainWindow
             {
                 var name = await run(request.Token);
                 if (name is null || request.IsCancellationRequested || _closed || _edition.Profile != profile
-                    || _state.Find(profile, id) is not { Name: null } latest) return;
+                    || library is null || !ReferenceEquals(library, _conversationLibrary)
+                    || await library.FindAsync(id, request.Token) is not { Name: null } latest) return;
+                if (request.IsCancellationRequested || _closed || !ReferenceEquals(library, _conversationLibrary)) return;
+                if (library.IsCentral && _conversation.Id == id && _conversation.Name is null)
+                {
+                    if (_turn is not null || _changingHistory || !library.SameRevision(latest, _conversation)) return;
+                    latest = _conversation;
+                }
                 latest.Name = name;
-                _state.Save(profile, latest);
+                try { await library.SaveAsync(latest, request.Token); }
+                catch { latest.Name = null; throw; }
+                if (_closed || !ReferenceEquals(library, _conversationLibrary)) return;
                 if (_conversation.Id == id && _conversation.Name is null) _conversation.Name = name;
                 RefreshHistory();
             }

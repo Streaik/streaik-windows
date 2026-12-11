@@ -392,7 +392,8 @@ public sealed partial class MainWindow
     private async Task SendAsync(string? spoken = null)
     {
         if (!CanChangeConnection || (spoken is null ? !_send.IsEnabled : !CanSubmitSpokenChat())
-            || ActiveChatRoute is not { } route || _edition.Profile is not { } profile) return;
+            || _changingHistory || ActiveChatRoute is not { } route || _edition.Profile is not { } profile
+            || _conversationLibrary is not { } library) return;
         var input = spoken ?? _prompt.Text.Trim();
         var attachments = spoken is null ? _chatAttachments.ToArray() : [];
         if (input.Length == 0 && attachments.Length == 0) return;
@@ -475,7 +476,7 @@ public sealed partial class MainWindow
             UpdateReply(output, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
             if (run.Hosted is null) SetChatProgress(Responding);
             var toolChoice = ChatRoutes.SupportsToolChoice(run.Route.Target) ? _preferences.ToolChoice : ChatToolChoice.Automatic;
-            var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync);
+            var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync, library);
             if (run.Route.Target == ChatTarget.Direct)
             {
                 await foreach (var _ in Direct!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
@@ -510,9 +511,10 @@ public sealed partial class MainWindow
                 if (answer is null && firstTurn) conversation.RememberChatCandidates(modelIds, agentKeys);
                 if (message is { Parts.Count: > 0 }) conversation.Messages.Add(message);
                 conversation.Updated = DateTimeOffset.UtcNow;
-                try { _state.Save(profile, conversation); saved = true; }
+                try { await library.SaveAsync(conversation, _lifetime.Token); saved = true; }
+                catch (OperationCanceledException) when (_closed) { }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                { if (!_closed) SetStatus(L.Text("WindowsCouldNotSaveThisConversation")); }
+                { if (!_closed) SetStatus(e is ContentStorageFailure ? e.Message : L.Text("WindowsCouldNotSaveThisConversation")); }
             }
             token.Dispose();
             _turn = null;
@@ -632,7 +634,8 @@ public sealed partial class MainWindow
         if (!CanShowSettings) return false;
         var confirmed = false;
         var body = SettingsPanel(L.Ref("ChatHistoryTool"));
-        body.Children.Add(BodyText(L.Ref("TheAssistantRequestedDeletionOfFromYourLocalHistoryThisCannotBeUn", conversation.Title)));
+        body.Children.Add(BodyText(L.Ref(_centralContent is null ? "TheAssistantRequestedDeletionOfFromYourLocalHistoryThisCannotBeUn"
+            : "DeleteCentralConversationApproval", conversation.Title)));
         var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot,  Content = body,
               DefaultButton = ContentDialogButton.Close, RequestedTheme = Shell.RequestedTheme }.Localize(ContentDialog.CloseButtonTextProperty, "Cancel").Localize(ContentDialog.PrimaryButtonTextProperty, "Deletef6fdb").Localize(ContentDialog.TitleProperty, "DeleteConversation");
         dialog.PrimaryButtonClick += (_, _) => confirmed = true;

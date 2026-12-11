@@ -131,11 +131,11 @@ public static class PortableConversations
         return Read(document.RootElement);
     }
 
-    internal static Conversation Read(JsonElement root)
+    internal static Conversation Read(JsonElement root, bool allowEmpty = false)
     {
         if (String(root, "id") is not { } id || string.IsNullOrWhiteSpace(id) || id is "." or ".."
             || !OptionalStrings(root, "name", "updatedAt", "model")
-            || Value(root, "messages") is not { ValueKind: JsonValueKind.Array } messages || messages.GetArrayLength() == 0)
+            || Value(root, "messages") is not { ValueKind: JsonValueKind.Array } messages || !allowEmpty && messages.GetArrayLength() == 0)
             throw new JsonException("Invalid conversation JSON.");
         var result = root.Deserialize<Conversation>(Json)!;
         if (result.Messages.Any(m => m is null)) throw new JsonException("Invalid null conversation message.");
@@ -165,7 +165,7 @@ public static class PortableConversations
     internal static string? String(JsonElement json, string key) => Value(json, key) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
 
     private static bool OptionalStrings(JsonElement root, params string[] keys) => Value(root, "metadata") is var metadata
-        && (metadata.ValueKind == JsonValueKind.Undefined || metadata.ValueKind == JsonValueKind.Object
+        && (metadata.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null || metadata.ValueKind == JsonValueKind.Object
             && keys.All(key => Value(metadata, key).ValueKind is JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.String));
 
     private sealed class RawPart(JsonElement value) : UIMessagePart

@@ -75,6 +75,8 @@ public sealed partial class MainWindow : Window
             LeaveTranscriptionsPage();
             _messageTimeTimer.Stop();
             _lifetime.Cancel();
+            _contentLifetime?.Dispose();
+            _contentMedia?.Dispose();
             _leaveMcpPage?.Invoke();
             _leaveFilesPage?.Invoke();
             _mcpHttp.Dispose();
@@ -91,7 +93,7 @@ public sealed partial class MainWindow : Window
 
     private async Task ConnectAsync(Func<CancellationToken, Task>? action = null)
     {
-        if (_closed || !CanChangeConnection) return;
+        if (_closed || !CanChangeConnection || _changingHistory || _savingRealtime != 0) return;
         CancelComposerDictation();
         _connecting = true;
         _cancelAgentImport?.Invoke();
@@ -107,6 +109,7 @@ public sealed partial class MainWindow : Window
         ClearChatAgentDetails();
         RefreshChatControls();
         var previousProfile = _edition.Profile;
+        var previousContent = AvailableContent;
         SetStatus(L.Ref("Connecting"));
         _refreshSettingsConnectionActions?.Invoke();
         _models = _agents = _directModels = [];
@@ -153,8 +156,10 @@ public sealed partial class MainWindow : Window
             _connecting = false;
             if (!_closed)
             {
-                if (previousProfile != _edition.Profile)
+                if (previousProfile != _edition.Profile || !ReferenceEquals(previousContent, AvailableContent)
+                    || (_conversationLibrary is null && _edition.Profile is not null))
                 {
+                    ResetContentSession();
                     _mcpSelections.Clear();
                     LoadChatProviderSettings(null);
                     LoadAgentChoices();
@@ -476,7 +481,12 @@ public sealed partial class MainWindow : Window
 
     private void HistorySearchChanged(object sender, TextChangedEventArgs e)
     {
-        if (_edition is not null) RefreshHistory();
+        if (_edition is null) return;
+        if (_centralContent is not null)
+        {
+            if (_centralHistory is { } entries && _conversationLibrary is { } library) RenderHistory(library, entries);
+        }
+        else RefreshHistory();
     }
 
     private void HistoryClosed(SplitView sender, object args)
@@ -486,18 +496,37 @@ public sealed partial class MainWindow : Window
         SavePreferences();
     }
 
-    private void RefreshHistory()
+    private async void RefreshHistory()
     {
+        _historyRequest?.Cancel();
         HistoryItems.Children.Clear();
-        if (_edition.Profile is not { } profile)
+        if (_conversationLibrary is not { } library)
         {
             HistoryItems.Children.Add(BodyText(L.Ref("SignInToSeeYourChatHistory")));
             return;
         }
-        IReadOnlyList<Conversation> entries;
-        try { entries = _state.History(profile, HistorySearch.Text); }
-        catch (Exception e) { HistoryItems.Children.Add(BodyText(Problem(e))); return; }
-        if (entries.Count == 0) HistoryItems.Children.Add(BodyText(L.Ref("NoConversationsFound")));
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _historyRequest = request;
+        try
+        {
+            if (library.IsCentral) _centralHistory = null;
+            var entries = await library.ListAsync(request.Token);
+            if (!Current()) return;
+            if (library.IsCentral) _centralHistory = entries;
+            RenderHistory(library, entries);
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested || !Current()) { }
+        catch (Exception error) { if (Current()) HistoryItems.Children.Add(BodyText(error is ContentStorageFailure ? error.Message : Problem(error))); }
+        finally { if (ReferenceEquals(_historyRequest, request)) _historyRequest = null; }
+
+        bool Current() => !_closed && !request.IsCancellationRequested && ReferenceEquals(library, _conversationLibrary);
+    }
+
+    private void RenderHistory(ConversationLibrary library, IReadOnlyList<Conversation> history)
+    {
+        HistoryItems.Children.Clear();
+        var entries = history.Where(entry => ConversationLibrary.Matches(entry, HistorySearch.Text)).ToArray();
+        if (entries.Length == 0) HistoryItems.Children.Add(BodyText(L.Ref("NoConversationsFound")));
         foreach (var group in entries.GroupBy(c => c.Pinned))
         {
             HistoryItems.Children.Add(new TextBlock { Margin = new(4, 8, 0, 0) }.Localize(TextBlock.TextProperty, group.Key ? "Pinned" : "Recent"));
@@ -509,7 +538,7 @@ public sealed partial class MainWindow : Window
                 ToolTipService.SetToolTip(row, entry.Title);
                 row.Click += (_, _) =>
                 {
-                    if (!CanChangeConnection) return;
+                    if (!CanChangeConnection || _changingHistory || !ReferenceEquals(library, _conversationLibrary)) return;
                     CancelComposerDictation();
                     ResetWelcome();
                     _conversation = entry;
@@ -520,43 +549,57 @@ public sealed partial class MainWindow : Window
                     ShowPage("chat");
                 };
                 var actions = new MenuFlyout();
-                actions.Items.Add(MenuItem(entry.Pinned ? L.Text("Unpin") : L.Text("Pin"), () => ChangeHistory(profile, entry, false)));
+                actions.Items.Add(MenuItem(entry.Pinned ? L.Text("Unpin") : L.Text("Pin"), () => ChangeHistory(library, entry, false)));
                 var export = new MenuFlyoutItem().Localize(MenuFlyoutItem.TextProperty, "ExportConversation");
-                export.Click += async (_, _) => await ExportConversationAsync(profile, entry.Id);
+                export.Click += async (_, _) => await ExportConversationAsync(library, entry.Id);
                 actions.Items.Add(export);
-                actions.Items.Add(MenuItem(L.Ref("Deletef6fdb"), () => ChangeHistory(profile, entry, true)));
+                actions.Items.Add(MenuItem(L.Ref("Deletef6fdb"), () => ChangeHistory(library, entry, true)));
                 row.ContextFlyout = actions;
                 HistoryItems.Children.Add(row);
             }
         }
     }
 
-    private async void ChangeHistory(string profile, Conversation entry, bool delete)
+    private async void ChangeHistory(ConversationLibrary library, Conversation entry, bool delete)
     {
-        if (!CanChangeConnection) return;
+        if (!CanChangeConnection || _changingHistory || library.IsCentral && (_realtimeChat is not null || _savingRealtime != 0)
+            || !ReferenceEquals(library, _conversationLibrary)) return;
+        _changingHistory = true;
         try
         {
             if (delete)
             {
                 var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot,  Content = entry.Title,
                       DefaultButton = ContentDialogButton.Close }.Localize(ContentDialog.CloseButtonTextProperty, "Cancel").Localize(ContentDialog.PrimaryButtonTextProperty, "Deletef6fdb").Localize(ContentDialog.TitleProperty, "DeleteConversation");
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary || !CanChangeConnection || _edition.Profile != profile) return;
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary || !CanChangeConnection || !ReferenceEquals(library, _conversationLibrary)) return;
                 if (_nameRequests.Remove(entry.Id, out var naming)) naming.Cancel();
-                _state.Delete(profile, entry.Id);
+                await library.DeleteAsync(entry, _lifetime.Token);
+                if (_closed || !ReferenceEquals(library, _conversationLibrary)) return;
                 _mcpSelections.Remove(entry.Id);
                 if (_conversation.Id == entry.Id) ResetConversation();
             }
             else
             {
-                if (_state.Find(profile, entry.Id) is not { } latest) return;
-                entry = latest;
+                if (_conversation.Id == entry.Id && library.IsCentral)
+                {
+                    if (!library.SameRevision(entry, _conversation)) throw new ContentStorageFailure("This Central record has changed. Reopen it before trying again.");
+                    entry = _conversation;
+                }
+                else if (!library.IsCentral)
+                {
+                    if (await library.FindAsync(entry.Id, _lifetime.Token) is not { } latest) return;
+                    entry = latest;
+                }
                 entry.Pinned = !entry.Pinned;
+                try { await library.SaveAsync(entry, _lifetime.Token); }
+                catch { entry.Pinned = !entry.Pinned; throw; }
+                if (_closed || !ReferenceEquals(library, _conversationLibrary)) return;
                 if (_conversation.Id == entry.Id) _conversation.Pinned = entry.Pinned;
-                _state.Save(profile, entry);
             }
             RefreshHistory();
         }
-        catch (Exception e) { SetStatus(Problem(e)); }
+        catch (Exception e) { if (!_closed && ReferenceEquals(library, _conversationLibrary)) SetStatus(e is ContentStorageFailure ? e.Message : Problem(e)); }
+        finally { _changingHistory = false; if (!_closed) _refreshSettingsConnectionActions?.Invoke(); }
     }
 
     private void SavePreferences()
@@ -577,6 +620,7 @@ public sealed partial class MainWindow : Window
     private static string Problem(Exception e) => e switch
     {
         ClientFailure failure => failure.Message,
+        ContentStorageFailure failure => failure.Message,
         OperationCanceledException => "The service did not respond in time, or the operation was cancelled.",
         HttpRequestException => "Could not reach the service. Check the connection or retry from Settings.",
         System.Text.Json.JsonException => "The service returned an unexpected response.",

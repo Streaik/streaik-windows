@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     {
         if (!CanShowSettings) return;
         var refreshActions = new List<Action>();
-        var sections = new List<(string Key, Icon Icon, FrameworkElement Content)> { ("General", Icon.Settings, BuildGeneralSettings()) };
+        var sections = new List<(string Key, Icon Icon, FrameworkElement Content)> { ("General", Icon.Settings, BuildGeneralSettings(refreshActions)) };
 #if STREAIK_BYOK
         sections.Add(("ApiKeys", Icon.Key, BuildKeySettings(refreshActions)));
 #else
@@ -74,9 +74,10 @@ public sealed partial class MainWindow
         return sections;
     }
 
-    private FrameworkElement BuildGeneralSettings()
+    private FrameworkElement BuildGeneralSettings(List<Action> refreshActions)
     {
         var general = SettingsPanel(L.Ref("General"));
+        general.Children.Add(BuildStorageSetting(refreshActions));
         var languageIssue = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = false }
             .Localize(InfoBar.MessageProperty, "SaveLocalSettingsFailed");
         var language = new ComboBox().Localize(AutomationProperties.NameProperty, "Language");
