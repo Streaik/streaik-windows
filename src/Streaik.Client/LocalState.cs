@@ -117,7 +117,29 @@ public sealed class LocalState(string editionDirectory)
     public void SaveChatProviderSettings(string profile, Dictionary<string, JsonObject> options) =>
         Write(ChatProviderSettingsPath(profile), ChatProviderSettings.Persistent(options));
     private string ChatProviderSettingsPath(string profile) => Path.Combine(editionDirectory, "chat-providers", Key(profile) + ".json");
-    public ChatMcpSettings ReadChatMcpSettings(string profile) => (Read<ChatMcpSettings>(ChatMcpSettingsPath(profile)) ?? new()).Normalized();
+    public ChatMcpSettings ReadChatMcpSettings(string profile, Func<IEnumerable<string>>? installedEndpoints = null)
+    {
+        var json = Read<JsonElement>(ChatMcpSettingsPath(profile));
+        try
+        {
+            if (json.ValueKind != JsonValueKind.Object) return new();
+            var settings = (json.Deserialize<ChatMcpSettings>(Json) ?? new()).Normalized();
+            if (!json.TryGetProperty("policy", out var policy)) return settings;
+            if (policy.ValueKind == JsonValueKind.Object && policy.TryGetProperty("readOnly", out var enabled) && enabled.ValueKind == JsonValueKind.True)
+            {
+                var saved = settings.Servers;
+                // Attachments are session-only. Prioritize installed endpoints to retain the restriction on reattachment.
+                var installed = installedEndpoints?.Invoke() ?? [];
+                settings = settings with { Servers = installed.Concat(saved.Keys).Distinct(StringComparer.Ordinal)
+                    .ToDictionary(endpoint => endpoint, endpoint => (saved.GetValueOrDefault(endpoint) ?? new()) with { ReadOnly = true }, StringComparer.Ordinal) };
+                settings = settings.Normalized();
+            }
+            try { SaveChatMcpSettings(profile, settings); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* Use migrated settings in memory. */ }
+            return settings;
+        }
+        catch (JsonException) { return new(); }
+    }
     public void SaveChatMcpSettings(string profile, ChatMcpSettings settings) => Write(ChatMcpSettingsPath(profile), settings.Normalized());
     private string ChatMcpSettingsPath(string profile) => Path.Combine(editionDirectory, "chat-mcp", Key(profile) + ".json");
     public ModelProviderFilters ReadModelProviderFilters(string profile) => new(Read<Dictionary<ModelProviderType, string[]>>(ModelProviderFiltersPath(profile)));

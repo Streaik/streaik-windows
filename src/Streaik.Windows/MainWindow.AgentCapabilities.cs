@@ -26,24 +26,6 @@ public sealed partial class MainWindow
 
         private void BuildModelContext(StackPanel panel)
         {
-            var client = _data["mcpClient"] as JsonObject ?? new();
-
-            var policy = client["policy"] as JsonObject ?? new();
-            var policyPanel = Group(panel, "Policy");
-            Grid? row = null;
-            var index = 0;
-            foreach (var (key, label) in new[] { ("openWorldHint", "OpenWorld"), ("destructiveHint", "Destructive"),
-                ("readOnlyHint", "ReadOnly"), ("idempotentHint", "Idempotent") })
-            {
-                if (index % 2 == 0) row = Columns(policyPanel, 2);
-                AddColumn(row!, LabelToggle(L.Text(label), Flag(policy[key]) == true, value =>
-                {
-                    policy[key] = value;
-                    SetChild(client, "policy", policy);
-                    SetChild(_data, "mcpClient", client);
-                }), index++ % 2);
-            }
-
             var servers = Group(panel, "Servers");
             var rows = new StackPanel { Spacing = 10 };
             var originalUrls = ToolsOfType("mcp").ToDictionary(tool => tool, tool => Text(tool["server_url"]));

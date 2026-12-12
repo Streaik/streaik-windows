@@ -9,17 +9,6 @@ using static Streaik.Client.McpCatalog;
 namespace Streaik.Client;
 
 public enum McpExecution { Client, Hosted, Provider }
-public sealed record McpChatPolicy(bool OpenWorld = true, bool Destructive = true, bool ReadOnly = false, bool Idempotent = false)
-{
-    public bool Allows(McpChatTool tool)
-    {
-        bool Hint(string key) => Get(tool.Annotations, key).ValueKind == JsonValueKind.True;
-        var readOnly = Hint("readOnlyHint");
-        return (!ReadOnly || readOnly) && (readOnly || ((!Idempotent || Hint("idempotentHint")) && (Destructive || !Hint("destructiveHint"))))
-            && (OpenWorld || !Hint("openWorldHint"));
-    }
-}
-
 public sealed record HostedToolOptions(string[]? AllowedCallers = null, bool? DeferLoading = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Async = false)
 {
@@ -107,7 +96,6 @@ public sealed record McpToolOptions(string? Method = null, bool Search = false,
 public sealed record ChatMcpSettings
 {
     public McpExecution Execution { get; init; }
-    public McpChatPolicy Policy { get; init; } = new();
     public DateTimeToolSettings DateTime { get; init; } = new();
     public WaitToolSettings Wait { get; init; } = new();
     public McpSearchSettings ToolSearch { get; init; } = new();
@@ -123,7 +111,6 @@ public sealed record ChatMcpSettings
     internal ChatMcpSettings Normalized() => this with
     {
         Execution = Enum.IsDefined(Execution) ? Execution : McpExecution.Client,
-        Policy = Policy ?? new(),
         DateTime = DateTime is { } clock ? clock with { RequireApproval = HostedApproval(clock.RequireApproval) } : new(),
         Wait = Wait ?? new(),
         ToolSearch = ToolSearch is { } tools ? tools with { RequireApproval = null } : new(),
@@ -235,7 +222,7 @@ public sealed class ChatMcpTurn
             McpExecution.Hosted when hostToolSearch => servers.Any(entry => ServerOptions(settings, entry.Server) is
                 { DeferLoading: true, AllowedTools: not { Length: 0 } }),
             McpExecution.Client when !hostToolSearch => servers.Any(entry => entry.Discovery!.Tools.Any(tool =>
-                AllowsName(ServerOptions(settings, entry.Server), tool) && settings.Policy.Allows(tool) &&
+                AllowsTool(ServerOptions(settings, entry.Server), tool) &&
                 settings.Tools.GetValueOrDefault(ToolName(entry.Server, tool.Name))?.Search == true)),
             _ => false
         };
@@ -317,7 +304,7 @@ public sealed class ChatMcpTurn
             var config = ServerOptions(value, entry.Server);
             foreach (var remote in discovery.Tools)
             {
-                if (!AllowsName(config, remote) || !value.Policy.Allows(remote)) continue;
+                if (!AllowsTool(config, remote)) continue;
                 tools.Add(new(ToolName(entry.Server, remote.Name), remote.Description ?? "", remote.Schema,
                     async (input, _, ct) => await entry.Connection.CallAsync(remote.Name, input, ct))
                 {
@@ -494,8 +481,9 @@ public sealed class ChatMcpTurn
     private static string Goal(JsonElement input) => String(input, "goal", 4096) is { Length: > 0 } goal ? goal : throw new ClientFailure("Enter a search goal.");
     private static McpServerOptions ServerOptions(ChatMcpSettings settings, McpServer server) =>
         settings.Servers.GetValueOrDefault(server.Remote.Endpoint) ?? new();
-    private static bool AllowsName(McpServerOptions config, McpChatTool tool) =>
-        config.AllowedTools?.Contains(tool.Name, StringComparer.Ordinal) != false;
+    private static bool AllowsTool(McpServerOptions config, McpChatTool tool) =>
+        config.AllowedTools?.Contains(tool.Name, StringComparer.Ordinal) != false &&
+        (!config.ReadOnly || Get(tool.Annotations, "readOnlyHint").ValueKind == JsonValueKind.True);
     private static bool HasAssistantResources(McpChatDiscovery? discovery) => discovery is { HasResources: true } &&
         (discovery.Resources.Any(AssistantVisible) || discovery.Templates.Any(AssistantVisible));
     private static bool AssistantVisible(JsonElement resource)

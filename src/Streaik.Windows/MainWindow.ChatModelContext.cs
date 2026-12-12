@@ -31,10 +31,16 @@ public sealed partial class MainWindow
             if (_chatMcpProfile != _edition.Profile)
             {
                 _chatMcpProfile = _edition.Profile;
-                _chatMcpSettings = _chatMcpProfile is { } profile ? _state.ReadChatMcpSettings(profile) : new();
+                _chatMcpSettings = _chatMcpProfile is { } profile ? _state.ReadChatMcpSettings(profile, InstalledMcpEndpoints) : new();
             }
             return _chatMcpSettings;
         }
+    }
+
+    private IEnumerable<string> InstalledMcpEndpoints()
+    {
+        try { return _mcpLibrary.Read(McpProfile).Select(server => server.Remote.Endpoint); }
+        catch (ClientFailure) { return []; } // Preserve saved endpoint settings even when the installed-server library is unavailable.
     }
 
     private bool SaveChatMcpOptions(ChatMcpSettings options)
@@ -424,24 +430,15 @@ public sealed partial class MainWindow
             var modes = active.Target == ChatTarget.Direct || _agentMode ? new[] { "Client" }
                 : ChatMcpSettings.ProviderSupported(active.Protocol) ? ["Client", "Hosted", "Provider"] : ["Client", "Hosted"];
             context.Children.Add(Choice(L.Text("Execution"), modes, (int)execution, index => Update(current with { Execution = (McpExecution)index }, true)));
-            if (execution == McpExecution.Client)
-            {
-                context.Children.Add(SettingsHeading(L.Text("Policy")));
-                context.Children.Add(CompactToolSwitches(new ToggleSwitch[] {
-                    Toggle(L.Text("OpenWorld"), current.Policy.OpenWorld, value => Update(current with { Policy = current.Policy with { OpenWorld = value } }, true)),
-                    Toggle(L.Text("Destructive"), current.Policy.Destructive, value => Update(current with { Policy = current.Policy with { Destructive = value } }, true)),
-                    Toggle(L.Text("ReadOnly"), current.Policy.ReadOnly, value => Update(current with { Policy = current.Policy with { ReadOnly = value } }, true)),
-                    Toggle(L.Text("Idempotent"), current.Policy.Idempotent, value => Update(current with { Policy = current.Policy with { Idempotent = value } }, true)) }));
-            }
             foreach (var entry in connected)
             {
                 var endpoint = entry.Server.Remote.Endpoint;
                 var options = current.Servers.GetValueOrDefault(endpoint) ?? new();
                 var server = new StackPanel { Spacing = 5 };
                 server.Children.Add(SettingsHeading(entry.Server.Title));
+                server.Children.Add(Toggle(L.Text("ReadOnly"), options.ReadOnly, enabled => SaveOption(value => value with { ReadOnly = enabled })));
                 if (execution != McpExecution.Client)
                 {
-                    server.Children.Add(Toggle(L.Text("ReadOnly"), options.ReadOnly, enabled => SaveOption(value => value with { ReadOnly = enabled })));
                     if (ChatMcpSettings.ProviderSupported(active.Protocol))
                         server.Children.Add(Choice(L.Text("Approval"), [L.Text("Default"), L.Text("Always"), L.Text("Never")], options.Approval == "always" ? 1 : options.Approval == "never" ? 2 : 0,
                             index => SaveOption(value => value with { Approval = index == 0 ? null : index == 1 ? "always" : "never" })));

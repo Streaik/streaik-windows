@@ -9,7 +9,7 @@ public static class AgentFields
     public static JsonObject Read(AppAgentDefinition? definition)
     {
         var data = definition is null ? new() : JsonObject.Create(definition.ToJson())!;
-        MigrateMcpCapabilities(data);
+        MigrateMcpClient(data);
         return data;
     }
 
@@ -49,19 +49,28 @@ public static class AgentFields
         else data[key] = value;
     }
 
-    public static AppAgentDefinition MigrateMcpCapabilities(AppAgentDefinition definition) => definition.Extra?.ContainsKey("mcpClient") == true
+    public static AppAgentDefinition MigrateMcpClient(AppAgentDefinition definition) => definition.Extra?.ContainsKey("mcpClient") == true
         ? ToDefinition(Read(definition)) : definition;
 
-    public static void MigrateMcpCapabilities(JsonObject data)
+    public static void MigrateMcpClient(JsonObject data)
     {
-        if (data["mcpClient"] is not JsonObject client || !client.TryGetPropertyValue("capabilities", out var capabilities)) return;
-        if (SupportsForm(capabilities) && data["tools"] is JsonArray tools)
-            foreach (var tool in tools.OfType<JsonObject>().Where(tool => Text(tool["type"]) == "mcp"
-                && Text(tool["execution"]) is "" or "client" or "server" && tool["disabled"]?.ToJsonString() != "true"
-                && tool["async"]?.ToJsonString() != "true" && !tool.ContainsKey("capabilities")))
+        if (!data.Remove("mcpClient", out var legacy) || legacy is not JsonObject client || data["tools"] is not JsonArray tools) return;
+        var readOnly = client["policy"] is JsonObject policy && policy["readOnlyHint"] is JsonValue hint
+            && hint.TryGetValue<bool>(out var enabled) && enabled;
+        var form = SupportsForm(client["capabilities"]);
+        foreach (var tool in tools.OfType<JsonObject>().Where(tool => Text(tool["type"]) == "mcp"))
+        {
+            if (readOnly)
+            {
+                if (tool["allowed_tools"] is JsonObject filter) filter["read_only"] = true;
+                else if (tool["allowed_tools"] is JsonArray names)
+                    tool["allowed_tools"] = new JsonObject { ["read_only"] = true, ["tool_names"] = names.DeepClone() };
+                else if (tool["allowed_tools"] is null) tool["allowed_tools"] = new JsonObject { ["read_only"] = true };
+            }
+            if (form && Text(tool["execution"]) is "" or "client" or "server" && tool["disabled"]?.ToJsonString() != "true"
+                && tool["async"]?.ToJsonString() != "true" && !tool.ContainsKey("capabilities"))
                 SetMcpForm(tool, true);
-        client.Remove("capabilities");
-        if (client.Count == 0) data.Remove("mcpClient");
+        }
     }
 
     public static bool SupportsForm(JsonNode? capabilities) => capabilities is JsonObject cap

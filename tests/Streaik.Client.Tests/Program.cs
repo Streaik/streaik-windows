@@ -476,22 +476,24 @@ try
         && JsonNode.DeepEquals(savedData["model"], original["model"])
         && JsonNode.DeepEquals(savedData["models"]?[1], original["models"]?[0])
         && AgentFields.Owner(savedLocal.Definition) == "Local Team" && AgentFields.Tags(savedLocal.Definition).SequenceEqual(["release notes", "new"])
-        && JsonNode.DeepEquals(savedData["mcpClient"], JsonNode.Parse("""{"policy":{"readOnlyHint":true}}"""))
+        && !savedData.ContainsKey("mcpClient")
         && JsonNode.DeepEquals(savedData["speech"], original["speech"]) && JsonNode.DeepEquals(savedData["tools"], original["tools"]),
         "Restart must preserve agent identity, owner, tags, search settings, and unrelated fields, without re-advertising empty elicitation.");
     foreach (var mode in new[] { "form", "url" })
     {
         var elicitation = new JsonObject { [mode] = new JsonObject() };
         var capabilities = new JsonObject { ["elicitation"] = elicitation };
-        var data = new JsonObject { ["mcpClient"] = new JsonObject { ["capabilities"] = capabilities }, ["tools"] = JsonNode.Parse("""
-          [{"type":"mcp","execution":"client"},{"type":"mcp","execution":"server"},{"type":"mcp","execution":"provider"},
+        var data = new JsonObject { ["mcpClient"] = new JsonObject { ["capabilities"] = capabilities, ["policy"] = new JsonObject { ["readOnlyHint"] = true } }, ["tools"] = JsonNode.Parse("""
+          [{"type":"mcp","execution":"client","allowed_tools":["preview"]},{"type":"mcp","execution":"server"},{"type":"mcp","execution":"provider"},
            {"type":"mcp","capabilities":{}},{"type":"mcp","async":true}]
           """) };
-        AgentFields.MigrateMcpCapabilities(data);
+        AgentFields.MigrateMcpClient(data);
         var tools = data["tools"]!.AsArray();
         Check(!data.ContainsKey("mcpClient") && AgentFields.SupportsForm(tools[0]?["capabilities"]) == (mode == "form")
-            && AgentFields.SupportsForm(tools[1]?["capabilities"]) == (mode == "form") && tools.Skip(2).All(tool => !AgentFields.SupportsForm(tool?["capabilities"])),
-            "Move only legacy form capability to eligible MCP servers, without overriding per-server settings.");
+            && AgentFields.SupportsForm(tools[1]?["capabilities"]) == (mode == "form") && tools.Skip(2).All(tool => !AgentFields.SupportsForm(tool?["capabilities"]))
+            && tools.All(tool => tool?["allowed_tools"]?["read_only"]?.GetValue<bool>() == true)
+            && tools[0]?["allowed_tools"]?["tool_names"]?[0]?.GetValue<string>() == "preview",
+            "Move legacy read-only to every MCP server, and migrate only eligible form capabilities.");
     }
     var overridden = effective.Resolve(AppAgentRole.Welcome, new Dictionary<string, AppAgentChoice>())!;
     Check(overridden.IsOverride && overridden.Key == customWelcome.Key && overridden.Definition.Name == customWelcome.Definition.Name

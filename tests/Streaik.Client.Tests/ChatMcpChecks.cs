@@ -12,6 +12,8 @@ internal static class ChatMcpChecks
 
     internal static async Task RunAsync(CancellationToken token)
     {
+        CheckLegacyPreferences();
+        await CheckLegacyAgentImport(token);
         var server = new McpServer(Guid.NewGuid(), "Fixture", new(Endpoint, []), null, [], [new("X-Fixture", "private-fixture")], false);
         int calls = 0, reads = 0, legacyClosed = 0, lists = 0;
         using var http = new HttpClient(new Handler(async (request, ct) =>
@@ -56,8 +58,13 @@ internal static class ChatMcpChecks
         Check(discovery.Tools.Length == 2 && discovery.Resources.Length == 2 && discovery.Templates.Length == 1 && calls == 0 && reads == 0,
             "discovery loads capabilities without invoking tools or reading resources");
         var selected = new ChatMcpServer(server, discovery, connection, _ => Task.FromResult<IReadOnlyDictionary<string, string>>(McpCatalog.ResolveHeaders(server)));
-        var settings = new ChatMcpSettings { Policy = new(ReadOnly: true), ResourceRead = new(true) };
+        var settings = new ChatMcpSettings { Servers = new() { [Endpoint] = new(ReadOnly: true) }, ResourceRead = new(true) };
         var previewToolId = ChatMcpTurn.ToolName(server, "preview");
+        var other = server with { Id = Guid.NewGuid(), Title = "Other", Remote = new("https://other.example.test/tools", []) };
+        var isolated = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings, [selected, selected with { Server = other }]);
+        Check(isolated.Tools.Any(tool => tool.Name == previewToolId)
+            && isolated.Tools.All(tool => tool.Name != ChatMcpTurn.ToolName(server, "change"))
+            && isolated.Tools.Any(tool => tool.Name == ChatMcpTurn.ToolName(other, "change")), "read-only affects only the selected server");
         CheckSearchAvailability(selected, settings, previewToolId);
         var context = RequestContext.Capture("Fixture", "en", false, null, TimeZoneInfo.Utc);
         var conversation = Chat(ChatTarget.Gateway);
@@ -296,6 +303,42 @@ internal static class ChatMcpChecks
             }
             Check(round == 2, "client result continued exactly once");
         }
+    }
+
+    private static void CheckLegacyPreferences()
+    {
+        const string installed = "https://installed.example.test/mcp", later = "https://later.example.test/mcp";
+        var directory = Directory.CreateTempSubdirectory("streaik-mcp-policy-");
+        try
+        {
+            var state = new LocalState(directory.FullName);
+            state.SaveChatMcpSettings("fixture", new());
+            var path = Directory.GetFiles(Path.Combine(directory.FullName, "chat-mcp")).Single();
+            File.WriteAllText(path, $$"""
+                {"policy": { "readOnly": true, "openWorld": false }, "servers": { "{{Endpoint}}": { "allowedTools": ["preview"], "approval": "always" } } }
+                """);
+            var settings = state.ReadChatMcpSettings("fixture", () => [installed]);
+            Check(settings.Servers[Endpoint].ReadOnly && settings.Servers[Endpoint].AllowedTools?.Single() == "preview"
+                && settings.Servers[Endpoint].Approval == "always" && settings.Servers[installed].ReadOnly, "migrate saved read-only and retain explicit server options");
+            Check(!File.ReadAllText(path).Contains("\"policy\"") && !state.ReadChatMcpSettings("fixture", () => [later]).Servers.ContainsKey(later),
+                "legacy policy is removed on disk and does not affect subsequently installed endpoints");
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private static async Task CheckLegacyAgentImport(CancellationToken token)
+    {
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes("""
+            {"name":"Fixture","description":"Inventory tools","instructions":"Find items",
+             "mcpClient":{"policy":{"readOnlyHint":true}},
+             "mcpServers":{"Inventory":{"url":"https://inventory.example.test/mcp","allowed_tools":["preview"]}}}
+            """));
+        var (definition, _) = await AppAgentImport.ReadAsync(input, 1024, token);
+        var data = AgentFields.Read(definition);
+        var filter = data["tools"]?[0]?["allowed_tools"];
+        Check(!data.ContainsKey("mcpClient") && !data.ContainsKey("mcpServers")
+            && filter?["read_only"]?.GetValue<bool>() == true && filter["tool_names"]?[0]?.GetValue<string>() == "preview",
+            "legacy imported agent maps read-only and names onto its MCP descriptor");
     }
 
     private static void CheckSearchAvailability(ChatMcpServer selected, ChatMcpSettings settings, string previewToolId)
