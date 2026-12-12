@@ -66,8 +66,7 @@ internal sealed class Edition : IEditionSession
         if (_configuration is not { } config || endpoint.Scheme != "https") return null;
         foreach (var path in new[] { "ai-responses", "ai-chatcompletions", "ai-messages", "ai-images", "ai-telemetry" })
             if (endpoint.AbsoluteUri == new Uri(config.Gateway, path).AbsoluteUri) return config.GatewayScope;
-        return config.AgentBackend is { } agents && endpoint.AbsoluteUri == new Uri(agents.BaseUrl, "ai-telemetry").AbsoluteUri
-            ? agents.Scope : null;
+        return null;
     }
 
     public bool IsManagedMcp(Uri endpoint) => ExactMcpScope(endpoint) is not null ||
@@ -78,7 +77,7 @@ internal sealed class Edition : IEditionSession
 
     public Task<string?> AcquireMcpDescriptorBearerAsync(Uri endpoint, bool required, CancellationToken token)
     {
-        // First-party Gateway/Agent scopes are not endpoint-bound exchange tokens. For wire use,
+        // First-party Gateway scopes are not endpoint-bound exchange tokens. For wire use,
         // require an explicit bearer declaration rather than assuming a headerless endpoint is protected.
         if (!required && ExactMcpScope(endpoint) is not null)
             throw new ClientFailure("Use Client execution or configure explicit credentials for this MCP server.");
@@ -181,6 +180,10 @@ internal sealed class Edition : IEditionSession
         {
             var result = await _identity!.AcquireTokenSilent([scope], account).ExecuteAsync(token);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", result.AccessToken);
+            var name = App.DisplayName.Trim();
+            if (name.Length == 0) name = "Streaik";
+            if (name.Any(c => c is < ' ' or > '~')) name = Uri.EscapeDataString(name);
+            request.Headers.Add("X-Streaik-Client-Name", $"{name} (Windows)");
         }
         catch (MsalException) { throw new ClientFailure("Microsoft sign-in needs attention. Sign in again from Settings → Account."); }
     });
