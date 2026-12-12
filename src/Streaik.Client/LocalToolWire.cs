@@ -25,7 +25,8 @@ internal static class LocalToolWire
         var json = PortableConversations.Element(part);
         var output = PortableConversations.Value(json, "output");
         if (PortableConversations.String(json, "state") != "output-available" || output.ValueKind != JsonValueKind.Object) return part;
-        var filtered = preferences.Filter(output);
+        var windowsTool = Invocation(part) is { ProviderExecuted: not true } call && WindowsLocalPlugins.IsWindowsTool(Name(call));
+        var filtered = preferences.Filter(output, structuredText: windowsTool);
         if (filtered.Equals(output)) return part;
         var fields = ToolOutputView.Fields(json, "output");
         fields["output"] = filtered;
@@ -143,7 +144,6 @@ internal static class LocalToolWire
 internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = false, bool captureAsync = false)
 {
     internal const int MaxCalls = 16;
-    private const int ArgumentLimit = 32 * 1024;
     private sealed class Call
     {
         public string? Id, Name;
@@ -242,7 +242,7 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
             JsonElement input;
             try
             {
-                if (arguments.Length > Limit(call)) throw new ClientFailure("Function arguments exceeded the supported size.");
+                if (arguments.Length > LocalPlugins.ArgumentLimit) throw new ClientFailure("Function arguments exceeded the supported size.");
                 using var document = JsonDocument.Parse(arguments.Length == 0 ? "{}" : arguments);
                 if (document.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException();
                 input = document.RootElement.Clone();
@@ -309,11 +309,9 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
     private static void Append(Call call, string? text)
     {
         if (text is null) return;
-        if (call.Arguments.Length + text.Length > Limit(call)) throw new ClientFailure("Function arguments exceeded the supported size.");
+        if (call.Arguments.Length + text.Length > LocalPlugins.ArgumentLimit) throw new ClientFailure("Function arguments exceeded the supported size.");
         call.Arguments.Append(text);
     }
-
-    private static int Limit(Call call) => EditorTools.HasLargerArguments(call.Name) ? EditorTools.ArgumentLimit : ArgumentLimit;
 
     private static JsonElement Get(JsonElement item, string name) => PortableConversations.Value(item, name);
     private static string? Text(JsonElement item, string name) => PortableConversations.String(item, name);

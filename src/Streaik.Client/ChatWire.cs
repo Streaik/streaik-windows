@@ -114,7 +114,7 @@ internal static class ChatWire
         string? apiMcpScope = null, UIMessage? approvalFrontier = null, string? skillCatalogText = null, string? replayModel = null,
         IReadOnlyList<string>? deferredToolNames = null, Func<string, JsonElement, bool>? resourceReplayScope = null)
     {
-        localTools ??= [];
+        localTools = LocalPlugins.ForRoute(localTools ?? [], conversation.Target, protocol);
         var currentTurn = localTools.Any(tool => tool.ReplayCurrentTurnOnly)
             ? conversation.Messages.AsEnumerable().Reverse().TakeWhile(message => message.Role != Role.user).ToHashSet(ReferenceEqualityComparer.Instance)
             : null;
@@ -170,7 +170,7 @@ internal static class ChatWire
                     messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts, Metadata = asyncHistory });
             }
             return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, ToolChoice = choice,
-                Tools = localTools.Where(tool => tool.NativeEditorType is null).Select(tool => new Tool { Name = tool.Name, Description = tool.Description,
+                Tools = localTools.Where(tool => tool.NativeEditorType is null).Select(tool => new Tool { Name = tool.Name, Description = tool.Description, Title = tool.RequiresGatewayApproval ? tool.DisplayName : null,
                     InputSchema = tool.Schema.Deserialize<ToolSchema>(Json) }).ToList() };
         }
 

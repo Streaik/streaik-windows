@@ -54,6 +54,8 @@
   <ItemGroup Condition="'$(StreaikIncludeShell)' == 'true'">
     <Page Include="$(StreaikShell)MainWindow.xaml" Link="MainWindow.xaml" />
     <Compile Include="$(StreaikShell)*.cs" Exclude="$(StreaikShell)L.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="$(StreaikShell)WindowsTools/*.cs" Link="WindowsTools/%(Filename)%(Extension)" />
+    <PackageReference Include="System.Data.OleDb" Version="11.0.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Condition="'$(StreaikEdition)' == 'Byok' Or '$(StreaikEdition)' == 'LiteByok'">

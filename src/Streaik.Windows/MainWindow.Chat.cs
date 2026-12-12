@@ -424,7 +424,7 @@ public sealed partial class MainWindow
         SetStatus("");
         RefreshChatControls();
         _refreshSettingsConnectionActions?.Invoke();
-        var tools = LocalPlugins.Enabled(_preferences.LocalPlugins);
+        var tools = LocalPlugins.ForRoute(LocalPlugins.Enabled(_preferences.LocalPlugins), route.Target, route.Protocol);
         var displayedMessages = conversation.Messages.Count;
         var renderQueued = false;
         try
@@ -465,7 +465,7 @@ public sealed partial class MainWindow
             // Gateway and direct turns obtain local tools from the same projection as Configuration.
             if (run.Route.Target is ChatTarget.Gateway or ChatTarget.Direct) tools = Array.Empty<LocalTool>();
             if (run.Route.Target == ChatTarget.Agents && run.Clock is { Enabled: true, Hosted: false })
-                tools = [.. tools, LocalPlugins.CurrentDateTime];
+                tools = (LocalTool[])[.. tools, LocalPlugins.CurrentDateTime];
             var context = CaptureContext(run.Route.Target);
             _activeRequestContext = mcp is null ? context : mcp.Apply(context);
             answer = run.Hosted is null ? run.Model : null;
@@ -478,6 +478,14 @@ public sealed partial class MainWindow
             if (run.Hosted is null) SetChatProgress(Responding);
             var toolChoice = ChatRoutes.SupportsToolChoice(run.Route.Target) ? _preferences.ToolChoice : ChatToolChoice.Automatic;
             var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync, library);
+            if (run.Route is { Target: ChatTarget.Gateway, Protocol: ChatProtocol.ApiChat } && toolChoice != ChatToolChoice.None
+                && mcp?.Tools.Any(tool => tool.RequiresGatewayApproval) == true)
+            {
+                var native = new Tools.WindowsToolHost(DispatcherQueue, WinRT.Interop.WindowNative.GetWindowHandle(this),
+                    () => !_closed && !token.IsCancellationRequested && ReferenceEquals(_turn, token)
+                        && ReferenceEquals(_conversation, conversation) && _edition.Profile == profile);
+                localContext = localContext with { RunWindowsTool = native.CallAsync };
+            }
             if (run.Route.Target == ChatTarget.Direct)
             {
                 await foreach (var _ in Direct!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,

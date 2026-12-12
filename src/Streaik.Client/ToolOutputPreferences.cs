@@ -13,7 +13,7 @@ public sealed record ToolOutputPreferences
     public bool Documents { get; set; }
 
     // Used only after the existing trusted replay checks. The local result remains intact in history.
-    internal JsonElement Filter(JsonElement output)
+    internal JsonElement Filter(JsonElement output, bool structuredText = false)
     {
         var key = Value(output, "content").ValueKind == JsonValueKind.Array ? "content"
             : Value(output, "contents").ValueKind == JsonValueKind.Array ? "contents" : null;
@@ -24,7 +24,8 @@ public sealed record ToolOutputPreferences
             .Where(resource => String(resource, "text") is not null && Value(resource, "blob").ValueKind == JsonValueKind.Undefined)
             .Select(Identity).OfType<(string, string?)>().ToHashSet();
         var filtered = new List<object>();
-        var changed = false;
+        var hideStructuredText = structuredText && !Text && output.TryGetProperty("structuredContent", out _);
+        var changed = hideStructuredText;
         foreach (var block in blocks.EnumerateArray())
         {
             var resource = ToolOutputView.Resource(block, read);
@@ -43,6 +44,7 @@ public sealed record ToolOutputPreferences
         }
         if (!changed) return output;
         var fields = ToolOutputView.Fields(output, key);
+        if (hideStructuredText) fields.Remove("structuredContent");
         fields[key] = filtered;
         return JsonSerializer.SerializeToElement(fields);
     }

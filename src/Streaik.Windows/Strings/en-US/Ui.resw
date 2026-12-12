@@ -1988,4 +1988,48 @@
   <data name="PluginInvalidMcpFile" xml:space="preserve"><value>Invalid mcp.json.</value></data>
   <data name="PluginNoMcpServers" xml:space="preserve"><value>No MCP servers.</value></data>
   <data name="PluginUnnamedServer" xml:space="preserve"><value>Unnamed server</value></data>
+  <data name="LocalPluginWindowsSearch" xml:space="preserve"><value>Windows Search</value></data>
+  <data name="LocalPluginClipboard" xml:space="preserve"><value>Windows Clipboard</value></data>
+  <data name="LocalPluginWindowInspector" xml:space="preserve"><value>Windows Window Inspector</value></data>
+  <data name="LocalPluginOcr" xml:space="preserve"><value>Windows OCR</value></data>
+  <data name="LocalPluginSystemInformation" xml:space="preserve"><value>Windows System Information</value></data>
+  <data name="LocalPluginAppLauncher" xml:space="preserve"><value>Windows App Launcher</value></data>
+  <data name="LocalPluginPowerShell" xml:space="preserve"><value>PowerShell</value></data>
+  <data name="LocalWindowActionUnavailable" xml:space="preserve"><value>The window action is unavailable or was refused by Windows. The target may be closed, protected, or unresponsive.</value></data>
+  <data name="LocalWindowBoundsInvalid" xml:space="preserve"><value>Supply integer desktop coordinates and, when resizing, both width and height from 1 to 32768 pixels without coordinate overflow.</value></data>
+  <data name="LocalClipboardImageInvalid" xml:space="preserve"><value>The image is unsupported, invalid, or exceeds 20 MiB or 16 megapixels.</value></data>
+  <data name="LocalClipboardFilesInvalid" xml:space="preserve"><value>Supply 1–100 existing local file paths, up to 50,000 total path characters. Folders, network/device paths, and links are unsupported.</value></data>
+  <data name="LocalCaptureUnavailable" xml:space="preserve"><value>The window or screen could not be captured. It may be closed, protected, minimized, or unavailable on this Windows version.</value></data>
+  <data name="LocalCaptureTooLarge" xml:space="preserve"><value>The capture exceeds the supported image size (16 megapixels or 20 MiB PNG).</value></data>
+  <data name="LocalCaptureInvalidSource" xml:space="preserve"><value>Choose capture source window, screen, or picker. Omit source to open the native Windows picker.</value></data>
+  <data name="LocalCaptureInvalidScreen" xml:space="preserve"><value>Screen capture requires a screenId returned by the screen-list tool.</value></data>
+  <data name="LocalSystemUnavailable" xml:space="preserve"><value>Windows system information is currently unavailable.</value></data>
+  <data name="LocalSystemInvalid" xml:space="preserve"><value>Use a process-name query of at most 256 characters without control characters.</value></data>
+  <data name="LocalAppInvalid" xml:space="preserve"><value>Use an installed app ID, an existing absolute local executable or supported document path, or an HTTP/HTTPS URL. Arguments, commands, scripts, shortcuts, links, and custom URI schemes are not supported.</value></data>
+  <data name="LocalAppUnavailable" xml:space="preserve"><value>Windows could not open this target. The app, file, or registered handler may be unavailable.</value></data>
+  <data name="LocalAppElevationUnsupported" xml:space="preserve"><value>This executable cannot be verified to run without elevation. Only explicit asInvoker executables without auto-elevation are supported.</value></data>
+  <data name="LocalClipboardUnavailable" xml:space="preserve"><value>The Windows clipboard is busy or unavailable. Try again.</value></data>
+  <data name="LocalClipboardTextInvalid" xml:space="preserve"><value>Clipboard text must be a string of at most 50,000 characters without null characters.</value></data>
+  <data name="LocalWindowInvalid" xml:space="preserve"><value>The window handle or process ID is invalid.</value></data>
+  <data name="LocalWindowUnavailable" xml:space="preserve"><value>The window has closed, changed identity, or is not an accessible visible top-level window.</value></data>
+  <data name="LocalWindowInspectionUnavailable" xml:space="preserve"><value>Windows UI Automation is unavailable for this window. Protected or elevated applications may deny access.</value></data>
+  <data name="LocalWindowTimeout" xml:space="preserve"><value>Window inspection timed out. The application or its UI Automation provider may be unresponsive.</value></data>
+  <data name="LocalOcrUnavailable" xml:space="preserve"><value>Windows OCR is unavailable, or no recognition language is installed for your user languages. Install an OCR language pack in Windows Settings or select an installed language.</value></data>
+  <data name="LocalOcrLanguageUnavailable" xml:space="preserve"><value>The requested OCR language is invalid or not installed. Use the local OCR languages tool to list installed languages.</value></data>
+  <data name="LocalOcrUnsupported" xml:space="preserve"><value>OCR supports local PNG, JPEG, BMP and TIFF image files only.</value></data>
+  <data name="LocalOcrInvalidImage" xml:space="preserve"><value>The image could not be decoded for Windows OCR.</value></data>
+  <data name="LocalOcrTooLarge" xml:space="preserve"><value>The OCR image exceeds 20 MiB, 16 megapixels, or the Windows OCR maximum image dimension.</value></data>
+  <data name="LocalOcrTimeout" xml:space="preserve"><value>Local Windows OCR timed out. Try a smaller image.</value></data>
+  <data name="LocalFilePathRequired" xml:space="preserve"><value>Use an absolute local file or folder path. Network paths, device paths, and alternate data streams are not supported.</value></data>
+  <data name="LocalFileLinksUnsupported" xml:space="preserve"><value>Linked file or folder paths are not supported.</value></data>
+  <data name="LocalFileNotFile" xml:space="preserve"><value>The path must refer to a file, not a folder.</value></data>
+  <data name="LocalFileChanged" xml:space="preserve"><value>The file changed while being read. Try reading it again.</value></data>
+  <data name="LocalFileNotFound" xml:space="preserve"><value>The local file was not found. Windows Search results can be stale.</value></data>
+  <data name="LocalFileAccessDenied" xml:space="preserve"><value>The app does not have permission to read this local file.</value></data>
+  <data name="LocalSearchInvalidQuery" xml:space="preserve"><value>Use a non-empty Windows Advanced Query Syntax query of at most 4096 characters.</value></data>
+  <data name="LocalSearchFolderNotFound" xml:space="preserve"><value>The local search folder was not found or is not accessible.</value></data>
+  <data name="LocalSearchUnavailable" xml:space="preserve"><value>Windows Search is unavailable. Check that the Windows Search service and index are enabled.</value></data>
+  <data name="LocalSearchTimeout" xml:space="preserve"><value>Windows Search timed out. Try a narrower query or folder scope.</value></data>
+  <data name="LocalSearchQueryFailed" xml:space="preserve"><value>Windows Search could not execute this query. Check the Advanced Query Syntax and index availability.</value></data>
+  <data name="LocalToolFailed" xml:space="preserve"><value>The local tool could not be completed.</value></data>
 </root>

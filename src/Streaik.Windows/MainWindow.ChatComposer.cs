@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         _contextBadges.Localize(AutomationProperties.NameProperty, "ActiveChatContext");
         foreach (var plugin in LocalPlugins.All)
         {
-            var (badge, _) = ContextBadge(plugin.Label, Icon.Wrench, () =>
+            var (badge, _) = ContextBadge(plugin.LabelResource is { } key ? L.Text(key) : plugin.Label, Icon.Wrench, () =>
             {
                 if (_preferences.LocalPlugins?.Remove(plugin.Id) != true) return false;
                 SavePreferences();

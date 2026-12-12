@@ -151,7 +151,7 @@ public sealed class DirectChatClient : IDisposable
         if (toolChoice == ChatToolChoice.None || toolContext is null) modelContext = null;
         if (modelContext is not null) context = modelContext.Apply(context);
         IReadOnlyList<LocalTool> tools = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (modelContext?.Tools ?? [])
-            .Concat(skills?.ClientTools ?? []).DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
+            .Concat(skills?.ClientTools ?? []).Where(tool => !tool.RequiresGatewayApproval).DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
         var options = ChatProviderSettings.Prepare(ChatTarget.Direct, protocol, model.Id, providerSettings);
         var editor = EditorTools.Native(protocol, options, toolChoice != ChatToolChoice.None && toolContext is not null);
         tools = EditorTools.WithNative(tools, editor);

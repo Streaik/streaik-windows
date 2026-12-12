@@ -1,0 +1,234 @@
+{
+  "windows-powershell": [
+    {
+      "name": "local_powershell_execute",
+      "title": "Execute PowerShell",
+      "description": "Execute a non-interactive script locally with the desktop process's permissions. Can read or modify files, run programs and access the network; not sandboxed. Uses a fresh process without profiles for each execution; state does not persist. Working directory defaults to the user profile. Returns stdout, stderr, exitCode, timedOut and truncated. Timeout defaults to 60000 ms, capped at 120000 ms; combined output defaults to 16384 characters, capped at 65536.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "script": { "type": "string", "minLength": 1, "maxLength": 262144 },
+          "workingDirectory": { "type": "string", "description": "Optional existing absolute local working directory, not an access restriction." },
+          "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 120000 },
+          "maxOutputLength": { "type": "integer", "minimum": 1, "maximum": 65536 }
+        },
+        "required": ["script"],
+        "additionalProperties": false
+      },
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true }
+    }
+  ],
+  "windows-search": [
+    {
+      "name": "local_windows_search",
+      "title": "Search the Windows index",
+      "description": "Search indexed local files using native Windows Advanced Query Syntax (AQS), for example 'kind:document budget' or 'ext:pdf invoice'. Searches indexed filenames, properties, and content when a content filter is installed. English AQS keywords are supported. Only indexed locations are searched; an empty result does not prove a file does not exist. Returns absolute local paths. Does not crawl folders or download files.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Native Windows AQS query, not SQL." },
+          "folder": { "type": "string", "description": "Optional absolute local folder path. Restricts matches to this folder and its descendants." },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20, "description": "Maximum results; defaults to 20, capped at 100." }
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+    }
+  ],
+  "windows-clipboard": [
+    {
+      "name": "local_clipboard_get",
+      "title": "Read clipboard text",
+      "description": "Read the current Windows clipboard as plain text, locally. Returns hasText and text; empty/non-text clipboards return hasText=false. Text is limited to 50,000 characters with truncated=true when shortened. Does not read images, files, clipboard history, or monitor changes. Clipboard contents may be sensitive and returned text enters the normal chat/tool-result flow.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_clipboard_set",
+      "title": "Copy text to the clipboard",
+      "description": "Replace the current Windows clipboard contents with plain text (up to 50,000 characters). An empty string copies empty text. Existing clipboard formats/content are replaced; this cannot be undone by this tool. Does not read clipboard history or start monitoring. Requests no cloud/history storage for the copied data.",
+      "inputSchema": { "type": "object", "properties": { "text": { "type": "string", "maxLength": 50000 } }, "required": ["text"], "additionalProperties": false },
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_clipboard_get_image",
+      "title": "Read a clipboard image",
+      "description": "Read the current Windows clipboard bitmap once and return inline PNG with text metadata. An empty/non-bitmap clipboard returns hasImage=false. Maximum input/output image size 20 MiB and decoded size 16 megapixels; unsupported or oversized images fail safely. No files are saved, clipboard history is not read, and no monitoring starts. Sensitive content enters the normal chat/tool-result flow. PNG bytes exist only in the image block and respect Images in Tool Output Filter; metadata respects Text.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_clipboard_set_image",
+      "title": "Copy a local image to the clipboard",
+      "description": "Replace all current clipboard content with a bitmap decoded from one existing absolute local PNG/JPEG/BMP/TIFF path. Reads only the first frame, limited to 20 MiB encoded input/output and 16 megapixels. Rejects network/device paths, links, corrupt and oversized images; no downloads, base64 input, temporary files or saved images. Clipboard history/roaming is disabled. Returned status respects Text in Tool Output Filter.",
+      "inputSchema": { "type": "object", "properties": { "path": { "type": "string", "minLength": 1, "maxLength": 32700 } }, "required": ["path"], "additionalProperties": false },
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_clipboard_get_files",
+      "title": "Read clipboard file references",
+      "description": "Read up to 100 existing local file references from the current Windows clipboard storage-item format, limited to 50,000 total path characters. Returns paths, count, hasFiles, hasMore and unsupportedCount. Non-file/virtual/folder/network/device/link or unavailable references are omitted without exposing their paths. Does not read file contents, traverse folders, copy/move files, register Files-page shares, inspect clipboard history, or monitor changes. Paths are text metadata covered by Text in Tool Output Filter.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_clipboard_set_files",
+      "title": "Copy file references to the clipboard",
+      "description": "Replace current clipboard content with copy-only references to 1-100 existing absolute local files, limited to 50,000 total path characters. Validates every reference before replacement; rejects folders, network/device paths and links. Does not read contents, move/delete files, traverse folders, execute files, or register Files-page shares. Another application can later paste the references; this tool does not paste. History/roaming is disabled. Returned status/count respects Text in Tool Output Filter and does not echo paths.",
+      "inputSchema": { "type": "object", "properties": { "paths": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "string", "minLength": 1, "maxLength": 32700 } } }, "required": ["paths"], "additionalProperties": false },
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false }
+    }
+  ],
+  "windows-window-inspector": [
+    {
+      "name": "local_windows_get_active_window",
+      "title": "Get the active window",
+      "description": "Read metadata for the current foreground Windows window, which may be Streaik itself. Returns window handle, process ID/name, title, class name and minimized state, or window=null if none is available. Does not switch focus, capture the screen or inspect UI controls. Metadata is live and may change.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_windows_list_windows",
+      "title": "List open windows",
+      "description": "List visible, non-cloaked top-level Windows windows, including minimized windows, with handles, process IDs/names, titles and class names. Not an inventory of every running/background process or windows on other desktops. Results are bounded and may change. Use a returned windowHandle and processId with local_windows_inspect_window. No focusing, screen capture or UI actions.",
+      "inputSchema": { "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 } }, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_windows_inspect_window",
+      "title": "Inspect window controls",
+      "description": "Read a bounded Windows UI Automation control-view tree for one visible top-level window returned by the window tools. Supply both its windowHandle and processId to detect stale/reused handles. Returns flat nodes with parent IDs, depth, control type, name, automation ID, class, enabled/offscreen status and available plain-text edit values. Password/protected nodes are redacted and not traversed. Never clicks, invokes, types, focuses, expands, captures screens, or elevates. Inaccessible/elevated apps, custom controls and hung providers may yield partial results or a safe error. Depth, nodes, text and waiting time are capped. Sensitive visible text may enter the normal chat/tool-result flow.",
+      "inputSchema": { "type": "object", "properties": {
+        "windowHandle": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,16}$", "description": "Opaque hexadecimal windowHandle returned by a window tool; never a JSON number." },
+        "processId": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "maxDepth": { "type": "integer", "minimum": 1, "maximum": 8, "default": 3 },
+        "maxNodes": { "type": "integer", "minimum": 1, "maximum": 500, "default": 200 }
+      }, "required": ["windowHandle", "processId"], "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_windows_list_screens",
+      "title": "List screens",
+      "description": "List up to 32 currently attached Windows screens with screenId, desktop bounds in pixels, and primary status. Use a returned screenId for direct screen capture with local_windows_capture. Screen identities and layout can change; no screenshot is taken by listing.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_windows_capture",
+      "title": "Capture a window or screen",
+      "description": "Capture one frame locally using Windows Graphics Capture. For source=window supply windowHandle and processId from the existing window tools; for source=screen supply screenId from local_windows_list_screens. Omit source or use picker to let the user select a window/screen in the native Windows picker. If a valid direct target cannot be captured, the native picker is offered as fallback; malformed or stale window identities fail safely. Canceling the picker returns canceled=true. Returns inline PNG plus text metadata, never saves a file or retains a capture session. Limited to 16 megapixels and 20 MiB encoded PNG. Does not focus, restore, or automate the target. Protected/minimized/closed windows may be unavailable or blank. Sensitive visible content enters the normal tool-result/chat flow; outgoing image and text blocks respect Tool Output Filter settings. Native picker selection is separate from result review.",
+      "inputSchema": { "type": "object", "properties": {
+        "source": { "type": "string", "enum": ["window", "screen", "picker"], "default": "picker", "description": "Selects the capture mode. Omit or use picker for native user selection; all target selectors are ignored in picker mode. Only selectors for the selected source are used." },
+        "windowHandle": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,16}$", "description": "Required only for source=window, together with processId. Use a handle returned by the existing window tools. Ignored for screen/picker." },
+        "processId": { "type": "integer", "minimum": 1, "maximum": 2147483647, "description": "Required only for source=window; must match the selected window's process. Ignored for screen/picker." },
+        "screenId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Required only for source=screen; use an identity returned by local_windows_list_screens. Ignored for window/picker." }
+      }, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_windows_activate_window",
+      "title": "Activate a window",
+      "description": "Request foreground activation of one visible top-level local window using Win32. Supply its exact windowHandle and processId from the window tools; stale identities fail. Does not restore minimized windows: use restore separately if needed. Windows may refuse foreground activation; submitted/completed and observed foreground/minimized/bounds report the actual outcome. No clicks, keystrokes, input-thread attachment, elevation, or foreground-lock bypass. Status respects Text in Tool Output Filter.",
+      "inputSchema": { "type": "object", "properties": {
+        "windowHandle": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,16}$" },
+        "processId": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      }, "required": ["windowHandle", "processId"], "additionalProperties": false },
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_windows_minimize_window",
+      "title": "Minimize a window",
+      "description": "Request Win32 minimization of one visible top-level window identified by windowHandle and processId. Revalidates identity immediately before acting. Does not close the window, automate controls, send input or elevate. The asynchronous native request is observed for up to one second; submitted=true with completed=false means queued/unconfirmed, not guaranteed success. Returns current foreground/minimized/bounds. Status respects Text in Tool Output Filter.",
+      "inputSchema": { "type": "object", "properties": {
+        "windowHandle": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,16}$" },
+        "processId": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      }, "required": ["windowHandle", "processId"], "additionalProperties": false },
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_windows_restore_window",
+      "title": "Restore a window",
+      "description": "Request Win32 restoration of a minimized/maximized visible top-level window using its windowHandle and processId. Restoration may activate the target; no foreground-lock bypass is attempted. Stale identities fail safely. Returns submitted/completed and observed foreground/minimized/bounds after up to one second; a queued request is not guaranteed success. No input simulation, control automation or elevation. Status respects Text in Tool Output Filter.",
+      "inputSchema": { "type": "object", "properties": {
+        "windowHandle": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,16}$" },
+        "processId": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      }, "required": ["windowHandle", "processId"], "additionalProperties": false },
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_windows_reposition_window",
+      "title": "Move or resize a window",
+      "description": "Request Win32 positioning of one visible top-level window identified by windowHandle and processId. x/y are signed virtual-desktop pixel coordinates, including negative coordinates on secondary screens. Supply both width and height to resize (1-32768 pixels each), or omit both to preserve size. Coordinate sums must fit signed 32-bit integers. Does not activate, restore, change z-order, click, type or elevate. Minimized/maximized apps may ignore or constrain positioning. Returns observed bounds and submitted/completed after up to one second; accepted/queued is not guaranteed completion. Status respects Text in Tool Output Filter.",
+      "inputSchema": { "type": "object", "properties": {
+        "windowHandle": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,16}$" },
+        "processId": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "x": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+        "y": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+        "width": { "type": "integer", "minimum": 1, "maximum": 32768 },
+        "height": { "type": "integer", "minimum": 1, "maximum": 32768 }
+      }, "required": ["windowHandle", "processId", "x", "y"], "additionalProperties": false },
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    }
+  ],
+  "windows-ocr": [
+    {
+      "name": "local_ocr_list_languages",
+      "title": "List local OCR languages",
+      "description": "List installed Windows OCR recognition languages and the maximum supported image dimension. Runs locally and installs/downloads nothing. An empty list means the user needs to install a Windows OCR language pack through Windows Settings.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+    },
+    {
+      "name": "local_ocr_recognize_text",
+      "title": "Recognize text in a local image",
+      "description": "Extract text from a local PNG, JPEG, BMP or TIFF image with installed Windows OCR, without any model/API/network request. Supply an absolute local path, optionally an installed BCP-47 language tag from local_ocr_list_languages; otherwise Windows user languages are used. Reads only the first image frame. Rejects network/device paths, links, oversized files and images above 16 megapixels or the native OCR dimension limit; does not resize. Returns text and bounded lines/word rectangles in decoded-image pixels, with truncation indicators. Maximum file size 20 MiB, text 50,000 characters, lines 500, words 2,000. No screen capture, PDF processing, language downloads, or external OCR fallback. Extracted text enters the normal chat/tool-result flow.",
+      "inputSchema": { "type": "object", "properties": {
+        "path": { "type": "string", "minLength": 1, "description": "Absolute local image path; for example C:\\Users\\Alice\\Pictures\\error.png." },
+        "language": { "type": "string", "minLength": 1, "maxLength": 85, "description": "Optional installed Windows OCR language tag, such as en-US or nl-NL." }
+      }, "required": ["path"], "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+    }
+  ],
+  "windows-system-information": [
+    {
+      "name": "local_system_get_info",
+      "title": "Read system information",
+      "description": "Read a local .NET/Win32 snapshot of CPU model, architecture and logical processor count, total/available/used physical memory in bytes, memory load percentage, and Windows version/build. Does not sample CPU utilization, collect device identifiers, query remote services, run commands, or retain monitoring state. Returned text follows the normal tool-result flow and Text Output Filter setting.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_system_list_processes",
+      "title": "List running processes",
+      "description": "Read a bounded local snapshot of running process IDs, names, working-set bytes and cumulative CPU time in milliseconds (not utilization). Optional case-insensitive name substring query. Default 50 results, maximum 200, ordered by process ID. Inaccessible/exited processes may be skipped or have null metrics; partial and hasMore indicate incomplete results. No command lines, environment variables, executable paths, process control, elevation, monitoring, or remote access. Returned text respects the Text Output Filter.",
+      "inputSchema": { "type": "object", "properties": {
+        "query": { "type": "string", "maxLength": 256 },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }
+      }, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    }
+  ],
+  "windows-app-launcher": [
+    {
+      "name": "local_apps_list",
+      "title": "List installed applications",
+      "description": "Discover installed applications from the local Windows Apps folder, returning appId and name. Optional case-insensitive name/ID substring query; default 50 results, capped at 100, with hasMore. Search with a more specific query when truncated. No filesystem crawling, downloads, launching, or retained catalog. Some listed entries cannot be launched because their shortcuts contain arguments or require elevation. Returned text respects the Text Output Filter.",
+      "inputSchema": { "type": "object", "properties": {
+        "query": { "type": "string", "maxLength": 256 },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 }
+      }, "additionalProperties": false },
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+    },
+    {
+      "name": "local_apps_launch",
+      "title": "Open an app, document, or URL",
+      "description": "Use native ShellExecute(open) for a single target: kind=app with an exact installed appId from local_apps_list; kind=executable with an existing absolute local .exe path; kind=document with an existing supported local document path; or kind=url with an HTTP/HTTPS URL. No arguments, arbitrary command strings, scripts, shortcuts, custom URI schemes, runas, or elevation. Local paths reject network/device paths and links. Supported documents: txt/md/log/json/xml/yaml/yml/csv/tsv/pdf/rtf/docx/xlsx/pptx/odt/ods/odp, PNG/JPEG/BMP/GIF/TIFF/WebP, MP3/WAV/FLAC/MP4/MKV/WebM. Executables/handlers must be native Windows executables with an explicit asInvoker manifest, not auto-elevating; legacy/unverifiable targets fail safely. Installed shortcut entries with arguments are rejected. No application output is captured; success means Windows accepted the open request, not that the app finished or the document loaded. Opening a URL may cause the user's browser to access the network; these tools do not fetch it. Returned text respects the Text Output Filter and review/continuation never relaunches the target.",
+      "inputSchema": { "type": "object", "properties": {
+        "kind": { "type": "string", "enum": ["app", "executable", "document", "url"] },
+        "target": { "type": "string", "minLength": 1, "maxLength": 32700 }
+      }, "required": ["kind", "target"], "additionalProperties": false },
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true }
+    }
+  ]
+}

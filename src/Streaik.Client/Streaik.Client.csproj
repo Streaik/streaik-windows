@@ -15,5 +15,6 @@
     <ProjectReference Include="../../../streaik-tools/src/Streaik.Tools/Streaik.Tools.csproj" />
     <ProjectReference Include="../../../streaik-vercel/src/Streaik.Vercel/Streaik.Vercel.csproj" />
     <EmbeddedResource Include="Data/provider-directory.json" LogicalName="Streaik.ProviderDirectory.json" />
+    <EmbeddedResource Include="Data/windows-tool-definitions.json" LogicalName="Streaik.WindowsTools.json" />
   </ItemGroup>
 </Project>

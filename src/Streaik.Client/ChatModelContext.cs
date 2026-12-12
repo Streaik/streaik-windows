@@ -205,15 +205,15 @@ public sealed class ChatMcpTurn
     {
         settings = ForSearchRoute(target, settings);
         var execution = settings.ForRoute(target, protocol);
-        return SearchAvailability(target, execution, settings, ConnectedServers(target, execution, selected), ClientTools(localTools, skills));
+        return SearchAvailability(target, execution, settings, ConnectedServers(target, execution, selected), ClientTools(target, protocol, localTools, skills));
     }
 
     private static ChatMcpSettings ForSearchRoute(ChatTarget target, ChatMcpSettings settings) => target == ChatTarget.Direct
         ? settings with { ToolSearch = settings.ToolSearch with { Hosted = false }, ResourceSearch = settings.ResourceSearch with { Hosted = false } }
         : settings;
 
-    private static IEnumerable<LocalTool> ClientTools(IReadOnlyList<LocalTool>? localTools, ChatSkillTurn? skills) =>
-        (localTools ?? []).Concat(skills?.ClientTools ?? []);
+    private static IEnumerable<LocalTool> ClientTools(ChatTarget target, ChatProtocol protocol, IReadOnlyList<LocalTool>? localTools, ChatSkillTurn? skills) =>
+        LocalPlugins.ForRoute(localTools ?? [], target, protocol).Concat(skills?.ClientTools ?? []);
 
     private static (bool ToolSearch, bool ResourceSearch) SearchAvailability(ChatTarget target, McpExecution execution,
         ChatMcpSettings settings, ChatMcpServer[] servers, IEnumerable<LocalTool> localTools)
@@ -254,7 +254,7 @@ public sealed class ChatMcpTurn
         var hostedWait = target == ChatTarget.Gateway && protocol is ChatProtocol.ApiChat or ChatProtocol.Messages or ChatProtocol.Responses
             && value.Wait is { Enabled: true, Hosted: true };
         if (hostedWait) _hosted.Add(("wait", new(), null));
-        tools.AddRange(ClientTools(localTools, skills));
+        tools.AddRange(ClientTools(target, protocol, localTools, skills));
         if (value.DateTime.IsActiveOn(target))
         {
             if (!value.DateTime.Hosted) tools.Add(LocalPlugins.CurrentDateTime);

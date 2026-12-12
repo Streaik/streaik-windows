@@ -417,7 +417,7 @@ public sealed partial class MainWindow
         var switches = new List<ToggleSwitch>();
         foreach (var plugin in LocalPlugins.All)
         {
-            var toggle = LabelSwitch(plugin.Label, _preferences.LocalPlugins?.Contains(plugin.Id) == true);
+            var toggle = LabelSwitch(plugin.LabelResource is { } key ? L.Text(key) : plugin.Label, _preferences.LocalPlugins?.Contains(plugin.Id) == true);
             toggle.Toggled += (_, _) =>
             {
                 if (!CanChangeConnection) return;

@@ -5,9 +5,15 @@ using Streaik.Vercel.Models;
 namespace Streaik.Client;
 
 public sealed record LocalToolContext(IReadOnlyList<CatalogItem> Catalog, LocalState State, string Profile, string ActiveConversation,
-    Func<Conversation, CancellationToken, Task<bool>> ConfirmDelete, ConversationLibrary? History = null);
+    Func<Conversation, CancellationToken, Task<bool>> ConfirmDelete, ConversationLibrary? History = null)
+{
+    public Func<string, JsonElement, CancellationToken, Task<JsonElement>>? RunWindowsTool { get; init; }
+}
 
-public sealed record LocalPlugin(string Id, string Label, string Description, IReadOnlyList<LocalTool> Tools);
+public sealed record LocalPlugin(string Id, string Label, string Description, IReadOnlyList<LocalTool> Tools)
+{
+    public string? LabelResource { get; init; }
+}
 
 public sealed record LocalTool(string Name, string Description, JsonElement Schema,
     Func<JsonElement, LocalToolContext, CancellationToken, ValueTask<object>> Run)
@@ -15,11 +21,13 @@ public sealed record LocalTool(string Name, string Description, JsonElement Sche
     internal bool ReturnsToolContent { get; init; }
     internal bool ValidateOwnInput { get; init; }
     internal bool RequiresReview { get; init; }
+    public bool RequiresGatewayApproval { get; internal init; }
     internal bool Editor { get; init; }
     internal string? NativeEditorType { get; init; }
     public string? Source { get; init; }
     public string? DisplayName { get; init; }
     public JsonElement? OutputSchema { get; init; }
+    public JsonElement? Annotations { get; init; }
     public string? Namespace { get; init; }
     internal Func<JsonElement, bool>? ReplayScope { get; init; }
     internal bool ReplayCurrentTurnOnly { get; init; }
@@ -27,6 +35,10 @@ public sealed record LocalTool(string Name, string Description, JsonElement Sche
 
 public static class LocalPlugins
 {
+    // A 262,144-character script can expand sixfold in JSON. A 20 MiB PNG needs ~27 MiB as base64.
+    internal const int ArgumentLimit = 2 * 1024 * 1024;
+    internal const int ResultLimit = 32 * 1024 * 1024;
+
     public static LocalTool CurrentDateTime { get; } = Tool("get_current_date_time", "Get the current date and time in UTC and on the client device.", [], (_, _) =>
     {
         var now = DateTimeOffset.UtcNow;
@@ -63,18 +75,23 @@ public static class LocalPlugins
             Tool("local_chart_instructions", "Get the format and an example for displaying a native bar or line chart in your reply. Call when a chart would help.",
                 [], (_, _) => NativeChartInstructions)
         ]),
-        EditorTools.Canvas
+        EditorTools.Canvas,
+        .. WindowsLocalPlugins.All
     ];
 
     public static IReadOnlyList<LocalTool> Enabled(IEnumerable<string>? ids) => All
         .Where(plugin => ids?.Contains(plugin.Id, StringComparer.Ordinal) == true).SelectMany(plugin => plugin.Tools).ToArray();
+
+    public static IReadOnlyList<LocalTool> ForRoute(IReadOnlyList<LocalTool> tools, ChatTarget target, ChatProtocol protocol)
+        => target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat ? tools
+            : tools.Where(tool => !tool.RequiresGatewayApproval).ToArray();
 
     internal static async ValueTask<(JsonElement? Output, string? Error)> ExecuteAsync(LocalTool tool, JsonElement input, LocalToolContext context,
         CancellationToken ct, Action<EditorMarkdown>? capture = null)
     {
         ct.ThrowIfCancellationRequested();
         if (tool.Editor) return await EditorTools.ExecuteAsync(tool, input, context, ct, capture);
-        if (input.ValueKind != JsonValueKind.Object || input.GetRawText().Length > 32 * 1024)
+        if (input.ValueKind != JsonValueKind.Object || input.GetRawText().Length > ArgumentLimit)
             return (null, "Expected a bounded JSON object for tool arguments.");
         if (tool.ReturnsToolContent || tool.ValidateOwnInput)
         {
@@ -82,9 +99,9 @@ public static class LocalPlugins
             {
                 var result = await tool.Run(input, context, ct);
                 ct.ThrowIfCancellationRequested();
-                var output = tool.ReturnsToolContent ? JsonSerializer.SerializeToElement(result, PortableConversations.Json)
+                var output = tool.ReturnsToolContent ? result is JsonElement value ? value : JsonSerializer.SerializeToElement(result, PortableConversations.Json)
                     : JsonSerializer.SerializeToElement(new { content = Array.Empty<object>(), structuredContent = result }, PortableConversations.Json);
-                return output.GetRawText().Length <= 256 * 1024 ? (output, null) : (null, "Tool result is too large.");
+                return output.GetRawText().Length <= ResultLimit ? (output, null) : (null, "Tool result is too large.");
             }
             catch (ClientFailure error) { return (null, error.Message); }
         }
@@ -106,7 +123,7 @@ public static class LocalPlugins
             var result = await tool.Run(input, context, ct);
             ct.ThrowIfCancellationRequested();
             var output = JsonSerializer.SerializeToElement(new { content = Array.Empty<object>(), structuredContent = result }, PortableConversations.Json);
-            return output.GetRawText().Length <= 128 * 1024 ? (output, null) : (null, "Result is too large. Try a narrower search.");
+            return output.GetRawText().Length <= ResultLimit ? (output, null) : (null, "Result is too large. Try a narrower search.");
         }
         catch (ClientFailure error) { return (null, error.Message); }
         catch (ContentStorageFailure error) { return (null, error.Message); }

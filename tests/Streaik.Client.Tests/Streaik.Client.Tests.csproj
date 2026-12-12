@@ -17,7 +17,12 @@
     <Compile Include="../../src/Streaik.Windows/EditionSession.cs" Link="EditionSession.cs" />
     <Compile Include="../../src/Streaik.Windows/Entra/EntraSettings.cs" Link="EntraSettings.cs" />
     <Compile Include="../../src/Streaik.Windows/McpLibrary.cs" Link="McpLibrary.cs" />
+    <!-- Test the native handlers without loading the WinUI shell or touching the user's clipboard. -->
+    <Compile Include="../../src/Streaik.Windows/WindowsTools/*.cs"
+             Exclude="../../src/Streaik.Windows/WindowsTools/WindowsToolHost.cs;../../src/Streaik.Windows/WindowsTools/NativeWindowsClipboard.cs;../../src/Streaik.Windows/WindowsTools/NativeWindowsCapture.cs;../../src/Streaik.Windows/WindowsTools/LocalOcrTools.cs"
+             Link="WindowsTools/%(Filename)%(Extension)" />
     <AssemblyMetadata Include="StreaikAgentBackendUrl" Value="https://agents.example.test/" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
+    <PackageReference Include="System.Data.OleDb" Version="11.0.0" />
   </ItemGroup>
 </Project>

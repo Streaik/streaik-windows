@@ -244,7 +244,10 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         var candidateOptions = hostedSelection?.Candidates.ToDictionary(candidate => candidate.Id,
             candidate => ChatProviderSettings.Prepare(conversation.Target, protocol, candidate.Id, providerSettings), StringComparer.Ordinal);
         var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).Concat(skills?.ClientTools ?? [])
-            .Concat(modelContext?.Tools ?? []).DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
+            .Concat(modelContext?.Tools ?? [])
+            .Where(tool => !tool.RequiresGatewayApproval || conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat
+                && approveTool is not null && toolContext.RunWindowsTool is not null)
+            .DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
         var executeEditors = toolChoice != ChatToolChoice.None && toolContext is not null;
         var editor = EditorTools.Native(protocol, provider, executeEditors);
         var url = new Uri(root, protocol.Path()).AbsoluteUri;

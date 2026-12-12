@@ -1722,4 +1722,48 @@
   <data name="PluginInvalidMcpFile" xml:space="preserve"><value>mcp.json no es válido.</value></data>
   <data name="PluginNoMcpServers" xml:space="preserve"><value>No hay servidores MCP.</value></data>
   <data name="PluginUnnamedServer" xml:space="preserve"><value>Servidor sin nombre</value></data>
+  <data name="LocalPluginWindowsSearch" xml:space="preserve"><value>Búsqueda de Windows</value></data>
+  <data name="LocalPluginClipboard" xml:space="preserve"><value>Portapapeles de Windows</value></data>
+  <data name="LocalPluginWindowInspector" xml:space="preserve"><value>Inspector de ventanas de Windows</value></data>
+  <data name="LocalPluginOcr" xml:space="preserve"><value>OCR de Windows</value></data>
+  <data name="LocalPluginSystemInformation" xml:space="preserve"><value>Información del sistema de Windows</value></data>
+  <data name="LocalPluginAppLauncher" xml:space="preserve"><value>Iniciador de aplicaciones de Windows</value></data>
+  <data name="LocalPluginPowerShell" xml:space="preserve"><value>PowerShell</value></data>
+  <data name="LocalWindowActionUnavailable" xml:space="preserve"><value>La acción no está disponible o Windows la rechazó. Puede que la ventana esté cerrada, protegida o no responda.</value></data>
+  <data name="LocalWindowBoundsInvalid" xml:space="preserve"><value>Indica coordenadas enteras del escritorio y, al cambiar el tamaño, un ancho y un alto de 1 a 32768 píxeles sin desbordamiento de coordenadas.</value></data>
+  <data name="LocalClipboardImageInvalid" xml:space="preserve"><value>La imagen no es válida, no es compatible o supera los 20 MiB o los 16 megapíxeles.</value></data>
+  <data name="LocalClipboardFilesInvalid" xml:space="preserve"><value>Indica entre 1 y 100 rutas a archivos locales existentes, hasta 50 000 caracteres en total. No se admiten carpetas, rutas de red o de dispositivo ni enlaces.</value></data>
+  <data name="LocalCaptureUnavailable" xml:space="preserve"><value>No se pudo capturar la ventana o pantalla. Puede que esté cerrada, protegida, minimizada o no disponible en esta versión de Windows.</value></data>
+  <data name="LocalCaptureTooLarge" xml:space="preserve"><value>La captura supera el tamaño admitido (16 megapíxeles o 20 MiB en PNG).</value></data>
+  <data name="LocalCaptureInvalidSource" xml:space="preserve"><value>Elige window, screen o picker como origen de la captura. Omite source para abrir el selector nativo de Windows.</value></data>
+  <data name="LocalCaptureInvalidScreen" xml:space="preserve"><value>La captura de pantalla requiere un screenId devuelto por la herramienta que enumera las pantallas.</value></data>
+  <data name="LocalSystemUnavailable" xml:space="preserve"><value>La información del sistema de Windows no está disponible en este momento.</value></data>
+  <data name="LocalSystemInvalid" xml:space="preserve"><value>Usa una consulta de nombre de proceso de hasta 256 caracteres sin caracteres de control.</value></data>
+  <data name="LocalAppInvalid" xml:space="preserve"><value>Usa el ID de una aplicación instalada, una ruta absoluta local a un ejecutable o documento compatible, o una URL HTTP/HTTPS. No se admiten argumentos, comandos, scripts, accesos directos, enlaces ni esquemas URI personalizados.</value></data>
+  <data name="LocalAppUnavailable" xml:space="preserve"><value>Windows no pudo abrir el destino. Puede que la aplicación, el archivo o el controlador registrado no estén disponibles.</value></data>
+  <data name="LocalAppElevationUnsupported" xml:space="preserve"><value>No se puede verificar que este ejecutable funcione sin elevar permisos. Solo se admiten ejecutables con asInvoker explícito y sin elevación automática.</value></data>
+  <data name="LocalClipboardUnavailable" xml:space="preserve"><value>El portapapeles de Windows está ocupado o no está disponible. Inténtalo de nuevo.</value></data>
+  <data name="LocalClipboardTextInvalid" xml:space="preserve"><value>El texto del portapapeles debe tener como máximo 50 000 caracteres y no contener caracteres nulos.</value></data>
+  <data name="LocalWindowInvalid" xml:space="preserve"><value>El identificador de ventana o de proceso no es válido.</value></data>
+  <data name="LocalWindowUnavailable" xml:space="preserve"><value>La ventana se cerró, cambió de identidad o no es una ventana visible y accesible de nivel superior.</value></data>
+  <data name="LocalWindowInspectionUnavailable" xml:space="preserve"><value>La automatización de interfaz de Windows no está disponible para esta ventana. Las aplicaciones protegidas o elevadas pueden denegar el acceso.</value></data>
+  <data name="LocalWindowTimeout" xml:space="preserve"><value>Se agotó el tiempo de inspección. Puede que la aplicación o su proveedor de automatización no respondan.</value></data>
+  <data name="LocalOcrUnavailable" xml:space="preserve"><value>El OCR de Windows no está disponible o no hay un idioma de reconocimiento instalado para tus idiomas. Instala un paquete de idioma OCR en Configuración de Windows o selecciona un idioma instalado.</value></data>
+  <data name="LocalOcrLanguageUnavailable" xml:space="preserve"><value>El idioma OCR solicitado no es válido o no está instalado. Usa la herramienta local para ver los idiomas disponibles.</value></data>
+  <data name="LocalOcrUnsupported" xml:space="preserve"><value>OCR solo admite imágenes locales PNG, JPEG, BMP y TIFF.</value></data>
+  <data name="LocalOcrInvalidImage" xml:space="preserve"><value>No se pudo descodificar la imagen para el OCR de Windows.</value></data>
+  <data name="LocalOcrTooLarge" xml:space="preserve"><value>La imagen supera los 20 MiB, los 16 megapíxeles o la dimensión máxima del OCR de Windows.</value></data>
+  <data name="LocalOcrTimeout" xml:space="preserve"><value>Se agotó el tiempo del OCR local de Windows. Prueba con una imagen más pequeña.</value></data>
+  <data name="LocalFilePathRequired" xml:space="preserve"><value>Usa una ruta absoluta a un archivo o carpeta local. No se admiten rutas de red o de dispositivo ni flujos de datos alternativos.</value></data>
+  <data name="LocalFileLinksUnsupported" xml:space="preserve"><value>No se admiten rutas a archivos o carpetas enlazados.</value></data>
+  <data name="LocalFileNotFile" xml:space="preserve"><value>La ruta debe apuntar a un archivo, no a una carpeta.</value></data>
+  <data name="LocalFileChanged" xml:space="preserve"><value>El archivo cambió durante la lectura. Intenta leerlo de nuevo.</value></data>
+  <data name="LocalFileNotFound" xml:space="preserve"><value>No se encontró el archivo local. Es posible que los resultados de Búsqueda de Windows estén desactualizados.</value></data>
+  <data name="LocalFileAccessDenied" xml:space="preserve"><value>La aplicación no tiene permiso para leer este archivo local.</value></data>
+  <data name="LocalSearchInvalidQuery" xml:space="preserve"><value>Usa una consulta no vacía de hasta 4096 caracteres con la sintaxis de búsqueda avanzada de Windows.</value></data>
+  <data name="LocalSearchFolderNotFound" xml:space="preserve"><value>No se encontró la carpeta local de búsqueda o no está accesible.</value></data>
+  <data name="LocalSearchUnavailable" xml:space="preserve"><value>Búsqueda de Windows no está disponible. Comprueba que el servicio y el índice estén habilitados.</value></data>
+  <data name="LocalSearchTimeout" xml:space="preserve"><value>Se agotó el tiempo de búsqueda. Prueba una consulta o un ámbito de carpeta más específico.</value></data>
+  <data name="LocalSearchQueryFailed" xml:space="preserve"><value>Búsqueda de Windows no pudo ejecutar la consulta. Comprueba la sintaxis de búsqueda avanzada y la disponibilidad del índice.</value></data>
+  <data name="LocalToolFailed" xml:space="preserve"><value>No se pudo completar la herramienta local.</value></data>
 </root>

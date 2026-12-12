@@ -1722,4 +1722,48 @@
   <data name="PluginInvalidMcpFile" xml:space="preserve"><value>Ongeldige mcp.json.</value></data>
   <data name="PluginNoMcpServers" xml:space="preserve"><value>Geen MCP-servers.</value></data>
   <data name="PluginUnnamedServer" xml:space="preserve"><value>Naamloze server</value></data>
+  <data name="LocalPluginWindowsSearch" xml:space="preserve"><value>Windows Search</value></data>
+  <data name="LocalPluginClipboard" xml:space="preserve"><value>Windows Klembord</value></data>
+  <data name="LocalPluginWindowInspector" xml:space="preserve"><value>Windows Vensterinspectie</value></data>
+  <data name="LocalPluginOcr" xml:space="preserve"><value>Windows OCR</value></data>
+  <data name="LocalPluginSystemInformation" xml:space="preserve"><value>Windows Systeeminformatie</value></data>
+  <data name="LocalPluginAppLauncher" xml:space="preserve"><value>Windows Appstarter</value></data>
+  <data name="LocalPluginPowerShell" xml:space="preserve"><value>PowerShell</value></data>
+  <data name="LocalWindowActionUnavailable" xml:space="preserve"><value>De vensteractie is niet beschikbaar of is geweigerd door Windows. Het venster is mogelijk gesloten, beveiligd of reageert niet.</value></data>
+  <data name="LocalWindowBoundsInvalid" xml:space="preserve"><value>Geef gehele bureaubladcoördinaten op en bij formaatwijziging zowel breedte als hoogte van 1 tot 32768 pixels, zonder coördinatenoverloop.</value></data>
+  <data name="LocalClipboardImageInvalid" xml:space="preserve"><value>De afbeelding is niet ondersteund, ongeldig of groter dan 20 MiB of 16 megapixels.</value></data>
+  <data name="LocalClipboardFilesInvalid" xml:space="preserve"><value>Geef 1–100 bestaande lokale bestandspaden op, met maximaal 50.000 tekens in totaal. Mappen, netwerk-/apparaatpaden en koppelingen worden niet ondersteund.</value></data>
+  <data name="LocalCaptureUnavailable" xml:space="preserve"><value>Het venster of scherm kon niet worden vastgelegd. Het is mogelijk gesloten, beveiligd, geminimaliseerd of niet beschikbaar in deze Windows-versie.</value></data>
+  <data name="LocalCaptureTooLarge" xml:space="preserve"><value>De opname overschrijdt de ondersteunde afbeeldingsgrootte (16 megapixels of 20 MiB PNG).</value></data>
+  <data name="LocalCaptureInvalidSource" xml:space="preserve"><value>Kies opnamebron window, screen of picker. Laat source weg om de Windows-kiezer te openen.</value></data>
+  <data name="LocalCaptureInvalidScreen" xml:space="preserve"><value>Voor een schermopname is een screenId uit de schermlijst vereist.</value></data>
+  <data name="LocalSystemUnavailable" xml:space="preserve"><value>Windows-systeeminformatie is momenteel niet beschikbaar.</value></data>
+  <data name="LocalSystemInvalid" xml:space="preserve"><value>Gebruik een procesnaamzoekopdracht van maximaal 256 tekens zonder besturingstekens.</value></data>
+  <data name="LocalAppInvalid" xml:space="preserve"><value>Gebruik een geïnstalleerde app-ID, een bestaand absoluut lokaal pad naar een programma of ondersteund document, of een HTTP/HTTPS-URL. Argumenten, opdrachten, scripts, snelkoppelingen, koppelingen en aangepaste URI-schema's worden niet ondersteund.</value></data>
+  <data name="LocalAppUnavailable" xml:space="preserve"><value>Windows kon dit doel niet openen. De app, het bestand of de geregistreerde toepassing is mogelijk niet beschikbaar.</value></data>
+  <data name="LocalAppElevationUnsupported" xml:space="preserve"><value>Er kan niet worden vastgesteld dat dit programma zonder verhoogde rechten wordt uitgevoerd. Alleen programma's met een expliciet asInvoker-manifest zonder automatische rechtenverhoging worden ondersteund.</value></data>
+  <data name="LocalClipboardUnavailable" xml:space="preserve"><value>Het Windows-klembord is bezet of niet beschikbaar. Probeer het opnieuw.</value></data>
+  <data name="LocalClipboardTextInvalid" xml:space="preserve"><value>Klembordtekst moet een tekenreeks zijn van maximaal 50.000 tekens zonder nultekens.</value></data>
+  <data name="LocalWindowInvalid" xml:space="preserve"><value>De vensterhandle of proces-ID is ongeldig.</value></data>
+  <data name="LocalWindowUnavailable" xml:space="preserve"><value>Het venster is gesloten, heeft een andere identiteit of is geen toegankelijk zichtbaar hoofdvenster.</value></data>
+  <data name="LocalWindowInspectionUnavailable" xml:space="preserve"><value>Windows UI Automation is niet beschikbaar voor dit venster. Beveiligde toepassingen of toepassingen met verhoogde rechten kunnen toegang weigeren.</value></data>
+  <data name="LocalWindowTimeout" xml:space="preserve"><value>De vensterinspectie duurde te lang. De toepassing of UI Automation-provider reageert mogelijk niet.</value></data>
+  <data name="LocalOcrUnavailable" xml:space="preserve"><value>Windows OCR is niet beschikbaar of er is geen herkenningstaal voor uw gebruikerstalen geïnstalleerd. Installeer een OCR-taalpakket via Windows-instellingen of kies een geïnstalleerde taal.</value></data>
+  <data name="LocalOcrLanguageUnavailable" xml:space="preserve"><value>De gevraagde OCR-taal is ongeldig of niet geïnstalleerd. Gebruik de lokale OCR-talentool om geïnstalleerde talen te bekijken.</value></data>
+  <data name="LocalOcrUnsupported" xml:space="preserve"><value>OCR ondersteunt alleen lokale PNG-, JPEG-, BMP- en TIFF-afbeeldingen.</value></data>
+  <data name="LocalOcrInvalidImage" xml:space="preserve"><value>De afbeelding kon niet worden gedecodeerd voor Windows OCR.</value></data>
+  <data name="LocalOcrTooLarge" xml:space="preserve"><value>De OCR-afbeelding overschrijdt 20 MiB, 16 megapixels of de maximale afbeeldingsafmeting van Windows OCR.</value></data>
+  <data name="LocalOcrTimeout" xml:space="preserve"><value>Lokale Windows OCR duurde te lang. Probeer een kleinere afbeelding.</value></data>
+  <data name="LocalFilePathRequired" xml:space="preserve"><value>Gebruik een absoluut lokaal bestands- of mappad. Netwerkpaden, apparaatpaden en alternatieve gegevensstromen worden niet ondersteund.</value></data>
+  <data name="LocalFileLinksUnsupported" xml:space="preserve"><value>Gekoppelde bestands- of mappaden worden niet ondersteund.</value></data>
+  <data name="LocalFileNotFile" xml:space="preserve"><value>Het pad moet naar een bestand verwijzen, niet naar een map.</value></data>
+  <data name="LocalFileChanged" xml:space="preserve"><value>Het bestand is gewijzigd tijdens het lezen. Probeer het opnieuw te lezen.</value></data>
+  <data name="LocalFileNotFound" xml:space="preserve"><value>Het lokale bestand is niet gevonden. Windows Search-resultaten kunnen verouderd zijn.</value></data>
+  <data name="LocalFileAccessDenied" xml:space="preserve"><value>De app heeft geen toestemming om dit lokale bestand te lezen.</value></data>
+  <data name="LocalSearchInvalidQuery" xml:space="preserve"><value>Gebruik een niet-lege Windows Advanced Query Syntax-zoekopdracht van maximaal 4096 tekens.</value></data>
+  <data name="LocalSearchFolderNotFound" xml:space="preserve"><value>De lokale zoekmap is niet gevonden of niet toegankelijk.</value></data>
+  <data name="LocalSearchUnavailable" xml:space="preserve"><value>Windows Search is niet beschikbaar. Controleer of de Windows Search-service en index zijn ingeschakeld.</value></data>
+  <data name="LocalSearchTimeout" xml:space="preserve"><value>Windows Search heeft de tijdslimiet overschreden. Probeer een specifiekere zoekopdracht of map.</value></data>
+  <data name="LocalSearchQueryFailed" xml:space="preserve"><value>Windows Search kon deze zoekopdracht niet uitvoeren. Controleer de Advanced Query Syntax en beschikbaarheid van de index.</value></data>
+  <data name="LocalToolFailed" xml:space="preserve"><value>De lokale tool kon niet worden uitgevoerd.</value></data>
 </root>

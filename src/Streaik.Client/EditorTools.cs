@@ -12,7 +12,6 @@ internal static class EditorTools
     private static JsonElement Element<T>(T value) => JsonSerializer.SerializeToElement(value, Json);
     internal static bool IsNativeName(string name) => name is ApplyPatch or "str_replace_editor" or "str_replace_based_edit_tool";
     internal static bool IsCanvasName(string name) => name is "local_canvas_read" or "local_canvas_create" or "local_canvas_insert" or "local_canvas_replace";
-    internal static bool HasLargerArguments(string? name) => name is not null && (IsNativeName(name) || IsCanvasName(name));
 
     internal static LocalPlugin Canvas { get; } = new("local-canvas", "Canvas", "Read and edit Markdown in your local Files folder.", [
         CanvasTool("read", "view", "Read a Markdown file with line numbers, or list the editable Markdown files.",
