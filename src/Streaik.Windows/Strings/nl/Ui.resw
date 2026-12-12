@@ -967,6 +967,12 @@
   <data name="ReplyStopped" xml:space="preserve">
     <value>Antwoord gestopt.</value>
   </data>
+  <data name="ChatRateLimitRetry" xml:space="preserve">
+    <value>Te veel verzoeken. Straks opnieuw proberen…</value>
+  </data>
+  <data name="ChatServiceBusyRetry" xml:space="preserve">
+    <value>Service is druk. Straks opnieuw proberen…</value>
+  </data>
   <data name="Reranking" xml:space="preserve">
     <value>Rangschikken</value>
   </data>

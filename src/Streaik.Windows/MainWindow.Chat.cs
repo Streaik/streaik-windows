@@ -490,7 +490,15 @@ public sealed partial class MainWindow
                     assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
                     run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity, reasoning: reasoning, approveTool: ReviewToolAsync,
                     skills: skills, modelContext: mcp, toolPolicy: _preferences.ToolPolicy, hostedPlugins: hostedPlugins,
-                    elicitProvider: ElicitProviderAsync)) { }
+                    elicitProvider: ElicitProviderAsync, onRetryWait: status =>
+                    {
+                        if (!_closed && !token.IsCancellationRequested) SetChatProgress(status switch
+                        {
+                            System.Net.HttpStatusCode.TooManyRequests => L.Text("ChatRateLimitRetry"),
+                            System.Net.HttpStatusCode.ServiceUnavailable => L.Text("ChatServiceBusyRetry"),
+                            _ => Responding
+                        });
+                    })) { }
             }
             completed = true;
         }

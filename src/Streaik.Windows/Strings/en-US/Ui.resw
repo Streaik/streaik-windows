@@ -1154,6 +1154,12 @@
   <data name="ReplyStopped" xml:space="preserve">
     <value>Reply stopped.</value>
   </data>
+  <data name="ChatRateLimitRetry" xml:space="preserve">
+    <value>Rate limited. Retrying shortly…</value>
+  </data>
+  <data name="ChatServiceBusyRetry" xml:space="preserve">
+    <value>Service busy. Retrying shortly…</value>
+  </data>
   <data name="Reranking" xml:space="preserve">
     <value>Reranking</value>
     <comment>Web: Reranking</comment>

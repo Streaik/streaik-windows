@@ -277,6 +277,7 @@ AgentLaunchChecks.Run();
 AgentProviderOptionsChecks.Run();
 await AgentImportChecks.RunAsync(token);
 await AgentChatChecks.RunAsync(token);
+await ChatRetryChecks.RunAsync(token);
 await DecisionChecks.RunAsync(token);
 await SkillImportChecks.RunAsync(token);
 await ChatSkillChecks.RunAsync(token);

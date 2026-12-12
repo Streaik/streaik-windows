@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -218,7 +219,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
         Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatSkillTurn? skills = null, ChatMcpTurn? modelContext = null,
         ChatToolPolicy? toolPolicy = null, JsonArray? hostedPlugins = null,
-        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicitProvider = null)
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicitProvider = null, Action<HttpStatusCode?>? onRetryWait = null)
     {
         if (conversation.Target == ChatTarget.Direct) throw new ClientFailure("A Direct request cannot use the Streaik service client.");
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
@@ -291,7 +292,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, roundChoice, roundTools,
                 native, toolOutput, onProgress,
                 inlineAgent, offeredOptions, hosted, ReportWinner, reasoning, apiMcpScope, approvalFrontier, mcp, decisions, url,
-                toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders, modelContext, hostedPlugins);
+                toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders, modelContext, hostedPlugins, onRetryWait);
             if (decisions.Any(decision => decision.Approved) || approvalFrontier?.Parts.Any(part => LocalToolWire.Invocation(part) is { } call
                 && ApiChatApprovals.IsMcpRequest(call) && LocalToolWire.Name(call) != ApiChatApprovals.Review && call.Approval?.Approved == true) == true)
                 stream = ChatEventStream.ConfirmApprovalOutcome(stream, token);
@@ -455,7 +456,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         AppAgentDefinition? inlineAgent, IReadOnlyList<ChatProviderRequest> providers, HostedModelSelection? hosted,
         Action<CatalogItem> onModelSelected, ChatReasoningLevel reasoning, string? apiMcpScope, UIMessage? approvalFrontier,
         ResponsesMcp? mcp, IReadOnlyList<ResponsesMcp.Decision> decisions, string url, string? skillCatalogText, JsonArray? hostedSkills,
-        IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext, JsonArray? hostedPlugins)
+        IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext, JsonArray? hostedPlugins, Action<HttpStatusCode?>? onRetryWait)
     {
         var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput,
             replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText,
@@ -513,7 +514,9 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             : new(ApiOperation.Decision, Provider: ChatDecisions.QualifiedProvider(hosted.Request.Model), CandidateProviders: hosted.Candidates
                 .Select(candidate => ChatDecisions.QualifiedProvider(candidate.Id)!).Distinct(StringComparer.Ordinal).ToArray(), SkillProviders: skillProviders,
                 SearchProviders: modelContext?.SearchProviders, DiscoverSkills: modelContext?.DiscoversSkills == true);
-        using var response = await SendAsync(request, access, token);
+        using var response = conversation.Target == ChatTarget.Gateway && hosted is null
+            ? await SendGatewayChatAsync(request, access, model.Id.StartsWith("moonshot/agent/", StringComparison.Ordinal), onRetryWait, token)
+            : await SendAsync(request, access, token);
         await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply, item =>
         {
             if (hosted?.ReportedWinner(protocol, item) is { } winner) onModelSelected(winner);
@@ -548,10 +551,53 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         { throw new ClientFailure("Image generation timed out. Try again or request fewer images."); }
     }
 
+    private async Task<HttpResponseMessage> SendGatewayChatAsync(HttpRequestMessage request, ApiAccess access, bool checkpoint,
+        Action<HttpStatusCode?>? onWait, CancellationToken token)
+    {
+        await authenticate(request, access, token);
+        var response = await GatewayChatRetry.SendAsync(http, request, checkpoint, onWait, token);
+        if (response.IsSuccessStatusCode) return response;
+        if (checkpoint && response.StatusCode is (HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
+            && GatewayChatRetry.Header(response, GatewayChatRetry.ShouldRetry) == "false")
+        {
+            using (response)
+            {
+                var code = await ReadGatewayRetryCodeAsync(response, token);
+                throw new ClientFailure(code switch
+                {
+                    "quota_exceeded" => "The Kimi quota or budget is exhausted. Check the provider account.",
+                    "write_outcome_unknown" => "Kimi did not confirm the write. Check the session before retrying.",
+                    "unclassified_limit" => "Kimi rejected the request due to an account or rate limit. Check the provider account.",
+                    _ => $"The service returned HTTP {(int)response.StatusCode}. The turn was not retried."
+                }, response.StatusCode);
+            }
+        }
+        return RequireSuccess(response, access);
+    }
+
+    private static async Task<string?> ReadGatewayRetryCodeAsync(HttpResponseMessage response, CancellationToken token)
+    {
+        if (response.Content.Headers.ContentType?.MediaType != "application/json") return null;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            await response.Content.LoadIntoBufferAsync(4096, deadline.Token);
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(deadline.Token), cancellationToken: deadline.Token);
+            return Text(Property(json.RootElement, "error"), "code");
+        }
+        catch (Exception error) when (!token.IsCancellationRequested && error is HttpRequestException or JsonException or IOException or OperationCanceledException)
+        { return null; }
+    }
+
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, ApiAccess access, CancellationToken token)
     {
         await authenticate(request, access, token);
-        var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+        return RequireSuccess(await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token), access);
+    }
+
+    private static HttpResponseMessage RequireSuccess(HttpResponseMessage response, ApiAccess access)
+    {
         if (response.IsSuccessStatusCode) return response;
         var code = response.StatusCode;
         var status = (int)code;
