@@ -28,14 +28,15 @@ Connect directly to AI providers or run a complete AI gateway and Agent runtime 
 
 ## Editions
 
-| Streaik | Standard | Lite | Entra |
+| | Standard | Lite | Entra |
 |---|---|---|---|
 | Provider direct | ✓ | ✓ | |
 | Cloud gateway | ✓ | ✓ | ✓ |
 | Local gateway | ✓ | | |
 
 **Standard** includes the AI gateway and Agent runtime. Both run locally on your PC without requiring separately installed services.  
-**Lite** is a lightweight standalone client with direct provider access and optional connections to remote Gateway and Agents runtimes.
+**Lite** is a lightweight standalone client with direct provider access and optional connections to remote Gateway and Agents runtimes.  
+Both **Standard** and **Lite** use the Bring Your Own Key (BYOK) model. 
 
 A separate Microsoft Entra edition is available for centrally managed enterprise deployments.
 
