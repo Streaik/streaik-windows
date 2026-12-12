@@ -26,21 +26,7 @@ public sealed partial class MainWindow
 
         private void BuildModelContext(StackPanel panel)
         {
-            var elicitationPanel = Group(panel, "Elicitation");
             var client = _data["mcpClient"] as JsonObject ?? new();
-            var cap = client["capabilities"] as JsonObject ?? new();
-            var elicitation = cap["elicitation"] as JsonObject ?? new();
-            var formSetting = elicitation["form"] as JsonObject ?? new();
-            var modes = Columns(elicitationPanel, 2);
-            AddColumn(modes, LabelToggle(L.Text("Form"), elicitation["form"] is JsonObject, value =>
-            {
-                Set(elicitation, "form", value ? formSetting : null);
-                SetChild(cap, "elicitation", elicitation);
-                SetChild(client, "capabilities", cap);
-                SetChild(_data, "mcpClient", client);
-            }), 0);
-            AddColumn(modes, LabelToggle(L.Text("URL"), elicitation["url"] is JsonObject, change: null), 1);
-            if (_edit) _commit.Add(() => PruneEmptyElicitation(_data));
 
             var policy = client["policy"] as JsonObject ?? new();
             var policyPanel = Group(panel, "Policy");
@@ -98,6 +84,8 @@ public sealed partial class MainWindow
                     else if (AgentEndpoint(Text(tool["server_url"])) is { } url) Display(row, "ServerURL", url.GetLeftPart(UriPartial.Path));
                     StringField(row, "Description", tool, "server_description");
                     ToolOptions(row, tool);
+                    if (Text(tool["execution"]) != "provider")
+                        Toggle(row, "Form", SupportsForm(tool["capabilities"]), value => SetMcpForm(tool, value));
                     Toggle(row, "Namespace", Flag(tool["namespace"]) == true, value => Set(tool, "namespace", value ? true : null));
                     var options = tool["allowed_tools"] as JsonObject;
                     var allowed = Strings(options?["tool_names"] ?? tool["allowed_tools"]);

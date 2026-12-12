@@ -6,7 +6,12 @@ namespace Streaik.Client;
 // Edit only fields owned by the form. Keep unrecognized options and wire shapes on a round trip.
 public static class AgentFields
 {
-    public static JsonObject Read(AppAgentDefinition? definition) => definition is null ? new() : JsonObject.Create(definition.ToJson())!;
+    public static JsonObject Read(AppAgentDefinition? definition)
+    {
+        var data = definition is null ? new() : JsonObject.Create(definition.ToJson())!;
+        MigrateMcpCapabilities(data);
+        return data;
+    }
 
     public static string Text(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : "";
 
@@ -44,14 +49,26 @@ public static class AgentFields
         else data[key] = value;
     }
 
-    public static void PruneEmptyElicitation(JsonObject data)
+    public static AppAgentDefinition MigrateMcpCapabilities(AppAgentDefinition definition) => definition.Extra?.ContainsKey("mcpClient") == true
+        ? ToDefinition(Read(definition)) : definition;
+
+    public static void MigrateMcpCapabilities(JsonObject data)
     {
-        if (data["mcpClient"] is not JsonObject client || client["capabilities"] is not JsonObject capabilities
-            || capabilities["elicitation"] is JsonObject elicitation && (elicitation["form"] is JsonObject || elicitation["url"] is JsonObject)
-            || !capabilities.Remove("elicitation")) return;
-        if (capabilities.Count == 0) client.Remove("capabilities");
+        if (data["mcpClient"] is not JsonObject client || !client.TryGetPropertyValue("capabilities", out var capabilities)) return;
+        if (SupportsForm(capabilities) && data["tools"] is JsonArray tools)
+            foreach (var tool in tools.OfType<JsonObject>().Where(tool => Text(tool["type"]) == "mcp"
+                && Text(tool["execution"]) is "" or "client" or "server" && tool["disabled"]?.ToJsonString() != "true"
+                && tool["async"]?.ToJsonString() != "true" && !tool.ContainsKey("capabilities")))
+                SetMcpForm(tool, true);
+        client.Remove("capabilities");
         if (client.Count == 0) data.Remove("mcpClient");
     }
+
+    public static bool SupportsForm(JsonNode? capabilities) => capabilities is JsonObject cap
+        && cap["elicitation"] is JsonObject elicitation && elicitation["form"] is JsonObject;
+
+    public static void SetMcpForm(JsonObject tool, bool enabled) => Set(tool, "capabilities", enabled
+        ? new JsonObject { ["elicitation"] = new JsonObject { ["form"] = new JsonObject() } } : null);
 
     public static AppAgentDefinition ToDefinition(JsonObject data) => data.Deserialize<AppAgentDefinition>(ChatWire.Json)
         ?? throw new JsonException("Invalid agent definition.");

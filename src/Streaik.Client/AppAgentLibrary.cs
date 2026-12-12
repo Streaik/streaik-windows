@@ -7,13 +7,15 @@ public sealed record AppAgentLibrary(Dictionary<string, AppAgentDefinition> Loca
     public AppAgentCatalog Apply(AppAgentCatalog catalog) => catalog with
     {
         Defaults = catalog.Defaults.Select(entry => Overrides.TryGetValue(entry.Id, out var definition)
-            ? entry with { Definition = definition with { Name = entry.Definition.Name }, IsOverride = true } : entry)
-            .Concat(Local.Select(entry => new AppAgentEntry(entry.Key, entry.Value) { IsLocal = true })).ToArray()
+            ? entry with { Definition = AgentFields.MigrateMcpCapabilities(definition) with { Name = entry.Definition.Name }, IsOverride = true }
+            : entry with { Definition = AgentFields.MigrateMcpCapabilities(entry.Definition) })
+            .Concat(Local.Select(entry => new AppAgentEntry(entry.Key, AgentFields.MigrateMcpCapabilities(entry.Value)) { IsLocal = true })).ToArray()
     };
 
     public AppAgentLibrary Save(AppAgentCatalog catalog, AppAgentEntry? entry, AppAgentDefinition definition)
     {
         if (!ValidDefinition(definition)) throw new ClientFailure("Invalid agent definition.");
+        definition = AgentFields.MigrateMcpCapabilities(definition);
         if (entry is not { IsLocal: false })
         {
             var id = entry?.Id ?? Guid.NewGuid().ToString("N");

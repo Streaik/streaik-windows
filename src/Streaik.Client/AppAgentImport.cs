@@ -23,6 +23,6 @@ public static class AppAgentImport
         if (json.StartsWith("\uFEFF"u8)) json = json[3..];
         var definition = JsonSerializer.Deserialize<AppAgentDefinition>(json, ChatWire.Json);
         if (!AppAgentLibrary.ValidDefinition(definition)) throw new JsonException("Invalid agent definition.");
-        return (definition!, data.Length);
+        return (AgentFields.MigrateMcpCapabilities(definition!), data.Length);
     }
 }

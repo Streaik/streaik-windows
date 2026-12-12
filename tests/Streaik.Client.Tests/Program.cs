@@ -457,7 +457,6 @@ try
         """)!.AsObject();
     var edited = AgentFields.Read(AgentFields.ToDefinition(original));
     edited["instructions"] = "Edited instructions";
-    AgentFields.PruneEmptyElicitation(edited);
     AgentFields.SetModels(edited, AgentFields.Models(edited).Reverse().ToArray());
     var local = state.ChangeAgentLibrary("BYOK", library => library.Save(custom, null, AgentFields.ToDefinition(edited)))
         .Apply(custom).Defaults.Single(agent => agent.IsLocal);
@@ -474,19 +473,22 @@ try
         && JsonNode.DeepEquals(savedData["model"], original["model"])
         && JsonNode.DeepEquals(savedData["models"]?[1], original["models"]?[0])
         && AgentFields.Owner(savedLocal.Definition) == "Local Team" && AgentFields.Tags(savedLocal.Definition).SequenceEqual(["release notes", "new"])
-        && JsonNode.DeepEquals(savedData["mcpClient"], JsonNode.Parse("""{"capabilities":{"otherCapability":{}},"policy":{"readOnlyHint":true}}"""))
+        && JsonNode.DeepEquals(savedData["mcpClient"], JsonNode.Parse("""{"policy":{"readOnlyHint":true}}"""))
         && JsonNode.DeepEquals(savedData["speech"], original["speech"]) && JsonNode.DeepEquals(savedData["tools"], original["tools"]),
         "Restart must preserve agent identity, owner, tags, search settings, and unrelated fields, without re-advertising empty elicitation.");
     foreach (var mode in new[] { "form", "url" })
     {
         var elicitation = new JsonObject { [mode] = new JsonObject() };
         var capabilities = new JsonObject { ["elicitation"] = elicitation };
-        var data = new JsonObject { ["mcpClient"] = new JsonObject { ["capabilities"] = capabilities } };
-        AgentFields.PruneEmptyElicitation(data);
-        Check(capabilities["elicitation"] == elicitation, $"Elicitation with {mode} must be preserved.");
-        elicitation.Remove(mode);
-        AgentFields.PruneEmptyElicitation(data);
-        Check(data.Count == 0, "Removing the last elicitation mode must also remove empty parent objects.");
+        var data = new JsonObject { ["mcpClient"] = new JsonObject { ["capabilities"] = capabilities }, ["tools"] = JsonNode.Parse("""
+          [{"type":"mcp","execution":"client"},{"type":"mcp","execution":"server"},{"type":"mcp","execution":"provider"},
+           {"type":"mcp","capabilities":{}},{"type":"mcp","async":true}]
+          """) };
+        AgentFields.MigrateMcpCapabilities(data);
+        var tools = data["tools"]!.AsArray();
+        Check(!data.ContainsKey("mcpClient") && AgentFields.SupportsForm(tools[0]?["capabilities"]) == (mode == "form")
+            && AgentFields.SupportsForm(tools[1]?["capabilities"]) == (mode == "form") && tools.Skip(2).All(tool => !AgentFields.SupportsForm(tool?["capabilities"])),
+            "Move only legacy form capability to eligible MCP servers, without overriding per-server settings.");
     }
     var overridden = effective.Resolve(AppAgentRole.Welcome, new Dictionary<string, AppAgentChoice>())!;
     Check(overridden.IsOverride && overridden.Key == customWelcome.Key && overridden.Definition.Name == customWelcome.Definition.Name
