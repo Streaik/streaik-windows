@@ -282,7 +282,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 ? candidateOptions!.Values.OfType<ChatProviderRequest>().DistinctBy(options => options.Provider).ToArray()
                 : requestOptions is null ? [] : new[] { requestOptions };
             var roundEditor = EditorTools.Native(protocol, requestOptions, executeEditors);
-            var native = protocol != ChatProtocol.ApiChat && (enabled.Length != 0 || roundEditor is not null)
+            var native = protocol != ChatProtocol.ApiChat && (enabled.Length != 0 || roundEditor is not null ||
+                (conversation.Target == ChatTarget.Gateway && modelContext?.HasHosted == true && elicitProvider is not null))
                 ? new NativeToolCalls(protocol, roundEditor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
             var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider, pluginBinding) : null;
             var roundTools = EditorTools.WithNative(enabled, roundEditor);
@@ -311,7 +312,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 .ToDictionary(tool => tool.Name, StringComparer.Ordinal);
             var calls = LocalToolWire.Invocations(reply.Snapshot(true).Parts)
                 .Where(part => part.State is "input-available" or "approval-requested" && (ProviderInputForm.IsCall(part)
-                    ? supportsApiMcp
+                    ? supportsApiMcp || conversation.Target == ChatTarget.Gateway && ProviderInputForm.IsHostedCall(part)
                     : progress?.Stopped != true && (part.ProviderExecuted != true && definitions.Count != 0
                         || supportsApiMcp && ApiChatApprovals.IsMcpRequest(part) && part.State == "approval-requested"))).ToArray();
             if (progress?.Stopped == true && calls.Length == 0) yield break;
@@ -483,6 +484,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         }
         if (mcp is not null)
             payload = ResponsesMcp.Replay(payload, conversation, url, model.Id, gateway: true, decisions, replayHistory: hosted is null);
+        if (protocol != ChatProtocol.ApiChat && conversation.Target == ChatTarget.Gateway && approvalFrontier is not null)
+            payload = ChatWire.WithHostedFormAnswers(payload, protocol, approvalFrontier);
         if (inlineAgent is not null)
         {
             var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();

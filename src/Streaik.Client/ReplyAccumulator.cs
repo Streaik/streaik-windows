@@ -59,7 +59,7 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
         var state = _live[("tool", id)];
         state.Cached = null;
         var part = state.Value;
-        if (protocol == ChatProtocol.ApiChat) part["approval"]!.AsObject()["approved"] = true;
+        if (protocol == ChatProtocol.ApiChat && part["approval"] is JsonObject approval) approval["approved"] = true;
         part["state"] = error is null ? "output-available" : "output-error";
         if (output is { } result) part["output"] = JsonNode.Parse(result.GetRawText());
         if (error is not null) part["errorText"] = error;

@@ -461,6 +461,9 @@ public sealed partial class MainWindow
                     }
                     server.Children.Add(new DropDownButton { Flyout = fields, IsEnabled = CanChangeConnection }.Localize(ContentControl.ContentProperty, "Allowed"));
                 }
+                if (execution == McpExecution.Hosted)
+                    server.Children.Add(Toggle(L.Text("Elicitation"), options.FormElicitation, enabled => SaveOption(value => value with
+                    { Capabilities = enabled ? McpServerCapabilities.FormOnly() : null, Async = enabled ? false : value.Async })));
                 void SaveOption(Func<McpServerOptions, McpServerOptions> patch)
                 {
                     var copy = new Dictionary<string, McpServerOptions>(current.Servers, StringComparer.Ordinal);

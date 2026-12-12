@@ -149,6 +149,7 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
         public bool Closed;
         public readonly StringBuilder Arguments = new();
         public string? FinalArguments;
+        public JsonElement Metadata;
     }
     private readonly Dictionary<string, Call> _calls = new(StringComparer.Ordinal);
     private bool _canContinue;
@@ -170,6 +171,7 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
             {
                 var call = GetCall(Index(chunk)); var function = Get(chunk, "function");
                 Stamp(call, Text(chunk, "id"), Text(function, "name"));
+                CaptureFormMetadata(call, chunk);
                 Append(call, Text(function, "arguments"));
             }
         }
@@ -182,6 +184,7 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
             {
                 var call = GetCall(Index(item));
                 Stamp(call, Text(block, "id"), Text(block, "name"));
+                CaptureFormMetadata(call, block);
                 if (Get(block, "input") is { ValueKind: JsonValueKind.Object } arg) call.FinalArguments = arg.GetRawText();
             }
             if (type == "content_block_delta" && Text(delta, "type") == "input_json_delta" && _calls.TryGetValue(Index(item), out var partial))
@@ -244,7 +247,9 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
                 input = document.RootElement.Clone();
             }
             catch (JsonException) { throw new ClientFailure("The service returned invalid function arguments."); }
-            yield return JsonSerializer.SerializeToElement(new { type = "tool-input-available", toolCallId = call.Id, toolName = call.Name, input });
+            var chunk = new Dictionary<string, object> { ["type"] = "tool-input-available", ["toolCallId"] = call.Id, ["toolName"] = call.Name, ["input"] = input };
+            if (call.Metadata.ValueKind == JsonValueKind.Object) chunk["providerMetadata"] = call.Metadata;
+            yield return JsonSerializer.SerializeToElement(chunk);
         }
     }
 
@@ -274,8 +279,16 @@ internal sealed class NativeToolCalls(ChatProtocol protocol, bool applyPatch = f
         var id = Text(item, "call_id");
         var call = GetCall(Text(item, "id") ?? id ?? throw new ClientFailure("Missing function call ID."));
         Stamp(call, id, Text(item, "name"));
+        CaptureFormMetadata(call, item);
         call.Closed |= closed;
         if (closed && Text(item, "arguments") is { } args) call.FinalArguments = args;
+    }
+
+    private static void CaptureFormMetadata(Call call, JsonElement item)
+    {
+        if (call.Name != ProviderInputForm.ToolName || call.Id?.StartsWith(ProviderInputForm.HostedPrefix, StringComparison.Ordinal) != true) return;
+        var token = Text(Get(Get(item, "provider_metadata"), "streaik"), "form_continuation");
+        if (token is { Length: > 0 and <= 512 * 1024 }) call.Metadata = JsonSerializer.SerializeToElement(new { streaik = new { form_continuation = token } });
     }
 
     private Call GetCall(string key)

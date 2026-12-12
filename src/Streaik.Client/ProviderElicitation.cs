@@ -9,9 +9,12 @@ namespace Streaik.Client;
 public sealed record ProviderInputForm(string Message, IReadOnlyList<ProviderInputField> Fields)
 {
     internal const string ToolName = "ai_input_required";
+    internal const string HostedPrefix = "call_streaik_form_";
 
     internal static bool IsCall(ToolInvocationPart call) => call.Type == "tool-" + ToolName
         || call.Type == "dynamic-tool" && call.ToolName == ToolName;
+
+    internal static bool IsHostedCall(ToolInvocationPart call) => IsCall(call) && call.ToolCallId.StartsWith(HostedPrefix, StringComparison.Ordinal);
 
     internal static ProviderInputForm? Parse(ToolInvocationPart call)
     {

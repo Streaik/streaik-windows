@@ -78,7 +78,16 @@ public sealed record McpSearchSettings(bool Enabled = false, bool Hosted = false
 }
 public sealed record McpServerOptions(string[]? AllowedTools = null, bool ReadOnly = false, string? Approval = null,
     string[]? AllowedCallers = null, bool? DeferLoading = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Async = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Async = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] McpServerCapabilities? Capabilities = null)
+{
+    [JsonIgnore] public bool FormElicitation => Capabilities?.Elicitation?.Form is { Count: 0 };
+}
+public sealed record McpServerCapabilities(McpElicitationCapabilities? Elicitation)
+{
+    public static McpServerCapabilities FormOnly() => new(new McpElicitationCapabilities(new JsonObject()));
+}
+public sealed record McpElicitationCapabilities(JsonObject? Form);
 public sealed record WaitToolSettings(bool Enabled = false, bool Hosted = false);
 public sealed record McpToolOptions(string? Method = null, bool Search = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Async = false);
@@ -266,7 +275,9 @@ public sealed class ChatMcpTurn
                 {
                     if (config.AllowedCallers is { Length: > 0 } callers) options["allowed_callers"] = JsonSerializer.SerializeToNode(callers);
                     if (config.DeferLoading is { } defer) options["defer_loading"] = defer;
-                    if (hostedWait && config.Async) options["async"] = true;
+                    if (config.FormElicitation)
+                        options["capabilities"] = JsonSerializer.SerializeToNode(McpServerCapabilities.FormOnly(), PortableConversations.Json);
+                    else if (hostedWait && config.Async) options["async"] = true;
                 }
                 _hosted.Add(("mcp", options, entry));
             }

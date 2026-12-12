@@ -62,6 +62,56 @@ internal static class ProviderElicitationChecks
             await foreach (var _ in api.StreamChatAsync(ChatProtocol.ApiChat, model, conversation, token)) { }
             Check(!requests[2].GetRawText().Contains("arbitrary-id", StringComparison.Ordinal), "answered forms stay out of later prompts");
         }
+
+        foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.ChatCompletions, ChatProtocol.Responses, ChatProtocol.Messages })
+            await HostedFormAsync(protocol, model, token);
+    }
+
+    private static async Task HostedFormAsync(ChatProtocol protocol, CatalogItem model, CancellationToken token)
+    {
+        const string id = "call_streaik_form_fixture_0";
+        const string name = "ai_input_required";
+        var input = JsonSerializer.Deserialize<JsonElement>("""{"mode":"form","message":"Hosted review","requestedSchema":{"type":"object","properties":{}}}""");
+        var provider_metadata = new { streaik = new { form_continuation = "protected-fixture" } };
+        string Frame(object value) => JsonSerializer.Serialize(value);
+        var item = new { type = "function_call", id = "fc_fixture", call_id = id, name, arguments = input.GetRawText(), status = "completed", provider_metadata };
+        var count = 0;
+        var opened = 0;
+        using var http = new HttpClient(new Handler(async (request, ct) =>
+        {
+            var body = await request.Content!.ReadAsStringAsync(ct);
+            if (++count == 2)
+            {
+                Check(body.Contains("protected-fixture") && body.Contains(id) && body.Contains("cancel"), $"{protocol}: unchanged form answer and ticket were sent");
+                return protocol switch
+                {
+                    ChatProtocol.ApiChat => Stream("""{"type":"finish","finishReason":"stop"}"""),
+                    ChatProtocol.Responses => Stream("""{"type":"response.completed","response":{"id":"resp_final","status":"completed","output":[]}}"""),
+                    ChatProtocol.Messages => Stream("""{"type":"message_delta","delta":{"stop_reason":"end_turn"}}""", """{"type":"message_stop"}"""),
+                    _ => Stream("""{"choices":[{"index":0,"finish_reason":"stop","delta":{}}]}""")
+                };
+            }
+            return protocol switch
+            {
+                ChatProtocol.ApiChat => Stream(Frame(new { type = "tool-input-available", toolCallId = id, toolName = name, input, dynamic = true, providerMetadata = provider_metadata }),
+                    """{"type":"finish","finishReason":"tool-calls"}"""),
+                ChatProtocol.Responses => Stream(Frame(new { type = "response.completed", response = new { id = "resp_fixture", status = "completed", output = new[] { item } } })),
+                ChatProtocol.Messages => Stream(Frame(new { type = "content_block_start", index = 0, content_block = new { type = "tool_use", id, name, input, provider_metadata } }),
+                    """{"type":"content_block_stop","index":0}""", """{"type":"message_delta","delta":{"stop_reason":"tool_use"}}""", """{"type":"message_stop"}"""),
+                _ => Stream(Frame(new { choices = new[] { new { index = 0, finish_reason = "tool_calls", delta = new { tool_calls = new[] {
+                    new { index = 0, id, type = "function", function = new { name, item.arguments }, provider_metadata } } } } } }))
+            };
+        }));
+        var api = new StreaikApi(http, new Uri("https://fixture.test/"), (_, _, _) => ValueTask.CompletedTask);
+        var context = new ChatMcpTurn(ChatTarget.Gateway, protocol, new() { DateTime = new(true, true) }, []);
+        var conversation = new Conversation { Target = ChatTarget.Gateway, Messages = [PortableConversations.TextMessage(Role.user, "Review")] };
+        await foreach (var _ in api.StreamChatAsync(protocol, model, conversation, token, modelContext: context, elicitProvider: (form, _) =>
+        {
+            opened++;
+            Check(form.Message == "Hosted review", $"{protocol}: the hosted form is displayed");
+            return Task.FromResult(new ProviderInputAnswer("cancel"));
+        })) { }
+        Check(opened == 1 && count == 2, $"{protocol}: the hosted form is answered once");
     }
 
     private static HttpResponseMessage Stream(params string[] frames) => new(HttpStatusCode.OK)

@@ -210,6 +210,36 @@ internal static class ChatWire
     }
 
     // Hosted descriptors are consumed by the Streaik Gateway, not forwarded as client functions.
+    internal static object WithHostedFormAnswers(object payload, ChatProtocol protocol, UIMessage frontier)
+    {
+        var calls = LocalToolWire.Invocations(frontier.Parts).Where(ProviderInputForm.IsHostedCall).ToArray();
+        if (calls.Length == 0 || calls.Any(call => call.State != "output-available")) return payload;
+        var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), Json)!.AsObject();
+        var history = body[protocol == ChatProtocol.Responses ? "input" : "messages"]!.AsArray();
+        static JsonNode Node(object value) => JsonSerializer.SerializeToNode(value, Json)!;
+        static JsonElement Metadata(ToolInvocationPart call) => PortableConversations.Value(PortableConversations.Element(call), "callProviderMetadata") is
+            { ValueKind: JsonValueKind.Object } raw ? raw : JsonSerializer.SerializeToElement<object?>(null);
+        static string Args(ToolInvocationPart call) => JsonSerializer.Serialize(call.Input, Json);
+        static string Answer(ToolInvocationPart call) => JsonSerializer.Serialize(call.Output, Json);
+        const string name = ProviderInputForm.ToolName;
+        if (protocol == ChatProtocol.Responses)
+        {
+            foreach (var call in calls) history.Add(Node(new { type = "function_call", name, call_id = call.ToolCallId, arguments = Args(call), provider_metadata = Metadata(call) }));
+            foreach (var call in calls) history.Add(Node(new { type = "function_call_output", call_id = call.ToolCallId, output = Answer(call) }));
+        }
+        else if (protocol == ChatProtocol.Messages)
+        {
+            history.Add(Node(new { role = "assistant", content = calls.Select(call => new { type = "tool_use", id = call.ToolCallId, name, input = call.Input, provider_metadata = Metadata(call) }) }));
+            history.Add(Node(new { role = "user", content = calls.Select(call => new { type = "tool_result", tool_use_id = call.ToolCallId, content = Answer(call) }) }));
+        }
+        else
+        {
+            history.Add(Node(new { role = "assistant", tool_calls = calls.Select(call => new { type = "function", id = call.ToolCallId, function = new { name, arguments = Args(call) }, provider_metadata = Metadata(call) }) }));
+            foreach (var call in calls) history.Add(Node(new { role = "tool", tool_call_id = call.ToolCallId, content = Answer(call) }));
+        }
+        return body;
+    }
+
     internal static void AddAnthropicSearchHeader(HttpRequestMessage request)
     {
         const string header = "anthropic-beta", search = "advanced-tool-use-2025-11-20";
