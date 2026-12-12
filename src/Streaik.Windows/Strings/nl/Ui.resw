@@ -712,6 +712,8 @@
   <data name="MySpeech" xml:space="preserve">
     <value>Mijn spraak</value>
   </data>
+  <data name="SearchSpeech" xml:space="preserve"><value>Spraak zoeken</value></data>
+  <data name="NoMatchingSpeech" xml:space="preserve"><value>Geen overeenkomende spraakclips.</value></data>
   <data name="StartVoiceSession" xml:space="preserve"><value>Spraaksessie starten</value></data>
   <data name="StopVoiceSession" xml:space="preserve"><value>Spraaksessie stoppen</value></data>
   <data name="CancelVoiceConnection" xml:space="preserve"><value>Spraakverbinding annuleren</value></data>

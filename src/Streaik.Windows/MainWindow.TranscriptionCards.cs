@@ -20,9 +20,8 @@ public sealed partial class MainWindow
 
     private Border BuildTranscriptionCard(CompletedTranscription entry, int version)
     {
-        var modelName = _models.FirstOrDefault(model => model.Id == entry.Model)?.Name.Trim();
         var delete = new MenuFlyoutItem { Icon = FluentIconOf(Icon.Delete) }.Localize(MenuFlyoutItem.TextProperty, "Deletef6fdb");
-        var header = AudioCardHeader(entry.Model, delete, modelName is { Length: > 0 } && modelName != entry.Model ? modelName : null, entry.SourceName);
+        var header = AudioCardHeader(entry.Model, entry.Timestamp, entry.Transcript.GatewayCost, delete, entry.SourceName, entry.Transcript.Language);
 
         var text = CardPreview.Text(entry.Transcript.Text.Length == 0 ? L.Text("NoSpeechDetected") : entry.Transcript.Text);
         text.IsTextSelectionEnabled = true;
@@ -51,7 +50,6 @@ public sealed partial class MainWindow
 
         var card = new StackPanel { Spacing = 8 };
         card.Children.Add(header);
-        card.Children.Add(AudioCardMetadata(entry.Timestamp, entry.Transcript.GatewayCost));
         card.Children.Add(text);
         if (entry.Transcript.Segments.Length > 0)
         {

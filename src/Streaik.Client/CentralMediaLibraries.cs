@@ -89,6 +89,7 @@ public sealed class CentralSpeechLibrary(ContentClient content, ContentMediaCach
                 timestamp, mediaType, PortableConversations.String(doc, "format"))
             {
                 TextPreview = PortableConversations.String(doc, "textPreview"),
+                Text = PortableConversations.String(doc, "text"),
                 GatewayCost = PortableConversations.Value(doc, "gatewayCost") is { ValueKind: JsonValueKind.Number } cost && cost.TryGetDecimal(out var price) ? price : null
             };
             _saved.Add(clip, new(id, record.Revision, cache.Write(clip.Extension, audio, request.Token)));
@@ -105,6 +106,7 @@ public sealed class CentralSpeechLibrary(ContentClient content, ContentMediaCach
             ["audio"] = CentralMediaWire.Inline(clip.MediaType, audio) };
         if (clip.Format is not null) doc["format"] = clip.Format;
         if (clip.TextPreview is not null) doc["textPreview"] = clip.TextPreview;
+        if (clip.Text is not null) doc["text"] = clip.Text;
         if (clip.GatewayCost is { } cost) doc["gatewayCost"] = cost;
         var revision = await content.SaveAsync(Speech, id, doc.ToJsonString(), null, request.Token).ConfigureAwait(false);
         _saved.Add(clip, new(id, revision, cache.Write(clip.Extension, audio, request.Token)));

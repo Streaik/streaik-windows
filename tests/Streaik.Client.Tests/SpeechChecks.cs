@@ -139,8 +139,9 @@ internal static class SpeechChecks
             await library.SaveAsync(oldClip, pcm.Bytes, token);
             await library.SaveAsync(longClip, pcm.Bytes, token);
             var clips = await library.ListAsync(token);
-            Check(clips.Contains(oldClip) && clips.Contains(longClip) && longClip.TextPreview == prefix + "…",
-                "legacy manifests and Unicode-safe bounded previews remain loadable");
+            Check(clips.Single(item => item.Id == oldClip.Id).DisplayText == "Legacy snippet"
+                && clips.Single(item => item.Id == longClip.Id).DisplayText == prefix + "🙂 additional speech"
+                && longClip.TextPreview == prefix + "…", "full searchable text and Unicode-safe legacy previews survive reload");
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
     }

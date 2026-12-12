@@ -185,14 +185,17 @@ public sealed partial class MainWindow
         live.Localize(AutomationProperties.NameProperty, "LiveSpeechPlayback");
         _speechLiveElement = live;
         panel.Children.Add(live);
-        var libraryTitle = SettingsHeading("").Localize(TextBlock.TextProperty, "MySpeech");
-        AutomationProperties.SetHeadingLevel(libraryTitle, AutomationHeadingLevel.Level2);
-        panel.Children.Add(libraryTitle);
         var libraryNotice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
         panel.Children.Add(libraryNotice);
         var libraryStatus = Caption("").Localize(TextBlock.TextProperty, "LoadingSpeech");
         AutomationProperties.SetLiveSetting(libraryStatus, AutomationLiveSetting.Polite);
         panel.Children.Add(libraryStatus);
+        var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "Search6d7a3")
+            .Localize(AutomationProperties.NameProperty, "SearchSpeech");
+        panel.Children.Add(search);
+        var noMatches = Caption("").Localize(TextBlock.TextProperty, "NoMatchingSpeech");
+        AutomationProperties.SetLiveSetting(noMatches, AutomationLiveSetting.Polite);
+        panel.Children.Add(noMatches);
         var pending = SpeechCard(VideoTile.Shimmer(SpeechCardHeight - 26));
         var clips = new Grid { RowSpacing = 10, ColumnSpacing = 10 };
         var columns = 1;
@@ -230,6 +233,7 @@ public sealed partial class MainWindow
         clear.Click += (_, _) => ClearSelection();
         _refreshSpeechPage = Update;
         _renderSpeechClips = RenderClips;
+        search.TextChanged += (_, _) => RenderClips();
         RenderClips();
         if (_speechLibrary is null && _edition.Profile is { } profile)
         {
@@ -252,9 +256,15 @@ public sealed partial class MainWindow
 
         void RenderClips()
         {
+            search.Visibility = _speechClips.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_speechClips.Count == 0 && search.Text.Length > 0) { search.Text = ""; return; }
+            var term = search.Text.Trim();
+            var results = _speechClips.Where(clip => term.Length == 0 || clip.DisplayText.Contains(term, StringComparison.CurrentCultureIgnoreCase))
+                .OrderByDescending(clip => clip.Timestamp).ToArray();
             clips.Children.Clear();
             if (hasPending) clips.Children.Add(pending);
-            foreach (var clip in _speechClips.OrderByDescending(clip => clip.Timestamp)) clips.Children.Add(BuildSpeechCard(clip, version));
+            foreach (var clip in results) clips.Children.Add(BuildSpeechCard(clip, version));
+            noMatches.Visibility = _speechClips.Count > 0 && results.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             Update();
             ArrangeLibraryCards(clips, columns);
         }
@@ -364,7 +374,12 @@ public sealed partial class MainWindow
             var audio = await Task.Run(() => gateway.GenerateSpeechAsync(model, text, settings, run.Token, onAudio), run.Token);
             run.Token.ThrowIfCancellationRequested();
             live?.Complete();
-            var clip = await Task.Run(() => SpeechClip.Create(GoogleSpeechTranscript.Parse(text)?.FirstTurn ?? text, model.Id, audio), run.Token);
+            var clip = await Task.Run(() =>
+            {
+                var transcript = GoogleSpeechTranscript.Parse(text);
+                var created = SpeechClip.Create(transcript?.FirstTurn ?? text, model.Id, audio);
+                return transcript?.SpokenText is { Length: > 0 } spoken && spoken != created.DisplayText ? created with { Text = spoken } : created;
+            }, run.Token);
             string? saveError = null;
             try { await Task.Run(() => library.SaveAsync(clip, audio.Bytes, run.Token), run.Token); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)

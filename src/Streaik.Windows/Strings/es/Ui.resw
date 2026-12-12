@@ -712,6 +712,8 @@
   <data name="MySpeech" xml:space="preserve">
     <value>Mi voz</value>
   </data>
+  <data name="SearchSpeech" xml:space="preserve"><value>Buscar voz</value></data>
+  <data name="NoMatchingSpeech" xml:space="preserve"><value>No hay clips de voz que coincidan.</value></data>
   <data name="StartVoiceSession" xml:space="preserve"><value>Iniciar sesión de voz</value></data>
   <data name="StopVoiceSession" xml:space="preserve"><value>Detener sesión de voz</value></data>
   <data name="CancelVoiceConnection" xml:space="preserve"><value>Cancelar la conexión de voz</value></data>

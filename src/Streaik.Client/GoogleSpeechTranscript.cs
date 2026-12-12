@@ -7,6 +7,8 @@ public sealed record GoogleSpeechSpeaker(string Speaker, string Voice);
 
 public sealed record GoogleSpeechTranscript(IReadOnlyList<string> Speakers, string? FirstTurn)
 {
+    public string? SpokenText { get; init; }
+
     public static IReadOnlyList<string> Voices { get; } = Array.AsReadOnly(new[] {
         "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe",
         "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar",
@@ -24,7 +26,7 @@ public sealed record GoogleSpeechTranscript(IReadOnlyList<string> Speakers, stri
                 !HasOnly(input[0], "type", "content") || Text(input[0], "type") != "user_input" ||
                 Property(input[0], "content") is not { ValueKind: JsonValueKind.Array } turns) return null;
             var names = new List<string>(2);
-            string? firstTurn = null;
+            var spokenTurns = new List<string>();
             foreach (var turn in turns.EnumerateArray())
             {
                 if (!HasOnly(turn, "type", "text", "annotations") || Text(turn, "type") != "text" || Text(turn, "text") is not { } spoken ||
@@ -34,9 +36,9 @@ public sealed record GoogleSpeechTranscript(IReadOnlyList<string> Speakers, stri
                     Text(annotation, "speaker") is not { } speaker || Property(annotation, "style").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.String)) return null;
                 if (!names.Contains(speaker, StringComparer.Ordinal)) names.Add(speaker);
                 if (names.Count > 2) return null;
-                firstTurn ??= spoken;
+                spokenTurns.Add(spoken);
             }
-            return new(names, firstTurn);
+            return new(names, spokenTurns.FirstOrDefault()) { SpokenText = string.Join('\n', spokenTurns) };
         }
         catch (JsonException) { return null; }
     }

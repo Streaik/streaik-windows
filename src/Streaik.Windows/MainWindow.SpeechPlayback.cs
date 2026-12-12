@@ -25,9 +25,9 @@ public sealed partial class MainWindow
         _speechPreview = null;
     }
 
-    private static MediaPlayerElement SpeechPlayer() => new()
+    private static MediaPlayerElement SpeechPlayer(bool visible = false) => new()
     {
-        Height = 104, HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed,
+        Height = 104, HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = visible ? Visibility.Visible : Visibility.Collapsed,
         AreTransportControlsEnabled = true,
         TransportControls = new MediaTransportControls
         {
@@ -40,21 +40,16 @@ public sealed partial class MainWindow
         var content = new StackPanel { Spacing = 4 };
         var delete = new MenuFlyoutItem { Icon = FluentIconOf(Icon.Delete) }.Localize(MenuFlyoutItem.TextProperty, "Deletef6fdb");
         delete.Localize(AutomationProperties.NameProperty, "Deletea92ec", clip.Title);
-        content.Children.Add(AudioCardHeader(clip.Model, delete));
-        content.Children.Add(AudioCardMetadata(clip.Timestamp, clip.GatewayCost));
-        content.Children.Add(CardPreview.Text(clip.TextPreview ?? clip.Title));
-        if (!clip.CanPlay) content.Children.Add(Caption("Save a copy to open this format"));
-        var element = SpeechPlayer();
+        content.Children.Add(AudioCardHeader(clip.Model, clip.Timestamp, clip.GatewayCost, delete));
+        content.Children.Add(CardPreview.Text(clip.DisplayText));
+        var element = SpeechPlayer(visible: true);
         AutomationProperties.SetName(element, L.Text("Playback", clip.Title));
-        content.Children.Add(element);
-        var play = IconButton(L.Ref("Play", clip.Title), Icon.Play);
-        play.Visibility = clip.CanPlay ? Visibility.Visible : Visibility.Collapsed;
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        if (clip.CanPlay) content.Children.Add(element);
+        else content.Children.Add(Caption("Save a copy to open this format"));
         var save = IconButton(L.Ref("SaveACopy"), Icon.ArrowDownload);
         save.Localize(AutomationProperties.NameProperty, "SaveACopyOf", clip.Title);
-        actions.Children.Add(play);
-        actions.Children.Add(save);
-        content.Children.Add(actions);
+        save.HorizontalAlignment = HorizontalAlignment.Left;
+        content.Children.Add(save);
 
         var card = SpeechCard(content);
         MediaPlayer? player = null;
@@ -62,37 +57,11 @@ public sealed partial class MainWindow
         IRandomAccessStream? stream = null;
         var activation = 0;
         delete.Click += async (_, _) => await DeleteClipAsync();
-        play.Click += async (_, _) =>
+        if (clip.CanPlay)
         {
-            if (!CurrentSpeechPage(version) || _speechLibrary is not { } library || !card.IsLoaded) return;
-            CloseSpeechPlayback();
-            var request = ++activation;
-            _closeSpeechPlayback = Release;
-            play.IsEnabled = false;
-            try
-            {
-                if (_unsavedSpeech is { } unsaved && unsaved.Id == clip.Id)
-                {
-                    stream = new MemoryStream(unsaved.Bytes, writable: false).AsRandomAccessStream();
-                    source = MediaSource.CreateFromStream(stream, clip.MediaType);
-                }
-                else
-                {
-                    var file = await StorageFile.GetFileFromPathAsync(library.AudioPath(clip));
-                    if (!CurrentSpeechPage(version) || request != activation) return;
-                    source = MediaSource.CreateFromStorageFile(file);
-                }
-                player = new() { AutoPlay = false };
-                player.MediaFailed += Failed;
-                player.Source = source;
-                element.SetMediaPlayer(player);
-                element.Visibility = Visibility.Visible;
-                play.Visibility = Visibility.Collapsed;
-                player.Play();
-            }
-            catch (Exception) { if (CurrentSpeechPage(version) && request == activation) PlaybackError(); }
-        };
-        card.Unloaded += (_, _) => { if (_closeSpeechPlayback == Release) Release(); };
+            card.Loaded += async (_, _) => await LoadPlayerAsync();
+            card.Unloaded += (_, _) => Release();
+        }
         save.Click += async (_, _) =>
         {
             if (!save.IsEnabled || !CurrentSpeechPage(version) || _speechLibrary is not { } library) return;
@@ -122,12 +91,39 @@ public sealed partial class MainWindow
         };
         return card;
 
+        async Task LoadPlayerAsync()
+        {
+            if (player is not null || !clip.CanPlay || !card.IsLoaded || !CurrentSpeechPage(version) || _speechLibrary is not { } library) return;
+            var request = ++activation;
+            try
+            {
+                if (_unsavedSpeech is { } unsaved && unsaved.Id == clip.Id)
+                {
+                    stream = new MemoryStream(unsaved.Bytes, writable: false).AsRandomAccessStream();
+                    source = MediaSource.CreateFromStream(stream, clip.MediaType);
+                }
+                else
+                {
+                    var file = await StorageFile.GetFileFromPathAsync(library.AudioPath(clip));
+                    if (!CurrentSpeechPage(version) || request != activation || !card.IsLoaded) return;
+                    source = MediaSource.CreateFromStorageFile(file);
+                }
+                player = new() { AutoPlay = false };
+                player.MediaFailed += Failed;
+                player.PlaybackSession.PlaybackStateChanged += PlaybackStateChanged;
+                player.Source = source;
+                element.SetMediaPlayer(player);
+                element.Visibility = Visibility.Visible;
+            }
+            catch (Exception) { if (CurrentSpeechPage(version) && request == activation) PlaybackError(); }
+        }
+
         async Task DeleteClipAsync()
         {
             if (!delete.IsEnabled || !CurrentSpeechPage(version) || _speechLibrary is not { } library) return;
             delete.IsEnabled = save.IsEnabled = false;
-            if (_closeSpeechPlayback == Release) Release();
-            play.IsEnabled = false;
+            element.IsEnabled = false;
+            Release();
             try
             {
                 if (_unsavedSpeech is { } unsaved && unsaved.Id == clip.Id) _unsavedSpeech = null;
@@ -139,9 +135,23 @@ public sealed partial class MainWindow
             }
             catch (OperationCanceledException) { }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            { if (CurrentSpeechPage(version)) Report(error is ContentStorageFailure ? error.Message : "Windows could not delete this speech clip."); }
-            finally { delete.IsEnabled = play.IsEnabled = save.IsEnabled = true; }
+            {
+                if (CurrentSpeechPage(version))
+                {
+                    Report(error is ContentStorageFailure ? error.Message : "Windows could not delete this speech clip.");
+                    await LoadPlayerAsync();
+                }
+            }
+            finally { delete.IsEnabled = element.IsEnabled = save.IsEnabled = true; }
         }
+
+        void PlaybackStateChanged(MediaPlaybackSession sender, object args) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!CurrentSpeechPage(version) || player is not { } current || !ReferenceEquals(sender, current.PlaybackSession)
+                || sender.PlaybackState != MediaPlaybackState.Playing || _closeSpeechPlayback == Pause) return;
+            CloseSpeechPlayback();
+            _closeSpeechPlayback = Pause;
+        });
 
         void Failed(MediaPlayer sender, MediaPlayerFailedEventArgs args) => DispatcherQueue.TryEnqueue(() =>
         { if (ReferenceEquals(sender, player) && CurrentSpeechPage(version)) PlaybackError(); });
@@ -149,6 +159,7 @@ public sealed partial class MainWindow
         void PlaybackError()
         {
             Release();
+            element.Visibility = Visibility.Collapsed;
             Report("Windows could not play this clip. Save a copy to use another player.");
         }
 
@@ -158,24 +169,27 @@ public sealed partial class MainWindow
             _refreshSpeechPage?.Invoke();
         }
 
+        void Pause()
+        {
+            if (_closeSpeechPlayback == Pause) _closeSpeechPlayback = null;
+            player?.Pause();
+        }
+
         void Release()
         {
             activation++;
-            if (_closeSpeechPlayback == Release) _closeSpeechPlayback = null;
+            Pause();
             if (player is { } active)
             {
                 player = null;
                 active.MediaFailed -= Failed;
-                active.Pause();
+                active.PlaybackSession.PlaybackStateChanged -= PlaybackStateChanged;
                 active.Source = null;
                 element.SetMediaPlayer(null);
                 active.Dispose();
             }
             source?.Dispose(); source = null;
             stream?.Dispose(); stream = null;
-            element.Visibility = Visibility.Collapsed;
-            play.Visibility = clip.CanPlay ? Visibility.Visible : Visibility.Collapsed;
-            play.IsEnabled = true;
         }
     }
 }

@@ -71,12 +71,14 @@ internal static class ContentStorageChecks
                 && (int)fixture.LastWrite["imageResponse"]!["providerMetadata"]!["provider"]!["custom"]! == 42, "Windows image web envelope and provider metadata");
 
             var speech = new CentralSpeechLibrary(client, cache, lifetime.Token);
-            fixture.Seed("first-account", "speech", """{"id":"web-speech","title":"Reading","model":"echo/speak","timestamp":"2026-12-11T12:00:00Z","audio":"data:audio/mpeg;base64,AQID","format":"mp3"}""");
+            fixture.Seed("first-account", "speech", """{"id":"web-speech","title":"Reading","text":"Reading the entire script.","model":"echo/speak","timestamp":"2026-12-11T12:00:00Z","audio":"data:audio/mpeg;base64,AQID","format":"mp3"}""");
             var clip = (await speech.ListAsync(token)).Single();
-            Assert(clip is { CanPlay: true, Title: "Reading" } && File.ReadAllBytes(speech.AudioPath(clip)).SequenceEqual(new byte[] { 1, 2, 3 }), "web speech and audio");
+            Assert(clip is { CanPlay: true, Title: "Reading", DisplayText: "Reading the entire script." }
+                && File.ReadAllBytes(speech.AudioPath(clip)).SequenceEqual(new byte[] { 1, 2, 3 }), "web speech, searchable text, and audio");
             await speech.RemoveAsync(clip, token);
-            await speech.SaveAsync(new(Guid.NewGuid(), "Windows speech", clip.Model, Stamp, "audio/mpeg", "mp3"), [1, 2, 3], token);
-            Assert((string?)fixture.LastWrite!["audio"] == "data:audio/mpeg;base64,AQID" && fixture.LastWrite["timestamp"]!.GetValue<string>().EndsWith('Z'), "Windows speech wire format");
+            await speech.SaveAsync(new(Guid.NewGuid(), "Windows speech", clip.Model, Stamp, "audio/mpeg", "mp3") { Text = "Full text" }, [1, 2, 3], token);
+            Assert((string?)fixture.LastWrite!["audio"] == "data:audio/mpeg;base64,AQID" && fixture.LastWrite["timestamp"]!.GetValue<string>().EndsWith('Z')
+                && (string?)fixture.LastWrite["text"] == "Full text", "Windows speech wire format");
 
             var transcriptions = new CentralTranscriptionLibrary(client, lifetime.Token);
             fixture.Seed("first-account", "transcriptions", """{"id":"web-transcription","model":"echo/listen","name":"Recording","timestamp":1796990400000,"transcript":{"text":"hello","segments":[{"text":"hello","startSecond":0,"endSecond":1,"speaker":"A"}],"providerMetadata":{"echo":{"id":"native-id"}}},"audio":"data:audio/wav;base64,AQID"}""");

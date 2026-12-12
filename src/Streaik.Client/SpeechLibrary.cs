@@ -9,7 +9,9 @@ public sealed record SpeechClip(Guid Id, string Title, string Model, DateTimeOff
     private const int PreviewLimit = 2048;
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? TextPreview { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Text { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public decimal? GatewayCost { get; init; }
+    [JsonIgnore] public string DisplayText => Text ?? TextPreview ?? Title;
 
     [JsonIgnore] public string Extension => MediaType switch
     {
@@ -36,7 +38,9 @@ public sealed record SpeechClip(Guid Id, string Title, string Model, DateTimeOff
         }
         var value = preview.ToString();
         var title = string.Concat(string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).EnumerateRunes().Take(72).Select(r => r.ToString()));
-        return new(Guid.NewGuid(), title, model, audio.Timestamp, audio.MediaType, audio.Format) { TextPreview = value, GatewayCost = audio.GatewayCost };
+        var fullText = text.Trim();
+        return new(Guid.NewGuid(), title, model, audio.Timestamp, audio.MediaType, audio.Format)
+        { TextPreview = value, Text = fullText == value ? null : fullText, GatewayCost = audio.GatewayCost };
     }
 }
 
@@ -50,7 +54,8 @@ public interface ISpeechLibrary
 
 public sealed class SpeechLibrary(string directory) : ISpeechLibrary
 {
-    private const int ManifestLimit = 16 * 1024;
+    // The source text may need six JSON bytes per input byte when escaped.
+    private const int ManifestLimit = 6 * SpeechRoutes.MaxTextBytes + 16 * 1024;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private string Folder(Guid id) => Path.Combine(directory, id.ToString("N"));
     public string AudioPath(SpeechClip clip) => Path.Combine(Folder(clip.Id), "audio" + clip.Extension);

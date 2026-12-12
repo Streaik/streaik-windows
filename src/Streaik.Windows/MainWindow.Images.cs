@@ -162,17 +162,10 @@ public sealed partial class MainWindow
         var warnings = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
         panel.Children.Add(warnings);
 
-        var libraryHeader = new Grid { ColumnSpacing = 12, Margin = new(0, 12, 0, 0) };
-        libraryHeader.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        libraryHeader.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var libraryTitle = SettingsHeading(L.Text("MyImages"));
-        libraryTitle.VerticalAlignment = VerticalAlignment.Center;
-        AutomationProperties.SetHeadingLevel(libraryTitle, AutomationHeadingLevel.Level2);
-        libraryHeader.Children.Add(libraryTitle);
         var folder = IconButton(L.Ref("OpenImagesFolder"), Icon.FolderOpen, async (_, _) => await OpenImageFolderAsync());
-        Grid.SetColumn(folder, 1);
-        libraryHeader.Children.Add(folder);
-        panel.Children.Add(libraryHeader);
+        folder.HorizontalAlignment = HorizontalAlignment.Right;
+        folder.Margin = new(0, 12, 0, 0);
+        panel.Children.Add(folder);
         var libraryNotice = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
         var libraryStatus = Caption("");
         AutomationProperties.SetLiveSetting(libraryStatus, AutomationLiveSetting.Polite);
@@ -187,7 +180,7 @@ public sealed partial class MainWindow
             ItemTemplate = (DataTemplate)Shell.Resources["ImageGalleryTileTemplate"],
             ItemsPanel = (ItemsPanelTemplate)Shell.Resources["ImageGalleryPanel"]
         };
-        AutomationProperties.SetLabeledBy(gallery, libraryTitle);
+        gallery.Localize(AutomationProperties.NameProperty, "MyImages");
         ScrollViewer.SetHorizontalScrollMode(gallery, ScrollMode.Disabled);
         ScrollViewer.SetHorizontalScrollBarVisibility(gallery, ScrollBarVisibility.Disabled);
         gallery.ContainerContentChanging += (_, args) =>

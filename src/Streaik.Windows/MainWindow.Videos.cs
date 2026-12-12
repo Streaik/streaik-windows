@@ -99,17 +99,10 @@ public sealed partial class MainWindow
         var status = Caption("");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         panel.Children.Add(status);
-        var libraryHeader = new Grid { ColumnSpacing = 12, Margin = new(0, 12, 0, 0) };
-        libraryHeader.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        libraryHeader.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var title = SettingsHeading(L.Text("MyVideos"));
-        title.VerticalAlignment = VerticalAlignment.Center;
-        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
-        libraryHeader.Children.Add(title);
         var folder = IconButton(L.Ref("OpenVideosFolder"), Icon.FolderOpen, async (_, _) => await OpenVideoFolderAsync());
-        Grid.SetColumn(folder, 1);
-        libraryHeader.Children.Add(folder);
-        panel.Children.Add(libraryHeader);
+        folder.HorizontalAlignment = HorizontalAlignment.Right;
+        folder.Margin = new(0, 12, 0, 0);
+        panel.Children.Add(folder);
         var libraryStatus = Caption("").Localize(TextBlock.TextProperty, "LoadingVideos");
         AutomationProperties.SetLiveSetting(libraryStatus, AutomationLiveSetting.Polite);
         panel.Children.Add(libraryStatus);
@@ -121,7 +114,7 @@ public sealed partial class MainWindow
         };
         gallery.ItemContainerStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
         gallery.ItemContainerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0, 0, 0, 12)));
-        AutomationProperties.SetLabeledBy(gallery, title);
+        gallery.Localize(AutomationProperties.NameProperty, "MyVideos");
         Place(page, CenterColumn(gallery, 940), 1);
 
         clearModel.Click += (_, _) => ClearSelection();
