@@ -905,6 +905,9 @@
   <data name="ProviderAvailability" xml:space="preserve">
     <value>Disponibilidad de proveedores</value>
   </data>
+  <data name="ProviderDetails" xml:space="preserve"><value>Detalles del proveedor</value></data>
+  <data name="ImageModelType" xml:space="preserve"><value>Imagen</value></data>
+  <data name="NoModelsAvailableForProvider" xml:space="preserve"><value>No hay modelos disponibles para este proveedor.</value></data>
   <data name="Providers" xml:space="preserve">
     <value>Proveedores</value>
   </data>

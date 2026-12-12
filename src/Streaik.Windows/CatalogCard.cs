@@ -13,7 +13,7 @@ namespace Streaik.Windows;
 internal sealed record CatalogCardData(string Title, string Id, string? Subtitle, string? Description,
     string? Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
     Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
-    Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<ProviderCardLink>? ProviderLinks = null);
+    Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<ProviderCardLink>? ProviderLinks = null, bool ReadOnly = false);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 internal sealed record ProviderCardLink(Uri Uri, Icon Icon, string Name);
@@ -38,12 +38,12 @@ public sealed class CatalogCard : Grid
             NoAction, IconOnlyDetails: true, Edit: NoAction, Delete: NoAction));
     }
 
-    internal static double MeasureModelItemHeight()
+    internal static double MeasureModelItemHeight(bool readOnly = false)
     {
         // A uniform row needs room for the full description even when its first card has no description or token badges.
         static void NoAction() { }
         return MeasureItemHeight(new("Ag\nAg", "model-id", "Provider", "Ag\nAg\nAg", "Transcription", "tag", null,
-            NoAction, NoAction, ModelLimits: new(int.MaxValue, int.MaxValue)));
+            NoAction, NoAction, ModelLimits: new(int.MaxValue, int.MaxValue), ReadOnly: readOnly));
     }
 
     internal static double MeasurePluginItemHeight()
@@ -125,6 +125,7 @@ public sealed class CatalogCard : Grid
         var body = new StackPanel { Spacing = 6 };
         if (isModel)
         {
+            if (item.ReadOnly) body.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 2));
             if (kind is not null)
             {
                 kind.HorizontalAlignment = HorizontalAlignment.Left;
@@ -160,6 +161,12 @@ public sealed class CatalogCard : Grid
         }
         else layout.RowDefinitions.RemoveAt(2);
 
+        if (item.ReadOnly)
+        {
+            layout.RowDefinitions.RemoveAt(layout.RowDefinitions.Count - 1);
+            return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = layout };
+        }
+
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = isProvider ? 2 : 8 };
         var details = isModel || item.IconOnlyDetails
             ? MainWindow.IconButton(L.Ref("Details", item.Title), Icon.Info, (_, _) => item.ShowDetails())
@@ -187,7 +194,7 @@ public sealed class CatalogCard : Grid
         }
     }
 
-    private static HyperlinkButton ProviderLinkButton(ProviderCardLink link)
+    internal static HyperlinkButton ProviderLinkButton(ProviderCardLink link)
     {
         var button = new HyperlinkButton
         {

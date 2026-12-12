@@ -602,6 +602,7 @@
   <data name="Image" xml:space="preserve">
     <value>[Image]</value>
   </data>
+  <data name="ImageModelType" xml:space="preserve"><value>Image</value><comment>Web: Image</comment></data>
   <data name="ImagePreview" xml:space="preserve">
     <value>Image preview</value>
     <comment>Web: Image preview</comment>
@@ -1080,6 +1081,8 @@
     <value>Provider availability</value>
     <comment>Web: Provider availability</comment>
   </data>
+  <data name="ProviderDetails" xml:space="preserve"><value>Provider details</value><comment>Web: Provider details</comment></data>
+  <data name="NoModelsAvailableForProvider" xml:space="preserve"><value>No models available for this provider.</value><comment>Web: No models available for this provider.</comment></data>
   <data name="Providers" xml:space="preserve">
     <value>Providers</value>
     <comment>Web: Providers</comment>

@@ -114,6 +114,7 @@ public sealed partial class MainWindow : Window
         _refreshSettingsConnectionActions?.Invoke();
         _models = _agents = _directModels = [];
         _refreshProviderAvailability?.Invoke();
+        _refreshProviderDetails?.Invoke();
         // Discovery doesn't depend on starting or successfully connecting to Gateway/Agents.
         var directTask = LoadDirectAsync();
         try
@@ -180,6 +181,7 @@ public sealed partial class MainWindow : Window
                 else if (_page == "plugins") _refreshPluginsPage?.Invoke();
                 else if (_page == "providers") _refreshProviderAvailability?.Invoke();
                 else ShowPage(_page);
+                _refreshProviderDetails?.Invoke();
                 QueueWelcome();
                 _refreshSettingsConnectionActions?.Invoke();
             }

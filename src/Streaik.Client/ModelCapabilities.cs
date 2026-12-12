@@ -15,6 +15,14 @@ public static class ModelCapabilities
     public static bool Matches(CatalogItem model, string capability) => capability == "all" || Type(model).Key == capability
         || capability == "realtime" && model.Tags.Contains("realtime", StringComparer.OrdinalIgnoreCase);
 
+    public static (string Key, string Label, CatalogItem[] Models)[] ProviderGroups(string providerId, IEnumerable<CatalogItem> catalog)
+    {
+        var models = catalog.Where(model => string.Equals(ReplyIdentity.ProviderId(ChatTarget.Gateway, model), providerId, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(model => (model.Id, Type(model).Key)).ToArray();
+        return Types.Select(type => (type.Key, type.Label, Models: models.Where(model => Matches(model, type.Key)).ToArray()))
+            .Where(group => group.Models.Length > 0).ToArray();
+    }
+
     public static IEnumerable<(string Key, string Label)> Tabs(IReadOnlyList<CatalogItem> models)
     {
         yield return ("all", "All");

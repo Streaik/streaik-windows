@@ -6,6 +6,6 @@
   <Import Project="../../src/Streaik.Windows/WinUI.Shared.props" />
   <ItemGroup>
     <Compile Remove="$(StreaikShell)App.xaml.cs;$(StreaikShell)Entra/Edition.cs" />
-    <Compile Include="DecisionsSmoke.cs;SpeechSmoke.cs" />
+    <Compile Include="DecisionsSmoke.cs;SpeechSmoke.cs;ProviderDetailsSmoke.cs" />
   </ItemGroup>
 </Project>

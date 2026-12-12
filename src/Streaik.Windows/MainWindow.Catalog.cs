@@ -20,6 +20,8 @@ public sealed partial class MainWindow
     ];
     private Action? _refreshProviderAvailability;
 
+    private static string CatalogModelLabelKey(string label) => label == "Image" ? "ImageModelType" : label;
+
     private FrameworkElement BuildCardCatalog(string id, TextBlock heading)
     {
         var providers = id == "providers";
@@ -47,13 +49,7 @@ public sealed partial class MainWindow
         Place(results, scroll, 1);
         var capabilities = providers ? [] : ModelCapabilities.Tabs(catalog).ToArray();
         var tabs = providers ? FilterTabs(L.Ref("ProviderAvailability"), ProviderTabs)
-            : FilterTabs(L.Ref("ModelCapabilities"), capabilities.Select(option => (option.Key, option.Key switch
-            {
-                "all" => "All", "language" => "Language", "realtime" => "Realtime", "image" => "Image",
-                "video" => "Video", "speech" => "Speech", "transcription" => "Transcription",
-                "embedding" => "Embedding", "decision" => "Decision", "reranking" => "Reranking",
-                "audio" => "Audio", "moderation" => "Moderation", _ => "Other"
-            })));
+            : FilterTabs(L.Ref("ModelCapabilities"), capabilities.Select(option => (option.Key, CatalogModelLabelKey(option.Label))));
         if (providers)
         {
             _refreshProviderAvailability = () =>
@@ -103,10 +99,10 @@ public sealed partial class MainWindow
                     var (key, label) = capabilities[i];
                     var count = matches.Count(model => ModelCapabilities.Matches(model, key));
                     var item = (NavigationViewItem)tabs.MenuItems[i];
-                    var title = $"{label} ({count:N0})";
+                    var title = $"{L.Text(CatalogModelLabelKey(label))} ({count:N0})";
                     if (!Equals(item.Content, title)) item.Content = title;
                 }
-                cards.ItemsSource = visible.Select(ModelCard).ToArray();
+                cards.ItemsSource = visible.Select(model => ModelCard(model)).ToArray();
                 summary.Text = visible.Length > 0 ? "" : _connecting ? L.Text("LoadingModels")
                     : catalog.Length == 0 ? L.Text("NoModelsDiscoveredCheckYourConnectionAccountOrProviderKeys")
                     : L.Text("NoModelsMatchTheseFilters");
@@ -155,16 +151,16 @@ public sealed partial class MainWindow
             if (provider.PublicLink(key) is { } uri)
                 links.Add(new(uri, icon, L.Text("ProviderLinkName", provider.Name, L.Text(label).ToLower(language))));
         return new(provider.Name, provider.Id, country, provider.Description, kind, regions, provider,
-            async () => await ShowCatalogDetailsAsync(provider.Name, provider.Id, provider.Description, kind, country, regions),
+            async () => await ShowProviderDetailsAsync(provider, country, kind, regions, links),
             IconOnlyDetails: true, ProviderLinks: links);
     }
 
-    private CatalogCardData ModelCard(CatalogItem model)
+    private CatalogCardData ModelCard(CatalogItem model, bool readOnly = false)
     {
         var providerId = ReplyIdentity.ProviderId(ChatTarget.Gateway, model);
         var brand = providerId is null ? null : ProviderDirectory.Find(providerId);
         var provider = brand?.Name ?? providerId;
-        var kind = ModelCapabilities.Type(model).Label;
+        var kind = L.Text(CatalogModelLabelKey(ModelCapabilities.Type(model).Label));
         var tags = string.Join(" · ", model.Tags.Where(tag => !string.IsNullOrWhiteSpace(tag)));
         var capabilities = string.Join(" · ", new[]
         {
@@ -172,12 +168,12 @@ public sealed partial class MainWindow
             model.MaxTokens is int limit ? $"{limit:N0} output" : null,
             tags
         }.Where(value => !string.IsNullOrWhiteSpace(value)));
-        var direct = _directModels.Any(item => item.Id == model.Id) && (ModelChatRoute.Target == ChatTarget.Direct
+        var direct = !readOnly && _directModels.Any(item => item.Id == model.Id) && (ModelChatRoute.Target == ChatTarget.Direct
             || !GatewayChatModels.Any(item => item.Id == model.Id));
         return new(model.Name, model.Id, provider, model.Description, kind, tags, brand,
             async () => await ShowCatalogDetailsAsync(model.Name, model.Id, model.Description, kind, provider, capabilities),
-            ChatOptionsForGateway(model) ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
-            ModelLimits: new(model.ContextWindow, model.MaxTokens));
+            !readOnly && ChatOptionsForGateway(model) ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
+            ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly);
     }
 
     private Task ShowCatalogDetailsAsync(string title, string id, string? description, string? kind, string? subtitle, string hint)

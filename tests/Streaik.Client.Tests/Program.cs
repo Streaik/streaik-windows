@@ -144,6 +144,16 @@ Check(ModelCapabilities.Matches(tagged, "all") && ModelCapabilities.Matches(tagg
     && ModelCapabilities.Matches(tagged, "realtime") && ModelCapabilities.Matches(explicitRealtime, "realtime")
     && !ModelCapabilities.Matches(image, "realtime") && ModelCapabilities.Matches(unknown, "other"),
     "Model capability filtering did not handle realtime tags or unknown types.");
+var openAiGroups = ModelCapabilities.ProviderGroups("OPENAI", [
+    tagged with { Id = "openai/chat", Tags = ["Realtime"] }, tagged with { Id = "openai/chat" },
+    image with { Id = "openai/chat" }, unknown with { Id = "openai/unknown" },
+    routedModel with { Type = "transcription" }
+]);
+Check(openAiGroups.Select(group => group.Key).SequenceEqual(new[] { "language", "image", "realtime", "other" })
+    && openAiGroups.All(group => group.Models.Length == 1)
+    && openAiGroups[2].Models[0].Id == "openai/chat"
+    && ModelCapabilities.ProviderGroups("anthropic", [routedModel]).Length == 0,
+    "Provider detail tabs must isolate ownership, deduplicate model/type entries, and only show populated capabilities.");
 
 const string cursor = "echo/demo + &value";
 using (var http = new HttpClient(new FakeHandler((request, _) =>
