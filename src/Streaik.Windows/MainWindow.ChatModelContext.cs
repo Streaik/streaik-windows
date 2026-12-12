@@ -561,9 +561,9 @@ public sealed partial class MainWindow
                 var read = AddToolRow(L.Text("ReadResources"), current.ResourceRead.Enabled,
                     enabled => Update(current with { ResourceRead = current.ResourceRead with { Enabled = enabled } }, true), count: false);
                 if (current.ResourceRead.Enabled)
-                    AddChoice(read, 0, Choice(L.Text("Execution"), [L.Text("Default"), L.Text("Client"), L.Text("Hosted")],
-                        current.ResourceRead.Execution switch { "client" => 1, "server" => 2, _ => 0 },
-                        index => Update(current with { ResourceRead = current.ResourceRead with { Execution = index switch { 1 => "client", 2 => "server", _ => null } } }, true)));
+                    AddChoice(read, 0, Choice(L.Text("Execution"), ExecutionModes(current.ResourceRead.Execution == "server"),
+                        current.ResourceRead.Execution == "server" ? 1 : 0,
+                        index => Update(current with { ResourceRead = current.ResourceRead with { Execution = index == 1 ? "server" : "client" } }, true)));
             }
             AddSearchToolRow(L.Text("ResourceSearch"), current.ResourceSearch, available.ResourceSearch,
                 value => Update(current with { ResourceSearch = value }, true), alternateAvailable: available.AlternateResourceSearch, approval: true);

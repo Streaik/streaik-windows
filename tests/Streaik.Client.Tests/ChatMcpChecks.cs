@@ -56,7 +56,7 @@ internal static class ChatMcpChecks
         Check(discovery.Tools.Length == 2 && discovery.Resources.Length == 2 && discovery.Templates.Length == 1 && calls == 0 && reads == 0,
             "discovery loads capabilities without invoking tools or reading resources");
         var selected = new ChatMcpServer(server, discovery, connection, _ => Task.FromResult<IReadOnlyDictionary<string, string>>(McpCatalog.ResolveHeaders(server)));
-        var settings = new ChatMcpSettings { Policy = new(ReadOnly: true) };
+        var settings = new ChatMcpSettings { Policy = new(ReadOnly: true), ResourceRead = new(true) };
         var previewToolId = ChatMcpTurn.ToolName(server, "preview");
         CheckSearchAvailability(selected, settings, previewToolId);
         var context = RequestContext.Capture("Fixture", "en", false, null, TimeZoneInfo.Utc);
@@ -84,7 +84,7 @@ internal static class ChatMcpChecks
         var input = JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://report", limit = 7 });
         var noCatalog = await connection.DiscoverAsync(token, includeResources: false);
         Check(noCatalog.ResourcesDeferred && lists == 2 && noCatalog.Tools.Length == 2, "resource discovery can be disabled independently of tools");
-        foreach (var policy in new ResourceReadSettings[] { new(false), new(true, "server") })
+        foreach (var policy in new ResourceReadSettings[] { new(), new(true, "server") })
         {
             var suppressed = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings with { ResourceRead = policy, ResourceSearch = new(true) },
                 [selected with { Discovery = noCatalog }]);
@@ -114,16 +114,19 @@ internal static class ChatMcpChecks
             using var notBrowserAccessible = new HttpClient(new Handler((_, _) => throw new InvalidOperationException("Hosted must not open a local MCP session")));
             var descriptor = selected with { Discovery = null, Connection = new McpChatConnection(notBrowserAccessible, server) };
             var hosted = new ChatMcpTurn(ChatTarget.Gateway, protocol, new() { Execution = McpExecution.Hosted,
-                ToolSearch = new(true, true, "anthropic/search"), ResourceSearch = new(true, true),
+                ToolSearch = new(true, true, "anthropic/search"), ResourceSearch = new(true, true), ResourceRead = new(true, "server"),
                 Servers = new() { [Endpoint] = new(["preview"], true, "always", ["direct"], DeferLoading: true) } }, [descriptor]);
             Check(hosted.Tools.Count == 0 && hosted.ResourceCatalog is null && hosted.HostedPreview.Length == 3 &&
                 hosted.SearchProviders.SequenceEqual(["anthropic"]) && !JsonSerializer.Serialize(hosted.HostedPreview).Contains("private-fixture"), "Hosted preview is safe and separate from Client definitions");
             var wire = (JsonObject)await hosted.AddHostedAsync(new JsonObject(), protocol, conversation.Id, token);
-            var declaration = wire["tools"]![0]!;
-            var options = protocol switch
+            var declarations = wire["tools"]!.AsArray();
+            Check(Options(declarations[0]!, "resource_read").AsObject().ContainsKey("execution") == false,
+                "Hosted Read resources opts in without requesting provider execution");
+            var options = Options(declarations[1]!, "mcp");
+            JsonNode Options(JsonNode declaration, string name) => protocol switch
             {
-                ChatProtocol.ApiChat => declaration["inputSchema"]!["mcp"]!, ChatProtocol.Messages => declaration["input_schema"]!["mcp"]!,
-                ChatProtocol.ChatCompletions => declaration["function"]!["parameters"]!["mcp"]!, _ => declaration
+                ChatProtocol.ApiChat => declaration["inputSchema"]![name]!, ChatProtocol.Messages => declaration["input_schema"]![name]!,
+                ChatProtocol.ChatCompletions => declaration["function"]!["parameters"]![name]!, _ => declaration
             };
             Check(options["server_url"]!.GetValue<string>() == Endpoint &&
                 options["headers"]!["X-Fixture"]!.GetValue<string>() == "private-fixture" && options["execution"] is null &&
@@ -320,7 +323,8 @@ internal static class ChatMcpChecks
         var policyBlocked = client with { Tools = new() { [ChatMcpTurn.ToolName(selected.Server, "change")] = new(Search: true) } };
         Check(Available(policyBlocked, userOnly) == (false, false), "a deferred tool blocked by policy cannot enable search");
 
-        var hosted = new ChatMcpSettings { Execution = McpExecution.Hosted, ToolSearch = new(true, true), ResourceSearch = new(true, true) };
+        var hosted = new ChatMcpSettings { Execution = McpExecution.Hosted, ToolSearch = new(true, true), ResourceSearch = new(true, true),
+            ResourceRead = new(true, "server") };
         Check(Available(hosted, selected) == (false, true), "hosted tool search requires explicit deferral");
         hosted = hosted with { Servers = new() { [Endpoint] = new(DeferLoading: true) } };
         var descriptor = selected with { Discovery = null };
@@ -342,7 +346,7 @@ internal static class ChatMcpChecks
             SkillDiscovery = new(true, true) { ToolOptions = options, RequireApproval = "always" }
         };
         var saved = JsonSerializer.Deserialize<ChatMcpSettings>(JsonSerializer.Serialize(builtIns))!;
-        foreach (var policy in new ResourceReadSettings[] { new(false, "server"), new(true, "client"), new() })
+        foreach (var policy in new ResourceReadSettings[] { new(), new(false, "server"), new(true), new(true, "server") })
         {
             var persisted = JsonSerializer.Deserialize<ChatMcpSettings>(JsonSerializer.Serialize(builtIns with { ResourceRead = policy }))!.Normalized();
             Check(persisted.ResourceRead == policy && persisted.ResourceSearch.Enabled, "Read resources round-trips without changing Resource search");
@@ -364,6 +368,7 @@ internal static class ChatMcpChecks
         var clientBuiltIns = saved with
         {
             Execution = McpExecution.Client,
+            ResourceRead = new(true),
             DateTime = saved.DateTime with { Hosted = false },
             ResourceSearch = saved.ResourceSearch with { Hosted = false },
             SkillDiscovery = saved.SkillDiscovery with { Hosted = false }

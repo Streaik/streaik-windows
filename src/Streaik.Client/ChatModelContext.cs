@@ -89,23 +89,17 @@ public sealed record McpServerCapabilities(McpElicitationCapabilities? Elicitati
 }
 public sealed record McpElicitationCapabilities(JsonObject? Form);
 public sealed record WaitToolSettings(bool Enabled = false, bool Hosted = false);
-public sealed record ResourceReadSettings(bool Enabled = true, string? Execution = null)
+public sealed record ResourceReadSettings(bool Enabled = false, string Execution = "client")
 {
     public const string Kind = "resource_read";
-    public bool Allows(string execution) => Enabled && (Execution is null || Execution == execution);
+    public bool Allows(string execution) => Enabled && Execution == execution;
     public static ResourceReadSettings ForAgent(AppAgentDefinition? agent) =>
         agent?.Extra?.GetValueOrDefault("tools") is { ValueKind: JsonValueKind.Array } tools &&
-        tools.EnumerateArray().FirstOrDefault(tool => String(tool, "type") == Kind) is { ValueKind: JsonValueKind.Object } policy
-            ? new(Get(policy, "enabled").ValueKind != JsonValueKind.False, NormalizeExecution(String(policy, "execution"))) : new();
+        tools.EnumerateArray().FirstOrDefault(tool => String(tool, "type") == Kind) is { ValueKind: JsonValueKind.Object } descriptor &&
+        !descriptor.TryGetProperty("enabled", out _)
+            ? new(true, NormalizeExecution(String(descriptor, "execution"))) : new();
 
-    internal static string? NormalizeExecution(string? value) => value is "client" or "server" ? value : null;
-    internal JsonObject ToWire()
-    {
-        var options = new JsonObject();
-        if (!Enabled) options["enabled"] = false;
-        if (NormalizeExecution(Execution) is { } execution) options["execution"] = execution;
-        return options;
-    }
+    internal static string NormalizeExecution(string? value) => value == "server" ? "server" : "client";
 }
 
 public sealed record McpToolOptions(string? Method = null, bool Search = false,
@@ -273,9 +267,8 @@ public sealed class ChatMcpTurn
         var available = SearchAvailability(target, execution, value, servers, tools);
         var searchTools = available.ToolSearch && value.ToolSearch.Enabled;
         var searchResources = available.ResourceSearch && value.ResourceSearch.Enabled;
-        var resourcePolicy = value.ResourceRead.ToWire();
-        if (target == ChatTarget.Gateway && resourcePolicy.Count != 0 && (hostedPlugins || execution == McpExecution.Hosted && servers.Length != 0))
-            _hosted.Add((ResourceReadSettings.Kind, resourcePolicy, null));
+        if (target == ChatTarget.Gateway && value.ResourceRead.Allows("server") && (hostedPlugins || execution == McpExecution.Hosted && servers.Length != 0))
+            _hosted.Add((ResourceReadSettings.Kind, new(), null));
         if (execution is McpExecution.Hosted or McpExecution.Provider)
         {
             var hosted = execution == McpExecution.Hosted;

@@ -122,42 +122,7 @@ public sealed partial class MainWindow
                 (ResourceReadSettings.Kind, "ReadResources"), ("resource_search", "ResourceSearch"), ("skill_discovery", "SkillDiscovery") })
             {
                 var tool = ToolsOfType(type).FirstOrDefault();
-                if (type == ResourceReadSettings.Kind)
-                {
-                    if (!_edit && tool is null) continue;
-                    var readRow = Columns(panel, 4);
-                    var selector = new StackPanel { MinWidth = 0 };
-                    var enabled = tool?["enabled"] is not JsonValue state || !state.TryGetValue<bool>(out var on) || on;
-                    AddColumn(readRow, LabelToggle(L.Text(title), enabled, next => SaveRead(next, Text(tool?["execution"]))), 0);
-                    AddColumn(readRow, selector, 1);
-                    DrawSelector();
-                    continue;
-
-                    void SaveRead(bool next, string execution)
-                    {
-                        if (next && execution.Length == 0)
-                        {
-                            if (tool is not null) RemoveTool(tool);
-                            tool = null;
-                        }
-                        else
-                        {
-                            tool ??= AddTool(type);
-                            Set(tool, "enabled", next ? (bool?)null : false);
-                            Set(tool, "execution", NonEmpty(execution));
-                        }
-                        enabled = next;
-                        DrawSelector();
-                        RefreshConfiguration();
-                    }
-
-                    void DrawSelector()
-                    {
-                        selector.Children.Clear();
-                        if (enabled) Choice(selector, "Execution", Text(tool?["execution"]),
-                            [("", L.Text("Default")), ("client", L.Text("Client")), ("server", L.Text("Hosted"))], value => SaveRead(true, value));
-                    }
-                }
+                var picksLocation = type is "date_time" or ResourceReadSettings.Kind;
                 if (!_edit && tool is null) continue;
                 var row = Columns(panel, 4);
                 var execution = new StackPanel { MinWidth = 0 };
@@ -182,15 +147,15 @@ public sealed partial class MainWindow
                     execution.Visibility = model.Visibility = approval.Visibility = tool is null ? Visibility.Collapsed : Visibility.Visible;
                     if (tool is null) return;
                     var mode = Text(tool["execution"]);
-                    Choice(execution, "Execution", type == "date_time" && mode != "server" ? "client" : mode,
-                        type == "date_time" ? [("client", L.Text("Client")), ("server", L.Text("Hosted"))] : ExecutionChoices(), value =>
+                    Choice(execution, "Execution", picksLocation && mode != "server" ? "client" : mode,
+                        picksLocation ? [("client", L.Text("Client")), ("server", L.Text("Hosted"))] : ExecutionChoices(), value =>
                     {
                         if (tool is null) return;
                         Set(tool, "execution", NonEmpty(value));
                         if (approval.Children.FirstOrDefault() is ComboBox field) field.IsEnabled = value == "server";
                         RefreshConfiguration();
                     });
-                    if (type != "date_time")
+                    if (!picksLocation)
                     {
                         var savedModel = Text(tool["model"]);
                         var picker = Choice(model, "Model", savedModel, [("", L.Text("Default")), ..models],
@@ -199,7 +164,7 @@ public sealed partial class MainWindow
                         if (savedModel.Length > 0 && !models.Any(item => item.Id == savedModel) && picker?.SelectedItem is ComboBoxItem unavailable)
                             unavailable.IsEnabled = false;
                     }
-                    if (type != "tool_search")
+                    if (type is not ("tool_search" or ResourceReadSettings.Kind))
                     {
                         var saved = Text(tool["require_approval"]);
                         Choice(approval, "RequireApproval", saved is "always" or "never" ? saved : "",
