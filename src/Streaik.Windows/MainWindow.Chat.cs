@@ -460,7 +460,8 @@ public sealed partial class MainWindow
             displayedMessages = conversation.Messages.Count;
             PlaceComposer();
             FollowTranscript();
-            var mcp = _activeMcpTurn = CaptureChatMcp(run.Route, run.Clock, skills, pluginServers: pluginServers);
+            var mcp = _activeMcpTurn = CaptureChatMcp(run.Route, run.Clock, skills, pluginServers: pluginServers,
+                hostedPlugins: hostedPlugins is { Count: > 0 }, definition: run.Definition);
             // Gateway and direct turns obtain local tools from the same projection as Configuration.
             if (run.Route.Target is ChatTarget.Gateway or ChatTarget.Direct) tools = Array.Empty<LocalTool>();
             if (run.Route.Target == ChatTarget.Agents && run.Clock is { Enabled: true, Hosted: false })

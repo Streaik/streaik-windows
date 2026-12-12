@@ -1512,6 +1512,7 @@
   <data name="On" xml:space="preserve"><value>Activado</value></data>
   <data name="Programmatic" xml:space="preserve"><value>Código</value></data>
   <data name="ReadResource" xml:space="preserve"><value>Leer recurso</value></data>
+  <data name="ReadResources" xml:space="preserve"><value>Leer recursos</value></data>
   <data name="RemoveIcon" xml:space="preserve"><value>Quitar icono</value></data>
   <data name="SampleRateHz" xml:space="preserve"><value>Frecuencia de muestreo (Hz)</value></data>
   <data name="SaveAgentFailed" xml:space="preserve"><value>Windows no pudo guardar el agente. Tus cambios siguen en este diálogo.</value></data>

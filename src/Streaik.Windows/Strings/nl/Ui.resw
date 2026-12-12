@@ -1512,6 +1512,7 @@
   <data name="On" xml:space="preserve"><value>Aan</value></data>
   <data name="Programmatic" xml:space="preserve"><value>Code</value></data>
   <data name="ReadResource" xml:space="preserve"><value>Bron lezen</value></data>
+  <data name="ReadResources" xml:space="preserve"><value>Bronnen lezen</value></data>
   <data name="RemoveIcon" xml:space="preserve"><value>Pictogram verwijderen</value></data>
   <data name="SampleRateHz" xml:space="preserve"><value>Samplefrequentie (Hz)</value></data>
   <data name="SaveAgentFailed" xml:space="preserve"><value>Windows kon de agent niet opslaan. Je wijzigingen staan nog in dit venster.</value></data>

@@ -184,7 +184,8 @@ public sealed class DirectChatClient : IDisposable
             var native = tools.Count != 0 ? new NativeToolCalls(protocol, editor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
             var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : effectiveChoice;
             var payload = ChatWire.Request(protocol, nativeModel, conversation, context, instructions, roundChoice, tools, toolOutput,
-                replayTools: tools.Count != 0, replayModel: model.Id, deferredToolNames: modelContext?.DeferredNames(protocol, model.Id));
+                replayTools: tools.Count != 0 || modelContext?.ResourceReplayScope is not null, replayModel: model.Id,
+                deferredToolNames: modelContext?.DeferredNames(protocol, model.Id), resourceReplayScope: modelContext?.ResourceReplayScope);
             // Don't assume every OpenAI-compatible endpoint accepts stream_options.
             if (payload is ChatCompletionOptions completion && target.Profile.Id is "openai" or "openrouter")
                 completion.StreamOptions = new() { IncludeUsage = true };

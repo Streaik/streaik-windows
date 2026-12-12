@@ -13,7 +13,7 @@ internal static class ChatMcpChecks
     internal static async Task RunAsync(CancellationToken token)
     {
         var server = new McpServer(Guid.NewGuid(), "Fixture", new(Endpoint, []), null, [], [new("X-Fixture", "private-fixture")], false);
-        int calls = 0, reads = 0, legacyClosed = 0;
+        int calls = 0, reads = 0, legacyClosed = 0, lists = 0;
         using var http = new HttpClient(new Handler(async (request, ct) =>
         {
             Check(request.RequestUri?.AbsoluteUri == Endpoint, "calls stay on the installed endpoint");
@@ -21,6 +21,7 @@ internal static class ChatMcpChecks
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
             var json = body.RootElement;
             var method = json.GetProperty("method").GetString();
+            if (method is "resources/list" or "resources/templates/list") lists++;
             var parameters = PortableConversations.Value(json, "params");
             Check(request.Headers.GetValues("Mcp-Method").Single() == method, "stateless method header");
             var result = method switch
@@ -81,6 +82,18 @@ internal static class ChatMcpChecks
             "system context contains assistant-visible metadata only");
         var resourceRead = client.Tools.Single(tool => tool.Name == "read_resource");
         var input = JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://report", limit = 7 });
+        var noCatalog = await connection.DiscoverAsync(token, includeResources: false);
+        Check(noCatalog.ResourcesDeferred && lists == 2 && noCatalog.Tools.Length == 2, "resource discovery can be disabled independently of tools");
+        foreach (var policy in new ResourceReadSettings[] { new(false), new(true, "server") })
+        {
+            var suppressed = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings with { ResourceRead = policy, ResourceSearch = new(true) },
+                [selected with { Discovery = noCatalog }]);
+            Check(suppressed.Tools.Single().Name == previewToolId && suppressed.ResourceCatalog is null && suppressed.ResourceInstructions is null,
+                "the resource policy leaves ordinary tools but removes catalog, reads and search");
+            Check(suppressed.ResourceReplayScope?.Invoke("read_resource", input) == true &&
+                suppressed.ResourceReplayScope.Invoke("read_resource", JsonSerializer.SerializeToElement(new { serverId = "other" })) == false,
+                "completed reads may replay only for a connected resource server");
+        }
         var (output, error) = await LocalPlugins.ExecuteAsync(resourceRead, input, local, token);
         Check(output?.GetProperty("nextCursor").GetString() == "p2" && error is null && reads == 1, "read result preserves pagination");
         var hidden = JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://hidden" });
@@ -329,6 +342,14 @@ internal static class ChatMcpChecks
             SkillDiscovery = new(true, true) { ToolOptions = options, RequireApproval = "always" }
         };
         var saved = JsonSerializer.Deserialize<ChatMcpSettings>(JsonSerializer.Serialize(builtIns))!;
+        foreach (var policy in new ResourceReadSettings[] { new(false, "server"), new(true, "client"), new() })
+        {
+            var persisted = JsonSerializer.Deserialize<ChatMcpSettings>(JsonSerializer.Serialize(builtIns with { ResourceRead = policy }))!.Normalized();
+            Check(persisted.ResourceRead == policy && persisted.ResourceSearch.Enabled, "Read resources round-trips without changing Resource search");
+            var projected = new ChatMcpTurn(target, protocol, persisted, [templateOnly]);
+            Check(projected.HostedPreview.Any(tool => tool.GetProperty("type").ValueEquals("resource_search")) == policy.Allows("server"),
+                "the hosted search is dormant when resource reading is unavailable there");
+        }
         var payload = new ChatMcpTurn(target, protocol, saved, [templateOnly]).HostedPreview;
         Check(payload.Select(item => item.GetProperty("type").GetString()).SequenceEqual(["date_time", "skill_discovery", "mcp", "resource_search"]),
             "configuring hosted built-ins does not turn hosted tool search on");

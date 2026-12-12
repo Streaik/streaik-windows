@@ -9,7 +9,10 @@ using static Streaik.Client.McpCatalog;
 namespace Streaik.Client;
 
 public sealed record McpChatTool(string Name, string? Title, string? Description, JsonElement Schema, JsonElement Annotations, JsonElement? OutputSchema = null);
-public sealed record McpChatDiscovery(McpChatTool[] Tools, JsonElement[] Resources, JsonElement[] Templates, bool HasResources, bool Anonymous);
+public sealed record McpChatDiscovery(McpChatTool[] Tools, JsonElement[] Resources, JsonElement[] Templates, bool HasResources, bool Anonymous)
+{
+    public bool ResourcesDeferred { get; init; }
+}
 
 /// <summary>Streamable HTTP MCP. A session is scoped to discovery or one operation, never to a saved chat.</summary>
 public sealed class McpChatConnection(HttpClient http, McpServer server, Func<CancellationToken, Task<string>>? acquireBearer = null)
@@ -21,16 +24,16 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
     private static readonly object Client = new { name = "Streaik Windows", version = "1.0.0" };
     public static bool ResourceUri(string? value) => value is { Length: <= 8192 } && UriPattern.IsMatch(value);
 
-    public Task<McpChatDiscovery> DiscoverAsync(CancellationToken token) => RunAsync(25, async (session, ct) =>
+    public Task<McpChatDiscovery> DiscoverAsync(CancellationToken token, bool includeResources = true) => RunAsync(25, async (session, ct) =>
     {
         var tools = await List("tools/list", "tools", "name", entry => String(entry, "name", 256) is { } name && NamePattern.IsMatch(name)
             && Get(entry, "inputSchema").ValueKind == JsonValueKind.Object, session.Tools, optional: session.Resources);
-        var resources = await List("resources/list", "resources", "uri", entry => ResourceUri(String(entry, "uri", 8192)), session.Resources, optional: true);
-        var templates = await List("resources/templates/list", "resourceTemplates", "uriTemplate", entry => ResourceUri(String(entry, "uriTemplate", 8192)), session.Resources, optional: true);
+        var resources = await List("resources/list", "resources", "uri", entry => ResourceUri(String(entry, "uri", 8192)), includeResources && session.Resources, optional: true);
+        var templates = await List("resources/templates/list", "resourceTemplates", "uriTemplate", entry => ResourceUri(String(entry, "uriTemplate", 8192)), includeResources && session.Resources, optional: true);
         return new McpChatDiscovery(tools.Select(tool => new McpChatTool(String(tool, "name", 256)!, String(tool, "title", 160),
             String(tool, "description", 4096), Get(tool, "inputSchema"), Get(tool, "annotations"),
             Get(tool, "outputSchema") is { ValueKind: JsonValueKind.Object } output ? output : null)).ToArray(), resources, templates,
-            session.Resources, session.Anonymous);
+            session.Resources, session.Anonymous) { ResourcesDeferred = session.Resources && !includeResources };
 
         async Task<JsonElement[]> List(string method, string field, string key, Func<JsonElement, bool> accept, bool enabled, bool optional = false)
         {

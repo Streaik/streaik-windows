@@ -112,7 +112,7 @@ internal static class ChatWire
     public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions,
         ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null, ToolOutputPreferences? toolOutput = null, bool replayTools = true,
         string? apiMcpScope = null, UIMessage? approvalFrontier = null, string? skillCatalogText = null, string? replayModel = null,
-        IReadOnlyList<string>? deferredToolNames = null)
+        IReadOnlyList<string>? deferredToolNames = null, Func<string, JsonElement, bool>? resourceReplayScope = null)
     {
         localTools ??= [];
         var currentTurn = localTools.Any(tool => tool.ReplayCurrentTurnOnly)
@@ -156,7 +156,7 @@ internal static class ChatWire
                             parts.Add(part);
                         continue;
                     }
-                    if (ReplayPart(part, protocol, message, model, localTools, replayTools, CurrentTurn(message)))
+                    if (ReplayPart(part, protocol, message, model, localTools, replayTools, CurrentTurn(message), resourceReplayScope))
                     {
                         var wire = LocalToolWire.IsInvocation(part) ? EditorMarkdown.Strip(part) : part;
                         parts.Add(toolOutput is not null && LocalToolWire.IsInvocation(wire) ? LocalToolWire.FilterPart(wire, toolOutput) : wire);
@@ -174,10 +174,10 @@ internal static class ChatWire
                     InputSchema = tool.Schema.Deserialize<ToolSchema>(Json) }).ToList() };
         }
 
-        if (localTools.Count != 0)
+        if (localTools.Count != 0 || replayTools && resourceReplayScope is not null)
         {
             var payload = LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
-                (part, message) => ReplayPart(part, protocol, message, replayModel ?? model, localTools, replayTools, CurrentTurn(message)), toolOutput, deferredToolNames,
+                (part, message) => ReplayPart(part, protocol, message, replayModel ?? model, localTools, replayTools, CurrentTurn(message), resourceReplayScope), toolOutput, deferredToolNames,
                 replayModel ?? model);
             // A continuation can replay tool output without allowing another call.
             if (choice is null) return payload;
@@ -317,13 +317,14 @@ internal static class ChatWire
         return body;
     }
 
-    private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol, UIMessage message, string model, IReadOnlyList<LocalTool> tools, bool replayTools, bool currentTurn)
+    private static bool ReplayPart(UIMessagePart part, ChatProtocol protocol, UIMessage message, string model, IReadOnlyList<LocalTool> tools, bool replayTools, bool currentTurn,
+        Func<string, JsonElement, bool>? resourceReplayScope = null)
     {
         if (part.Type == "text") return true;
         if (part.Type == "file") return message.Role == Role.user;
         if (LocalToolWire.IsInvocation(part))
             return replayTools && ChatDecisions.ActivityLabel(PortableConversations.Element(part)) is null
-                && LocalToolWire.Invocation(part) is { } invocation && LocalToolWire.Replay(protocol, message, invocation, model, tools, currentTurn);
+                && LocalToolWire.Invocation(part) is { } invocation && LocalToolWire.Replay(protocol, message, invocation, model, tools, currentTurn, resourceReplayScope);
         return protocol == ChatProtocol.ApiChat && part.Type is "reasoning" or "source-url" or "source-document" or "step-start";
     }
 

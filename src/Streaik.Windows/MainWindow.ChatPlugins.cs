@@ -36,7 +36,7 @@ public sealed partial class MainWindow
                 var connection = new McpChatConnection(_mcpHttp, server);
                 try
                 {
-                    var discovery = await connection.DiscoverAsync(token);
+                    var discovery = await connection.DiscoverAsync(token, ResourceReadSettings.ForAgent(run.Definition).Allows("client"));
                     servers.Add(new(server, discovery, connection, _ => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()))
                     { FromPlugin = true });
                 }

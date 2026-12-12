@@ -118,9 +118,46 @@ public sealed partial class MainWindow
         {
             var models = _catalog.Where(model => model.Type == "decision").DistinctBy(model => model.Id)
                 .Select(model => (model.Id, ModelName(model))).ToArray();
-            foreach (var (type, title) in new[] { ("date_time", "DateTimeTool"), ("tool_search", "ToolSearch"), ("resource_search", "ResourceSearch"), ("skill_discovery", "SkillDiscovery") })
+            foreach (var (type, title) in new[] { ("date_time", "DateTimeTool"), ("tool_search", "ToolSearch"),
+                (ResourceReadSettings.Kind, "ReadResources"), ("resource_search", "ResourceSearch"), ("skill_discovery", "SkillDiscovery") })
             {
                 var tool = ToolsOfType(type).FirstOrDefault();
+                if (type == ResourceReadSettings.Kind)
+                {
+                    if (!_edit && tool is null) continue;
+                    var readRow = Columns(panel, 4);
+                    var selector = new StackPanel { MinWidth = 0 };
+                    var enabled = tool?["enabled"] is not JsonValue state || !state.TryGetValue<bool>(out var on) || on;
+                    AddColumn(readRow, LabelToggle(L.Text(title), enabled, next => SaveRead(next, Text(tool?["execution"]))), 0);
+                    AddColumn(readRow, selector, 1);
+                    DrawSelector();
+                    continue;
+
+                    void SaveRead(bool next, string execution)
+                    {
+                        if (next && execution.Length == 0)
+                        {
+                            if (tool is not null) RemoveTool(tool);
+                            tool = null;
+                        }
+                        else
+                        {
+                            tool ??= AddTool(type);
+                            Set(tool, "enabled", next ? (bool?)null : false);
+                            Set(tool, "execution", NonEmpty(execution));
+                        }
+                        enabled = next;
+                        DrawSelector();
+                        RefreshConfiguration();
+                    }
+
+                    void DrawSelector()
+                    {
+                        selector.Children.Clear();
+                        if (enabled) Choice(selector, "Execution", Text(tool?["execution"]),
+                            [("", L.Text("Default")), ("client", L.Text("Client")), ("server", L.Text("Hosted"))], value => SaveRead(true, value));
+                    }
+                }
                 if (!_edit && tool is null) continue;
                 var row = Columns(panel, 4);
                 var execution = new StackPanel { MinWidth = 0 };
@@ -174,7 +211,7 @@ public sealed partial class MainWindow
             }
             if (!_edit)
             {
-                foreach (var tool in ToolItems().Where(tool => Text(tool["type"]) is not ("date_time" or "tool_search" or "resource_search" or "skill_discovery" or "mcp" or "skills" or "function" or "read_resource")))
+                foreach (var tool in ToolItems().Where(tool => Text(tool["type"]) is not ("date_time" or "tool_search" or "resource_search" or ResourceReadSettings.Kind or "skill_discovery" or "mcp" or "skills" or "function" or "read_resource")))
                     Display(panel, "Tools", Text(tool["type"]));
                 if (panel.Children.Count == 0) Empty(panel, "NoAgentSettings");
             }

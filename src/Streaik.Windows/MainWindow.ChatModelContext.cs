@@ -52,6 +52,7 @@ public sealed partial class MainWindow
     private bool ChatMcpPending => _mcpDiscovering.Keys.Any(key => key.Chat == _conversation.Id);
     private McpExecution ChatMcpExecution(AgentChatRoute? route) => route is { } active && !_agentMode
         ? ChatMcpOptions.ForRoute(active.Target, active.Protocol) : McpExecution.Client;
+    private ResourceReadSettings ChatResourceRead => _agentMode ? ResourceReadSettings.ForAgent(SelectedAgentDefinition) : ChatMcpOptions.ResourceRead;
 
     private async Task ConnectChatMcpAsync(string chat, McpServer server, Func<bool> current, CancellationToken token)
     {
@@ -72,7 +73,7 @@ public sealed partial class MainWindow
         {
             var managed = ManagedMcp(server) && profile is not null;
             var connection = new McpChatConnection(_mcpHttp, server, managed ? BearerAsync : null);
-            var discovery = discover ? await connection.DiscoverAsync(request.Token) : null;
+            var discovery = discover ? await connection.DiscoverAsync(request.Token, ChatResourceRead.Allows("client")) : null;
             request.Token.ThrowIfCancellationRequested();
             if (!current() || _closed || _edition.Profile != profile || _connecting || _conversation.Id != chat || ActiveChatRoute != route ||
                 ChatMcpExecution(route) != execution) return;
@@ -141,7 +142,7 @@ public sealed partial class MainWindow
                 if (key.Chat == chat) request.Cancel();
         }
         else if (CanChangeConnection)
-            foreach (var entry in entries.Where(entry => entry.Discovery is null))
+            foreach (var entry in entries.Where(entry => entry.Discovery is null || entry.Discovery.ResourcesDeferred && ChatResourceRead.Allows("client")))
                 if (!_mcpDiscovering.ContainsKey((chat, entry.Server.Id))) _ = RestoreDiscoveryAsync(chat, entry);
         var connected = route is { } current ? ChatMcpTurn.ConnectedServers(current.Target, execution, entries)
             .ToDictionary(entry => entry.Server.Id) : [];
@@ -282,19 +283,21 @@ public sealed partial class MainWindow
     {
         Execution = _agentMode ? McpExecution.Client : settings.ForRoute(route.Target, route.Protocol),
         DateTime = clock ?? (_agentMode ? DateTimeToolSettings.ForAgent(SelectedAgentDefinition) : settings.DateTime),
-        SkillDiscovery = _agentMode ? McpSearchSettings.SkillDiscoveryForAgent(SelectedAgentDefinition) : settings.SkillDiscovery
+        SkillDiscovery = _agentMode ? McpSearchSettings.SkillDiscoveryForAgent(SelectedAgentDefinition) : settings.SkillDiscovery,
+        ResourceRead = _agentMode ? ResourceReadSettings.ForAgent(SelectedAgentDefinition) : settings.ResourceRead
     };
 
     private ChatMcpTurn? CaptureChatMcp(AgentChatRoute? route, DateTimeToolSettings? clock = null, ChatSkillTurn? skills = null, bool preview = false,
-        bool ignoreToolChoice = false, IReadOnlyList<ChatMcpServer>? pluginServers = null)
+        bool ignoreToolChoice = false, IReadOnlyList<ChatMcpServer>? pluginServers = null, bool hostedPlugins = false, AppAgentDefinition? definition = null)
     {
         if (route is not { } active || active.Target is not (ChatTarget.Gateway or ChatTarget.Direct) || _edition.Profile is null ||
             !ignoreToolChoice && _preferences.ToolChoice == ChatToolChoice.None) return null;
         var options = ProjectChatMcpOptions(active, ChatMcpOptions, clock);
+        if (_agentMode && definition is not null) options = options with { ResourceRead = ResourceReadSettings.ForAgent(definition) };
         var turn = new ChatMcpTurn(active.Target, active.Protocol, options, SelectedChatMcp(_conversation.Id).Concat(pluginServers ?? []),
             (resources, model, goal, catalog, ct) => SearchMcpAsync(active, resources, model, goal, catalog, ct), EnabledChatLocalTools(),
-            preview ? PreviewClientDiscovery(options) : skills);
-        return turn.HasTools ? turn : null;
+            preview ? PreviewClientDiscovery(options) : skills, hostedPlugins);
+        return turn.HasTools || turn.ResourceReplayScope is not null || hostedPlugins ? turn : null;
     }
 
     private async Task<IReadOnlyList<string>?> RankSkillDiscoveryAsync(AgentChatRoute route, string? model, string goal,
@@ -553,6 +556,15 @@ public sealed partial class MainWindow
             }
             AddSearchToolRow(L.Text("ToolSearch"), current.ToolSearch, available.ToolSearch,
                 value => Update(current with { ToolSearch = value }, true), alternateAvailable: available.AlternateToolSearch);
+            if (!_agentMode)
+            {
+                var read = AddToolRow(L.Text("ReadResources"), current.ResourceRead.Enabled,
+                    enabled => Update(current with { ResourceRead = current.ResourceRead with { Enabled = enabled } }, true), count: false);
+                if (current.ResourceRead.Enabled)
+                    AddChoice(read, 0, Choice(L.Text("Execution"), [L.Text("Default"), L.Text("Client"), L.Text("Hosted")],
+                        current.ResourceRead.Execution switch { "client" => 1, "server" => 2, _ => 0 },
+                        index => Update(current with { ResourceRead = current.ResourceRead with { Execution = index switch { 1 => "client", 2 => "server", _ => null } } }, true)));
+            }
             AddSearchToolRow(L.Text("ResourceSearch"), current.ResourceSearch, available.ResourceSearch,
                 value => Update(current with { ResourceSearch = value }, true), alternateAvailable: available.AlternateResourceSearch, approval: true);
             if (!_agentMode)
@@ -590,9 +602,9 @@ public sealed partial class MainWindow
             if (approval) AddApproval(row, 2, settings.RequireApproval, hosted, value => save(settings with { RequireApproval = value }));
         }
 
-        Grid AddToolRow(string label, bool enabled, Action<bool> change, bool canToggle = true)
+        Grid AddToolRow(string label, bool enabled, Action<bool> change, bool canToggle = true, bool count = true)
         {
-            if (enabled) enabledHostedCount++;
+            if (enabled && count) enabledHostedCount++;
             var header = new Grid { ColumnSpacing = 12 };
             header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });

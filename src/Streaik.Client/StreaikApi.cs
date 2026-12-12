@@ -460,7 +460,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
     {
         var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput,
             replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText,
-            deferredToolNames: modelContext?.DeferredNames(protocol, model.Id));
+            deferredToolNames: modelContext?.DeferredNames(protocol, model.Id), resourceReplayScope: modelContext?.ResourceReplayScope);
         var openAIManaged = hosted is null && providers.Any(OpenAIManagedChat.Configured);
         if (payload is ChatRequest chat && conversation.Target == ChatTarget.Gateway
             && (openAIManaged || !model.Id.StartsWith("openai/agent/", StringComparison.Ordinal)))
