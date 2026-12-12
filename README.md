@@ -18,7 +18,7 @@ Connect directly to AI providers or run a complete AI gateway and Agent runtime 
 - **Steering and message queues** during agent execution
 - **MCP** tools, resources and prompts
 - **Tool execution** with approvals and execution activity
-- **Windows local plugins** for search, clipboard, windows and capture, OCR, system information, app launching and PowerShell
+- **Local tools** for search, clipboard, windows and capture, OCR, system information, app launching, PowerShell and more
 - **Skills** with local and centrally managed instructions
 - **Files** with document decoding and conversation attachments
 - **Conversation history** with local persistence
