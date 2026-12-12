@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Streaik.Client;
 using Windows.ApplicationModel.DataTransfer;
 using Icon = FluentIcons.Common.Icon;
@@ -13,9 +14,11 @@ namespace Streaik.Windows;
 internal sealed record CatalogCardData(string Title, string Id, string? Subtitle, string? Description,
     string? Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
     Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
-    Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<ProviderCardLink>? ProviderLinks = null, bool ReadOnly = false);
+    Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<ProviderCardLink>? ProviderLinks = null, bool ReadOnly = false,
+    ModelTokenPrices? ModelPrices = null);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
+internal sealed record ModelTokenPrices(decimal? InputPerMillion, decimal? OutputPerMillion);
 internal sealed record ProviderCardLink(Uri Uri, Icon Icon, string Name);
 
 // The repeater creates only cards near the viewport and rebinds their data context on reuse.
@@ -40,10 +43,11 @@ public sealed class CatalogCard : Grid
 
     internal static double MeasureModelItemHeight(bool readOnly = false)
     {
-        // A uniform row needs room for the full description even when its first card has no description or token badges.
+        // Reserve the full description, token limits and, in provider details, the price and copy footer.
         static void NoAction() { }
         return MeasureItemHeight(new("Ag\nAg", "model-id", "Provider", "Ag\nAg\nAg", "Transcription", "tag", null,
-            NoAction, NoAction, ModelLimits: new(int.MaxValue, int.MaxValue), ReadOnly: readOnly));
+            NoAction, NoAction, ModelLimits: new(int.MaxValue, int.MaxValue), ReadOnly: readOnly,
+            ModelPrices: readOnly ? new(100m, 100m) : null));
     }
 
     internal static double MeasurePluginItemHeight()
@@ -119,13 +123,12 @@ public sealed class CatalogCard : Grid
         layout.Children.Add(header);
 
         var kind = item.Kind is { Length: > 0 } label
-            ? new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = Text(label, "CaptionTextBlockStyle", 1) }
+            ? TextBadge(label)
             : null;
         if (kind?.Child is TextBlock badge) badge.MaxWidth = isProvider ? 176 : 120;
         var body = new StackPanel { Spacing = 6 };
         if (isModel)
         {
-            if (item.ReadOnly) body.Children.Add(Text(item.Id, "CaptionTextBlockStyle", 2));
             if (kind is not null)
             {
                 kind.HorizontalAlignment = HorizontalAlignment.Left;
@@ -163,7 +166,13 @@ public sealed class CatalogCard : Grid
 
         if (item.ReadOnly)
         {
-            layout.RowDefinitions.RemoveAt(layout.RowDefinitions.Count - 1);
+            if (isModel)
+            {
+                var footer = ModelFooter(item);
+                Grid.SetRow(footer, layout.RowDefinitions.Count - 1);
+                layout.Children.Add(footer);
+            }
+            else layout.RowDefinitions.RemoveAt(layout.RowDefinitions.Count - 1);
             return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = layout };
         }
 
@@ -194,6 +203,45 @@ public sealed class CatalogCard : Grid
         }
     }
 
+    internal static Border TextBadge(string label) => new()
+    {
+        Style = ResourceStyle("CatalogBadgeStyle"), Child = Text(label, "CaptionTextBlockStyle", 1)
+    };
+
+    // Inline containers let badges keep their natural widths and wrap within the modal.
+    internal static RichTextBlock BadgeRow(IEnumerable<Border> badges)
+    {
+        var row = new RichTextBlock { IsTextSelectionEnabled = false, TextWrapping = TextWrapping.Wrap };
+        var paragraph = new Paragraph();
+        foreach (var badge in badges)
+        {
+            if (paragraph.Inlines.Count > 0) paragraph.Inlines.Add(new Run { Text = " " });
+            paragraph.Inlines.Add(new InlineUIContainer { Child = badge });
+        }
+        row.Blocks.Add(paragraph);
+        return row;
+    }
+
+    private static Grid ModelFooter(CatalogCardData item)
+    {
+        var footer = new Grid { ColumnSpacing = 8 };
+        footer.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var badges = new List<Border>(2);
+        if (item.ModelPrices?.InputPerMillion is decimal input) badges.Add(PriceBadge(Icon.ArrowImport, "ModelInputPrice", input));
+        if (item.ModelPrices?.OutputPerMillion is decimal output) badges.Add(PriceBadge(Icon.ArrowExport, "ModelOutputPrice", output));
+        if (badges.Count > 0)
+        {
+            var pricing = BadgeRow(badges);
+            pricing.VerticalAlignment = VerticalAlignment.Center;
+            footer.Children.Add(pricing);
+        }
+        var copy = CopyModelIdButton(item.Id);
+        Grid.SetColumn(copy, 1);
+        footer.Children.Add(copy);
+        return footer;
+    }
+
     internal static HyperlinkButton ProviderLinkButton(ProviderCardLink link)
     {
         var button = new HyperlinkButton
@@ -207,6 +255,15 @@ public sealed class CatalogCard : Grid
     }
 
     private static Border TokenBadge(Icon icon, string label, int count)
+        => IconBadge(icon, $"{count:N0}", $"{label}: {count:N0} tokens");
+
+    private static Border PriceBadge(Icon icon, string label, decimal price)
+    {
+        var amount = price.ToString("0.00##########################", CultureInfo.GetCultureInfo(L.Language));
+        return IconBadge(icon, $"${amount}", L.Text(label, amount));
+    }
+
+    private static Border IconBadge(Icon icon, string value, string description)
     {
         var content = new Grid { ColumnSpacing = 4 };
         content.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -214,9 +271,8 @@ public sealed class CatalogCard : Grid
         var graphic = new FluentIcons.WinUI.FluentIcon { Icon = icon, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(graphic, AccessibilityView.Raw);
         content.Children.Add(graphic);
-        var caption = Text($"{count:N0}", "CaptionTextBlockStyle", 1);
+        var caption = Text(value, "CaptionTextBlockStyle", 1);
         caption.VerticalAlignment = VerticalAlignment.Center;
-        var description = $"{label}: {caption.Text} tokens";
         AutomationProperties.SetName(caption, description);
         Grid.SetColumn(caption, 1);
         content.Children.Add(caption);
@@ -228,7 +284,7 @@ public sealed class CatalogCard : Grid
     private static Button CopyModelIdButton(string id)
     {
         var button = MainWindow.IconButton(L.Ref("CopyModelID", id), Icon.Copy);
-        var tip = new TextBlock { Text = $"Copy model ID\n{id}", TextWrapping = TextWrapping.Wrap };
+        var tip = new TextBlock { Text = L.Text("CopyModelID", id), TextWrapping = TextWrapping.Wrap };
         ToolTipService.SetToolTip(button, tip);
         button.Click += (_, _) =>
         {
@@ -237,12 +293,12 @@ public sealed class CatalogCard : Grid
                 var data = new DataPackage();
                 data.SetText(id);
                 Clipboard.SetContent(data);
-                tip.Text = $"Copy model ID\n{id}";
+                tip.Text = L.Text("CopyModelID", id);
                 button.Localize(AutomationProperties.ItemStatusProperty, "Copied");
             }
             catch (Exception error) when (error is COMException or UnauthorizedAccessException)
             {
-                tip.Text = $"Windows could not copy the model ID.\n{id}";
+                tip.Text = $"{L.Text("CopyFailed")}\n{id}";
                 button.Localize(AutomationProperties.ItemStatusProperty, "CopyFailed");
             }
         };

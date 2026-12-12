@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -10,7 +12,7 @@ public sealed partial class MainWindow
 {
     private Action? _refreshProviderDetails;
 
-    private async Task ShowProviderDetailsAsync(ProviderProfile provider, string? country, string? kind, string regions,
+    private async Task ShowProviderDetailsAsync(ProviderProfile provider, string? country, string? kind, IReadOnlyList<string> regions,
         IReadOnlyList<ProviderCardLink> links)
     {
         const string generalKey = "general";
@@ -19,11 +21,12 @@ public sealed partial class MainWindow
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
 
         var general = new StackPanel { Spacing = 10 };
-        foreach (var value in new[] { provider.Id, provider.Description,
-            country is null ? null : $"{L.Text("CountryOfOrigin")}: {country}", kind, regions })
+        var badges = new[] { country, kind }.Concat(regions).Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
+        if (badges.Length > 0)
+            general.Children.Add(CatalogCard.BadgeRow(badges.Select(value => CatalogCard.TextBadge(value!))));
+        if (!string.IsNullOrWhiteSpace(provider.Description))
         {
-            if (string.IsNullOrWhiteSpace(value)) continue;
-            var text = BodyText(value);
+            var text = BodyText(provider.Description);
             text.IsTextSelectionEnabled = true;
             general.Children.Add(text);
         }
@@ -38,8 +41,18 @@ public sealed partial class MainWindow
         var tabs = SectionNavigation(L.Text("ProviderDetails"));
         var generalTab = AddSection(tabs, L.Text("General"), generalKey);
         var generalScroll = SettingsScroll(general);
+        var search = new TextBox { MinWidth = 0 }.Localize(TextBox.PlaceholderTextProperty, "Search6d7a3")
+            .Localize(AutomationProperties.NameProperty, "SearchModels");
+        var empty = Caption("").Localize(TextBlock.TextProperty, "NoModelsMatchTheseFilters");
+        AutomationProperties.SetLiveSetting(empty, AutomationLiveSetting.Polite);
         var modelScroll = CatalogScroll(L.Text("Models"), CatalogCard.MeasureModelItemHeight(readOnly: true), out var cards, columns: 2);
-        modelScroll.Padding = new(12, 10, 8, 6);
+        var modelPanel = new Grid { Padding = new(12, 10, 8, 6), RowSpacing = 8 };
+        modelPanel.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        modelPanel.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        modelPanel.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        Place(modelPanel, search, 0);
+        Place(modelPanel, empty, 1);
+        Place(modelPanel, modelScroll, 2);
         var content = new ContentControl
         {
             IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch
@@ -53,6 +66,7 @@ public sealed partial class MainWindow
         (string Key, string Label, CatalogItem[] Models)[] groups = [];
         var updatingTabs = false;
         tabs.SelectionChanged += (_, _) => { if (!updatingTabs) ShowSelection(); };
+        search.TextChanged += (_, _) => ShowSelection();
         Refresh();
         try
         {
@@ -80,7 +94,6 @@ public sealed partial class MainWindow
             ShowSelection();
         }
 
-        // The per-type panel owns the model list; provider settings can be added here later.
         void ShowSelection()
         {
             var selected = SelectedFilter(tabs);
@@ -90,9 +103,36 @@ public sealed partial class MainWindow
                 content.Content = generalScroll;
                 return;
             }
-            cards.ItemsSource = models.Select(model => ModelCard(model, readOnly: true)).ToArray();
-            content.Content = modelScroll;
+            var query = search.Text.Trim();
+            var matches = models.Where(model => model.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || model.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .Select(model => ProviderModelCard(provider, model)).ToArray();
+            cards.ItemsSource = matches;
+            empty.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            content.Content = modelPanel;
             modelScroll.ChangeView(null, 0, null, disableAnimation: true);
+        }
+    }
+
+    private CatalogCardData ProviderModelCard(ProviderProfile provider, CatalogItem model)
+    {
+        var prefix = provider.Id + "/";
+        var title = model.Name.Length > prefix.Length && model.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? model.Name[prefix.Length..] : model.Name;
+        var pricing = model.Pricing ?? provider.TokenPricing?.GetValueOrDefault(model.Id);
+        return ModelCard(model, readOnly: true) with
+        {
+            Title = title,
+            ModelPrices = new(PerMillionTokens("input"), PerMillionTokens("output"))
+        };
+
+        decimal? PerMillionTokens(string key)
+        {
+            if (pricing is not { ValueKind: JsonValueKind.Object } rates || !rates.TryGetProperty(key, out var value)) return null;
+            if (value.ValueKind is not (JsonValueKind.Number or JsonValueKind.String)) return null;
+            var parsed = value.ValueKind == JsonValueKind.Number ? value.TryGetDecimal(out var rate)
+                : decimal.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out rate);
+            return parsed && rate is >= 0 and <= (decimal.MaxValue / 1_000_000m) ? rate * 1_000_000m : null;
         }
     }
 }

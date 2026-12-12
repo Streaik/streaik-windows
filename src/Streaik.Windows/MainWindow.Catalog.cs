@@ -144,13 +144,13 @@ public sealed partial class MainWindow
             "search_data" => "ProviderSearchData", "app_tools" => "ProviderAppsTools", _ => null
         };
         var kind = categoryKey is null ? null : L.Text(categoryKey);
-        var regions = string.Join(" · ", (provider.Regions ?? []).Select(ProviderRegionName));
+        var regions = (provider.Regions ?? []).Select(ProviderRegionName).ToArray();
         var language = CultureInfo.GetCultureInfo(L.Language);
         var links = new List<ProviderCardLink>();
         foreach (var (key, label, icon) in ProviderLinkKinds)
             if (provider.PublicLink(key) is { } uri)
                 links.Add(new(uri, icon, L.Text("ProviderLinkName", provider.Name, L.Text(label).ToLower(language))));
-        return new(provider.Name, provider.Id, country, provider.Description, kind, regions, provider,
+        return new(provider.Name, provider.Id, country, provider.Description, kind, string.Join(" · ", regions), provider,
             async () => await ShowProviderDetailsAsync(provider, country, kind, regions, links),
             IconOnlyDetails: true, ProviderLinks: links);
     }

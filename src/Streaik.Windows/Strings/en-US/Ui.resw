@@ -1082,6 +1082,8 @@
     <comment>Web: Provider availability</comment>
   </data>
   <data name="ProviderDetails" xml:space="preserve"><value>Provider details</value><comment>Web: Provider details</comment></data>
+  <data name="ModelInputPrice" xml:space="preserve"><value>Input price: {0} USD per million tokens</value></data>
+  <data name="ModelOutputPrice" xml:space="preserve"><value>Output price: {0} USD per million tokens</value></data>
   <data name="NoModelsAvailableForProvider" xml:space="preserve"><value>No models available for this provider.</value><comment>Web: No models available for this provider.</comment></data>
   <data name="Providers" xml:space="preserve">
     <value>Providers</value>
