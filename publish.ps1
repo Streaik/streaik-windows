@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Byok','LiteByok','Entra')][string]$Edition,
+    [Parameter(Mandatory)][ValidateSet('Byok', 'LiteByok', 'Entra')][string]$Edition,
     [Parameter(Mandatory)][string]$Output,
     [string]$GatewayZip, [string]$GatewaySha256,
     [string]$AgentsZip, [string]$AgentsSha256,
@@ -34,7 +34,7 @@ if ($Edition -eq 'Entra') {
     if (!$EntraConfig) { throw 'Supply an Entra deployment configuration.' }
     $config = Get-Content -Raw -LiteralPath $EntraConfig | ConvertFrom-Json
     $entraSettings = [ordered]@{}
-    foreach ($name in 'tenantId','clientId','gatewayBase','gatewayScope') {
+    foreach ($name in 'tenantId', 'clientId', 'gatewayBase', 'gatewayScope') {
         if ([string]::IsNullOrWhiteSpace($config.$name)) { throw "Missing Entra configuration: $name." }
         $entraSettings[$name] = $config.$name
     }
@@ -65,15 +65,17 @@ try {
     try {
         dotnet publish src/Streaik.Windows/Streaik.Windows.csproj -c Release @build -o $package
         if ($LASTEXITCODE -ne 0) { throw 'WinUI publish failed.' }
-    } finally { Pop-Location }
+    }
+    finally { Pop-Location }
 
     if ($Edition -eq 'Byok') {
         $gateway = Join-Path $package 'runtimes/Gateway'
         Copy-Runtime $GatewayZip $GatewaySha256 $gateway 'streaik.Gateway.Windows.exe'
         Copy-Runtime $AgentsZip $AgentsSha256 (Join-Path $package 'runtimes/Agents') 'Streaik.Agents.Windows.exe'
         Set-Content -LiteralPath (Join-Path $gateway 'desktop-empty-headers.json') -Value '{}' -Encoding Ascii
-    } elseif ($Edition -eq 'Entra') {
-        $entraSettings | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $package 'entra.json') -Encoding Ascii
+    }
+    elseif ($Edition -eq 'Entra') {
+        Copy-Item -LiteralPath $EntraConfig -Destination (Join-Path $package 'entra.json')
     }
     if ($Edition -ne 'Byok' -and ((Test-Path (Join-Path $package 'runtimes/Gateway')) -or (Test-Path (Join-Path $package 'runtimes/Agents')))) {
         throw "$Edition output unexpectedly contains a bundled runtime."
@@ -85,6 +87,7 @@ try {
     Move-Item -LiteralPath $package -Destination $Output
     Move-Item -LiteralPath $archiveOut -Destination $Zip
     Write-Output "Published $Edition to $Output and $Zip."
-} finally {
+}
+finally {
     Remove-Item -LiteralPath $stage -Recurse -Force
 }
