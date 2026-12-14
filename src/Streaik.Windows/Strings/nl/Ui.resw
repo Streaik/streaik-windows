@@ -1463,7 +1463,7 @@
   <data name="AppAgent" xml:space="preserve"><value>App-agent</value></data>
   <data name="AppAgentLocalOverride" xml:space="preserve"><value>App-agent · Lokale aanpassing</value></data>
   <data name="AppAgents" xml:space="preserve"><value>App-agents</value></data>
-  <data name="ArgumentHint" xml:space="preserve"><value>Tip voor argumenten</value></data>
+  <data name="ArgumentHint" xml:space="preserve"><value>Invoerhint</value></data>
   <data name="AttachedSkills" xml:space="preserve"><value>Gekoppelde skills</value></data>
   <data name="AttachingAgentSkill" xml:space="preserve"><value>Skill koppelen…</value></data>
   <data name="Attachment" xml:space="preserve"><value>Bijlage</value></data>

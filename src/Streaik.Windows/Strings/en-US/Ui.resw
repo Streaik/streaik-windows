@@ -1729,7 +1729,7 @@
   <data name="AppAgent" xml:space="preserve"><value>App agent</value></data>
   <data name="AppAgentLocalOverride" xml:space="preserve"><value>App agent · Local override</value></data>
   <data name="AppAgents" xml:space="preserve"><value>App agents</value></data>
-  <data name="ArgumentHint" xml:space="preserve"><value>Argument hint</value></data>
+  <data name="ArgumentHint" xml:space="preserve"><value>Input hint</value></data>
   <data name="AttachedSkills" xml:space="preserve"><value>Attached skills</value></data>
   <data name="AttachingAgentSkill" xml:space="preserve"><value>Attaching skill…</value></data>
   <data name="Attachment" xml:space="preserve"><value>Attachment</value></data>

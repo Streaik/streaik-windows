@@ -1463,7 +1463,7 @@
   <data name="AppAgent" xml:space="preserve"><value>Agente de la aplicación</value></data>
   <data name="AppAgentLocalOverride" xml:space="preserve"><value>Agente de la aplicación · Cambios locales</value></data>
   <data name="AppAgents" xml:space="preserve"><value>Agentes de la aplicación</value></data>
-  <data name="ArgumentHint" xml:space="preserve"><value>Sugerencia de argumentos</value></data>
+  <data name="ArgumentHint" xml:space="preserve"><value>Sugerencia de entrada</value></data>
   <data name="AttachedSkills" xml:space="preserve"><value>Habilidades adjuntas</value></data>
   <data name="AttachingAgentSkill" xml:space="preserve"><value>Adjuntando habilidad…</value></data>
   <data name="Attachment" xml:space="preserve"><value>Adjunto</value></data>
