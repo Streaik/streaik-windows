@@ -17,6 +17,15 @@ public sealed partial class MainWindow
     private static string PickerCaption(CatalogItem[] choices, string placeholder) => choices.Length == 0 ? placeholder
         : string.Join(", ", choices.Select(choice => choice.Name));
 
+    private string ModelPickerCaption(CatalogItem[] selected, string placeholder, ModelProviderType type,
+        IEnumerable<CatalogItem> models) => selected.Length switch
+    {
+        0 => placeholder,
+        1 => ModelPickerPresentation.Label(selected[0]),
+        _ => ModelPickerPresentation.SelectionSummary(selected,
+            ProviderFilters.VisibleChoices(type, models, selected.Select(model => model.Id)))
+    };
+
     private static void ChangeCandidates(List<string> candidates, IReadOnlyList<string> current, IEnumerable<string> removed,
         IEnumerable<string> added, bool multiple)
     {

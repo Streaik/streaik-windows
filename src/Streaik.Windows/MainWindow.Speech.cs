@@ -274,7 +274,7 @@ public sealed partial class MainWindow
             var choices = SpeechChoices();
             var busy = _speechRun is not null;
             var available = !_connecting && _edition.Gateway is not null;
-            modelCaption.Text = choices.Length == 0 ? L.Text("SelectSpeechModel") : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
+            modelCaption.Text = ModelPickerCaption(choices, L.Text("SelectSpeechModel"), ModelProviderType.Speech, SpeechModels);
             AutomationProperties.SetHelpText(picker, modelCaption.Text);
             ToolTipService.SetToolTip(picker, $"{modelCaption.Text}\n{SpeechRouteLabel(SharedSpeechRoute(_speechSettings.Route, choices))}");
             picker.IsEnabled = CanChangeConnection && CanEditSpeech && available && SpeechModels.Any();

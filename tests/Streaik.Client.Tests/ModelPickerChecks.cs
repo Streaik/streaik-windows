@@ -36,6 +36,34 @@ internal static class ModelPickerChecks
             "Reopening a chat must restore the ordered set of candidates, not just the model that replied.");
 
         ProviderFilters(first, second, third);
+        ProviderAwareSummary();
+    }
+
+    private static void ProviderAwareSummary()
+    {
+        var mini = new CatalogItem("openai/gpt-mini", "openai/gpt-mini", null, [], "language");
+        var nano = new CatalogItem("openai/gpt-nano", "GPT Nano", null, [], "language");
+        var mirror = new CatalogItem("browseruse/gpt-mini", "BrowserUse Mini", null, [], "language");
+        var catalog = new[] { mini, nano, mirror };
+        var filters = new ModelProviderFilters();
+        string Summary(params CatalogItem[] selected) => ModelPickerPresentation.SelectionSummary(selected,
+            filters.VisibleChoices(ModelProviderType.Language, catalog, selected.Select(model => model.Id)));
+
+        Check(Summary(mini, nano) == "openai/gpt-mini, GPT Nano", "Only a model with a visible matching ID needs its provider prefix.");
+        filters.SetEnabled(ModelProviderType.Realtime, "browseruse", false);
+        Check(Summary(mini, nano) == "openai/gpt-mini, GPT Nano", "Toggles for another type must not affect the caption.");
+        filters.SetEnabled(ModelProviderType.Language, "browseruse", false);
+        Check(Summary(mini, nano) == "gpt-mini, GPT Nano", "Hidden models must not force a prefix.");
+        Check(Summary(mini, nano, mirror) == "openai/gpt-mini, GPT Nano, browseruse/gpt-mini",
+            "An already-selected model stays visible and must still disambiguate matching IDs.");
+        Check(Summary(mini, nano) == "gpt-mini, GPT Nano", "Removing the disabled provider's matching selection should remove the prefix.");
+        filters.SetEnabled(ModelProviderType.Language, "browseruse", true);
+        Check(Summary(mini, nano) == "openai/gpt-mini, GPT Nano", "Re-enabling a matching provider must restore the prefix.");
+
+        var nested = new CatalogItem("fireworks/openai/gpt-mini", "fireworks/openai/gpt-mini", null, [], "language");
+        Check(ModelPickerPresentation.SelectionSummary([nested, nano], [nested, nano, mini]) == "fireworks/openai/gpt-mini, GPT Nano"
+            && ModelPickerPresentation.SelectionSummary([nested, nano], [nested, nested, nano]) == "openai/gpt-mini, GPT Nano",
+            "A nested ID may shorten only if it won't match another visible full ID; repeated entries for the same ID are not collisions.");
     }
 
     private static void ProviderFilters(CatalogItem first, CatalogItem second, CatalogItem third)

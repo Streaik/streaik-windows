@@ -69,7 +69,14 @@ public sealed partial class MainWindow
                 {
                     if (!string.Equals(profile, _edition.Profile, StringComparison.Ordinal)) return;
                     filters.SetEnabled(type, id, item.IsChecked);
-                    if (type == ModelProviderType.Transcription) _refreshTranscriptionPage?.Invoke();
+                    switch (type)
+                    {
+                        case ModelProviderType.Language: RefreshChatControls(); break;
+                        case ModelProviderType.Image: _refreshImagePage?.Invoke(); break;
+                        case ModelProviderType.Video: _refreshVideoPage?.Invoke(); break;
+                        case ModelProviderType.Speech: _refreshSpeechPage?.Invoke(); break;
+                        case ModelProviderType.Transcription: _refreshTranscriptionPage?.Invoke(); break;
+                    }
                     updateTitle?.Invoke();
                     try { _state.SaveModelProviderFilters(profile, filters); }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* Retain the in-session value. */ }

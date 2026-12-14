@@ -153,7 +153,7 @@ public sealed partial class MainWindow
         void Update()
         {
             var choices = VideoModelChoices();
-            modelCaption.Text = choices.Length == 0 ? L.Text("SelectVideoModel") : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
+            modelCaption.Text = ModelPickerCaption(choices, L.Text("SelectVideoModel"), ModelProviderType.Video, VideoModels);
             AutomationProperties.SetHelpText(model, modelCaption.Text);
             ToolTipService.SetToolTip(model, modelCaption.Text);
             model.IsEnabled = CanEditVideoDraft && VideoModels.Any();

@@ -215,7 +215,7 @@ public sealed partial class MainWindow
         var route = ActiveChatRoute;
         var selected = SelectedChatItem(route);
         var selectedModels = _agentMode ? [] : ModelChoices();
-        var caption = selectedModels.Length == 0 ? L.Text("SelectModel") : string.Join(", ", selectedModels.Select(ModelPickerPresentation.Label));
+        var caption = ModelPickerCaption(selectedModels, L.Text("SelectModel"), ModelProviderType.Language, ChatModels);
         _modelCaption.Text = caption;
         _model.IsEnabled = CanChangeConnection && CanChatOn(ModelChatRoute.Target) && ChatModels.Any();
         _clearModel.Visibility = !_agentMode && (selectedModels.Length != 0 || _modelCandidates is { Length: > 0 }) ? Visibility.Visible : Visibility.Collapsed;

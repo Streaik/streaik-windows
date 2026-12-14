@@ -241,7 +241,7 @@ public sealed partial class MainWindow
             var (candidates, issue) = ImageModelSelection.Eligible(choices, route, CurrentImageDraft(), _imagePreferences.Settings);
             var hasModels = ImageModels.Any();
             var available = _edition.Gateway is not null && !_connecting;
-            var caption = choices.Length == 0 ? L.Text("SelectImageModel") : string.Join(", ", choices.Select(ModelPickerPresentation.Label));
+            var caption = ModelPickerCaption(choices, L.Text("SelectImageModel"), ModelProviderType.Image, ImageModels);
             modelCaption.Text = caption;
             AutomationProperties.SetHelpText(model, caption);
             ToolTipService.SetToolTip(model, $"{caption}\n/{route.Path()} · Change in Account → Route");
