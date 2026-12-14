@@ -191,6 +191,8 @@ public sealed partial class MainWindow
             value => value with { Wait = value.Wait with { Enabled = false } });
         ShowToolBadge("ToolSearch", Icon.Search, available.ToolSearch && options.ToolSearch.Enabled,
             value => value with { ToolSearch = value.ToolSearch with { Enabled = false } });
+        ShowToolBadge("ReadResources", Icon.Wrench, active && !_agentMode && options.ResourceRead.Enabled && RealtimeChatChoice() is null,
+            value => value with { ResourceRead = value.ResourceRead with { Enabled = false } });
         ShowToolBadge("ResourceSearch", Icon.Search, available.ResourceSearch && options.ResourceSearch.Enabled,
             value => value with { ResourceSearch = value.ResourceSearch with { Enabled = false } });
         ShowToolBadge("SkillDiscovery", Icon.Search, active && options.SkillDiscovery.Enabled && (!options.SkillDiscovery.Hosted || route?.Target == ChatTarget.Gateway),
