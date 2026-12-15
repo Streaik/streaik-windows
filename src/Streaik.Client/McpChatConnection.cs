@@ -58,12 +58,39 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         }
     }, token);
 
-    public Task<JsonElement> CallAsync(string name, JsonElement input, CancellationToken token) => RunAsync(60, async (session, ct) =>
+    public Task<JsonElement> CallAsync(string name, JsonElement input, CancellationToken token,
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null) => RunAsync(elicit is null ? 60 : 300, async (session, ct) =>
     {
         if (!session.Tools || !NamePattern.IsMatch(name) || input.ValueKind != JsonValueKind.Object) throw new ClientFailure("Invalid MCP tool call.");
-        var result = await session.SendAsync("tools/call", new() { ["name"] = name, ["arguments"] = JsonNode.Parse(input.GetRawText()) }, name, ct);
-        return Project(result, "content", "structuredContent", "isError");
-    }, token);
+        var parameters = new JsonObject { ["name"] = name, ["arguments"] = JsonNode.Parse(input.GetRawText()) };
+        for (var round = 0; ; round++)
+        {
+            var result = await session.SendAsync("tools/call", (JsonObject)parameters.DeepClone(), name, ct);
+            if (String(result, "resultType", 32) != "input_required") return Project(result, "content", "structuredContent", "isError");
+            if (elicit is null || !session.Stateless || round == 8 || result.GetRawText().Length > 256 * 1024 ||
+                Get(result, "inputRequests") is not { ValueKind: JsonValueKind.Object } requests)
+                throw new ClientFailure("The MCP server returned an unsupported form request.");
+            var forms = new Dictionary<string, ProviderInputForm>(StringComparer.Ordinal);
+            foreach (var request in requests.EnumerateObject())
+                if (forms.Count == 16 || request.Name.Length is 0 or > 1024 || String(request.Value, "method", 32) != "elicitation/create" ||
+                    ProviderInputForm.ParseForm(Get(request.Value, "params")) is not { } form || !forms.TryAdd(request.Name, form))
+                    throw new ClientFailure("The MCP server returned an unsupported form request.");
+            var state = Get(result, "requestState");
+            if (forms.Count == 0 || state.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.String))
+                throw new ClientFailure("The MCP server returned an invalid form continuation.");
+
+            var answers = new JsonObject();
+            foreach (var (key, form) in forms)
+            {
+                var answer = await elicit(form, ct);
+                ct.ThrowIfCancellationRequested();
+                answers[key] = JsonNode.Parse(form.Result(answer).GetRawText());
+            }
+            if (state.ValueKind == JsonValueKind.String) parameters["requestState"] = state.GetString();
+            else parameters.Remove("requestState");
+            parameters["inputResponses"] = answers;
+        }
+    }, token, elicit);
 
     public Task<JsonElement> ReadAsync(string uri, string? cursor, int? limit, CancellationToken token) => RunAsync(45, async (session, ct) =>
     {
@@ -87,11 +114,12 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         .Select(field => (field, value: Get(value, field))).Where(pair => pair.value.ValueKind != JsonValueKind.Undefined)
         .ToDictionary(pair => pair.field, pair => pair.value));
 
-    private async Task<T> RunAsync<T>(int seconds, Func<Session, CancellationToken, Task<T>> operation, CancellationToken token)
+    private async Task<T> RunAsync<T>(int seconds, Func<Session, CancellationToken, Task<T>> operation, CancellationToken token,
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
-        var session = new Session(http, server, acquireBearer);
+        var session = new Session(http, server, acquireBearer, elicit);
         try
         {
             await session.OpenAsync(deadline.Token);
@@ -102,7 +130,8 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         finally { await session.CloseAsync(token); }
     }
 
-    private sealed class Session(HttpClient http, McpServer server, Func<CancellationToken, Task<string>>? acquire)
+    private sealed class Session(HttpClient http, McpServer server, Func<CancellationToken, Task<string>>? acquire,
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit)
     {
         private readonly Uri _endpoint = Endpoint(server.Remote.Endpoint) ?? throw new ClientFailure("Invalid MCP server URL.");
         private Dictionary<string, string> _headers = [];
@@ -111,6 +140,9 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         public bool Tools { get; private set; }
         public bool Resources { get; private set; }
         public bool Anonymous => _headers.Count == 0 && _bearer is null;
+        public bool Stateless => _version == Revision;
+        private JsonObject ClientCapabilities() => elicit is null ? new() :
+            new() { ["elicitation"] = new JsonObject { ["form"] = new JsonObject() } };
 
         public async Task OpenAsync(CancellationToken token)
         {
@@ -142,14 +174,14 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
             {
                 _version = null;
                 using var initial = await SendHttpAsync("initialize", JsonSerializer.SerializeToNode(new
-                { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = Client })!.AsObject(), null, ++_id, token);
+                { protocolVersion = "2025-11-25", capabilities = ClientCapabilities(), clientInfo = Client })!.AsObject(), null, ++_id, token);
                 if (initial.StatusCode == HttpStatusCode.Unauthorized && managed && _bearer is null && initial.Headers.WwwAuthenticate
                     .Any(challenge => challenge.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase)))
                 {
                     initial.Dispose();
                     _bearer = await acquire!(token);
                     using var retry = await SendHttpAsync("initialize", JsonSerializer.SerializeToNode(new
-                        { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = Client })!.AsObject(), null, ++_id, token);
+                        { protocolVersion = "2025-11-25", capabilities = ClientCapabilities(), clientInfo = Client })!.AsObject(), null, ++_id, token);
                     result = await LegacyResultAsync(retry);
                 }
                 else result = await LegacyResultAsync(initial);
@@ -185,7 +217,7 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         {
             var id = ++_id;
             using var response = await SendHttpAsync(method, parameters, name, id, token);
-            return Result(await ReceiveAsync(response, id, token));
+            return Result(await ReceiveAsync(response, id, token, allowLegacyForms: method == "tools/call"));
         }
 
         private async Task<HttpResponseMessage> SendHttpAsync(string method, JsonObject? parameters, string? name, int? id, CancellationToken token)
@@ -199,7 +231,7 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
                 parameters ??= new();
                 var meta = parameters["_meta"] as JsonObject ?? new();
                 meta["io.modelcontextprotocol/protocolVersion"] = Revision;
-                meta["io.modelcontextprotocol/clientCapabilities"] = new JsonObject();
+                meta["io.modelcontextprotocol/clientCapabilities"] = ClientCapabilities();
                 meta["io.modelcontextprotocol/clientInfo"] = JsonSerializer.SerializeToNode(Client);
                 if (meta.Parent is null) parameters["_meta"] = meta;
             }
@@ -230,7 +262,7 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
             catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException) { }
         }
 
-        private async Task<JsonElement> ReceiveAsync(HttpResponseMessage response, int id, CancellationToken token)
+        private async Task<JsonElement> ReceiveAsync(HttpResponseMessage response, int id, CancellationToken token, bool allowLegacyForms = false)
         {
             if (!response.IsSuccessStatusCode) throw new ClientFailure($"The MCP server rejected the request (HTTP {(int)response.StatusCode}).");
             if (_version == Revision && response.Headers.Contains("Mcp-Session-Id")) throw new ClientFailure("Unexpected MCP session identifier.");
@@ -243,7 +275,7 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
             {
                 using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(token));
                 var line = new StringBuilder(); var data = new StringBuilder();
-                var buffer = new char[4096]; int total = 0; bool cr = false;
+                var buffer = new char[4096]; int total = 0, forms = 0; bool cr = false;
                 while (await reader.ReadAsync(buffer, token) is var count && count > 0 && (total += count) <= Limit)
                     for (int i = 0; i < count; i++)
                     {
@@ -253,7 +285,21 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
                         if (line.Length == 0 && data.Length != 0)
                         {
                             using var document = JsonDocument.Parse(data.ToString());
-                            if (Matches(document.RootElement, id)) return document.RootElement.Clone();
+                            var message = document.RootElement;
+                            if (allowLegacyForms && elicit is not null && _version is "2025-11-25" or "2025-06-18" &&
+                                String(message, "method", 32) == "elicitation/create" && Get(message, "id") is { ValueKind: JsonValueKind.String or JsonValueKind.Number } requestId)
+                            {
+                                if (++forms > 16 || ProviderInputForm.ParseForm(Get(message, "params")) is not { } form)
+                                    throw new ClientFailure("The MCP server returned an unsupported form request.");
+                                var answer = await elicit(form, token);
+                                token.ThrowIfCancellationRequested();
+                                using var reply = Request(HttpMethod.Post);
+                                reply.Headers.Accept.ParseAdd("application/json, text/event-stream");
+                                reply.Content = JsonContent.Create(new { jsonrpc = "2.0", id = requestId, result = form.Result(answer) });
+                                using var acknowledgment = await http.SendAsync(reply, HttpCompletionOption.ResponseHeadersRead, token);
+                                if (!acknowledgment.IsSuccessStatusCode) throw new ClientFailure("The MCP server rejected the form answer.");
+                            }
+                            else if (Matches(message, id)) return message.Clone();
                             data.Clear();
                         }
                         else if (line.ToString() is var field && field.StartsWith("data:", StringComparison.Ordinal)) data.AppendLine(field[5..].TrimStart(' '));

@@ -1483,6 +1483,9 @@
   <data name="Skill" xml:space="preserve"><value>Skill</value></data>
   <data name="Plugin" xml:space="preserve"><value>Plug-in</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Elicitation</value></data>
+  <data name="DefaultElicitation" xml:space="preserve"><value>Standaard uitvragen</value></data>
+  <data name="AllModelContext" xml:space="preserve"><value>Alle modelcontext</value></data>
+  <data name="Mixed" xml:space="preserve"><value>Gemengd</value></data>
   <data name="EmbeddedIcon" xml:space="preserve"><value>Ingesloten pictogram</value></data>
   <data name="Enabled" xml:space="preserve"><value>Ingeschakeld</value></data>
   <data name="Form" xml:space="preserve"><value>Formulier</value></data>

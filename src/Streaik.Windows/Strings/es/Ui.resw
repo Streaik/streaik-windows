@@ -1483,6 +1483,9 @@
   <data name="Skill" xml:space="preserve"><value>Skill</value></data>
   <data name="Plugin" xml:space="preserve"><value>Complemento</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Solicitud de información</value></data>
+  <data name="DefaultElicitation" xml:space="preserve"><value>Solicitud de información predeterminada</value></data>
+  <data name="AllModelContext" xml:space="preserve"><value>Todo el contexto del modelo</value></data>
+  <data name="Mixed" xml:space="preserve"><value>Mixto</value></data>
   <data name="EmbeddedIcon" xml:space="preserve"><value>Icono incrustado</value></data>
   <data name="Enabled" xml:space="preserve"><value>Habilitado</value></data>
   <data name="Form" xml:space="preserve"><value>Formulario</value></data>

@@ -159,7 +159,7 @@ public sealed partial class MainWindow
     private static string ChatToolTitle(LocalTool tool) => tool.Name switch
     {
         ChatMcpTurn.ToolSearchName => L.Text("ToolSearch"), ChatMcpTurn.ResourceSearchName => L.Text("ResourceSearch"),
-        ChatMcpTurn.ReadName => L.Text("ReadResource"), ChatSkillTurn.Discover => L.Text("SkillDiscovery"),
+        ChatMcpTurn.ReadName or ChatMcpTurn.ClientReadName => L.Text("ReadResource"), ChatSkillTurn.Discover => L.Text("SkillDiscovery"),
         var name when name == LocalPlugins.CurrentDateTime.Name => L.Text("DateTimeTool"),
         _ => tool.DisplayName ?? tool.Name
     };

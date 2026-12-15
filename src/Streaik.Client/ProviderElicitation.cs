@@ -18,7 +18,12 @@ public sealed record ProviderInputForm(string Message, IReadOnlyList<ProviderInp
 
     internal static ProviderInputForm? Parse(ToolInvocationPart call)
     {
-        if (!IsCall(call) || call.Input is not JsonElement { ValueKind: JsonValueKind.Object } input
+        return IsCall(call) && call.Input is JsonElement input ? ParseForm(input) : null;
+    }
+
+    internal static ProviderInputForm? ParseForm(JsonElement input)
+    {
+        if (input.ValueKind != JsonValueKind.Object || input.TryGetProperty("url", out _)
             || Value(input, "mode").ValueKind != JsonValueKind.Undefined && String(input, "mode") != "form"
             || String(input, "message") is not { } message || string.IsNullOrWhiteSpace(message)) return null;
         var schema = Value(input, "requestedSchema");

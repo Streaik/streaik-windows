@@ -182,7 +182,7 @@ public sealed partial class MainWindow
                 RefreshToolCounts();
                 var active = ActiveChatRoute;
                 var mcpCount = active is { } current && _edition.Profile is not null
-                    ? ChatMcpTurn.ConnectedServers(current.Target, ChatMcpExecution(current), SelectedChatMcp(_conversation.Id)).Length : 0;
+                    ? ChatMcpTurn.ConnectedServers(current.Target, current.Protocol, ProjectChatMcpOptions(current, ChatMcpOptions), SelectedChatMcp(_conversation.Id)).Length : 0;
                 var skillCount = _preferences.ToolChoice != ChatToolChoice.None && ComposerSkillsFor(active) is { } selected
                     ? selected.Local.Length + selected.Providers.Count(selected.ProviderNames.ContainsKey) : 0;
                 SetLabel(contextTab, "ModelContext", mcpCount);

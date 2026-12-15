@@ -64,7 +64,6 @@ public sealed partial class MainWindow
                     // Endpoints and credential rows are not fetched or sent anywhere by the editor.
                     if (_edit) StringField(row, "ServerURL", tool, "server_url", trim: true);
                     else if (AgentEndpoint(Text(tool["server_url"])) is { } url) Display(row, "ServerURL", url.GetLeftPart(UriPartial.Path));
-                    StringField(row, "Description", tool, "server_description");
                     ToolOptions(row, tool);
                     if (Text(tool["execution"]) != "provider")
                         Toggle(row, "Form", SupportsForm(tool["capabilities"]), value => SetMcpForm(tool, value));

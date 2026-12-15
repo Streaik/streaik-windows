@@ -10,9 +10,63 @@ internal static class ChatMcpChecks
     private const string Endpoint = "https://mcp.example.test/tools";
     private static readonly CatalogItem Model = new("openai/gpt-5", "Fixture", null, ["openai"], "language");
 
+    private static async Task CheckClientFormsAsync(CancellationToken token)
+    {
+        foreach (var enabled in new[] { false, true })
+        {
+            var prompts = 0;
+            var calls = 0;
+            var server = new McpServer(Guid.NewGuid(), "Forms", new(Endpoint, []), null, [], []);
+            using var http = new HttpClient(new Handler(async (request, ct) =>
+            {
+                using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+                var json = body.RootElement;
+                var parameters = json.GetProperty("params");
+                var result = json.GetProperty("method").GetString() == "server/discover"
+                    ? """{"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"forms","version":"1"}}}"""
+                    : Call();
+                return Json($$"""{"jsonrpc":"2.0","id":{{json.GetProperty("id").GetInt32()}},"result":{{result}}}""");
+
+                string Call()
+                {
+                    var capabilities = parameters.GetProperty("_meta").GetProperty("io.modelcontextprotocol/clientCapabilities");
+                    Check(capabilities.TryGetProperty("elicitation", out var forms) == enabled &&
+                        (!enabled || forms.TryGetProperty("form", out _)), "only enabled Client calls advertise forms");
+                    Check(parameters.GetProperty("name").GetString() == "confirm" && parameters.GetProperty("arguments").GetProperty("id").GetInt32() == 7,
+                        "continuation keeps the same MCP operation");
+                    if (++calls == 1) return """
+                        {"resultType":"input_required","requestState":"opaque","inputRequests":{"approval":{"method":"elicitation/create",
+                          "params":{"mode":"form","message":"Continue?","requestedSchema":{"type":"object","properties":{}}}}}}
+                        """;
+                    Check(parameters.GetProperty("requestState").GetString() == "opaque" &&
+                        parameters.GetProperty("inputResponses").GetProperty("approval").GetProperty("action").GetString() == "decline",
+                        "form reply returns only to the same MCP server with its opaque state");
+                    return """{"resultType":"complete","content":[{"type":"text","text":"Declined."}]}""";
+                }
+            }));
+            var connection = new McpChatConnection(http, server);
+            try
+            {
+                var result = await connection.CallAsync("confirm", JsonSerializer.SerializeToElement(new { id = 7 }), token, enabled ? Prompt : null);
+                Check(enabled && result.GetProperty("content")[0].GetProperty("text").GetString() == "Declined." &&
+                    !result.TryGetProperty("requestState", out _), "returns the completed MCP result, not private continuation data");
+            }
+            catch (ClientFailure) when (!enabled) { }
+            Check(calls == (enabled ? 2 : 1) && prompts == (enabled ? 1 : 0), "forms are prompted and resumed exactly once only when enabled");
+
+            Task<ProviderInputAnswer> Prompt(ProviderInputForm form, CancellationToken _)
+            {
+                prompts++;
+                Check(form.Message == "Continue?", "MCP form is parsed by the existing form UI contract");
+                return Task.FromResult(new ProviderInputAnswer("decline"));
+            }
+        }
+    }
+
     internal static async Task RunAsync(CancellationToken token)
     {
         CheckLegacyPreferences();
+        await CheckClientFormsAsync(token);
         await CheckLegacyAgentImport(token);
         var server = new McpServer(Guid.NewGuid(), "Fixture", new(Endpoint, []), null, [], [new("X-Fixture", "private-fixture")], false);
         int calls = 0, reads = 0, legacyClosed = 0, lists = 0;
@@ -65,6 +119,31 @@ internal static class ChatMcpChecks
         Check(isolated.Tools.Any(tool => tool.Name == previewToolId)
             && isolated.Tools.All(tool => tool.Name != ChatMcpTurn.ToolName(server, "change"))
             && isolated.Tools.Any(tool => tool.Name == ChatMcpTurn.ToolName(other, "change")), "read-only affects only the selected server");
+        var third = server with { Id = Guid.NewGuid(), Remote = new("https://provider.example.test/tools", []) };
+        var mixedOptions = settings with { FormElicitation = true, Servers = new(settings.Servers)
+        {
+            [other.Remote.Endpoint] = new(Execution: McpExecution.Hosted),
+            [third.Remote.Endpoint] = new(Execution: McpExecution.Provider, Elicitation: false)
+        } };
+        ChatMcpServer[] attached = [selected, selected with { Server = other, Discovery = null }, selected with { Server = third }];
+        var mixed = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, mixedOptions, attached);
+        Check(mixed.Tools.Any(tool => tool.Name == previewToolId) && mixed.Tools.All(tool => tool.Name != ChatMcpTurn.ToolName(third, "preview")) &&
+            mixed.Tools.Any(tool => tool.Name == ChatMcpTurn.ClientReadName) &&
+            mixed.HostedPreview.Count(tool => tool.GetProperty("type").GetString() == "mcp") == 2, "one turn advertises local tools and both remote execution modes");
+        var clientResource = JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://report" });
+        var hostedReads = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, mixedOptions with { ResourceRead = new(true, "server") }, attached);
+        Check(mixed.ResourceReplayScope?.Invoke(ChatMcpTurn.ReadName, clientResource) == true &&
+            hostedReads.ResourceReplayScope?.Invoke(ChatMcpTurn.ReadName, clientResource) == false &&
+            hostedReads.ResourceReplayScope?.Invoke(ChatMcpTurn.ClientReadName, clientResource) == true,
+            "historical client names replay only when they cannot conflict with hosted resource reads");
+        var remote = mixed.HostedPreview.Select(tool => tool.GetProperty("options")).ToArray();
+        Check(remote.Any(tool => tool.TryGetProperty("capabilities", out _) && !tool.TryGetProperty("execution", out _)) &&
+            remote.Any(tool => tool.TryGetProperty("execution", out var mode) && mode.GetString() == "server" && !tool.TryGetProperty("capabilities", out _)),
+            "Hosted forms inherit the default, but Provider capability negotiation remains native");
+        var roundTrip = JsonSerializer.Deserialize<ChatMcpSettings>(JsonSerializer.Serialize(mixedOptions))!.Normalized();
+        Check(roundTrip.Servers[third.Remote.Endpoint].Elicitation == false && roundTrip.ForRoute(ChatTarget.Gateway, ChatProtocol.Messages, third) == McpExecution.Client &&
+            roundTrip.ForRoute(ChatTarget.Gateway, ChatProtocol.Responses, third) == McpExecution.Provider,
+            "preference round trip preserves explicit Off and route fallback does not overwrite Provider");
         CheckSearchAvailability(selected, settings, previewToolId);
         var context = RequestContext.Capture("Fixture", "en", false, null, TimeZoneInfo.Utc);
         var conversation = Chat(ChatTarget.Gateway);
@@ -424,7 +503,7 @@ internal static class ChatMcpChecks
             "deferred hosted built-ins can be searched without connecting an MCP server");
 
         var provider = hosted with { Execution = McpExecution.Provider };
-        Check(ChatMcpTurn.ConnectedServers(target, McpExecution.Provider, [descriptor]).Length == 1 && Available(provider, descriptor) == (false, false),
+        Check(ChatMcpTurn.ConnectedServers(target, protocol, provider, [descriptor]).Length == 1 && Available(provider, descriptor) == (false, false),
             "provider selection does not qualify for hosted search");
 
         var localTools = LocalPlugins.Enabled(["local-charts"]);

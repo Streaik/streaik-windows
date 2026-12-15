@@ -56,8 +56,8 @@ public sealed partial class MainWindow
 
     private IEnumerable<ChatMcpServer> SelectedChatMcp(string chat) => _mcpSelections.TryGetValue(chat, out var selected) ? selected.Values : [];
     private bool ChatMcpPending => _mcpDiscovering.Keys.Any(key => key.Chat == _conversation.Id);
-    private McpExecution ChatMcpExecution(AgentChatRoute? route) => route is { } active && !_agentMode
-        ? ChatMcpOptions.ForRoute(active.Target, active.Protocol) : McpExecution.Client;
+    private McpExecution ChatMcpExecution(AgentChatRoute? route, McpServer server, ChatMcpSettings? settings = null) => route is { } active && !_agentMode
+        ? (settings ?? ChatMcpOptions).ForRoute(active.Target, active.Protocol, server) : McpExecution.Client;
     private ResourceReadSettings ChatResourceRead => _agentMode ? ResourceReadSettings.ForAgent(SelectedAgentDefinition) : ChatMcpOptions.ResourceRead;
 
     private async Task ConnectChatMcpAsync(string chat, McpServer server, Func<bool> current, CancellationToken token)
@@ -67,8 +67,7 @@ public sealed partial class MainWindow
             throw new ClientFailure("A chat supports up to 16 MCP servers.");
         if (ActiveChatRoute is not { Target: ChatTarget.Gateway or ChatTarget.Direct } route)
             throw new ClientFailure("Model Context is unavailable on this route.");
-        var execution = ChatMcpExecution(route);
-        if (execution != McpExecution.Client && !ChatMcpTurn.SupportsRemoteExecution(server)) throw new ClientFailure("Use Client execution for this server.");
+        var execution = ChatMcpExecution(route, server);
         var profile = _edition.Profile;
         var key = (chat, server.Id);
         var discover = execution == McpExecution.Client;
@@ -79,12 +78,20 @@ public sealed partial class MainWindow
         {
             var managed = ManagedMcp(server) && profile is not null;
             var connection = new McpChatConnection(_mcpHttp, server, managed ? BearerAsync : null);
-            var discovery = discover ? await connection.DiscoverAsync(request.Token, ChatResourceRead.Allows("client")) : null;
+            McpChatDiscovery? discovery = null;
+            ClientFailure? failure = null;
+            if (discover)
+            {
+                try { discovery = await connection.DiscoverAsync(request.Token, ChatResourceRead.Allows("client")); }
+                catch (ClientFailure error) { failure = error; }
+            }
             request.Token.ThrowIfCancellationRequested();
             if (!current() || _closed || _edition.Profile != profile || _connecting || _conversation.Id != chat || ActiveChatRoute != route ||
-                ChatMcpExecution(route) != execution) return;
+                ChatMcpExecution(route, server) != execution) return;
             if (!_mcpSelections.TryGetValue(chat, out var selected)) _mcpSelections.Add(chat, selected = []);
-            selected[server.Id] = new(server, discovery, connection, HeadersAsync);
+            // Keep the attachment configurable even if client discovery is unavailable (for example, on a hosted-only remote).
+            selected[server.Id] = new(server, discovery, connection, HeadersAsync) { ClientDiscoveryFailed = failure is not null };
+            if (failure is not null) throw failure;
 
             async Task<string> BearerAsync(CancellationToken ct)
             {
@@ -139,18 +146,17 @@ public sealed partial class MainWindow
     private bool RefreshChatMcpBadges(AgentChatRoute? route)
     {
         var chat = _conversation.Id;
-        var execution = ChatMcpExecution(route);
         var entries = route?.Target is ChatTarget.Direct or ChatTarget.Gateway && _edition.Profile is not null
             ? SelectedChatMcp(chat).ToArray() : [];
-        if (execution != McpExecution.Client)
-        {
-            foreach (var (key, request) in _mcpDiscovering.ToArray())
-                if (key.Chat == chat) request.Cancel();
-        }
-        else if (CanChangeConnection)
-            foreach (var entry in entries.Where(entry => entry.Discovery is null || entry.Discovery.ResourcesDeferred && ChatResourceRead.Allows("client")))
+        foreach (var entry in entries)
+            if (ChatMcpExecution(route, entry.Server) != McpExecution.Client)
+            {
+                if (_mcpDiscovering.TryGetValue((chat, entry.Server.Id), out var request)) request.Cancel();
+                if (entry.ClientDiscoveryFailed) _mcpSelections[chat][entry.Server.Id] = entry with { ClientDiscoveryFailed = false };
+            }
+            else if (CanChangeConnection && !entry.ClientDiscoveryFailed && (entry.Discovery is null || entry.Discovery.ResourcesDeferred && ChatResourceRead.Allows("client")))
                 if (!_mcpDiscovering.ContainsKey((chat, entry.Server.Id))) _ = RestoreDiscoveryAsync(chat, entry);
-        var connected = route is { } current ? ChatMcpTurn.ConnectedServers(current.Target, execution, entries)
+        var connected = route is { } current ? ChatMcpTurn.ConnectedServers(current.Target, current.Protocol, ProjectChatMcpOptions(current, ChatMcpOptions), entries)
             .ToDictionary(entry => entry.Server.Id) : [];
         RefreshMcpBadgeRegistry(connected.Values.Select(entry => entry.Server));
         foreach (var id in _mcpBadges.Keys.Where(id => !connected.ContainsKey(id)).ToArray())
@@ -275,9 +281,9 @@ public sealed partial class MainWindow
         if (!Current()) return;
         try { await ConnectChatMcpAsync(chat, entry.Server, Current, _lifetime.Token); }
         catch (OperationCanceledException) { }
-        catch (ClientFailure error) { RemoveChatMcp(chat, entry.Server.Id); SetStatus(error.Message); }
+        catch (ClientFailure error) { SetStatus(error.Message); }
 
-        bool Current() => !_closed && _conversation.Id == chat && CanChangeConnection && ChatMcpExecution(ActiveChatRoute) == McpExecution.Client &&
+        bool Current() => !_closed && _conversation.Id == chat && CanChangeConnection && ChatMcpExecution(ActiveChatRoute, entry.Server) == McpExecution.Client &&
             SelectedChatMcp(chat).Any(item => ReferenceEquals(item, entry));
     }
 
@@ -289,14 +295,16 @@ public sealed partial class MainWindow
 
     private ChatMcpSettings ProjectChatMcpOptions(AgentChatRoute route, ChatMcpSettings settings, DateTimeToolSettings? clock = null) => settings with
     {
-        Execution = _agentMode ? McpExecution.Client : settings.ForRoute(route.Target, route.Protocol),
+        Execution = _agentMode ? McpExecution.Client : settings.Execution,
+        Servers = _agentMode ? settings.Servers.ToDictionary(pair => pair.Key, pair => pair.Value with { Execution = null }, StringComparer.Ordinal) : settings.Servers,
         DateTime = clock ?? (_agentMode ? DateTimeToolSettings.ForAgent(SelectedAgentDefinition) : settings.DateTime),
         SkillDiscovery = _agentMode ? McpSearchSettings.SkillDiscoveryForAgent(SelectedAgentDefinition) : settings.SkillDiscovery,
         ResourceRead = _agentMode ? ResourceReadSettings.ForAgent(SelectedAgentDefinition) : settings.ResourceRead
     };
 
     private ChatMcpTurn? CaptureChatMcp(AgentChatRoute? route, DateTimeToolSettings? clock = null, ChatSkillTurn? skills = null, bool preview = false,
-        bool ignoreToolChoice = false, IReadOnlyList<ChatMcpServer>? pluginServers = null, bool hostedPlugins = false, AppAgentDefinition? definition = null)
+        bool ignoreToolChoice = false, IReadOnlyList<ChatMcpServer>? pluginServers = null, bool hostedPlugins = false, AppAgentDefinition? definition = null,
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null)
     {
         if (route is not { } active || active.Target is not (ChatTarget.Gateway or ChatTarget.Direct) || _edition.Profile is null ||
             !ignoreToolChoice && _preferences.ToolChoice == ChatToolChoice.None) return null;
@@ -304,7 +312,7 @@ public sealed partial class MainWindow
         if (_agentMode && definition is not null) options = options with { ResourceRead = ResourceReadSettings.ForAgent(definition) };
         var turn = new ChatMcpTurn(active.Target, active.Protocol, options, SelectedChatMcp(_conversation.Id).Concat(pluginServers ?? []),
             (resources, model, goal, catalog, ct) => SearchMcpAsync(active, resources, model, goal, catalog, ct), EnabledChatLocalTools(),
-            preview ? PreviewClientDiscovery(options) : skills, hostedPlugins);
+            preview ? PreviewClientDiscovery(options) : skills, hostedPlugins, elicit);
         return turn.HasTools || turn.ResourceReplayScope is not null || hostedPlugins ? turn : null;
     }
 
@@ -428,16 +436,46 @@ public sealed partial class MainWindow
         void Draw()
         {
             context.Children.Clear();
-            var execution = ChatMcpExecution(active);
-            var modes = active.Target == ChatTarget.Direct || _agentMode ? new[] { "Client" }
-                : ChatMcpSettings.ProviderSupported(active.Protocol) ? ["Client", "Hosted", "Provider"] : ["Client", "Hosted"];
-            context.Children.Add(Choice(L.Text("Execution"), modes, (int)execution, index => Update(current with { Execution = (McpExecution)index }, true)));
+            if (connected.Length == 0 && !_agentMode && active.Target == ChatTarget.Gateway)
+            {
+                var modes = Modes(true);
+                var index = (int)current.Execution < modes.Length ? (int)current.Execution : 0;
+                context.Children.Add(Card(Choice(L.Text("Execution"), modes, index, mode => Update(current with { Execution = (McpExecution)mode }, true))));
+            }
+            if (connected.Length > 1)
+            {
+                var executions = connected.Select(entry => ChatMcpExecution(active, entry.Server, current)).Distinct().ToArray();
+                var modes = Modes(connected.All(entry => CanRunRemotely(entry.Server)));
+                var mixed = executions.Length != 1;
+                var card = new StackPanel { Spacing = 5, Children = { SettingsHeading(L.Text("AllModelContext")) } };
+                card.Children.Add(Choice(L.Text("Execution"), mixed ? [.. modes, L.Text("Mixed")] : modes,
+                    mixed ? modes.Length : (int)executions[0], index =>
+                    {
+                        if (index >= modes.Length) return;
+                        var copy = new Dictionary<string, McpServerOptions>(current.Servers, StringComparer.Ordinal);
+                        foreach (var entry in connected)
+                        {
+                            var endpoint = entry.Server.Remote.Endpoint;
+                            copy[endpoint] = (copy.GetValueOrDefault(endpoint) ?? new()) with { Execution = (McpExecution)index };
+                        }
+                        if (!_agentMode) Update(current with { Servers = copy }, true);
+                    }));
+                context.Children.Add(Card(card));
+            }
             foreach (var entry in connected)
             {
                 var endpoint = entry.Server.Remote.Endpoint;
                 var options = current.Servers.GetValueOrDefault(endpoint) ?? new();
+                var execution = ChatMcpExecution(active, entry.Server, current);
                 var server = new StackPanel { Spacing = 5 };
                 server.Children.Add(SettingsHeading(entry.Server.Title));
+                var remoteAllowed = CanRunRemotely(entry.Server);
+                var modes = Modes(remoteAllowed);
+                var modeIndex = options.Execution is { } stored && (int)stored >= modes.Length ? (int)execution + 1 :
+                    options.Execution is { } explicitMode ? (int)explicitMode + 1 : 0;
+                server.Children.Add(remoteAllowed ? Choice(L.Text("Execution"), [L.Text("Default"), .. modes], modeIndex,
+                    index => SaveOption(value => value with { Execution = index == 0 ? null : (McpExecution)(index - 1) }, true)) :
+                    Choice(L.Text("Execution"), modes, 0, _ => { }));
                 server.Children.Add(Toggle(L.Text("ReadOnly"), options.ReadOnly, enabled => SaveOption(value => value with { ReadOnly = enabled })));
                 if (execution != McpExecution.Client)
                 {
@@ -445,7 +483,7 @@ public sealed partial class MainWindow
                         server.Children.Add(Choice(L.Text("Approval"), [L.Text("Default"), L.Text("Always"), L.Text("Never")], options.Approval == "always" ? 1 : options.Approval == "never" ? 2 : 0,
                             index => SaveOption(value => value with { Approval = index == 0 ? null : index == 1 ? "always" : "never" })));
                 }
-                context.Children.Add(server);
+                context.Children.Add(Card(server));
                 if (entry.Discovery?.Tools is { Length: > 0 } remote)
                 {
                     var names = remote.Select(tool => tool.Name).ToArray();
@@ -463,28 +501,41 @@ public sealed partial class MainWindow
                     }
                     server.Children.Add(new DropDownButton { Flyout = fields, IsEnabled = CanChangeConnection }.Localize(ContentControl.ContentProperty, "Allowed"));
                 }
-                if (execution == McpExecution.Hosted)
-                    server.Children.Add(Toggle(L.Text("Elicitation"), options.FormElicitation, enabled => SaveOption(value => value with
-                    { Capabilities = enabled ? McpServerCapabilities.FormOnly() : null, Async = enabled ? false : value.Async })));
-                void SaveOption(Func<McpServerOptions, McpServerOptions> patch)
+                if (execution != McpExecution.Provider)
                 {
-                    var copy = new Dictionary<string, McpServerOptions>(current.Servers, StringComparer.Ordinal);
-                    copy[endpoint] = patch(copy.GetValueOrDefault(endpoint) ?? new());
-                    if (SaveChatMcpOptions(current with { Servers = copy }))
-                    {
-                        current = current with { Servers = copy };
-                        DrawConfiguration();
-                        DrawSearch();
-                    }
+                    var available = execution == McpExecution.Client || options.AllowsHostedForm(current.Wait is { Enabled: true, Hosted: true });
+                    var toggle = Toggle(L.Text("Elicitation"), available && options.FormElicitation(current.FormElicitation),
+                        enabled => SaveOption(value => value with { Elicitation = enabled, Capabilities = null }));
+                    toggle.IsEnabled &= available;
+                    server.Children.Add(toggle);
+                }
+                void SaveOption(Func<McpServerOptions, McpServerOptions> patch, bool redraw = false)
+                {
+                    var copy = new Dictionary<string, McpServerOptions>(current.Servers, StringComparer.Ordinal)
+                    { [endpoint] = patch(current.Servers.GetValueOrDefault(endpoint) ?? new()) };
+                    if (!SaveChatMcpOptions(current with { Servers = copy })) return;
+                    current = current with { Servers = copy };
+                    if (redraw) Draw();
+                    else { DrawConfiguration(); DrawSearch(); }
                 }
             }
             DrawConfiguration();
             DrawSearch();
         }
 
+        bool CanRunRemotely(McpServer server) => !_agentMode && active.Target == ChatTarget.Gateway && ChatMcpTurn.SupportsRemoteExecution(server);
+
+        string[] Modes(bool remote) => !remote ? [L.Text("Client")] : ChatMcpSettings.ProviderSupported(active.Protocol)
+            ? [L.Text("Client"), L.Text("Hosted"), L.Text("Provider")] : [L.Text("Client"), L.Text("Hosted")];
+
+        static Border Card(FrameworkElement child) => new()
+        { Style = (Style)Application.Current.Resources["CatalogCardStyle"], Padding = new(12), Child = child };
+
         void DrawConfiguration()
         {
             configuration.Children.Clear();
+            configuration.Children.Add(Toggle(L.Text("DefaultElicitation"), current.FormElicitation,
+                enabled => Update(current with { FormElicitation = enabled }, true)));
             var caps = ChatMcpSettings.ToolOptionsSupported(active.Protocol, SelectedChatItem(active)?.Id);
             var namespaces = Toggle(L.Text("Namespace"), current.UseNamespaces, value => Update(current with { UseNamespaces = value }, true));
             namespaces.IsEnabled = caps.Namespaces && CanChangeConnection;
@@ -498,19 +549,24 @@ public sealed partial class MainWindow
                 foreach (var tool in turn.Tools)
                 {
                     var configurable = tool.Name != ChatMcpTurn.ToolSearchName;
-                    rows.Add(new(new(ToolConfigurationKind.Client, tool.Name), ChatToolTitle(tool), tool.Source ?? L.Text("Local"),
+                    rows.Add(new(new(ToolConfigurationKind.Client, ChatMcpTurn.ToolSettingsName(tool.Name)), ChatToolTitle(tool), tool.Source ?? L.Text("Local"),
                         current.UseNamespaces && caps.Namespaces ? ChatMcpTurn.ToolNamespace(tool) : null,
                         caps.Method && configurable, configurable, configurable));
                 }
                 if (turn.Tools.Any(tool => tool.Name != ChatMcpTurn.ToolSearchName) && !caps.Search)
                     configuration.Children.Add(Caption(L.Text("ClientToolSearchRouteHint")));
 
-                if (options.Execution != McpExecution.Client && hosted.Contains("mcp"))
-                    foreach (var entry in ChatMcpTurn.ConnectedServers(active.Target, options.Execution, connected))
+                if (hosted.Contains("mcp"))
+                    foreach (var entry in ChatMcpTurn.ConnectedServers(active.Target, active.Protocol, options, connected))
                     {
-                        var editable = options.Execution == McpExecution.Hosted;
+                        var execution = options.ForRoute(active.Target, active.Protocol, entry.Server);
+                        if (execution == McpExecution.Client) continue;
+                        var editable = execution == McpExecution.Hosted;
+                        var server = options.Servers.GetValueOrDefault(entry.Server.Remote.Endpoint) ?? new();
+                        var canRunAsync = editable && !(server.AllowsHostedForm(options.Wait is { Enabled: true, Hosted: true }) &&
+                            server.FormElicitation(options.FormElicitation));
                         rows.Add(new(new(editable ? ToolConfigurationKind.HostedServer : ToolConfigurationKind.ProviderServer, entry.Server.Remote.Endpoint),
-                            entry.Server.Title, L.Text(editable ? "Hosted" : "Provider"), null, editable, editable, editable));
+                            entry.Server.Title, L.Text(editable ? "Hosted" : "Provider"), null, editable, editable, canRunAsync));
                     }
                 AddHosted("date_time", ToolConfigurationKind.DateTime, "DateTimeTool", !_agentMode);
                 AddHosted("resource_search", ToolConfigurationKind.ResourceSearch, "ResourceSearch");

@@ -1749,6 +1749,9 @@
   <data name="Skill" xml:space="preserve"><value>Skill</value></data>
   <data name="Plugin" xml:space="preserve"><value>Plugin</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Elicitation</value></data>
+  <data name="DefaultElicitation" xml:space="preserve"><value>Default elicitation</value></data>
+  <data name="AllModelContext" xml:space="preserve"><value>All Model Context</value></data>
+  <data name="Mixed" xml:space="preserve"><value>Mixed</value></data>
   <data name="EmbeddedIcon" xml:space="preserve"><value>Embedded icon</value></data>
   <data name="Enabled" xml:space="preserve"><value>Enabled</value></data>
   <data name="Form" xml:space="preserve"><value>Form</value></data>
