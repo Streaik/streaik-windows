@@ -12752,21 +12752,6 @@
       }
     },
     {
-      "id": "kumorouter",
-      "name": "KumoRouter",
-      "description": "KumoRouter is an AI inference gateway providing unified access to multiple model providers through native Chat Completions, Responses, Anthropic Messages, and probabilistic Decisions APIs.",
-      "category": "gateway_router",
-      "country": "RU",
-      "homepageOrigin": "https://kumorouter.com",
-      "urls": {
-        "homepage": "https://kumorouter.com/",
-        "docs": "https://documentation.kumorouter.com/en/api-reference",
-        "pricing": "https://kumorouter.com/en/pricing",
-        "termsOfService": "https://kumorouter.com/en/legal/offer",
-        "privacyPolicy": "https://kumorouter.com/en/legal/privacy"
-      }
-    },
-    {
       "id": "respan",
       "name": "Respan",
       "description": "The AI router with built-in observability &amp; automated evals.",
@@ -13098,25 +13083,6 @@
       }
     },
     {
-      "id": "yandex",
-      "name": "Yandex",
-      "description": "A unified environment for building, running, and scaling AI products. Leverage ready-to-use AI services, AI platform, and GPU infrastructure. Available as a cloud, hybrid, and on-premise solution.",
-      "category": "model_provider",
-      "country": "RU",
-      "regions": [
-        "Asia",
-        "Europe"
-      ],
-      "homepageOrigin": "https://yandex.cloud",
-      "urls": {
-        "homepage": "https://yandex.cloud/en/infra-ai",
-        "docs": "https://yandex.cloud/en/docs/ai-studio",
-        "pricing": "https://aistudio.yandex.ru/en/docs/ai-studio/pricing",
-        "termsOfService": "https://yandex.cloud/en/docs/billing/concepts/contract",
-        "privacyPolicy": "https://yandex.cloud/en/security/data-privacy"
-      }
-    },
-    {
       "id": "krutrim",
       "name": "Krutrim",
       "description": "India's AI-first cloud platform - Industry Leading. Future Ready. India Native. Developer First.",
@@ -13306,23 +13272,6 @@
         "termsOfService": "https://evroc.com/legal/general-terms-and-conditions/",
         "privacyPolicy": "https://evroc.com/legal/privacy-notice/",
         "console": "https://cloud.evroc.com/"
-      }
-    },
-    {
-      "id": "gigachat",
-      "name": "GigaChat",
-      "description": "ГигаЧат — диалоговая AI-модель, которая отвечает на вопросы, сочиняет тексты, пишет код и рисует картинки. Говорит на русском и понимает английский.",
-      "category": "model_provider",
-      "country": "RU",
-      "regions": [
-        "Asia"
-      ],
-      "homepageOrigin": "https://giga.chat",
-      "urls": {
-        "homepage": "https://giga.chat/",
-        "docs": "https://developers.sber.ru/docs/ru/gigachat/api/main",
-        "pricing": "https://developers.sber.ru/docs/ru/gigachat/api/tariffs",
-        "termsOfService": "https://developers.sber.ru/docs/ru/policies/gigachat-agreement/general"
       }
     },
     {
