@@ -135,6 +135,7 @@ public sealed partial class MainWindow
     private void RefreshComposerMetadata(AgentChatRoute? route)
     {
         if (_composerMeta is null) return;
+        RefreshChatPluginPreview(route);
         var usePlugins = route is { } current && current.Target != ChatTarget.Direct
             && (current.Target != ChatTarget.Gateway || _preferences.ToolChoice != ChatToolChoice.None);
         foreach (var (id, badge) in _pluginBadges)
@@ -154,7 +155,8 @@ public sealed partial class MainWindow
             _contextBadges.Children.Remove(_skillBadges[key].Button);
             _skillBadges.Remove(key);
         }
-        _contextBadgeScroll.Visibility = RefreshChatMcpBadges(route) || activeSkills.Count > 0 || _pluginBadges.Values.Any(badge => badge.Visibility == Visibility.Visible)
+        var agentPlugins = RefreshAgentPluginBadges();
+        _contextBadgeScroll.Visibility = RefreshChatMcpBadges(route) || agentPlugins || activeSkills.Count > 0 || _pluginBadges.Values.Any(badge => badge.Visibility == Visibility.Visible)
             ? Visibility.Visible : Visibility.Collapsed;
         RefreshComposerUsage();
         ArrangeComposerMetadata(_composerMeta.ActualWidth);

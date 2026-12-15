@@ -442,7 +442,7 @@ public sealed partial class MainWindow
             var hostedPlugins = _preferences.ToolChoice == ChatToolChoice.None ? null : AgentPluginArchives.ForChat(run.Definition, run.Route.Target, hosted: true);
             if (_agentMode && _preferences.ToolChoice != ChatToolChoice.None)
             {
-                var clientPlugins = await CaptureClientPluginsAsync(run, token.Token);
+                var clientPlugins = await CaptureClientPluginsAsync(run, profile, token.Token);
                 skills = await CaptureChatSkillsAsync(run.Route, profile, token.Token, clientPlugins.Skills, run.Definition);
                 pluginServers = clientPlugins.Servers;
             }

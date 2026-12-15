@@ -53,8 +53,10 @@ public sealed partial class MainWindow
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var (skills, refreshSkills) = BuildChatSkillsSettings(profile, route, lifetime.Token);
         sections.Add((L.Text("Skills"), skills, null));
+        var plugins = BuildChatPluginSettings();
+        if (plugins is { } pluginSettings) sections.Add((L.Text("Plugins"), pluginSettings.Panel, Icon.PlugConnected));
         var refresh = refreshTools;
-        refreshTools = () => { refresh(); refreshSkills(); };
+        refreshTools = () => { refresh(); refreshSkills(); if (plugins is { } settings) settings.Refresh(); };
         _refreshSettingsConnectionActions = refreshTools;
         if (model is null || profile is null || ChatProviderSettings.ProviderId(model.Id) is not { } provider
             || ChatProviderForms.Find(provider) is not { } registration)
@@ -166,12 +168,13 @@ public sealed partial class MainWindow
 
         Grid BuildSections()
         {
-            NavigationViewItem? contextTab = null, skillTab = null;
+            NavigationViewItem? contextTab = null, skillTab = null, pluginTab = null;
             var grid = TopSections(L.Text("ChatSettingsSections"), sections.ToArray(), unscrolledPanel: tools, configureItem: (panel, item) =>
             {
                 if (panel == tools) toolTab = item;
                 else if (panel == context) contextTab = item;
                 else if (panel == skills) skillTab = item;
+                else if (panel == plugins?.Panel) pluginTab = item;
             });
             _refreshChatSettingsCounts = RefreshCounts;
             RefreshCounts();
@@ -185,6 +188,12 @@ public sealed partial class MainWindow
                     ? ChatMcpTurn.ConnectedServers(current.Target, current.Protocol, ProjectChatMcpOptions(current, ChatMcpOptions), SelectedChatMcp(_conversation.Id)).Length : 0;
                 var skillCount = _preferences.ToolChoice != ChatToolChoice.None && ComposerSkillsFor(active) is { } selected
                     ? selected.Local.Length + selected.Providers.Count(selected.ProviderNames.ContainsKey) : 0;
+                if (_chatPluginPreview is { } preview && IsCurrent(preview))
+                {
+                    skillCount += preview.ActiveSkills().Count();
+                    SetLabel(pluginTab, "Plugins", preview.Packages?.Count(plugin => preview.Selection.IsEnabled(plugin.Id)) ?? 0);
+                }
+                mcpCount += ConnectedChatPluginMcp().Count();
                 SetLabel(contextTab, "ModelContext", mcpCount);
                 SetLabel(skillTab, "Skills", skillCount);
             }

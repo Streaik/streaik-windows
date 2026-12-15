@@ -122,7 +122,7 @@ public sealed record ChatMcpSettings
         ResourceSearch = ResourceSearch is { } resources ? resources with { RequireApproval = HostedApproval(resources.RequireApproval) } : new(),
         ResourceRead = ResourceRead is { } read ? read with { Execution = ResourceReadSettings.NormalizeExecution(read.Execution) } : new(),
         SkillDiscovery = SkillDiscovery is { } skills ? skills with { RequireApproval = HostedApproval(skills.RequireApproval) } : new(),
-        Servers = (Servers ?? []).Where(pair => Endpoint(pair.Key) is not null && pair.Value is not null).Take(64)
+        Servers = (Servers ?? []).Where(pair => (Endpoint(pair.Key) is not null || IsPluginServerKey(pair.Key)) && pair.Value is not null).Take(64)
             .ToDictionary(pair => pair.Key, pair => pair.Value with
             {
                 AllowedTools = pair.Value.AllowedTools?.Where(name => name is { Length: > 0 and <= 256 } &&
@@ -136,9 +136,11 @@ public sealed record ChatMcpSettings
             { Method = pair.Value.Method is "direct" or "programmatic" or "both" ? pair.Value.Method : null }, StringComparer.Ordinal)
     };
 
-    public McpExecution ForRoute(ChatTarget target, ChatProtocol protocol, McpServer server)
+    public static bool IsPluginServerKey(string key) => key.StartsWith("plugin:", StringComparison.Ordinal) && Guid.TryParseExact(key.AsSpan(7), "N", out _);
+
+    public McpExecution ForRoute(ChatTarget target, ChatProtocol protocol, McpServer server, bool fromPlugin = false)
     {
-        var execution = Servers.GetValueOrDefault(server.Remote.Endpoint)?.Execution ?? Execution;
+        var execution = Servers.GetValueOrDefault(ChatMcpServer.OptionsKey(server, fromPlugin))?.Execution ?? Execution;
         return target == ChatTarget.Gateway && ChatMcpTurn.SupportsRemoteExecution(server) &&
             (execution == McpExecution.Hosted || execution == McpExecution.Provider && ProviderSupported(protocol)) ? execution : McpExecution.Client;
     }
@@ -160,7 +162,9 @@ public sealed record ChatMcpServer(McpServer Server, McpChatDiscovery? Discovery
     Func<CancellationToken, Task<IReadOnlyDictionary<string, string>>> Headers)
 {
     public bool FromPlugin { get; init; }
+    public string SettingsKey => OptionsKey(Server, FromPlugin);
     public bool ClientDiscoveryFailed { get; init; }
+    public static string OptionsKey(McpServer server, bool fromPlugin) => fromPlugin ? $"plugin:{server.Id:N}" : server.Remote.Endpoint;
 }
 
 /// <summary>One projection for request construction and the Context preview. Credentials are resolved only during serialization.</summary>
@@ -195,11 +199,11 @@ public sealed class ChatMcpTurn
     public static ChatMcpServer[] ConnectedServers(ChatTarget target, ChatProtocol protocol, ChatMcpSettings settings, IEnumerable<ChatMcpServer> selected) =>
         target is ChatTarget.Gateway or ChatTarget.Direct
             ? selected.Where(entry => ExecutionFor(target, protocol, settings, entry) != McpExecution.Client || entry.Discovery is not null)
-                .DistinctBy(entry => entry.Server.Remote.Endpoint, StringComparer.Ordinal).Take(16).ToArray()
+                .DistinctBy(entry => entry.SettingsKey, StringComparer.Ordinal).Take(16).ToArray()
             : [];
 
     private static McpExecution ExecutionFor(ChatTarget target, ChatProtocol protocol, ChatMcpSettings settings, ChatMcpServer entry) =>
-        entry.FromPlugin ? McpExecution.Client : settings.ForRoute(target, protocol, entry.Server);
+        settings.ForRoute(target, protocol, entry.Server, entry.FromPlugin);
 
     private static (ChatMcpServer[] Client, (ChatMcpServer Entry, McpExecution Mode)[] Remote) Partition(
         ChatTarget target, ChatProtocol protocol, ChatMcpSettings settings, IEnumerable<ChatMcpServer> selected)
@@ -240,9 +244,9 @@ public sealed class ChatMcpTurn
             settings.DateTime is { Enabled: true, Hosted: false } && Deferred(LocalPlugins.CurrentDateTime) ||
             settings.ResourceRead.Allows("client") && (resourceSearch && settings.ResourceSearch.Enabled && settings.Tools.GetValueOrDefault(ResourceSearchName)?.Search == true ||
                 client.Any(entry => entry.Discovery?.HasResources == true) && settings.Tools.GetValueOrDefault(ReadName)?.Search == true));
-        var toolSearch = hostToolSearch ? remote.Any(entry => entry.Mode == McpExecution.Hosted && ServerOptions(settings, entry.Entry.Server) is
+        var toolSearch = hostToolSearch ? remote.Any(entry => entry.Mode == McpExecution.Hosted && ServerOptions(settings, entry.Entry) is
             { DeferLoading: true, AllowedTools: not { Length: 0 } }) : client.Any(entry => entry.Discovery!.Tools.Any(tool =>
-            AllowsTool(ServerOptions(settings, entry.Server), tool) && settings.Tools.GetValueOrDefault(ToolName(entry.Server, tool.Name))?.Search == true));
+            AllowsTool(ServerOptions(settings, entry), tool) && settings.Tools.GetValueOrDefault(ToolName(entry.Server, tool.Name))?.Search == true));
         return (toolSearch || hostToolSearch && deferredHostedTool || deferredLocalTool, resourceSearch);
     }
 
@@ -290,7 +294,7 @@ public sealed class ChatMcpTurn
                 var unique = label;
                 for (int i = 2; !labels.Add(unique); i++) unique = hosted ? $"{label} ({i})" : $"{label}_{i}";
                 var options = new JsonObject { ["server_label"] = unique, ["server_url"] = server.Remote.Endpoint };
-                var config = ServerOptions(value, server);
+                var config = ServerOptions(value, entry);
                 var names = config.AllowedTools is null ? null : JsonSerializer.SerializeToNode(config.AllowedTools);
                 if (config.ReadOnly)
                 {
@@ -319,7 +323,7 @@ public sealed class ChatMcpTurn
         foreach (var entry in client)
         {
             if (entry.Discovery is not { } discovery) continue;
-            var config = ServerOptions(value, entry.Server);
+            var config = ServerOptions(value, entry);
             foreach (var remote in discovery.Tools)
             {
                 if (!AllowsTool(config, remote)) continue;
@@ -507,8 +511,8 @@ public sealed class ChatMcpTurn
     private static object TextField => new { type = "string", minLength = 1, maxLength = 8192 };
     private static JsonElement Schema(object properties, string[] required) => JsonSerializer.SerializeToElement(new { type = "object", properties, required, additionalProperties = false });
     private static string Goal(JsonElement input) => String(input, "goal", 4096) is { Length: > 0 } goal ? goal : throw new ClientFailure("Enter a search goal.");
-    private static McpServerOptions ServerOptions(ChatMcpSettings settings, McpServer server) =>
-        settings.Servers.GetValueOrDefault(server.Remote.Endpoint) ?? new();
+    private static McpServerOptions ServerOptions(ChatMcpSettings settings, ChatMcpServer entry) =>
+        settings.Servers.GetValueOrDefault(entry.SettingsKey) ?? new();
     private static bool AllowsTool(McpServerOptions config, McpChatTool tool) =>
         config.AllowedTools?.Contains(tool.Name, StringComparer.Ordinal) != false &&
         (!config.ReadOnly || Get(tool.Annotations, "readOnlyHint").ValueKind == JsonValueKind.True);

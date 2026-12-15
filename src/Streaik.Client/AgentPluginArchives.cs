@@ -14,18 +14,32 @@ public static class AgentPluginArchives
     public static bool IsDirectPluginTool(JsonObject tool) => Text(tool["type"]) == "plugins" &&
         (tool["allowed_callers"] is not JsonArray callers || callers.Any(caller => Text(caller) == "direct"));
 
+    public static bool HasClientArchives(AppAgentDefinition? agent, ChatTarget target) =>
+        ArchivesForChat(agent, target, hosted: false).Any();
+
     public static JsonArray ForChat(AppAgentDefinition? agent, ChatTarget target, bool hosted)
     {
         var result = new JsonArray();
-        if (target == ChatTarget.Agents || hosted && target != ChatTarget.Gateway ||
-            agent?.Extra?.ContainsKey("tools") != true || Read(agent)["tools"] is not JsonArray tools) return result;
-        foreach (var tool in tools.OfType<JsonObject>().Where(IsDirectPluginTool))
-        {
-            if ((target == ChatTarget.Gateway && Text(tool["execution"]) == "server") != hosted || tool["plugins"] is not JsonArray entries) continue;
-            foreach (var entry in entries) result.Add(entry?.DeepClone());
-        }
+        foreach (var entries in ArchivesForChat(agent, target, hosted))
+            foreach (var entry in JsonArray.Create(entries)!) result.Add(entry?.DeepClone());
         Validate(result);
         return result;
+    }
+
+    private static IEnumerable<JsonElement> ArchivesForChat(AppAgentDefinition? agent, ChatTarget target, bool hosted)
+    {
+        if (target == ChatTarget.Agents || hosted && target != ChatTarget.Gateway ||
+            agent?.Extra?.GetValueOrDefault("tools") is not { ValueKind: JsonValueKind.Array } tools) yield break;
+        foreach (var tool in tools.EnumerateArray())
+        {
+            if (tool.ValueKind != JsonValueKind.Object || !tool.TryGetProperty("type", out var type) || !Is(type, "plugins") ||
+                tool.TryGetProperty("allowed_callers", out var callers) && callers.ValueKind == JsonValueKind.Array && !callers.EnumerateArray().Any(caller => Is(caller, "direct")) ||
+                (target == ChatTarget.Gateway && tool.TryGetProperty("execution", out var execution) && Is(execution, "server")) != hosted ||
+                !tool.TryGetProperty("plugins", out var entries) || entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() == 0) continue;
+            yield return entries;
+        }
+
+        static bool Is(JsonElement value, string text) => value.ValueKind == JsonValueKind.String && value.ValueEquals(text);
     }
 
     public static IEnumerable<KeyValuePair<string, SkillDraft>> PackagedSkills(AgentPluginPackage package)

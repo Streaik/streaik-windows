@@ -1927,6 +1927,7 @@
   <data name="SearchPlugins" xml:space="preserve"><value>Search plugins</value></data>
   <data name="AgentPluginsUnsupported" xml:space="preserve"><value>This agent has an unsupported plugins format.</value></data>
   <data name="AgentPluginsLoading" xml:space="preserve"><value>Loading plugins…</value></data>
+  <data name="PluginPartiallyActive" xml:space="preserve"><value>Partially active</value></data>
   <data name="AttachingAgentPlugin" xml:space="preserve"><value>Preparing plugin archive…</value></data>
   <data name="AgentSavedPlugin" xml:space="preserve"><value>Saved plugin {0}</value></data>
   <data name="AgentNoPlugins" xml:space="preserve"><value>No plugins available.</value></data>

@@ -136,7 +136,7 @@ public sealed partial class MainWindow
                 }
             };
         }
-        else panel.Children.Add(BodyText(supported ? L.Text("ConnectToAGatewayToEnableSkills")
+        else if (_chatPluginPreview is null) panel.Children.Add(BodyText(supported ? L.Text("ConnectToAGatewayToEnableSkills")
             : L.Text("ChatSkillsAreAvailableOnlyOnGatewayChatRoutes")));
         panel.Children.Add(controls);
         panel.Children.Add(search);
@@ -148,6 +148,8 @@ public sealed partial class MainWindow
         progress.Visibility = Visibility.Collapsed;
         search.TextChanged += (_, _) => Render();
         retry.Click += async (_, _) => await LoadCentralAsync();
+        panel.Loaded += (_, _) => { ChatPluginPreviewChanged += Render; Render(); };
+        panel.Unloaded += (_, _) => ChatPluginPreviewChanged -= Render;
         panel.Loaded += async (_, _) =>
         {
             if (initialized || token.IsCancellationRequested) return;
@@ -177,7 +179,8 @@ public sealed partial class MainWindow
         {
             var enabled = Current();
             if (execution is not null) execution.IsEnabled = enabled;
-            foreach (var toggle in results.Children.OfType<ToggleSwitch>()) toggle.IsEnabled = enabled;
+            foreach (var toggle in results.Children.OfType<ToggleSwitch>())
+                toggle.IsEnabled = toggle.Tag is Func<bool> allowed ? allowed() : enabled;
         }
 
         bool Save(ChatSkillPreferences next)
@@ -250,6 +253,12 @@ public sealed partial class MainWindow
             var words = search.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             bool Matches(string text) => words.All(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
             results.Children.Clear();
+            if (_chatPluginPreview is { } preview && IsCurrent(preview))
+                foreach (var (id, name, key, skill) in preview.ActiveSkills())
+                    if (Matches($"{name}\n{skill.Name}\n{skill.Description}"))
+                        Add($"{name} · {skill.Name}", skill.Description, true,
+                            enabled => !enabled && ChangeChatPlugin(preview, selection => selection.DisableItem(id, ClientPluginItemKind.Skill, key)),
+                            () => CanChangeConnection && !token.IsCancellationRequested && IsCurrent(preview));
             foreach (var skill in local.OrderBy(item => item.Current.Draft.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 var draft = skill.Current.Draft;
@@ -286,15 +295,16 @@ public sealed partial class MainWindow
             RemoteSkillIds = enabled ? [.. preferences.SelectedIds(), id] : preferences.SelectedIds().Where(value => value != id).ToArray()
         });
 
-        void Add(string name, string detail, bool enabled, Func<bool, bool> change)
+        void Add(string name, string detail, bool enabled, Func<bool, bool> change, Func<bool>? allowed = null)
         {
             var toggle = LabelSwitch(name, enabled);
-            toggle.IsEnabled = Current();
+            toggle.Tag = allowed;
+            toggle.IsEnabled = allowed?.Invoke() ?? Current();
             ToolTipService.SetToolTip(toggle, detail);
             var rollback = false;
             toggle.Toggled += (_, _) =>
             {
-                if (rollback || !Current()) return;
+                if (rollback || !(allowed?.Invoke() ?? Current())) return;
                 if (change(toggle.IsOn)) return;
                 rollback = true;
                 toggle.IsOn = !toggle.IsOn;

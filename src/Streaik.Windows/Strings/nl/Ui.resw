@@ -1661,6 +1661,7 @@
   <data name="SearchPlugins" xml:space="preserve"><value>Plugins zoeken</value></data>
   <data name="AgentPluginsUnsupported" xml:space="preserve"><value>Deze agent gebruikt een niet-ondersteunde pluginindeling.</value></data>
   <data name="AgentPluginsLoading" xml:space="preserve"><value>Plugins laden…</value></data>
+  <data name="PluginPartiallyActive" xml:space="preserve"><value>Gedeeltelijk actief</value></data>
   <data name="AttachingAgentPlugin" xml:space="preserve"><value>Pluginarchief voorbereiden…</value></data>
   <data name="AgentSavedPlugin" xml:space="preserve"><value>Opgeslagen plugin {0}</value></data>
   <data name="AgentNoPlugins" xml:space="preserve"><value>Geen plugins beschikbaar.</value></data>

@@ -166,6 +166,53 @@ internal static class AgentPluginPackageChecks
             AgentPluginArchives.ForChat(agent, ChatTarget.Direct, hosted: false).Count == 2 &&
             AgentPluginArchives.ForChat(agent, ChatTarget.Agents, hosted: true).Count == 0,
             "Plugin execution or caller selection did not match the route.");
+        var client = (await ClientChatPlugin.ReadAsync(agent, ChatTarget.Gateway, token)).Single();
+        var direct = (await ClientChatPlugin.ReadAsync(agent, ChatTarget.Direct, token)).Single();
+        Check(direct.Id == client.Id && client.Skills.Count == 1 && client.Servers.Count == 1 &&
+            client.Servers["remote"].UseAppAccount == false && !AgentPluginArchives.HasClientArchives(agent, ChatTarget.Agents),
+            "Client projection must preserve identity across routes, and use only supported MCP transports without account credentials.");
+        var selection = new ClientChatPluginSelection();
+        var unrelated = client with { Id = "another-plugin" };
+        Check(selection.IsEnabled(client.Id) && !selection.IsPartial(client.Id) && selection.Servers(client).Count() == 1 && selection.Skills(client).Count() == 1,
+            "An attached client plugin must start fully active.");
+        selection.DisableItem(client.Id, ClientPluginItemKind.Mcp, "remote");
+        Check(selection.IsPartial(client.Id) && !selection.Servers(direct).Any() && selection.Skills(direct).Any() && selection.Servers(unrelated).Any(),
+            "Removing one MCP connection must affect the same client package, not its skills or another source using the endpoint.");
+        selection.SetEnabled(client.Id, false);
+        Check(!selection.IsEnabled(client.Id) && !selection.Skills(client).Any() && !selection.Servers(client).Any(),
+            "Turning off a partial plugin must remove the remaining items.");
+        selection.SetEnabled(client.Id, true);
+        selection.DisableItem(client.Id, ClientPluginItemKind.Skill, client.Skills.Single().Key);
+        Check(selection.IsPartial(client.Id) && !selection.Skills(client).Any() && selection.Servers(client).Any() && selection.Skills(unrelated).Any(),
+            "Re-enabling must restore all items, and removing a skill must keep its sibling connection and unrelated skills.");
+        selection.SetEnabled(client.Id, false);
+        selection.SetEnabled(client.Id, true);
+        Check(!selection.IsPartial(client.Id) && selection.Skills(client).Any() && selection.Servers(client).Any() &&
+            JsonNode.DeepEquals(hosted, AgentPluginArchives.ForChat(agent, ChatTarget.Gateway, hosted: true)),
+            "Re-enabling a plugin must restore its full client contents without changing hosted archives.");
+        using var http = new HttpClient();
+        var remoteServer = client.Servers["remote"];
+        var pluginEntry = new ChatMcpServer(remoteServer, null, new(http, remoteServer),
+            _ => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>())) { FromPlugin = true };
+        var manualServer = remoteServer with { Id = Guid.NewGuid(), Title = "Manual" };
+        var manualEntry = new ChatMcpServer(manualServer, null, new(http, manualServer),
+            _ => throw new InvalidOperationException("The plugin must not use a manual attachment's headers."));
+        foreach (var execution in new[] { McpExecution.Hosted, McpExecution.Provider })
+        {
+            var settings = new ChatMcpSettings { Servers = new() { [pluginEntry.SettingsKey] = new(["lookup"], ReadOnly: true, Execution: execution) } }.Normalized();
+            Check(settings.ForRoute(ChatTarget.Gateway, ChatProtocol.ApiChat, manualServer) == McpExecution.Client &&
+                settings.ForRoute(ChatTarget.Direct, ChatProtocol.ApiChat, remoteServer, fromPlugin: true) == McpExecution.Client,
+                "Plugin execution settings must not affect a manual attachment or enable remote execution on Direct.");
+            var turn = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.Responses, settings, [manualEntry, pluginEntry]);
+            Check(turn.McpContext.Count == 0 && turn.Tools.Count == 0 && turn.HostedPreview.Length == 1,
+                "A remotely executed plugin server must not require client discovery or expose duplicate client tools.");
+            var body = (JsonObject)await turn.AddHostedAsync(new JsonObject(), ChatProtocol.Responses, "chat", token);
+            var descriptor = body["tools"]!.AsArray().Single()!;
+            Check(descriptor["server_url"]!.GetValue<string>() == remoteServer.Remote.Endpoint && descriptor["headers"] is null &&
+                descriptor["allowed_tools"]?["read_only"]?.GetValue<bool>() == true && descriptor["allowed_tools"]?["tool_names"]?[0]?.GetValue<string>() == "lookup" &&
+                (descriptor["execution"]?.GetValue<string>() == "server") == (execution == McpExecution.Provider),
+                "Plugin MCP must serialize the standard descriptor, read-only and allowed tool settings with only its own headers.");
+        }
         foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.Responses, ChatProtocol.Messages, ChatProtocol.ChatCompletions })
         {
             var first = (JsonObject)ChatWire.WithHostedPlugins(new JsonObject(), protocol, hosted);
