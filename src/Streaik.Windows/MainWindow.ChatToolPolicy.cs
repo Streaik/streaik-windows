@@ -94,7 +94,7 @@ public sealed partial class MainWindow
             options.Clear();
             if (CaptureChatMcp(active, preview: true, ignoreToolChoice: true) is { } turn)
                 foreach (var tool in turn.Tools.OrderBy(ChatToolTitle, StringComparer.CurrentCulture))
-                    options.TryAdd(tool.Name, ChatToolTitle(tool));
+                    options.TryAdd(tool.SettingsKey ?? tool.Name, ChatToolTitle(tool));
             availableTools = options.Keys.ToArray();
             foreach (var savedName in _preferences.ToolPolicy.StopTools)
                 options.TryAdd(savedName, L.Text("UnavailableStopTool", savedName));

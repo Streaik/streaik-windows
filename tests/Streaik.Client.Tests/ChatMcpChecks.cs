@@ -116,9 +116,10 @@ internal static class ChatMcpChecks
         var previewToolId = ChatMcpTurn.ToolName(server, "preview");
         var other = server with { Id = Guid.NewGuid(), Title = "Other", Remote = new("https://other.example.test/tools", []) };
         var isolated = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings, [selected, selected with { Server = other }]);
-        Check(isolated.Tools.Any(tool => tool.Name == previewToolId)
-            && isolated.Tools.All(tool => tool.Name != ChatMcpTurn.ToolName(server, "change"))
-            && isolated.Tools.Any(tool => tool.Name == ChatMcpTurn.ToolName(other, "change")), "read-only affects only the selected server");
+        Check(isolated.Tools.Any(tool => tool.Name == "preview_Other")
+            && isolated.Tools.All(tool => tool.SettingsKey != ChatMcpTurn.ToolName(server, "change"))
+            && isolated.Tools.Any(tool => tool.Name == "change" && tool.SettingsKey == ChatMcpTurn.ToolName(other, "change")),
+            "read-only affects only the selected server and colliding tools retain their settings keys");
         var third = server with { Id = Guid.NewGuid(), Remote = new("https://provider.example.test/tools", []) };
         var mixedOptions = settings with { FormElicitation = true, Servers = new(settings.Servers)
         {
@@ -127,7 +128,8 @@ internal static class ChatMcpChecks
         } };
         ChatMcpServer[] attached = [selected, selected with { Server = other, Discovery = null }, selected with { Server = third }];
         var mixed = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, mixedOptions, attached);
-        Check(mixed.Tools.Any(tool => tool.Name == previewToolId) && mixed.Tools.All(tool => tool.Name != ChatMcpTurn.ToolName(third, "preview")) &&
+        Check(mixed.Tools.Any(tool => tool.Name == "preview" && tool.SettingsKey == previewToolId) &&
+            mixed.Tools.All(tool => tool.SettingsKey != ChatMcpTurn.ToolName(third, "preview")) &&
             mixed.Tools.Any(tool => tool.Name == ChatMcpTurn.ClientReadName) &&
             mixed.HostedPreview.Count(tool => tool.GetProperty("type").GetString() == "mcp") == 2, "one turn advertises local tools and both remote execution modes");
         var clientResource = JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://report" });
@@ -176,7 +178,8 @@ internal static class ChatMcpChecks
         {
             var suppressed = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings with { ResourceRead = policy, ResourceSearch = new(true) },
                 [selected with { Discovery = noCatalog }]);
-            Check(suppressed.Tools.Single().Name == previewToolId && suppressed.McpContext.Single() is { Resources: null, ResourceTemplates: null, Instructions: not null } && suppressed.ResourceInstructions is null,
+            Check(suppressed.Tools.Single() is { Name: "preview", SettingsKey: var key } && key == previewToolId &&
+                suppressed.McpContext.Single() is { Resources: null, ResourceTemplates: null, Instructions: not null } && suppressed.ResourceInstructions is null,
                 "the resource policy leaves ordinary tools but removes catalog, reads and search");
             Check(suppressed.ResourceReplayScope?.Invoke("read_resource", input) == true &&
                 suppressed.ResourceReplayScope.Invoke("read_resource", JsonSerializer.SerializeToElement(new { serverId = "other" })) == false,
@@ -339,8 +342,9 @@ internal static class ChatMcpChecks
         {
             var chat = Chat(target);
             var config = new ChatMcpTurn(target, ChatProtocol.Responses, settings, [selected]);
-            var name = config.Tools.Single(tool => tool.DisplayName == "preview").Name;
-            var policy = configurePolicy?.Invoke(name);
+            var preview = config.Tools.Single(tool => tool.DisplayName == "preview");
+            var name = preview.Name;
+            var policy = configurePolicy?.Invoke(ChatMcpTurn.ToolSettingsName(preview));
             var toolChoice = policy is null ? ChatToolChoice.Automatic : ChatToolChoice.Required;
             int round = 0;
             var handler = new Handler(async (request, ct) =>

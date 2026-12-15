@@ -175,6 +175,7 @@ public sealed class ChatMcpTurn
     public const string LocalNamespace = "local";
     public static string? ToolNamespace(LocalTool tool) => tool.Name == ToolSearchName ? null : tool.Namespace ?? LocalNamespace;
     public static string ToolSettingsName(string name) => name == ClientReadName ? ReadName : name;
+    public static string ToolSettingsName(LocalTool tool) => tool.SettingsKey ?? ToolSettingsName(tool.Name);
     private readonly ChatMcpSettings _settings;
     private readonly List<(string Type, JsonObject Options, ChatMcpServer? Server)> _hosted = [];
     public IReadOnlyList<LocalTool> Tools { get; }
@@ -189,7 +190,8 @@ public sealed class ChatMcpTurn
     internal bool HasHosted => _hosted.Any(entry => Executable(entry) && !entry.Options.ContainsKey("execution"));
     internal bool DiscoversSkills => _hosted.Any(entry => entry.Type == "skill_discovery");
     internal bool ClientWaitEnabled => _settings.Wait is { Enabled: true, Hosted: false };
-    internal bool AsyncEnabled(string name) => _settings.Tools.GetValueOrDefault(ToolSettingsName(name)) is { Async: true, Method: null or "direct" };
+    internal bool AsyncEnabled(string name) => _settings.Tools.GetValueOrDefault(
+        Tools.FirstOrDefault(tool => tool.Name == name) is { } tool ? ToolSettingsName(tool) : ToolSettingsName(name)) is { Async: true, Method: null or "direct" };
 
     private bool Executable((string Type, JsonObject Options, ChatMcpServer? Server) item) => item.Type != ResourceReadSettings.Kind &&
         (item.Type != "resource_search" || _settings.ResourceRead.Allows("server"));
@@ -320,22 +322,25 @@ public sealed class ChatMcpTurn
         if (searchTools && value.ToolSearch.Hosted) AddSearch("tool_search", value.ToolSearch);
         // Keep the descriptor in the approval binding for already-completed results; the policy makes it dormant on the gateway.
         if (hasHostedMcp && value.ResourceSearch is { Enabled: true, Hosted: true }) AddSearch("resource_search", value.ResourceSearch);
-        foreach (var entry in client)
+        var remoteTools = client.Where(entry => entry.Discovery is not null).SelectMany(entry => entry.Discovery!.Tools
+            .Where(remote => AllowsTool(ServerOptions(value, entry), remote)).Select(remote => (Entry: entry, Remote: remote,
+                Key: new Streaik.Tools.McpToolNames.Key($"{entry.Server.Id:D}\n{entry.Server.Remote.Endpoint}", remote.Name))))
+            .DistinctBy(item => item.Key).ToArray();
+        var namesByTool = Streaik.Tools.McpToolNames.Allocate(remoteTools.Select(item =>
+            new Streaik.Tools.McpToolNames.Candidate(item.Key, item.Entry.Server.Title, item.Entry.Server.Remote.Endpoint)),
+            tools.Select(tool => tool.Name).Concat([ReadName, ClientReadName, ResourceSearchName, ToolSearchName, "wait", "async_wait",
+                "ai_input_required", "apply_patch", "str_replace_editor", "str_replace_based_edit_tool"]));
+        foreach (var (entry, remote, key) in remoteTools)
         {
-            if (entry.Discovery is not { } discovery) continue;
             var config = ServerOptions(value, entry);
-            foreach (var remote in discovery.Tools)
+            tools.Add(new(namesByTool[key], remote.Description ?? "", remote.Schema,
+                async (input, _, ct) => await entry.Connection.CallAsync(remote.Name, input, ct,
+                    config.FormElicitation(value.FormElicitation) ? elicit : null))
             {
-                if (!AllowsTool(config, remote)) continue;
-                tools.Add(new(ToolName(entry.Server, remote.Name), remote.Description ?? "", remote.Schema,
-                    async (input, _, ct) => await entry.Connection.CallAsync(remote.Name, input, ct,
-                        config.FormElicitation(value.FormElicitation) ? elicit : null))
-                {
-                    ReturnsToolContent = true, RequiresReview = entry.FromPlugin || Get(remote.Annotations, "readOnlyHint").ValueKind != JsonValueKind.True,
-                    Source = entry.Server.Title, DisplayName = remote.Title ?? remote.Name,
-                    Namespace = $"mcp_{entry.Server.Id:N}", OutputSchema = remote.OutputSchema
-                });
-            }
+                ReturnsToolContent = true, RequiresReview = entry.FromPlugin || Get(remote.Annotations, "readOnlyHint").ValueKind != JsonValueKind.True,
+                Source = entry.Server.Title, DisplayName = remote.Title ?? remote.Name, SettingsKey = ToolName(entry.Server, remote.Name),
+                Namespace = $"mcp_{entry.Server.Id:N}", OutputSchema = remote.OutputSchema
+            });
         }
         var readName = ReadToolName(remoteServers);
         var resourceServers = client.Where(entry => entry.Discovery?.HasResources == true).ToDictionary(entry => Id(entry.Server), StringComparer.Ordinal);
@@ -461,7 +466,7 @@ public sealed class ChatMcpTurn
 
     internal string[] DeferredNames(ChatProtocol protocol, string model) => !_settings.ToolSearch.Hosted &&
         _settings.ToolSearch.Enabled && ChatMcpSettings.ToolOptionsSupported(protocol, model).Search
-        ? Tools.Where(tool => tool.Name != ToolSearchName && _settings.Tools.GetValueOrDefault(ToolSettingsName(tool.Name))?.Search == true).Select(tool => tool.Name).ToArray() : [];
+        ? Tools.Where(tool => tool.Name != ToolSearchName && _settings.Tools.GetValueOrDefault(ToolSettingsName(tool))?.Search == true).Select(tool => tool.Name).ToArray() : [];
 
     internal object AddClientOptions(object payload, ChatProtocol protocol, string model)
     {
@@ -477,7 +482,7 @@ public sealed class ChatMcpTurn
         {
             if (entry["name"] is not JsonValue id || !id.TryGetValue<string>(out var name) || !declared.TryGetValue(name, out var tool)) continue;
             if (name == ToolSearchName) continue;
-            var method = _settings.Tools.GetValueOrDefault(ToolSettingsName(name))?.Method;
+            var method = _settings.Tools.GetValueOrDefault(ToolSettingsName(tool))?.Method;
             if (caps.Method && method is "direct" or "programmatic" or "both")
                 entry["allowed_callers"] = method == "both" ? new JsonArray("direct", "programmatic") : new JsonArray(JsonValue.Create(method));
             if (deferred.Contains(name)) entry["defer_loading"] = true;

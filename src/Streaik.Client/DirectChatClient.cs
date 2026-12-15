@@ -173,7 +173,7 @@ public sealed class DirectChatClient : IDisposable
         if (supportsMcp || tools.Count != 0) reply ??= new ReplyAccumulator(model, ChatTarget.Direct, _clock.GetUtcNow());
         var seen = supportsMcp || tools.Count != 0 ? LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
             .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal) : [];
-        var policy = toolPolicy?.Normalized() ?? new ChatToolPolicy();
+        var policy = toolPolicy?.Normalized().ForTools(tools) ?? new ChatToolPolicy();
         var progress = toolChoice != ChatToolChoice.None && policy.IsConfigured ? new ChatToolProgress(policy, seen) : null;
         var effectiveChoice = policy.EffectiveChoice(toolChoice, definitions.Keys);
         var count = 0;

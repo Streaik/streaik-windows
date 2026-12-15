@@ -568,7 +568,7 @@ public sealed partial class MainWindow
                 foreach (var tool in turn.Tools)
                 {
                     var configurable = tool.Name != ChatMcpTurn.ToolSearchName;
-                    rows.Add(new(new(ToolConfigurationKind.Client, ChatMcpTurn.ToolSettingsName(tool.Name)), ChatToolTitle(tool), tool.Source ?? L.Text("Local"),
+                    rows.Add(new(new(ToolConfigurationKind.Client, ChatMcpTurn.ToolSettingsName(tool)), ChatToolTitle(tool), tool.Source ?? L.Text("Local"),
                         current.UseNamespaces && caps.Namespaces ? ChatMcpTurn.ToolNamespace(tool) : null,
                         caps.Method && configurable, configurable, configurable));
                 }

@@ -26,6 +26,7 @@ public sealed record LocalTool(string Name, string Description, JsonElement Sche
     internal string? NativeEditorType { get; init; }
     public string? Source { get; init; }
     public string? DisplayName { get; init; }
+    public string? SettingsKey { get; init; }
     public JsonElement? OutputSchema { get; init; }
     public JsonElement? Annotations { get; init; }
     public string? Namespace { get; init; }

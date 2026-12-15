@@ -267,7 +267,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
         var previous = reply is null ? [] : LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
             .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal);
-        var policy = toolPolicy?.Normalized() ?? new ChatToolPolicy();
+        var policy = toolPolicy?.Normalized().ForTools(enabled) ?? new ChatToolPolicy();
         var progress = conversation.Target == ChatTarget.Gateway && toolChoice != ChatToolChoice.None && policy.IsConfigured
             ? new ChatToolProgress(policy, previous) : null;
         var handled = new HashSet<string>(StringComparer.Ordinal);

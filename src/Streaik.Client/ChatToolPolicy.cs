@@ -10,6 +10,12 @@ public sealed record ChatToolPolicy
 
     public bool CanRequire(IEnumerable<string> activeTools) => MaxToolCalls is > 0 || StopTools.Intersect(activeTools, StringComparer.Ordinal).Any();
 
+    internal ChatToolPolicy ForTools(IEnumerable<LocalTool> tools)
+    {
+        var stop = StopTools.ToHashSet(StringComparer.Ordinal);
+        return this with { StopTools = tools.Where(tool => stop.Contains(tool.SettingsKey ?? tool.Name)).Select(tool => tool.Name).ToArray() };
+    }
+
     public ChatToolChoice EffectiveChoice(ChatToolChoice choice, IEnumerable<string> activeTools) =>
         choice == ChatToolChoice.Required && !CanRequire(activeTools) ? ChatToolChoice.Automatic : choice;
 
