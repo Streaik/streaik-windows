@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Streaik.Tools;
 using static Streaik.Client.McpCatalog;
 
 namespace Streaik.Client;
@@ -12,6 +13,7 @@ public sealed record McpChatTool(string Name, string? Title, string? Description
 public sealed record McpChatDiscovery(McpChatTool[] Tools, JsonElement[] Resources, JsonElement[] Templates, bool HasResources, bool Anonymous)
 {
     public bool ResourcesDeferred { get; init; }
+    public McpContextBlock? Context { get; init; }
 }
 
 /// <summary>Streamable HTTP MCP. A session is scoped to discovery or one operation, never to a saved chat.</summary>
@@ -33,7 +35,7 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         return new McpChatDiscovery(tools.Select(tool => new McpChatTool(String(tool, "name", 256)!, String(tool, "title", 160),
             String(tool, "description", 4096), Get(tool, "inputSchema"), Get(tool, "annotations"),
             Get(tool, "outputSchema") is { ValueKind: JsonValueKind.Object } output ? output : null)).ToArray(), resources, templates,
-            session.Resources, session.Anonymous) { ResourcesDeferred = session.Resources && !includeResources };
+            session.Resources, session.Anonymous) { ResourcesDeferred = session.Resources && !includeResources, Context = session.Context };
 
         async Task<JsonElement[]> List(string method, string field, string key, Func<JsonElement, bool> accept, bool enabled, bool optional = false)
         {
@@ -139,6 +141,7 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         private int _id;
         public bool Tools { get; private set; }
         public bool Resources { get; private set; }
+        public McpContextBlock? Context { get; private set; }
         public bool Anonymous => _headers.Count == 0 && _bearer is null;
         public bool Stateless => _version == Revision;
         private JsonObject ClientCapabilities() => elicit is null ? new() :
@@ -189,6 +192,14 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
             var caps = Get(result, "capabilities");
             var info = legacy ? Get(result, "serverInfo") : Get(Get(result, "_meta"), "io.modelcontextprotocol/serverInfo");
             if (caps.ValueKind != JsonValueKind.Object || info.ValueKind != JsonValueKind.Object) throw new ClientFailure("Invalid MCP initialization response.");
+            var listing = server.Listing;
+            Context = new(new(String(info, "name", 160) ?? McpContextBlock.Text(listing?.Name, 160),
+                String(info, "title", 160) ?? McpContextBlock.Text(listing?.Title ?? server.Title, 160),
+                String(info, "version", 128) ?? McpContextBlock.Text(listing?.Version, 128),
+                String(info, "description", 512) ?? McpContextBlock.Text(listing?.Description, 512), McpContextBlock.Url(_endpoint.AbsoluteUri),
+                McpContextBlock.Url(String(info, "websiteUrl", 2048)) ?? McpContextBlock.Url(listing?.Website),
+                McpContextBlock.Url(listing?.Repository), McpContextBlock.Text(listing?.Name, 160), server.Id.ToString("D")),
+                McpContextBlock.Text(Get(result, "instructions") is { ValueKind: JsonValueKind.String } instructions ? instructions.GetString() : null, 4096));
             Tools = Get(caps, "tools").ValueKind == JsonValueKind.Object;
             Resources = Get(caps, "resources").ValueKind == JsonValueKind.Object;
             if (legacy)

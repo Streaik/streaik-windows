@@ -505,6 +505,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         };
         request.Headers.Accept.ParseAdd("text/event-stream");
         var observeHosted = protocol == ChatProtocol.Responses && (modelContext?.HasHosted == true || hostedPlugins is { Count: > 0 });
+        if (reply is not null) request.Headers.TryAddWithoutValidation(Streaik.Tools.McpContextBlock.RequestHeader, "1");
         if (observeHosted)
             request.Headers.TryAddWithoutValidation(Streaik.Tools.HostedToolActivity.ResponsesHeader, "1");
         foreach (var provider in providers)

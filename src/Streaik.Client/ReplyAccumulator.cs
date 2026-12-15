@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Streaik.Vercel.Models;
+using Streaik.Tools;
 
 namespace Streaik.Client;
 
@@ -13,6 +14,8 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
     private readonly Dictionary<string, object> _metadata = [];
     private readonly Dictionary<string, JsonElement> _nativeUsage = [];
     private readonly Dictionary<string, JsonElement> _nativeGateway = [];
+    private readonly Dictionary<string, McpContextBlock[]> _mcpContext = new(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, McpContextBlock[]> McpContext => _mcpContext;
     private static readonly string[] NativeMetricFields = ["cost", "ttft", "tps"];
     private string _id = Guid.NewGuid().ToString();
     private CatalogItem? _model = model;
@@ -26,6 +29,20 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
 
     internal void SetMetadata(string key, object value) => _metadata[key] = value;
     internal JsonElement GetMetadata(string key) => _metadata.GetValueOrDefault(key) is JsonElement value ? value : default;
+
+    internal void ObserveMcpContext(JsonElement item)
+    {
+        var data = PortableConversations.String(item, "type") == McpContextBlock.UiPartType ? PortableConversations.Value(item, "data") : item;
+        var location = PortableConversations.String(data, "location") ?? "gateway";
+        if (location is not ("gateway" or "agent") || PortableConversations.Value(data, "blocks") is not { ValueKind: JsonValueKind.Array } blocks ||
+            blocks.GetArrayLength() is 0 or > 64) return;
+        try
+        {
+            if (blocks.Deserialize<McpContextBlock[]>(McpContextBlock.Json) is { } snapshot &&
+                snapshot.All(block => block?.ModelContextProtocolServer?.ServerLabel is { Length: > 0 })) _mcpContext[location] = snapshot;
+        }
+        catch (JsonException) { /* Optional display metadata must not interrupt a reply. */ }
+    }
 
     internal void ObserveHostedTool(JsonElement item)
     {

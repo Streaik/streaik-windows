@@ -129,7 +129,8 @@ internal static class ChatWire
             else if (!string.IsNullOrWhiteSpace(instructions)) blocks.Add(instructions);
             if (context is not null)
             {
-                if (context.McpCatalogText() is { } catalog) blocks.Add(catalog);
+                if (context.McpContext.Count > 0) blocks.Add(Streaik.Tools.McpContextBlock.Guidance);
+                blocks.AddRange(context.McpContext.Select(block => block.ToText()));
                 if (context.McpResourceInstructions is { } search) blocks.Add(search);
                 if (context.SystemText() is { } system) blocks.Add(system);
                 if (context.UserText() is { } user) blocks.Add(user);

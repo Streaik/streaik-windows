@@ -470,6 +470,7 @@ public sealed partial class MainWindow
             _activeRequestContext = mcp is null ? context : mcp.Apply(context);
             answer = run.Hosted is null ? run.Model : null;
             assembler = new(answer, run.Route.Target, sentAt);
+            _mcpContextReply = (conversation, _activeRequestContext, assembler);
             for (var i = decisions.Count - 1; i >= 0; i--) assembler.PrependDecision(decisions[i]);
             if (answer is not null) RememberAnswer(answer);
             output = AppendReply(run.Route.Target, answer?.Id, answer is null ? null : ReplyIdentity.ProviderId(run.Route.Target, answer));

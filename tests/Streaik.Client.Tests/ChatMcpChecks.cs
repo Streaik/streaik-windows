@@ -82,7 +82,7 @@ internal static class ChatMcpChecks
             Check(request.Headers.GetValues("Mcp-Method").Single() == method, "stateless method header");
             var result = method switch
             {
-                "server/discover" => """{"capabilities":{"tools":{},"resources":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"fixture","version":"1"}}}""",
+                "server/discover" => """{"capabilities":{"tools":{},"resources":{}},"instructions":"Read the fixture guide first.","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"fixture","version":"1","description":"Inventory fixture"}}}""",
                 "tools/list" => """{"tools":[{"name":"preview","description":"Preview a report","annotations":{"readOnlyHint":true},"inputSchema":{"type":"object"}},{"name":"change","annotations":{"destructiveHint":true},"inputSchema":{"type":"object"}}]}""",
                 "resources/list" => """{"resources":[{"uri":"fixture://report","name":"Monthly report"},{"uri":"fixture://hidden","name":"User only","annotations":{"audience":["user"]}}]}""",
                 "resources/templates/list" => """{"resourceTemplates":[{"uriTemplate":"fixture://reports/{id}","name":"Report template"}]}""",
@@ -162,9 +162,11 @@ internal static class ChatMcpChecks
         Check(hostedClock.HasHosted && hostedClock.Tools.Count == 0 && hostedClock.SearchProviders.Count == 0 &&
             hostedClock.HostedPreview.Single().GetProperty("type").ValueEquals("date_time"), "Hosted date time needs neither an MCP server nor a search model");
         var client = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings, [selected]);
-        var resource = client.Apply(context)!.McpCatalogText()!;
+        var block = client.Apply(context)!.McpContext.Single();
+        var resource = block.ToText();
         Check(client.Tools.Count == 2 && client.Tools.Any(tool => tool.DisplayName == "preview") && !client.Tools.Any(tool => tool.DisplayName == "change"), "policy filters exposed tools");
-        Check(resource.Contains("mcpResourceCatalog") && resource.Contains("fixture://report") && !resource.Contains("fixture://hidden") && !resource.Contains("Report body"),
+        Check(block.Instructions == "Read the fixture guide first." && block.ModelContextProtocolServer.Description == "Inventory fixture" &&
+            resource.Contains("fixture://report") && !resource.Contains("fixture://hidden") && !resource.Contains("Report body"),
             "system context contains assistant-visible metadata only");
         var resourceRead = client.Tools.Single(tool => tool.Name == "read_resource");
         var input = JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://report", limit = 7 });
@@ -174,7 +176,7 @@ internal static class ChatMcpChecks
         {
             var suppressed = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings with { ResourceRead = policy, ResourceSearch = new(true) },
                 [selected with { Discovery = noCatalog }]);
-            Check(suppressed.Tools.Single().Name == previewToolId && suppressed.ResourceCatalog is null && suppressed.ResourceInstructions is null,
+            Check(suppressed.Tools.Single().Name == previewToolId && suppressed.McpContext.Single() is { Resources: null, ResourceTemplates: null, Instructions: not null } && suppressed.ResourceInstructions is null,
                 "the resource policy leaves ordinary tools but removes catalog, reads and search");
             Check(suppressed.ResourceReplayScope?.Invoke("read_resource", input) == true &&
                 suppressed.ResourceReplayScope.Invoke("read_resource", JsonSerializer.SerializeToElement(new { serverId = "other" })) == false,
@@ -186,7 +188,7 @@ internal static class ChatMcpChecks
         Check((await LocalPlugins.ExecuteAsync(resourceRead, hidden, local, token)).Error is not null && reads == 1, "never read user-only resources via chat");
         var searched = new ChatMcpTurn(ChatTarget.Direct, ChatProtocol.Responses, settings with
         { ResourceSearch = new(true), ToolSearch = new(true), Tools = new() { [previewToolId] = new(Search: true) } }, [selected]);
-        Check(searched.ResourceCatalog is null && searched.ResourceInstructions?.Contains("client_resource_search") == true &&
+        Check(searched.McpContext.Single() is { Resources: null, ResourceTemplates: null, Instructions: not null } && searched.ResourceInstructions?.Contains("client_resource_search") == true &&
             searched.ResourceInstructions?.Contains("fixture://report") == false, "deferred mode sends instructions instead of the resource catalog");
         var searchTool = searched.Tools.Single(tool => tool.Name == "client_resource_search");
         var matches = await LocalPlugins.ExecuteAsync(searchTool, JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), query = "monthly" }), local, token);
@@ -202,7 +204,7 @@ internal static class ChatMcpChecks
             var hosted = new ChatMcpTurn(ChatTarget.Gateway, protocol, new() { Execution = McpExecution.Hosted,
                 ToolSearch = new(true, true, "anthropic/search"), ResourceSearch = new(true, true), ResourceRead = new(true, "server"),
                 Servers = new() { [Endpoint] = new(["preview"], true, "always", ["direct"], DeferLoading: true) } }, [descriptor]);
-            Check(hosted.Tools.Count == 0 && hosted.ResourceCatalog is null && hosted.HostedPreview.Length == 3 &&
+            Check(hosted.Tools.Count == 0 && hosted.McpContext.Count == 0 && hosted.HostedPreview.Length == 3 &&
                 hosted.SearchProviders.SequenceEqual(["anthropic"]) && !JsonSerializer.Serialize(hosted.HostedPreview).Contains("private-fixture"), "Hosted preview is safe and separate from Client definitions");
             var wire = (JsonObject)await hosted.AddHostedAsync(new JsonObject(), protocol, conversation.Id, token);
             var declarations = wire["tools"]!.AsArray();
@@ -269,7 +271,8 @@ internal static class ChatMcpChecks
             else Check(request.Headers.GetValues("Mcp-Session-Id").Single() == "session", "legacy discovery uses the negotiated session");
             return response;
         }));
-        await new McpChatConnection(legacy, server).DiscoverAsync(token);
+        var legacyDiscovery = await new McpChatConnection(legacy, server).DiscoverAsync(token);
+        Check(legacyDiscovery.Context?.ModelContextProtocolServer.Name == "fixture", "legacy discovery captures server identity");
         Check(legacyClosed == 1, "legacy session cleaned up");
 
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -343,7 +346,8 @@ internal static class ChatMcpChecks
             var handler = new Handler(async (request, ct) =>
             {
                 var payload = await request.Content!.ReadAsStringAsync(ct);
-                Check(payload.Contains(name) && payload.Contains("mcpResourceCatalog") && !payload.Contains("private-fixture") && !payload.Contains("fixture://hidden"), "request matches Context and contains no credential or hidden resource");
+                Check(payload.Contains(name) && payload.Contains("modelContextProtocolServer") && payload.Contains("Read the fixture guide first.") &&
+                    !payload.Contains("private-fixture") && !payload.Contains("fixture://hidden"), "request matches Context and contains no credential or hidden resource");
                 using var body = JsonDocument.Parse(payload);
                 var noTools = body.RootElement.TryGetProperty("tool_choice", out var choice) && choice.GetString() == "none";
                 if (++round == 1)

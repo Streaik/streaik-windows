@@ -32,10 +32,8 @@ public sealed record RequestContext(SystemRequestContext? System, UserRequestCon
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
     private static readonly JsonSerializerOptions Indented = new(Compact) { WriteIndented = true };
-    public JsonElement? McpResourceCatalog { get; init; }
+    public IReadOnlyList<Streaik.Tools.McpContextBlock> McpContext { get; init; } = [];
     public string? McpResourceInstructions { get; init; }
-    public string? McpCatalogText(bool indented = false) => McpResourceCatalog is { } catalog
-        ? JsonSerializer.Serialize(catalog, indented ? Indented : Compact) : null;
 
     public static RequestContext Capture(string appName, string preferredLanguage, bool darkMode, RequestUserIdentity? identity,
         TimeZoneInfo zone, string? region = null, bool shareSystemContext = true, bool shareUserContext = true)

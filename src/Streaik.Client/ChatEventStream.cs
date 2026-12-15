@@ -53,6 +53,11 @@ internal static class ChatEventStream
                 using var json = JsonDocument.Parse(data);
                 var item = json.RootElement;
                 var type = PortableConversations.String(item, "type");
+                if (type is Streaik.Tools.McpContextBlock.StreamType or Streaik.Tools.McpContextBlock.UiPartType)
+                {
+                    if (!direct) reply?.ObserveMcpContext(item);
+                    continue;
+                }
                 if (type is "error" or "abort" or "response.failed" or "response.incomplete"
                     || PortableConversations.Value(item, "error").ValueKind == JsonValueKind.Object)
                     throw new ClientFailure("The service could not finish the reply. Check the model, credentials, or selected route.");

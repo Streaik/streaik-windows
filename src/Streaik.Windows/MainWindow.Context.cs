@@ -9,6 +9,7 @@ namespace Streaik.Windows;
 public sealed partial class MainWindow
 {
     private RequestContext? _activeRequestContext;
+    private (Conversation Conversation, RequestContext? Context, ReplyAccumulator Reply)? _mcpContextReply;
 
     private RequestContext? CaptureContext(ChatTarget target) => target is ChatTarget.Gateway or ChatTarget.Direct
         ? RequestContext.Capture(App.DisplayName, L.Language,
@@ -22,29 +23,44 @@ public sealed partial class MainWindow
         if (!CanShowSettings) return;
         var mcp = _activeMcpTurn ?? (_turn is null ? CaptureChatMcp(ActiveChatRoute, preview: true) : null);
         var upcoming = ActiveChatRoute is { } route ? CaptureContext(route.Target) : null;
-        var context = _activeRequestContext ?? (mcp is null ? upcoming : mcp.Apply(upcoming));
+        var snapshot = _mcpContextReply is { } captured && ReferenceEquals(captured.Conversation, _conversation) ? captured.Reply.McpContext : null;
+        var context = _activeRequestContext ?? (snapshot is { Count: > 0 } ? _mcpContextReply?.Context : mcp is null ? upcoming : mcp.Apply(upcoming));
         const string omitted = "Hosted Agents use their own instructions. Streaik doesn’t send this context on the Agents route.";
         var tabs = new List<(string Label, FrameworkElement Panel)>();
         var showSystem = _preferences.ShareSystemContext;
-        var hasResources = context?.McpResourceCatalog is not null || context?.McpResourceInstructions is not null;
-        var system = showSystem ? BuildSection(L.Text("SystemContext"), context?.SystemText(indented: true)) : null;
-        if (hasResources)
+        var configuredMcp = mcp?.HostedPreview.Where(tool => tool.GetProperty("type").ValueEquals("mcp")).ToArray() ?? [];
+        if (showSystem) tabs.Add((L.Text("System"), BuildSection(L.Text("SystemContext"), context?.SystemText(indented: true))));
+        if (context?.McpContext.Count > 0 || context?.McpResourceInstructions is not null || configuredMcp.Length > 0 || snapshot is { Count: > 0 })
         {
             var sections = new StackPanel { Spacing = 8 };
-            if (system is not null) sections.Children.Add(system);
-            if (context?.McpCatalogText(indented: true) is { } json)
-            {
-                sections.Children.Add(SettingsHeading(L.Text("MCPResourceCatalog")));
-                sections.Children.Add(JsonViewer.ForText(json, L.Text("MCPResourceCatalog")));
-            }
+            foreach (var block in context?.McpContext ?? [])
+                AddServer(block, L.Text("Client"));
+            if (snapshot is not null)
+                foreach (var (location, blocks) in snapshot)
+                    foreach (var block in blocks) AddServer(block, location == "gateway" ? "Gateway" : "Agent");
             if (context?.McpResourceInstructions is { } instructions)
             {
                 sections.Children.Add(SettingsHeading(L.Text("ResourceSearchdc73a")));
                 sections.Children.Add(BodyText(instructions));
             }
-            system = sections;
+            foreach (var tool in configuredMcp)
+            {
+                var options = tool.GetProperty("options");
+                var label = options.GetProperty("server_label").GetString();
+                if (snapshot?.Values.Any(blocks => blocks.Any(block => block.ModelContextProtocolServer.ServerLabel == label)) == true) continue;
+                sections.Children.Add(Caption(label ?? "MCP"));
+                sections.Children.Add(BodyText(options.TryGetProperty("execution", out var execution) && execution.ValueEquals("server")
+                    ? "Discovery is managed by the provider." : "Host context not yet available."));
+            }
+            tabs.Add(("MCP", sections));
+
+            void AddServer(Streaik.Tools.McpContextBlock block, string location)
+            {
+                var server = block.ModelContextProtocolServer;
+                sections.Children.Add(new Expander { Header = $"{server.Title ?? server.Name ?? server.ServerId ?? server.ServerLabel} · {location}",
+                    Content = JsonViewer.ForText(block.ToText(indented: true), "MCP"), HorizontalAlignment = HorizontalAlignment.Stretch });
+            }
         }
-        if (system is not null) tabs.Add((showSystem ? L.Text("System") : "MCP", system));
         if (_preferences.ShareUserContext)
             tabs.Add((L.Text("User"), BuildSection(L.Text("UserContext"), context?.UserText(indented: true))));
         if (mcp is { HasTools: true })
