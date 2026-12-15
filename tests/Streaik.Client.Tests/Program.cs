@@ -34,6 +34,7 @@ if (args is ["--realtime-chat"])
 {
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     await RealtimeChatChecks.RunAsync(timeout.Token);
+    await OmnioChatChecks.RunAsync(timeout.Token);
     Console.WriteLine("Realtime chat checks passed.");
     return;
 }
@@ -44,6 +45,7 @@ EntraConfigurationChecks.Run();
 LocalizationChecks.Run();
 await ContentStorageChecks.RunAsync(token);
 await RealtimeChatChecks.RunAsync(token);
+await OmnioChatChecks.RunAsync(token);
 await AgentPluginPackageChecks.RunAsync(token);
 await DocumentLibraryChecks.RunAsync(token);
 var model = new CatalogItem("echo/test", "Fixture", null, ["echo"], "language");

@@ -9,15 +9,18 @@ namespace Streaik.Client;
 public static class RealtimeChatModels
 {
     public const string Robotics = "google/gemini-robotics-er-2-streaming-preview";
-    public static bool SupportsChat(this CatalogItem model) => model.Id == Robotics && model.Type == "language" && model.Tags.Contains("realtime");
-    public static bool SupportsCamera(this CatalogItem model) => model.SupportsChat() && model.Tags.Contains("video");
+    public const string Omnio = "soniox/omnio-v1";
+    public static bool SupportsOmnio(this CatalogItem model) => model.Id == Omnio && model.Type == "audio" && model.Tags.Contains("realtime");
+    public static bool SupportsChat(this CatalogItem model) => IsRobotics(model) || model.SupportsOmnio();
+    public static bool SupportsCamera(this CatalogItem model) => IsRobotics(model) && model.Tags.Contains("video");
+    internal static bool IsRobotics(CatalogItem model) => model.Id == Robotics && model.Type == "language" && model.Tags.Contains("realtime");
 }
 
 public sealed partial class StreaikApi
 {
     public async Task<GeminiLiveChat> ConnectRealtimeChatAsync(CatalogItem model, CancellationToken cancellationToken)
     {
-        if (!model.SupportsChat()) throw new ClientFailure("Choose a supported realtime chat model.");
+        if (!RealtimeChatModels.IsRobotics(model)) throw new ClientFailure("Choose a supported Gemini Live chat model.");
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         startup.CancelAfter(TimeSpan.FromSeconds(25));
         var socket = new ClientWebSocket();
@@ -48,7 +51,13 @@ public sealed partial class StreaikApi
     }
 }
 
-public sealed record RealtimeChatUpdate(string? Text = null, string? Input = null, bool TurnComplete = false);
+public sealed record RealtimeChatUpdate(string? Text = null, string? Input = null, bool TurnComplete = false)
+{
+    public Streaik.Vercel.Models.UIMessage? Message { get; init; }
+    public bool Provisional { get; init; }
+    public string? Caption { get; init; }
+    public string? Notice { get; init; }
+}
 
 public interface IRealtimeChatSession : IAsyncDisposable
 {

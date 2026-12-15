@@ -172,7 +172,8 @@ public sealed partial class MainWindow
             || !GatewayChatModels.Any(item => item.Id == model.Id));
         return new(model.Name, model.Id, provider, model.Description, kind, tags, brand,
             async () => await ShowCatalogDetailsAsync(model.Name, model.Id, model.Description, kind, provider, capabilities),
-            !readOnly && ChatOptionsForGateway(model) ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
+            !readOnly && (ChatOptionsForGateway(model) || !direct && model.SupportsOmnio())
+                ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
             ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly);
     }
 

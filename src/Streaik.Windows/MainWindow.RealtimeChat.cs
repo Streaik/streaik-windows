@@ -33,7 +33,10 @@ public sealed partial class MainWindow
         public UIMessage? Input, Output;
         public TextBlock? InputText;
         public ReplyView? Reply;
-        public bool Waiting;
+        public bool Waiting, Stopping;
+        public List<string> OmnioRows { get; } = [];
+        public Dictionary<string, ReplyView> OmnioReplies { get; } = new(StringComparer.Ordinal);
+        public string? Caption;
     }
 
     private RealtimeRun? _realtimeChat;
@@ -126,7 +129,7 @@ public sealed partial class MainWindow
         SetAction(_realtimeCameraButton, camera ? "Disable camera" : "Enable camera", Icon.Video);
         _realtimeCameraButton.Style = (Style)Application.Current.Resources[camera ? "AccentButtonStyle" : "SubtleButtonStyle"];
         _realtimeTextButton.Visibility = run?.Session is not null && !string.IsNullOrWhiteSpace(_prompt.Text) ? Visibility.Visible : Visibility.Collapsed;
-        _realtimeTextButton.IsEnabled = run?.Session is not null && run.Waiting == false && _prompt.Text.Trim().Length is > 0 and <= 16_000 && _chatAttachments.Count == 0;
+        _realtimeTextButton.IsEnabled = run is { Session: not null, Waiting: false, Stopping: false } && _prompt.Text.Trim().Length is > 0 and <= 16_000 && _chatAttachments.Count == 0;
 
         static void SetAction(Button button, string label, Icon icon, FluentIcon? glyph = null)
         {
@@ -138,6 +141,11 @@ public sealed partial class MainWindow
 
     private async Task InvokeComposerActionAsync()
     {
+        if (_realtimeChat is { Session: OmnioChat omnio } run)
+        {
+            if (!run.Stopping) { run.Stopping = true; omnio.Stop(); RefreshChatControls(); }
+            return;
+        }
         if (_realtimeChat is not null) { StopRealtimeChat(); return; }
         if (RealtimeChatChoice() is not null || !HasComposerDraft && VoiceChatChoice() is not null) await RunRealtimeChatAsync();
         else await SendAsync();
@@ -155,6 +163,7 @@ public sealed partial class MainWindow
         try
         {
             if (transcriber is not null) { await RunVoiceChatAsync(run, transcriber); return; }
+            if (model.SupportsOmnio()) { await RunOmnioChatAsync(run); return; }
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
             if (!CurrentRealtime(run)) return;
             run.Session = session;
@@ -196,6 +205,13 @@ public sealed partial class MainWindow
             if (!await session.SendPromptAsync(text)) { run.Waiting = false; RefreshChatControls(); return; }
             if (!CurrentRealtime(run)) return;
             if (_prompt.Text.Trim() == text) _prompt.Text = "";
+            if (session is OmnioChat)
+            {
+                // Omnio echoes accepted user_text as user_input. Store only the authoritative turn.
+                run.Waiting = false;
+                RefreshChatControls();
+                return;
+            }
             var message = PortableConversations.Message(Role.user, [new TextUIPart { Text = text }], timestamp: DateTimeOffset.UtcNow);
             run.Conversation.Messages.Add(message);
             AppendUserTurn(message); PlaceComposer(); FollowTranscript();
@@ -299,7 +315,9 @@ public sealed partial class MainWindow
             }
             else
             {
-                await session.CaptureMicrophoneAsync(new WindowsMicrophone(), device.Token);
+                var microphone = new WindowsMicrophone();
+                if (session is OmnioChat) { run.TranscriptionMic = microphone; RefreshRealtimeChat(); }
+                await session.CaptureMicrophoneAsync(microphone, device.Token);
             }
         }
         catch (OperationCanceledException) when (device.IsCancellationRequested) { }
@@ -308,6 +326,7 @@ public sealed partial class MainWindow
         finally
         {
             if (camera) run.Camera = null; else run.Microphone = null;
+            if (!camera && session is OmnioChat) run.TranscriptionMic = null;
             if (CurrentRealtime(run))
             {
                 if (camera) { _realtimeCameraPreview.Source = null; _realtimeCameraPreview.Visibility = Visibility.Collapsed; }
