@@ -383,6 +383,7 @@ internal static class ChatWire
                 if (message.Type == "message_delta") reply?.RecordNativeUsage(PortableConversations.Value(item, "usage"), "input_tokens", "output_tokens");
                 if (message.Type == "content_block_start" && message.ContentBlock is { } block)
                 {
+                    if (!direct && reply is not null) LyriaChatWire.Observe(reply, protocol, PortableConversations.Value(item, "content_block"));
                     if (block.Type == "thinking") reply?.Append("reasoning", $"{message.Index}", block.Thinking);
                     if (block.Type == "text" && !string.IsNullOrEmpty(block.Text))
                     {
@@ -408,6 +409,7 @@ internal static class ChatWire
                 var chatDelta = PortableConversations.Value(choice, "delta");
                 if (reply is not null)
                 {
+                    if (!direct) LyriaChatWire.Observe(reply, protocol, PortableConversations.Value(chatDelta, "mcp_call"));
                     var reasoning = PortableConversations.String(chatDelta, "reasoning_content");
                     if (string.IsNullOrEmpty(reasoning)) reasoning = PortableConversations.String(chatDelta, "reasoning");
                     reply.Append("reasoning", "0", reasoning);
@@ -422,6 +424,7 @@ internal static class ChatWire
     private static void ObserveMcpCall(ReplyAccumulator reply, JsonElement item, bool finished)
     {
         if (PortableConversations.String(item, "type") != "mcp_call" || PortableConversations.String(item, "id") is not { Length: > 0 } id) return;
+        if (LyriaChatWire.Observe(reply, ChatProtocol.Responses, item)) return;
         var error = PortableConversations.Value(item, "error");
         var failed = finished && (error.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)
             || PortableConversations.String(item, "status") is "failed" or "incomplete");

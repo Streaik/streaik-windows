@@ -14,9 +14,9 @@ public sealed partial class StreaikApi
     {
         var native = settings.Route == SpeechRoute.AudioSpeech;
         var options = settings.ForProvider(provider);
-        if (model is "google/lyria-3-clip-preview" or "google/lyria-3.5")
+        if (model is "google/lyria-3-clip-preview" or "google/lyria-3.5" or "google/lyria-4")
         {
-            var format = model == "google/lyria-3.5" && options.OutputFormat == "wav" ? "wav" : "mp3";
+            var format = model != "google/lyria-3-clip-preview" && options.OutputFormat == "wav" ? "wav" : "mp3";
             var music = new JsonObject { ["model"] = model, [native ? "input" : "text"] = settings.Route == SpeechRoute.ApiStream
                 ? new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }) : JsonValue.Create(text) };
             music[native ? "response_format" : "outputFormat"] = settings.Route == SpeechRoute.ApiStream

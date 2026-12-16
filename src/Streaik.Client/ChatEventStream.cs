@@ -25,13 +25,14 @@ internal static class ChatEventStream
 
     internal static async IAsyncEnumerable<string> ReadAsync(HttpResponseMessage response, ChatProtocol protocol,
         ReplyAccumulator? reply, Action<JsonElement>? observe, Action? progress, [EnumeratorCancellation] CancellationToken token,
-        bool direct = false)
+        bool direct = false, bool lyria = false)
     {
         if (!string.Equals(response.Content.Headers.ContentType?.MediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase))
             throw new ClientFailure("The service did not return a chat stream.");
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(token));
         var frame = new StringBuilder();
         var terminal = false;
+        var frameLimit = (lyria ? 100 : 16) * 1024 * 1024;
         while (await reader.ReadLineAsync(token) is { } line)
         {
             if (line.StartsWith("data:", StringComparison.Ordinal))
@@ -39,7 +40,7 @@ internal static class ChatEventStream
                 if (frame.Length != 0) frame.Append('\n');
                 var data = line.AsSpan(5);
                 frame.Append(data.StartsWith(" ") ? data[1..] : data);
-                if (frame.Length > 16 * 1024 * 1024) throw new ClientFailure("A chat event exceeded the supported size.");
+                if (frame.Length > frameLimit) throw new ClientFailure("A chat event exceeded the supported size.");
             }
             else if (line.Length == 0 && frame.Length != 0)
             {

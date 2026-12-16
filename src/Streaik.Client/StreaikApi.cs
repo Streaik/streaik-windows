@@ -461,32 +461,34 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         ResponsesMcp? mcp, IReadOnlyList<ResponsesMcp.Decision> decisions, string url, string? skillCatalogText, JsonArray? hostedSkills,
         IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext, JsonArray? hostedPlugins, Action<HttpStatusCode?>? onRetryWait)
     {
-        var payload = ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput,
+        var lyria = conversation.Target == ChatTarget.Gateway && model.Id == LyriaChatWire.Model && hosted is null;
+        var payload = lyria ? LyriaChatWire.Request(protocol, conversation, providers.FirstOrDefault(provider => provider.Provider == "google"))
+            : ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput,
             replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText,
             deferredToolNames: modelContext?.DeferredNames(protocol, model.Id), resourceReplayScope: modelContext?.ResourceReplayScope);
-        var openAIManaged = hosted is null && providers.Any(OpenAIManagedChat.Configured);
+        var openAIManaged = !lyria && hosted is null && providers.Any(OpenAIManagedChat.Configured);
         if (payload is ChatRequest chat && conversation.Target == ChatTarget.Gateway
             && (openAIManaged || !model.Id.StartsWith("openai/agent/", StringComparison.Ordinal)))
         {
             foreach (var message in chat.Messages ?? []) message.Parts.RemoveAll(OpenAIManagedChat.IsSession);
             chat.Messages?.RemoveAll(message => message.Parts.Count == 0 && message.Metadata is null);
         }
-        foreach (var provider in providers) payload = ChatWire.WithProviderSettings(payload, protocol,
+        if (!lyria) foreach (var provider in providers) payload = ChatWire.WithProviderSettings(payload, protocol,
             openAIManaged && OpenAIManagedChat.Configured(provider) ? OpenAIManagedChat.WithReference(provider, conversation, model.Id) : provider);
-        if (ChatRoutes.SupportsReasoning(conversation.Target)) payload = ChatWire.WithReasoning(payload, protocol, reasoning);
+        if (!lyria && ChatRoutes.SupportsReasoning(conversation.Target)) payload = ChatWire.WithReasoning(payload, protocol, reasoning);
         if (hosted is not null) payload = hosted.AddTo(payload, protocol);
-        if (hostedSkills is not null) payload = ChatWire.WithHostedSkills(payload, protocol, hostedSkills);
+        if (!lyria && hostedSkills is not null) payload = ChatWire.WithHostedSkills(payload, protocol, hostedSkills);
         // Reuse the same package snapshot on continuation rounds; the host binds approvals to its tool configuration.
-        if (toolChoice != ChatToolChoice.None && hostedPlugins is { Count: > 0 })
+        if (!lyria && toolChoice != ChatToolChoice.None && hostedPlugins is { Count: > 0 })
             payload = ChatWire.WithHostedPlugins(payload, protocol, hostedPlugins);
-        if (modelContext is not null)
+        if (!lyria && modelContext is not null)
         {
             if (hosted is null) payload = modelContext.AddClientOptions(payload, protocol, model.Id);
             if (tools.Any(tool => tool.Name == ClientAsyncToolRun.WaitNameFor(protocol, model.Id)))
                 payload = ClientAsyncToolRun.Configure(payload, protocol, model.Id, modelContext);
             payload = await modelContext.AddHostedAsync(payload, protocol, conversation.Id, token);
         }
-        if (mcp is not null)
+        if (!lyria && mcp is not null)
             payload = ResponsesMcp.Replay(payload, conversation, url, model.Id, gateway: true, decisions, replayHistory: hosted is null);
         if (protocol != ChatProtocol.ApiChat && conversation.Target == ChatTarget.Gateway && approvalFrontier is not null)
             payload = ChatWire.WithHostedFormAnswers(payload, protocol, approvalFrontier);
@@ -497,7 +499,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             body["agent"] = JsonNode.Parse(inlineAgent.ToJson().GetRawText());
             payload = body;
         }
-        if (toolChoice == ChatToolChoice.Required && ChatRoutes.SupportsToolChoice(conversation.Target))
+        if (!lyria && toolChoice == ChatToolChoice.Required && ChatRoutes.SupportsToolChoice(conversation.Target))
             payload = ChatWire.WithRequiredToolChoice(payload, protocol);
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
@@ -529,7 +531,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (openAIManaged && reply is not null && protocol != ChatProtocol.ApiChat) OpenAIManagedChat.ObserveNative(reply, protocol, item);
             if (observeHosted)
                 reply?.ObserveHostedTool(item);
-        }, onProgress, token)) yield return delta;
+        }, onProgress, token, lyria: lyria)) yield return delta;
     }
 
     public async Task<ImageBatch> GenerateImagesAsync(ImageRoute route, CatalogItem model, ImageDraft draft,

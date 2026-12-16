@@ -18,6 +18,7 @@ internal static class ChatActivityChecks
 
     public static async Task RunAsync(CatalogItem model, CancellationToken token)
     {
+        await VerifyLyriaReplayAsync(token);
         var saved = PortableConversations.Parse("""
             {"id":"fixture","messages":[{"id":"assistant","role":"assistant","parts":[
               {"type":"reasoning","text":"I should check the forecast."},
@@ -89,6 +90,48 @@ internal static class ChatActivityChecks
 
         await VerifyNativeMetricsAsync(model, token);
         await VerifyPreferencesAndReplayAsync(model, token);
+    }
+
+    private static async Task VerifyLyriaReplayAsync(CancellationToken token)
+    {
+        const string id = "mcp_google_lyria_fixture";
+        const string meta = """{"google/lyria-4":{"thoughtSignature":"c2ln","inlineData":{"mimeType":"audio/mp3"}}}""";
+        const string content = """[{"type":"audio","mimeType":"audio/mpeg","data":"SUQz"}]""";
+        var output = "{\"content\":" + content + ",\"_meta\":" + meta + "}";
+        var call = "{\"type\":\"mcp_call\",\"id\":\"" + id + "\",\"name\":\"audio_generation\",\"server_label\":\"google\",\"status\":\"completed\",\"arguments\":\"{}\",\"output\":" + output + "}";
+        var model = new CatalogItem("google/lyria-4", "Lyria 4", null, ["google"], "language");
+        foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.ChatCompletions, ChatProtocol.Messages, ChatProtocol.Responses })
+        {
+            var count = 0;
+            using var http = new HttpClient(new FakeHandler(async (request, ct) =>
+            {
+                var wire = await request.Content!.ReadAsStringAsync(ct);
+                if (count++ == 1)
+                {
+                    Check(wire.Contains("c2ln") && wire.Contains("SUQz") && wire.Contains("Change the bridge") && !wire.Contains("Create a song"),
+                        $"{protocol} lost the signed Lyria song after save and reload.");
+                }
+                return protocol switch
+                {
+                    ChatProtocol.ApiChat => Sse(
+                        """{"type":"tool-input-available","toolName":"audio_generation","toolCallId":"mcp_google_lyria_fixture","dynamic":true,"providerExecuted":true,"input":{}}""",
+                        "{\"type\":\"tool-output-available\",\"toolCallId\":\"" + id + "\",\"dynamic\":true,\"providerExecuted\":true,\"output\":" + output + "}",
+                        """{"type":"finish"}"""),
+                    ChatProtocol.ChatCompletions => Sse("{\"choices\":[{\"delta\":{\"mcp_call\":" + call + "},\"finish_reason\":\"stop\"}]}", "[DONE]"),
+                    ChatProtocol.Messages => Sse("{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"mcp_tool_result\",\"tool_use_id\":\"" + id +
+                        "\",\"content\":" + content + ",\"_meta\":" + meta + "}}", """{"type":"message_stop"}"""),
+                    _ => Sse("{\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":" + call + "}", """{"type":"response.completed","response":{}}"""),
+                };
+            }));
+            var conversation = new Conversation { Target = ChatTarget.Gateway, Messages = [PortableConversations.TextMessage(Role.user, "Create a song")] };
+            var reply = new ReplyAccumulator(model, ChatTarget.Gateway, DateTimeOffset.UtcNow);
+            await foreach (var _ in Api(http).StreamChatAsync(protocol, model, conversation, token, reply: reply)) { }
+            conversation.Messages.Add(reply.Snapshot(true));
+            conversation = PortableConversations.Parse(PortableConversations.Write(conversation));
+            conversation.Messages.Add(PortableConversations.TextMessage(Role.user, "Change the bridge"));
+            await foreach (var _ in Api(http).StreamChatAsync(protocol, model, conversation, token)) { }
+            Check(count == 2, $"{protocol} did not send both Lyria turns.");
+        }
     }
 
     private static async Task VerifyNativeMetricsAsync(CatalogItem model, CancellationToken token)
