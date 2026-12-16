@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Streaik.Responses;
 using Streaik.Vercel.Models;
 using static Streaik.Client.RealtimeTranscriptionRequest;
 
@@ -27,7 +28,15 @@ public sealed partial class StreaikApi
             };
             request.Headers.Accept.ParseAdd("application/json");
             request.Headers.CacheControl = new() { NoStore = true };
-            using var response = await SendAsync(request, new(ApiOperation.Chat, model, "soniox"), startup.Token).ConfigureAwait(false);
+            var access = new ApiAccess(ApiOperation.Chat, model, "soniox");
+            await authenticate(request, access, startup.Token).ConfigureAwait(false);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, startup.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                if ((int)response.StatusCode >= 400 && await OmnioErrorAsync(response, request, startup.Token).ConfigureAwait(false) is { } diagnostic)
+                    throw new ClientFailure(diagnostic, response.StatusCode);
+                RequireSuccess(response, access);
+            }
             await using var body = await response.Content.ReadAsStreamAsync(startup.Token).ConfigureAwait(false);
             var bytes = new byte[32 * 1024 + 1];
             var length = await body.ReadAtLeastAsync(bytes, bytes.Length, false, startup.Token).ConfigureAwait(false);
@@ -44,6 +53,30 @@ public sealed partial class StreaikApi
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { throw new ClientFailure("The Omnio connection timed out."); }
         catch (Exception error) when (error is WebSocketException or JsonException) { throw new ClientFailure("Could not connect to Soniox Omnio."); }
         finally { if (!connected) socket.Dispose(); }
+    }
+
+    private async Task<string?> OmnioErrorAsync(HttpResponseMessage response, HttpRequestMessage request, CancellationToken token)
+    {
+        const int limit = 16 * 1024;
+        var mediaType = response.Content.Headers.ContentType?.MediaType;
+        if (response.Content.Headers.ContentLength > limit || mediaType is null ||
+            !(mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase) || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase))) return null;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            await using var body = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+            var bytes = new byte[limit + 1];
+            var length = await body.ReadAtLeastAsync(bytes, bytes.Length, false, deadline.Token).ConfigureAwait(false);
+            if (length > limit) return null;
+            using var json = JsonDocument.Parse(bytes.AsMemory(0, length));
+            var credentials = request.Headers.Concat(http.DefaultRequestHeaders)
+                .Where(header => ResponseErrorDiagnostics.IsCredentialHeader(header.Key))
+                .SelectMany(header => header.Value).SelectMany(ResponseErrorDiagnostics.CredentialValues);
+            return ResponseErrorDiagnostics.Sanitize(Text(Property(json.RootElement, "error"), "message"), credentials);
+        }
+        catch (Exception error) when (!token.IsCancellationRequested && error is HttpRequestException or JsonException or InvalidOperationException or IOException or OperationCanceledException)
+        { return null; } // Keep the existing HTTP status fallback, not the body-read error.
     }
 }
 

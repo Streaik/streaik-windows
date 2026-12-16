@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
@@ -50,6 +52,7 @@ internal static class OmnioChatChecks
             """, fragment: true);
         var context = new LocalToolContext([model], new LocalState(Path.GetTempPath()), "fixture", "chat",
             (_, _) => throw new InvalidOperationException("A voice tool must not prompt for approval."));
+        await CheckStartupErrorAsync(model, context, token);
         await using var session = await OmnioChat.StartAsync(socket, target.Id, setup.Tools, context, new(), new(), token, token);
         var receive = session.ReceiveTurnsAsync(new ProgressSink(update =>
         {
@@ -125,6 +128,48 @@ internal static class OmnioChatChecks
 
     private static void Check(bool condition, string label)
     { if (!condition) throw new InvalidOperationException("Omnio chat: " + label); }
+
+    private static async Task CheckStartupErrorAsync(CatalogItem model, LocalToolContext context, CancellationToken token)
+    {
+        const string secret = "test-soniox-project-key";
+        const string diagnostic = "Soniox Omnio (invalid_request): voice: Choose a voice from this model.; opening.text: Text is only allowed for agent opening. (Soniox request ID: req-omnio-400)";
+        var requests = 0;
+        using var http = new HttpClient(new StartupHandler(async (request, ct) =>
+        {
+            Check(request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/api/realtime/token/soniox/omnio-v1", "request an Omnio credential");
+            Check(request.Headers.GetValues("X-Soniox-Key").Single() == secret, "credential request uses header authentication");
+            using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            Check(payload.RootElement.GetProperty("sessionConfig").GetProperty("providerOptions").GetProperty("soniox").GetProperty("tools").GetArrayLength() == 0, "start with no tools");
+            var body = ++requests switch
+            {
+                1 => JsonSerializer.Serialize(new { error = new { message = diagnostic + " " + secret } }),
+                2 => "{invalid json",
+                _ => JsonSerializer.Serialize(new { error = new { message = new string('x', 17 * 1024) } })
+            };
+            return new(HttpStatusCode.BadRequest) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        }));
+        var api = new StreaikApi(http, new Uri("https://gateway.example.test/"), (request, access, _) =>
+        {
+            Check(access.Provider == "soniox" && access.Operation == ApiOperation.Chat, "use Soniox chat credentials");
+            request.Headers.Add("X-Soniox-Key", secret);
+            return ValueTask.CompletedTask;
+        });
+        foreach (var expected in new[] { diagnostic + " [redacted]", "The service returned HTTP 400.", "The service returned HTTP 400." })
+        {
+            try
+            {
+                await using var unexpected = await api.ConnectOmnioAsync(model, [], null, null, [], context, new(), ChatToolChoice.None, new(), token);
+                throw new InvalidOperationException("An HTTP 400 started an Omnio session.");
+            }
+            catch (ClientFailure failure)
+            {
+                Check(failure.StatusCode == HttpStatusCode.BadRequest && failure.Message == expected, "show the safe gateway diagnostic or status fallback");
+            }
+        }
+    }
+
+    private sealed class StartupHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => send(request, token); }
 
     private sealed class ProgressSink(Action<RealtimeChatUpdate> report) : IProgress<RealtimeChatUpdate>
     { public void Report(RealtimeChatUpdate value) => report(value); }
