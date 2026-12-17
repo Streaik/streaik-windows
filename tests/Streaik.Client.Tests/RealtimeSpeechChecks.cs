@@ -26,7 +26,8 @@ internal static class RealtimeSpeechChecks
         var text = new string('a', 999) + "🎧 This is spoken.";
         var deepgram = new RealtimeSpeechRequest(Deepgram, text, new SpeechSettings
         {
-            Vercel = new(Speed: .9), Providers = new() { ["deepgram"] = new() { ["sample_rate"] = 16000, ["mip_opt_out"] = false } }
+            Vercel = new(Speed: .9),
+            Providers = new() { ["deepgram"] = new() { ["sample_rate"] = 16000, ["mip_opt_out"] = false } }
         }.Normalized());
         var cartesia = new RealtimeSpeechRequest(Cartesia, "Hallo", new SpeechSettings { Vercel = new(Language: "nl", Speed: 1.1) }.Normalized());
         await LeaseAsync(deepgram, cartesia, token);
@@ -121,13 +122,15 @@ internal static class RealtimeSpeechChecks
 
     private static byte[] FishPcm()
     {
-        var buffer = new ArrayBufferWriter<byte>();
-        var writer = new MessagePackWriter(buffer);
+        using var writer = new MessagePackWriter();
+
         writer.WriteMapHeader(2);
-        writer.Write("event"); writer.Write("audio");
-        writer.Write("audio"); writer.Write(new byte[] { 1, 2 });
-        writer.Flush();
-        return buffer.WrittenSpan.ToArray();
+        writer.WriteString("event");
+        writer.WriteString("audio");
+        writer.WriteString("audio");
+        writer.WriteBinary(new byte[] { 1, 2 });
+
+        return writer.ToArray();
     }
 
     private static async Task LeaseAsync(RealtimeSpeechRequest deepgram, RealtimeSpeechRequest cartesia, CancellationToken token)
