@@ -161,6 +161,9 @@
     <value>Chat</value>
     <comment>Web: Chat</comment>
   </data>
+  <data name="ChatHistory" xml:space="preserve">
+    <value>Chat History</value>
+  </data>
   <data name="ChatHistoryTool" xml:space="preserve">
     <value>Chat History tool</value>
   </data>
@@ -1400,8 +1403,8 @@
     <value>Skill details sections</value>
   </data>
   <data name="SkillEditor" xml:space="preserve">
-    <value>Skill editor</value>
-    <comment>Web: Skill editor</comment>
+    <value>Skill Editor</value>
+    <comment>Web: Skill Editor</comment>
   </data>
   <data name="SkillID" xml:space="preserve">
     <value>Skill ID</value>

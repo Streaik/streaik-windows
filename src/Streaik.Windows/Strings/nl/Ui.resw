@@ -129,6 +129,9 @@
   <data name="Chat" xml:space="preserve">
     <value>Chat</value>
   </data>
+  <data name="ChatHistory" xml:space="preserve">
+    <value>Chatgeschiedenis</value>
+  </data>
   <data name="ChatHistoryTool" xml:space="preserve">
     <value>Tool voor chatgeschiedenis</value>
   </data>
@@ -1175,7 +1178,7 @@
     <value>Secties met skilldetails</value>
   </data>
   <data name="SkillEditor" xml:space="preserve">
-    <value>Skillbewerker</value>
+    <value>Skill editor</value>
   </data>
   <data name="SkillID" xml:space="preserve">
     <value>Skill-ID</value>
