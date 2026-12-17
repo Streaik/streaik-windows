@@ -67,7 +67,7 @@
   <ItemGroup Condition="'$(StreaikEdition)' == 'Entra'">
     <Compile Include="$(StreaikShell)Entra/Edition.cs" Link="Entra/Edition.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />
     <Compile Include="$(StreaikShell)Entra/EntraSettings.cs" Link="Entra/EntraSettings.cs" Condition="'$(StreaikIncludeShell)' == 'true'" />
-    <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0-preview1" />
+    <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
   </ItemGroup>
   <Import Project="Byok.Endpoints.targets" Condition="('$(StreaikEdition)' == 'Byok' or '$(StreaikEdition)' == 'LiteByok') and '$(StreaikIncludeShell)' == 'true'" />
   <Target Name="StampStreaikBuild" BeforeTargets="GetAssemblyAttributes"
