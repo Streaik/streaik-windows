@@ -1343,6 +1343,9 @@
   <data name="ShareResult" xml:space="preserve">
     <value>Share result</value>
   </data>
+  <data name="Shell" xml:space="preserve">
+    <value>Shell</value>
+  </data>
   <data name="ShellSkills" xml:space="preserve">
     <value>Shell skills</value>
     <comment>Web: Shell skills</comment>
