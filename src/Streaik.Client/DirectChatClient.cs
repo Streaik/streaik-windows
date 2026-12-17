@@ -153,12 +153,13 @@ public sealed class DirectChatClient : IDisposable
         IReadOnlyList<LocalTool> tools = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (modelContext?.Tools ?? [])
             .Concat(skills?.ClientTools ?? []).Where(tool => !tool.RequiresGatewayApproval).DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
         var options = ChatProviderSettings.Prepare(ChatTarget.Direct, protocol, model.Id, providerSettings);
+        var persistent = protocol == ChatProtocol.Responses && OpenAIChatOptions.HasPersistent(options);
         var videoMode = protocol == ChatProtocol.Responses ? VideoReadWire.Mode(options) : null;
         var clientVideo = videoMode == "client" && toolContext is not null && toolChoice != ChatToolChoice.None;
         var editor = EditorTools.Native(protocol, options, toolChoice != ChatToolChoice.None && toolContext is not null);
         tools = EditorTools.WithNative(tools, editor);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromMinutes(10));
+        if (!persistent) deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
         await using var asyncTools = ClientAsyncToolRun.Eligible(modelContext, protocol, model.Id)
             ? new ClientAsyncToolRun(protocol, model.Id, modelContext!, token) : null;
@@ -172,7 +173,7 @@ public sealed class DirectChatClient : IDisposable
         var url = new Uri(target.Base, protocol.Path());
         var supportsMcp = approveTool is not null && protocol == ChatProtocol.Responses && target.Profile.Id == "openai"
             && url.AbsoluteUri == "https://api.openai.com/v1/responses";
-        if (supportsMcp || tools.Count != 0 || videoMode is not null) reply ??= new ReplyAccumulator(model, ChatTarget.Direct, _clock.GetUtcNow());
+        if (supportsMcp || tools.Count != 0 || videoMode is not null || persistent) reply ??= new ReplyAccumulator(model, ChatTarget.Direct, _clock.GetUtcNow());
         var seen = reply is not null ? LocalToolWire.Invocations(conversation.Messages.SelectMany(message => message.Parts))
             .Select(part => part.ToolCallId).ToHashSet(StringComparer.Ordinal) : [];
         var policy = toolPolicy?.Normalized().ForTools(tools) ?? new ChatToolPolicy();
@@ -185,7 +186,7 @@ public sealed class DirectChatClient : IDisposable
             var mcp = supportsMcp ? new ResponsesMcp(gateway: false) : null;
             var native = tools.Count != 0 ? new NativeToolCalls(protocol, editor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
             var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : effectiveChoice;
-            var video = videoMode is null ? null : new VideoReadWire(conversation, model.Id, videoMode);
+            var video = videoMode is null && !persistent ? null : new VideoReadWire(conversation, model.Id, videoMode, persistent);
             var payload = ChatWire.Request(protocol, nativeModel, video?.PrepareNative() ?? conversation, context, instructions, roundChoice, tools, toolOutput,
                 replayTools: tools.Count != 0 || modelContext?.ResourceReplayScope is not null, replayModel: model.Id,
                 deferredToolNames: modelContext?.DeferredNames(protocol, model.Id), resourceReplayScope: modelContext?.ResourceReplayScope);

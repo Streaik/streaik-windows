@@ -1,18 +1,21 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Streaik.Responses;
 using Streaik.Vercel.Models;
 using static Streaik.Client.PortableConversations;
 
 namespace Streaik.Client;
 
-internal sealed class VideoReadWire(Conversation conversation, string model, string mode)
+// Native Responses snapshots are shared by video read and persistent reasoning.
+internal sealed class VideoReadWire(Conversation conversation, string model, string? mode, bool persistent = false)
 {
     private const string Receipt = "upload_video", ReceiptPrefix = "mcp_streaik_video_";
     private const string Missing = "The local video is unavailable. Attach it again to continue.";
     private const int InlineLimit = 16 * 1024 * 1024;
     private readonly Dictionary<string, JsonArray> snapshots = [];
     private readonly HashSet<string> reported = [];
+    private readonly SortedDictionary<int, JsonElement> finished = [];
 
     internal static string? Mode(ChatProviderRequest? provider)
     {
@@ -24,6 +27,7 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
 
     private static bool CallName(string? type) => type is "video_metadata_call" or "video_read_call";
     private static bool Activity(string? type) => CallName(type) || type is "video_metadata_call_output" or "video_read_call_output";
+    private static JsonElement ReplayMetadata(UIMessagePart part) => Value(Value(Value(Element(part), "providerMetadata"), "openai"), "responsesReplay");
     private static JsonElement Scoped(ToolInvocationPart call, string field) =>
         call.CallProviderMetadata?.GetValueOrDefault("openai")?.GetValueOrDefault(field) is JsonElement value ? value : default;
 
@@ -88,29 +92,46 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
         var messages = new List<UIMessage>();
         foreach (var message in conversation.Messages)
         {
-            if (message.Role != Role.assistant) { messages.Add(message); continue; }
+            if (message.Role != Role.assistant || LocalToolWire.IsRemote(message)) { messages.Add(message); continue; }
             var parts = new List<UIMessagePart>();
             var step = new List<UIMessagePart>();
             foreach (var part in message.Parts)
             {
-                if (part.Type == "step-start") { Flush(); parts.Add(part); }
+                if (part.Type == "step-start")
+                {
+                    Flush();
+                    if (persistent) { if (parts.Count > 0) AddMessage(); }
+                    else parts.Add(part);
+                }
                 else step.Add(part);
             }
             Flush();
-            messages.Add(new UIMessage { Id = message.Id, Role = message.Role, Parts = parts, Metadata = message.Metadata });
+            if (!persistent || parts.Count > 0) AddMessage();
+
+            void AddMessage()
+            {
+                messages.Add(new UIMessage { Id = message.Id, Role = message.Role, Parts = parts, Metadata = message.Metadata });
+                parts = [];
+            }
 
             void Flush()
             {
                 var tools = LocalToolWire.Invocations(step).ToArray();
-                var replay = tools.Select(tool => Scoped(tool, "responsesReplay")).FirstOrDefault(data => String(data, "model") == model
-                    && Value(data, "items") is { ValueKind: JsonValueKind.Array } items && items.EnumerateArray().Any(item => Activity(String(item, "type"))));
+                var replay = step.Where(part => part.Type is "text" or "reasoning").Select(ReplayMetadata)
+                    .Concat(tools.Select(tool => Scoped(tool, "responsesReplay"))).FirstOrDefault(data => String(data, "model") == model
+                    && Value(data, "items") is { ValueKind: JsonValueKind.Array } items
+                    && (persistent || mode is not null && items.EnumerateArray().Any(item => Activity(String(item, "type")))));
                 if (Value(replay, "items") is not { ValueKind: JsonValueKind.Array } captured) { parts.AddRange(step); step.Clear(); return; }
                 var result = new JsonArray();
                 var outputs = new JsonArray();
                 var hasText = false;
                 foreach (var item in captured.EnumerateArray())
                 {
-                    if (IsReceipt(item) || String(item, "type") == "reasoning" && String(item, "encrypted_content") is null) continue;
+                    var type = String(item, "type");
+                    if (IsReceipt(item) || type == "reasoning" && String(item, "encrypted_content") is null
+                        || ResponseTimingItem.IsTimingType(type) && !persistent || Activity(type) && mode is null) continue;
+                    // Approvals and their executions use the existing MCP replay path, not an unsigned snapshot.
+                    if (persistent && type is ("configuration_update" or "mcp_approval_request" or "mcp_approval_response" or "mcp_call" or "mcp_list_tools")) continue;
                     var callId = String(item, "call_id");
                     var wire = JsonNode.Parse(item.GetRawText())!.AsObject();
                     if (ClientCall(item, callId))
@@ -144,8 +165,13 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
         if (body["input"] is not JsonArray input) return payload;
         var receipts = Receipts();
         var items = new JsonArray();
+        var callTypes = new HashSet<string> { "function_call", "apply_patch_call" };
+        var calls = input.OfType<JsonObject>().Where(item => callTypes.Contains((string?)item["type"] ?? "") && item["call_id"] is not null)
+            .GroupBy(item => (string)item["call_id"]!).ToDictionary(group => group.Key, group => group.First());
+        var replaced = new HashSet<JsonObject>(ReferenceEqualityComparer.Instance);
         foreach (var entry in input.OfType<JsonObject>())
         {
+            if (replaced.Contains(entry)) continue;
             var item = (JsonObject)entry.DeepClone();
             if (item["role"]?.GetValue<string>() == "user" && item["content"] is JsonArray content && (mode == "client" || receipts.Count > 0))
                 for (var i = 0; i < content.Count; i++)
@@ -157,13 +183,24 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
                     if (id is not null) content[i] = new JsonObject { ["type"] = "input_video_reference", ["execution"] = mode,
                         [mode == "client" ? "video_id" : "file_id"] = id };
                 }
-            if (item["role"]?.GetValue<string>() == "assistant" && item["content"] is JsonValue text && text.TryGetValue<string>(out var value))
+            if (item["role"]?.GetValue<string>() == "assistant")
             {
-                var chunks = value.Split("\n\n");
+                var plain = item["content"] as JsonValue;
+                var contentParts = item["content"] as JsonArray;
+                var chunks = (plain?.TryGetValue<string>(out var text) == true ? text
+                    : contentParts?.Count == 1 ? (string?)contentParts[0]?["text"] : null)?.Split("\n\n") ?? [];
                 if (chunks.Any(snapshots.ContainsKey))
                 {
                     foreach (var chunk in chunks)
-                        if (snapshots.TryGetValue(chunk, out var replay)) foreach (var itemPart in replay) items.Add(itemPart?.DeepClone());
+                        if (snapshots.TryGetValue(chunk, out var replay)) foreach (var raw in replay.OfType<JsonObject>())
+                        {
+                            if (persistent && callTypes.Contains((string?)raw["type"] ?? ""))
+                            {
+                                if ((string?)raw["call_id"] is not { } callId || !calls.TryGetValue(callId, out var call)
+                                    || !MatchesCall(call, raw) || !replaced.Add(call)) continue;
+                            }
+                            items.Add(raw.DeepClone());
+                        }
                         else if (chunk.Length > 0) items.Add(new JsonObject { ["role"] = "assistant", ["content"] = chunk });
                     continue;
                 }
@@ -176,23 +213,40 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
         return body;
     }
 
+    private static bool MatchesCall(JsonObject generated, JsonObject raw)
+    {
+        if (!JsonNode.DeepEquals(generated["type"], raw["type"])) return false;
+        if ((string?)raw["type"] == "apply_patch_call") return JsonNode.DeepEquals(raw["operation"], generated["operation"]);
+        if (!JsonNode.DeepEquals(generated["name"], raw["name"]) || !JsonNode.DeepEquals(generated["namespace"], raw["namespace"])) return false;
+        try { return JsonNode.DeepEquals(JsonNode.Parse((string?)generated["arguments"] ?? ""), JsonNode.Parse((string?)raw["arguments"] ?? "")); }
+        catch (Exception error) when (error is JsonException or InvalidOperationException) { return false; }
+    }
+
     private static bool IsReceipt(JsonElement item) => String(item, "type") == "mcp_call" && String(item, "name") == Receipt
         && String(item, "server_label") == "streaik" && String(item, "id")?.StartsWith(ReceiptPrefix, StringComparison.Ordinal) == true;
 
     internal void Observe(ReplyAccumulator reply, JsonElement frame)
     {
         var type = String(frame, "type");
-        if (type == "response.output_item.done") SaveReceipt(Value(frame, "item"));
+        if (type == "response.output_item.done")
+        {
+            var item = Value(frame, "item");
+            SaveReceipt(item);
+            if (persistent && item.ValueKind == JsonValueKind.Object && Value(frame, "output_index") is { ValueKind: JsonValueKind.Number } index
+                && index.TryGetInt32(out var position)) finished[position] = item.Clone();
+        }
         if (type is not ("response.completed" or "response.incomplete")) return;
-        if (Value(Value(frame, "response"), "output") is not { ValueKind: JsonValueKind.Array } output) return;
-        var snapshot = output.EnumerateArray().Where(item => !IsReceipt(item)).ToArray();
+        var response = Value(frame, "response");
+        var output = Value(response, "output");
+        var items = output is { ValueKind: JsonValueKind.Array } array && array.GetArrayLength() > 0 ? array.EnumerateArray().ToArray() : finished.Values.ToArray();
+        var snapshot = items.Where(item => !IsReceipt(item)).ToArray();
         var anchor = true;
         var hosted = new Dictionary<(string? Type, string CallId), string>();
-        foreach (var item in output.EnumerateArray())
+        foreach (var item in items)
         {
             if (IsReceipt(item)) { SaveReceipt(item); continue; }
             var name = String(item, "type");
-            if (!Activity(name) || String(item, "call_id") is not { Length: > 0 } callId) continue;
+            if (mode is null || !Activity(name) || String(item, "call_id") is not { Length: > 0 } callId) continue;
             if (CallName(name) && String(item, "id") is { Length: > 0 } id)
             {
                 var local = ClientCall(item, callId);
@@ -207,6 +261,9 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
             else if (hosted.TryGetValue((name, callId), out var handle) && Value(item, "output").ValueKind != JsonValueKind.Undefined)
                 reply.Apply(JsonSerializer.SerializeToElement(new { type = "tool-output-available", toolCallId = handle, output = Value(item, "output"), providerExecuted = true, dynamic = true }, Json));
         }
+        if (persistent && anchor && snapshot.Length > 0)
+            reply.Apply(JsonSerializer.SerializeToElement(new { type = "reasoning-end", id = $"openai-replay:{String(response, "id")}",
+                providerMetadata = new { openai = new { responsesReplay = new { model, items = snapshot } } } }, Json));
 
         void SaveReceipt(JsonElement item)
         {

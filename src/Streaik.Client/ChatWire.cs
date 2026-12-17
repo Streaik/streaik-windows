@@ -49,6 +49,11 @@ internal static class ChatWire
         foreach (var property in provider.Options.EnumerateObject())
             if (!owned.Contains(property.Name) && (!direct || !DirectReservedFields.Contains(property.Name)))
                 body[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        if (protocol == ChatProtocol.Responses && OpenAIChatOptions.HasPersistent(provider))
+        {
+            body["background"] = false;
+            body["store"] = false;
+        }
         var toolsDisabled = messages && body["tool_choice"] is JsonObject choice && (string?)choice["type"] == "none"
             || direct && body["tool_choice"] is JsonValue value && value.TryGetValue<string>(out var toolChoice) && toolChoice == "none";
         if (!toolsDisabled && provider.Options.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array
@@ -76,7 +81,8 @@ internal static class ChatWire
         if (effort is null) return payload;
         if (payload is ChatRequest chat)
         {
-            chat.Reasoning = effort;
+            if (chat.ProviderMetadata?.GetValueOrDefault("openai") is not JsonElement settings
+                || !OpenAIChatOptions.HasPersistent(new ChatProviderRequest("openai", settings, null))) chat.Reasoning = effort;
             return chat;
         }
 
@@ -84,7 +90,7 @@ internal static class ChatWire
         switch (protocol)
         {
             case ChatProtocol.Responses:
-                AddEffort("reasoning");
+                if (!OpenAIChatOptions.HasPersistent(body[Key(body, "reasoning")] as JsonObject)) AddEffort("reasoning");
                 break;
             case ChatProtocol.ChatCompletions:
                 if (!body.ContainsKey(Key(body, "reasoning_effort"))) body["reasoning_effort"] = effort;

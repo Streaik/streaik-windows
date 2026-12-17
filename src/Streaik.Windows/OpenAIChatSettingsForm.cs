@@ -27,7 +27,7 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
         _fields = new(new StackPanel { Spacing = 12 }, Change);
 
         Reasoning(); WebSearch(); ImageGeneration();
-        ToolSearch(); VideoRead(); ProgrammaticCalling(); CodeInterpreter(); Shell(); ApplyPatch();
+        Clock(); ToolSearch(); VideoRead(); ProgrammaticCalling(); CodeInterpreter(); Shell(); ApplyPatch();
         MultiAgent(); FileSearch(); PromptCaching(); ContextManagement(); Moderation();
         ManagedAgent(); ManagedEnvironment(); Other();
     }
@@ -77,12 +77,29 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
         OptionalCard("reasoning", L.Text("Reasoning"), "Configure reasoning", Option("reasoning"),
             () => new() { ["effort"] = "medium", ["context"] = "auto", ["mode"] = "standard", ["summary"] = "auto" }, (fields, reasoning) =>
             {
-                ChoicePair(fields, ("Reasoning effort", reasoning.At("effort"), Efforts), ("Reasoning summary", reasoning.At("summary"), Summaries));
+                fields.Pair(left => left.Choice("Reasoning effort", () => IsPersistent ? "persistent" : reasoning.At("effort").Text, next =>
+                {
+                    var experimental = reasoning.At("experimental");
+                    reasoning.At("effort").Write(next == "persistent" ? null : next);
+                    experimental.At("persistent").Write(next == "persistent" ? new JsonObject { ["deadline"] = "24h" } : null);
+                    if (experimental.Object is { Count: 0 }) experimental.Write(null);
+                    if (next == "persistent" && Tool("clock").Object is null) Tool("clock").Write(new JsonObject());
+                }, [.. Efforts.Select(value => (value, value)), ("persistent", "Persistent")]),
+                right => right.Choice("Reasoning summary", reasoning.At("summary"), Summaries));
                 ChoicePair(fields, ("Reasoning context", reasoning.At("context"), ["auto", "current_turn", "all_turns"]),
                     ("Reasoning mode", reasoning.At("mode"), ["standard", "pro"]));
                 var encrypted = Option("includeEncryptedReasoning");
                 fields.Toggle("Include encrypted reasoning", () => encrypted.Flag != false, on => encrypted.Write(on ? null : JsonValue.Create(false)));
             });
+    }
+
+    private bool IsPersistent => Option("reasoning").At("experimental").At("persistent").Object is not null;
+
+    private void Clock()
+    {
+        var clock = Tool("clock");
+        _fields.Card("OpenAI_clock", "Clock", _fields.Toggle("Clock", () => IsPersistent || clock.Object is not null,
+            on => clock.Write(on ? new JsonObject() : null), add: false, enabled: () => !IsPersistent), expandable: false);
     }
 
     private void ContextManagement()

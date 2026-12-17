@@ -134,8 +134,23 @@ internal static class OpenAIChatOptions
             return true;
         });
         if (options["tools"] is not JsonArray) options.Remove("tools");
+        if (options["reasoning"] is JsonObject reasoning && HasPersistent(reasoning))
+        {
+            reasoning.Remove("effort");
+            if (options["tools"] is not JsonArray tools) options["tools"] = tools = [];
+            if (!tools.OfType<JsonObject>().Any(tool => Text(tool["type"]) == "clock")) tools.Add(new JsonObject { ["type"] = "clock" });
+            if (options["include"] is not JsonArray include) options["include"] = include = [];
+            if (!include.Any(item => Text(item) == EncryptedReasoning)) include.Add(EncryptedReasoning);
+        }
         return options;
     }
+
+    internal static bool HasPersistent(JsonObject? reasoning) => reasoning?["experimental"] is JsonObject experimental
+        && experimental["persistent"] is JsonObject;
+
+    internal static bool HasPersistent(ChatProviderRequest? provider) => provider?.Provider == "openai"
+        && PortableConversations.Value(PortableConversations.Value(PortableConversations.Value(provider.Options, "reasoning"), "experimental"),
+            "persistent").ValueKind == JsonValueKind.Object;
 
     public static IReadOnlyDictionary<string, string>? Headers(JsonObject options) =>
         options["multi_agent"] is JsonObject multi && Flag(multi["enabled"]) == true

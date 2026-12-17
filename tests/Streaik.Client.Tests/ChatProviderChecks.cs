@@ -7,6 +7,50 @@ using Streaik.Vercel.Models;
 
 internal static class ChatProviderChecks
 {
+    private static async Task CheckPersistentReasoningAsync()
+    {
+        var model = new CatalogItem("openai/persistent-fixture", "Fixture", null, [], "language");
+        var settings = new Dictionary<string, JsonObject> { ["openai"] = JsonNode.Parse("""
+            {"reasoning":{"experimental":{"persistent":{"deadline":"24h"}}},"includeEncryptedReasoning":false,
+             "include":["file_search_call.results"]}
+            """)!.AsObject() };
+        const string output = """
+            [{"type":"reasoning_deadline","id":"rd_1","deadline":"2026-12-08T14:00:00Z","reason":"activated"},
+             {"type":"current_time_reminder","id":"ctr_1","current_time":"2026-12-07T14:00:00Z"},
+             {"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"opaque"},
+             {"type":"clock_call","id":"cc_1","call_id":"clock_1"},
+             {"type":"clock_call_output","id":"cco_1","call_id":"clock_1","output":"2026-12-07T14:20:00Z"},
+             {"type":"message","role":"assistant","phase":"final_answer","id":"msg_1","content":[{"type":"output_text","text":"Done","annotations":[]}]}]
+            """;
+        var requests = 0;
+        using var http = new HttpClient(new Handler(async (request, token) =>
+        {
+            var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(token))!;
+            Require((bool?)body["store"] == false && (bool?)body["background"] == false && body["previous_response_id"] is null,
+                "Persistent reasoning must use stateless foreground Responses.");
+            Require((string?)body["reasoning"]?["experimental"]?["persistent"]?["deadline"] == "24h" && body["reasoning"]?["effort"] is null
+                && body["tools"]!.AsArray().Count(tool => (string?)tool?["type"] == "clock") == 1
+                && body["include"]!.AsArray().Any(entry => (string?)entry == "reasoning.encrypted_content"), "Persistent settings did not reach Responses.");
+            if (requests++ == 0)
+            {
+                var response = $$"""{"type":"response.completed","response":{"id":"resp_persistent","status":"completed","output":{{output.ReplaceLineEndings(" ")}}} }""";
+                return new(HttpStatusCode.OK) { Content = new StringContent($"data: {response}\n\n", Encoding.UTF8, "text/event-stream") };
+            }
+            var input = new JsonArray(body["input"]!.AsArray().Skip(1).SkipLast(1).Select(item => item!.DeepClone()).ToArray());
+            Require(JsonNode.DeepEquals(input, JsonNode.Parse(output)), "Native Persistent history did not retain the complete and ordered snapshot.");
+            return Sse(ChatProtocol.Responses);
+        }));
+        var api = new StreaikApi(http, new Uri("https://fixture.invalid/"), (_, _, _) => ValueTask.CompletedTask);
+        var conversation = new Conversation { Target = ChatTarget.Gateway, Messages = [PortableConversations.TextMessage(Role.user, "Work on this")] };
+        var reply = new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
+        await foreach (var _ in api.StreamChatAsync(ChatProtocol.Responses, model, conversation, default, reply: reply,
+            providerSettings: settings, reasoning: ChatReasoningLevel.High)) { }
+        conversation.Messages.Add(JsonSerializer.Deserialize<UIMessage>(JsonSerializer.Serialize(reply.Snapshot(true), PortableConversations.Json), PortableConversations.Json)!);
+        conversation.Messages.Add(PortableConversations.TextMessage(Role.user, "Follow up"));
+        await foreach (var _ in api.StreamChatAsync(ChatProtocol.Responses, model, conversation, default, providerSettings: settings)) { }
+        Require(requests == 2, "Persistent reasoning did not continue from the portable conversation.");
+    }
+
     private static async Task CheckVideoReadAsync(LocalState state)
     {
         const string id = "video_ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -103,6 +147,7 @@ internal static class ChatProviderChecks
         {
             var state = new LocalState(directory.FullName);
             await CheckVideoReadAsync(state);
+            await CheckPersistentReasoningAsync();
             var options = JsonNode.Parse("""
                 {
                   "reasoning":{"effort":"max","summary":"detailed","context":"all_turns","mode":"pro"},

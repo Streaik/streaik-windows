@@ -227,8 +227,10 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         if (hostedSelection is not null && (conversation.Target != ChatTarget.Gateway || !HostedModelSelection.Supports(protocol, hostedSelection.Candidates)
             || ChatDecisions.QualifiedProvider(hostedSelection.Request.Model) is null))
             throw new ClientFailure("Hosted model selection is unavailable on this route.");
+        var provider = ChatProviderSettings.Prepare(conversation.Target, protocol, model.Id, providerSettings);
+        var persistent = OpenAIChatOptions.HasPersistent(provider);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromMinutes(10));
+        if (!persistent) deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
         if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None) skills = null;
         if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None) hostedPlugins = null;
@@ -239,7 +241,6 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         if (skills is not null && !skills.UsesGateway(this)) throw new ClientFailure("The selected skills belong to a different gateway.");
         var hostedSkills = skills is null ? null : await skills.PrepareHostedAsync(token);
         // Capture options before any request or tool runs. Hosted can change the answer provider once.
-        var provider = ChatProviderSettings.Prepare(conversation.Target, protocol, model.Id, providerSettings);
         var openAIManaged = OpenAIManagedChat.Configured(provider);
         var candidateOptions = hostedSelection?.Candidates.ToDictionary(candidate => candidate.Id,
             candidate => ChatProviderSettings.Prepare(conversation.Target, protocol, candidate.Id, providerSettings), StringComparer.Ordinal);
@@ -261,7 +262,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (enabled.Any(tool => tool.Name == asyncTools.WaitName)) throw new ClientFailure("The Wait name conflicts with a local tool.");
             enabled = [.. enabled, asyncTools.WaitTool()];
         }
-        if (openAIManaged || enabled.Length > 0 || editor is not null || VideoReadWire.Mode(provider) is not null
+        if (openAIManaged || persistent || enabled.Length > 0 || editor is not null || VideoReadWire.Mode(provider) is not null
             || candidateOptions?.Values.Any(options => EditorTools.Native(protocol, options, executeEditors) is not null) == true
             || modelContext?.HasHosted == true || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null
             || supportsApiMcp && elicitProvider is not null)
@@ -474,9 +475,11 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext, JsonArray? hostedPlugins, Action<HttpStatusCode?>? onRetryWait)
     {
         var lyria = conversation.Target == ChatTarget.Gateway && model.Id == LyriaChatWire.Model && hosted is null;
+        var openai = providers.FirstOrDefault(provider => provider.Provider == "openai");
+        var videoMode = VideoReadWire.Mode(openai);
+        var persistent = protocol == ChatProtocol.Responses && OpenAIChatOptions.HasPersistent(openai);
         var video = hosted is null && inlineAgent is null && protocol is ChatProtocol.ApiChat or ChatProtocol.Responses
-            && VideoReadWire.Mode(providers.FirstOrDefault(provider => provider.Provider == "openai")) is { } videoMode
-            ? new VideoReadWire(conversation, model.Id, videoMode) : null;
+            && (videoMode is not null || persistent) ? new VideoReadWire(conversation, model.Id, videoMode, persistent) : null;
         var payload = lyria ? LyriaChatWire.Request(protocol, conversation, providers.FirstOrDefault(provider => provider.Provider == "google"))
             : ChatWire.Request(protocol, model.Id, protocol == ChatProtocol.Responses && video is not null ? video.PrepareNative() : conversation, context, instructions, toolChoice, tools, toolOutput,
             replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText,

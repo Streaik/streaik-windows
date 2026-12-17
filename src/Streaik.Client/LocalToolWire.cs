@@ -9,6 +9,7 @@ internal static class LocalToolWire
     internal const string ProtocolField = "streaikWindowsToolProtocol";
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIMessage, object> Remote = new();
     internal static void MarkRemote(UIMessage message) => Remote.GetValue(message, _ => new());
+    internal static bool IsRemote(UIMessage message) => Remote.TryGetValue(message, out _);
     internal static string Name(ToolInvocationPart part) => part.ToolName ?? (part.Type.StartsWith("tool-", StringComparison.Ordinal) ? part.Type[5..] : "");
     internal static bool IsInvocation(UIMessagePart part) => part.Type == "dynamic-tool" || part.Type.StartsWith("tool-", StringComparison.Ordinal);
     internal static ToolInvocationPart? Invocation(UIMessagePart part)
@@ -35,7 +36,7 @@ internal static class LocalToolWire
 
     internal static bool Replay(ChatProtocol protocol, UIMessage message, ToolInvocationPart part, string model, IReadOnlyList<LocalTool> tools, bool currentTurn = false,
         Func<string, JsonElement, bool>? resourceReplayScope = null) =>
-        !Remote.TryGetValue(message, out _) && message.Role == Role.assistant && PortableConversations.MetadataString(message, ProtocolField) == protocol.Path()
+        !IsRemote(message) && message.Role == Role.assistant && PortableConversations.MetadataString(message, ProtocolField) == protocol.Path()
         && message.Metadata?.ContainsKey("streaikWindows") != true
         && PortableConversations.MetadataString(message, "model") == model && part.ProviderExecuted != true
         && part.Input is JsonElement { ValueKind: JsonValueKind.Object } input

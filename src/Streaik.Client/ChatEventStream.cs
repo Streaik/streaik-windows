@@ -59,6 +59,14 @@ internal static class ChatEventStream
                     if (!direct) reply?.ObserveMcpContext(item);
                     continue;
                 }
+                if (protocol == ChatProtocol.Responses && type == "response.incomplete"
+                    && PortableConversations.String(PortableConversations.Value(PortableConversations.Value(item, "response"), "incomplete_details"), "reason")
+                        == "reasoning_deadline_exceeded")
+                {
+                    observe?.Invoke(item);
+                    progress?.Invoke();
+                    throw new ClientFailure("The reasoning deadline was exceeded.");
+                }
                 if (type is "error" or "abort" or "response.failed" or "response.incomplete"
                     || PortableConversations.Value(item, "error").ValueKind == JsonValueKind.Object)
                     throw new ClientFailure("The service could not finish the reply. Check the model, credentials, or selected route.");
