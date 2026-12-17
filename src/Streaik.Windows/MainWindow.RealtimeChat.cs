@@ -164,6 +164,7 @@ public sealed partial class MainWindow
         {
             if (transcriber is not null) { await RunVoiceChatAsync(run, transcriber); return; }
             if (model.SupportsOmnio()) { await RunOmnioChatAsync(run); return; }
+            if (model.SupportsFishRealtime()) { await RunFishRealtimeChatAsync(run); return; }
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
             if (!CurrentRealtime(run)) return;
             run.Session = session;

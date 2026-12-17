@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Streaik.Client.Tests" />
+    <PackageReference Include="MessagePack" Version="3.1.12" />
     <PackageReference Include="System.IO.Hashing" Version="11.0.1" />
     <PackageReference Include="YamlDotNet" Version="18.1.1" />
     <ProjectReference Include="../../../streaik-chat-completions/src/Streaik.ChatCompletions/Streaik.ChatCompletions.csproj" />

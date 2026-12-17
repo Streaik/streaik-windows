@@ -17,6 +17,7 @@ public static class RealtimeSpeechModels
     {
         "deepgram/aura-2-asteria-en" => "deepgram",
         var id when CartesiaModel.IsMatch(id) => "cartesia",
+        "fishaudio/s3-pro" or "fishaudio/s3-pro-free" or "fishaudio/s2.1-pro" or "fishaudio/s2-pro" or "fishaudio/drama-3" => "fishaudio",
         _ => null
     } : null;
 }
@@ -32,6 +33,7 @@ internal sealed class RealtimeSpeechRequest
     private readonly string _voice;
     private readonly string _context = Guid.NewGuid().ToString();
     private readonly int _rate = 24000;
+    private readonly JsonObject? _fishConfig;
 
     internal string Provider { get; }
     internal string Path { get; }
@@ -51,7 +53,31 @@ internal sealed class RealtimeSpeechRequest
         if (_options.Instructions is not null) throw Unsupported("Instructions");
 
         var providerOptions = settings.Providers.GetValueOrDefault(Provider);
-        if (Provider == "deepgram")
+        if (Provider == "fishaudio")
+        {
+            _voice = model.Id["fishaudio/".Length..];
+            _fishConfig = providerOptions?.DeepClone() as JsonObject ?? new();
+            if (_fishConfig["sample_rate"] is JsonValue rate)
+            {
+                if (!rate.TryGetValue<double>(out var value) || value is not (8000 or 16000 or 24000 or 32000 or 44100))
+                    throw Unsupported("The selected sample rate");
+                _rate = (int)value;
+            }
+            _fishConfig.Remove("model");
+            _fishConfig["format"] = "pcm";
+            _fishConfig["sample_rate"] = _rate;
+            _fishConfig["text"] = "";
+            _fishConfig["latency"] ??= "balanced";
+            if (_options.Voice is { } fishVoice) _fishConfig["reference_id"] = fishVoice;
+            if (_options.Language is { } fishLanguage) _fishConfig["language"] = fishLanguage;
+            if (_options.Speed is { } fishSpeed)
+            {
+                var prosody = _fishConfig["prosody"] as JsonObject;
+                if (prosody is null) _fishConfig["prosody"] = prosody = new();
+                prosody["speed"] = fishSpeed;
+            }
+        }
+        else if (Provider == "deepgram")
         {
             _voice = model.Id["deepgram/".Length..];
             if (_options.Language is not null) throw Unsupported("Language");
@@ -70,11 +96,12 @@ internal sealed class RealtimeSpeechRequest
             _voice = model.Id[(model.Id.LastIndexOf('/') + 1)..];
             if (_options.Speed is < .6 or > 1.5) throw Unsupported("The selected speed");
         }
-        if (_options.Voice is { } voice && voice != _voice) throw Unsupported("The selected voice");
+        if (_fishConfig is null && _options.Voice is { } voice && voice != _voice) throw Unsupported("The selected voice");
     }
 
     internal RealtimeSocketTarget ReadTarget(JsonElement lease, DateTimeOffset now)
     {
+        if (_fishConfig is not null) return FishAudioWire.Target(lease, "v1/tts/live", _voice, now);
         var url = ReadString(lease, "url");
         var token = ReadString(lease, "token");
         if (Field(lease, "expiresAt") is not { ValueKind: JsonValueKind.Number } expiry || !expiry.TryGetInt64(out var seconds)
@@ -95,15 +122,18 @@ internal sealed class RealtimeSpeechRequest
 
     internal IEnumerable<JsonObject> Input()
     {
+        if (_fishConfig is not null) yield return new() { ["event"] = "start", ["request"] = _fishConfig.DeepClone() };
         for (var start = 0; start < _text.Length;)
         {
             var end = Math.Min(start + 1000, _text.Length);
             if (end < _text.Length && char.IsHighSurrogate(_text[end - 1]) && char.IsLowSurrogate(_text[end])) end--;
             var part = _text[start..end];
-            yield return Provider == "deepgram" ? new() { ["type"] = "Speak", ["text"] = part } : CartesiaInput(part, true);
+            yield return _fishConfig is not null ? new() { ["event"] = "text", ["text"] = part }
+                : Provider == "deepgram" ? new() { ["type"] = "Speak", ["text"] = part } : CartesiaInput(part, true);
             start = end;
         }
-        yield return Provider == "deepgram" ? new() { ["type"] = "Flush" } : CartesiaInput("", false);
+        yield return _fishConfig is not null ? new() { ["event"] = "stop" }
+            : Provider == "deepgram" ? new() { ["type"] = "Flush" } : CartesiaInput("", false);
     }
 
     private JsonObject CartesiaInput(string transcript, bool more)
@@ -122,7 +152,8 @@ internal sealed class RealtimeSpeechRequest
     internal async Task<SpeechAudio> RunAsync(WebSocket socket, Action<SpeechChunk>? preview, CancellationToken token)
     {
         foreach (var input in Input())
-            await socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token).ConfigureAwait(false);
+            if (_fishConfig is not null) await FishAudioWire.SendAsync(socket, input, token).ConfigureAwait(false);
+            else await socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token).ConfigureAwait(false);
 
         using var pcm = new MemoryStream();
         using var frame = new MemoryStream();
@@ -136,7 +167,25 @@ internal sealed class RealtimeSpeechRequest
             frame.Write(buffer, 0, packet.Count);
             if (!packet.EndOfMessage) continue;
 
-            if (packet.MessageType == WebSocketMessageType.Binary)
+            if (_fishConfig is not null)
+            {
+                if (packet.MessageType != WebSocketMessageType.Binary) throw InvalidAudio();
+                using var document = FishAudioWire.Decode(frame.GetBuffer().AsMemory(0, (int)frame.Length));
+                var data = document.RootElement;
+                var kind = ReadString(data, "event");
+                if (kind == "error") throw new ClientFailure("Fish Audio rejected the speech session.");
+                if (kind == "finish")
+                {
+                    if (ReadString(data, "reason") != "stop") throw InvalidAudio();
+                    break;
+                }
+                if (kind == "audio")
+                {
+                    if (Field(data, "audio") is not { ValueKind: JsonValueKind.String } encoded || !encoded.TryGetBytesFromBase64(out var bytes)) throw InvalidAudio();
+                    Append(bytes);
+                }
+            }
+            else if (packet.MessageType == WebSocketMessageType.Binary)
             {
                 if (Provider != "deepgram") throw InvalidAudio();
                 Append(frame.ToArray());

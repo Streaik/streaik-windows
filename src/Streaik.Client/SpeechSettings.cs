@@ -93,7 +93,7 @@ public static class SpeechRoutes
     public const int MaxAudioBytes = 25 * 1024 * 1024;
     public const int MaxTextBytes = 10 * 1024 * 1024;
     public static SpeechRoute Resolve(this SpeechRoute route, CatalogItem model) => route == SpeechRoute.Automatic
-        ? model.SupportsRealtimeSpeech() ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech : route;
+        ? model.SupportsRealtimeSpeech() && !model.Id.StartsWith("fishaudio/", StringComparison.Ordinal) ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech : route;
 
     public static string Path(this SpeechRoute route) => route switch
     {

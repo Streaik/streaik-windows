@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
+using System.Buffers;
 using System.Net;
 using System.Net.WebSockets;
 using System.Text.Json;
+using MessagePack;
 using Streaik.Client;
 using Socket = RealtimeTranscriptionChecks.ScriptedSocket;
 
@@ -28,6 +30,7 @@ internal static class RealtimeSpeechChecks
         }.Normalized());
         var cartesia = new RealtimeSpeechRequest(Cartesia, "Hallo", new SpeechSettings { Vercel = new(Language: "nl", Speed: 1.1) }.Normalized());
         await LeaseAsync(deepgram, cartesia, token);
+        await FishAudioAsync(token);
 
         using (var socket = new Socket())
         {
@@ -94,6 +97,37 @@ internal static class RealtimeSpeechChecks
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         }
+    }
+
+    private static async Task FishAudioAsync(CancellationToken token)
+    {
+        var model = new CatalogItem("fishaudio/s3-pro", "Fish Audio S3-Pro", null, ["fishaudio"], "speech") { Tags = ["realtime"] };
+        Check(model.SupportsRealtimeSpeech() && SpeechRoute.Automatic.Resolve(model) == SpeechRoute.ApiSpeech,
+            "Fish Audio direct speech is available without changing the Classic-key HTTP default");
+        var request = new RealtimeSpeechRequest(model, "Hello", new SpeechSettings { Vercel = new(Voice: "reference") });
+        using var lease = JsonDocument.Parse($$"""{"url":"wss://api.fish.audio/v1/tts/live?model=s3-pro","token":"ek-fish-test","expiresAt":{{DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeSeconds()}}}""");
+        var target = request.ReadTarget(lease.RootElement, DateTimeOffset.UtcNow);
+        Check(target.Subprotocols.SequenceEqual(new[] { "bearer", "ek-fish-test" }), "Fish Audio only connects with an ephemeral token");
+        using var socket = new Socket();
+        var sent = new List<JsonElement>();
+        socket.OnBinarySend = bytes => { using var packet = FishAudioWire.Decode(bytes); sent.Add(packet.RootElement.Clone()); };
+        socket.Push(FishPcm(), WebSocketMessageType.Binary, head: 1);
+        socket.Push(MessagePackSerializer.ConvertFromJson("""{"event":"finish","reason":"stop"}"""), WebSocketMessageType.Binary);
+        var audio = await request.RunAsync(socket, null, token);
+        Check(sent.Select(frame => frame.GetProperty("event").GetString()).SequenceEqual(new[] { "start", "text", "stop" })
+            && sent[0].GetProperty("request").GetProperty("reference_id").ValueEquals("reference"), "Fish Audio sends native start, text and stop frames");
+        CheckWav(audio, 24000, [1, 2]);
+    }
+
+    private static byte[] FishPcm()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        var writer = new MessagePackWriter(buffer);
+        writer.WriteMapHeader(2);
+        writer.Write("event"); writer.Write("audio");
+        writer.Write("audio"); writer.Write(new byte[] { 1, 2 });
+        writer.Flush();
+        return buffer.WrittenSpan.ToArray();
     }
 
     private static async Task LeaseAsync(RealtimeSpeechRequest deepgram, RealtimeSpeechRequest cartesia, CancellationToken token)

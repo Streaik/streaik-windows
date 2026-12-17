@@ -25,6 +25,8 @@ public static class TranscriptionRoutes
     // Match the web file picker capabilities, without listing microphone-only models.
     public static bool SupportsFile(this TranscriptionRoute route, CatalogItem model)
     {
+        if (model.Type == "transcription" && model.Id is "fishaudio/transcribe-2-pro" or "fishaudio/transcribe-1-pro")
+            return route != TranscriptionRoute.ApiStream;
         if (model.Type != "transcription" || ChatDecisions.QualifiedProvider(model.Id) is not ("openai" or "openrouter" or "google" or "gladia" or "deepgram")) return false;
         if (RealtimeTranscriptionModels.IsGoogleLive(model.Id) || model.Id.StartsWith("openai/gpt-live-transcribe", StringComparison.Ordinal)
             || model.Id.StartsWith("openai/gpt-realtime", StringComparison.Ordinal) || model.Id.StartsWith("openai/gpt-4o-realtime", StringComparison.Ordinal)) return false;

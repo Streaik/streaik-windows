@@ -37,6 +37,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private bool Ending => Volatile.Read(ref ending) != 0;
     private bool IsOpenAI => request.Provider == "openai";
     private bool IsGoogle => request.Provider == "google";
+    private bool IsFish => request.Provider == "fishaudio";
 
     internal async Task<Transcript> RunAsync(IPcmAudioSource source, CancellationToken stop, CancellationToken cancellationToken,
         CancellationToken startup, IProgress<RealtimeTranscriptionUpdate>? preview = null, Action? onListening = null,
@@ -84,6 +85,20 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private async Task ConfigureAsync(CancellationToken token)
     {
         if (IsOpenAI) return; // The ephemeral secret already binds the transcription session configuration.
+        if (IsFish)
+        {
+            var setup = request.FishConfig();
+            if (setup["language_hints"] is null) setup.Remove("language_hints");
+            await SendAsync(setup, token).ConfigureAwait(false);
+            while (true)
+            {
+                using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
+                CheckError(packet.RootElement);
+                if (ReadString(packet.RootElement, "type") != "session_started") continue;
+                if (ReadString(Field(packet.RootElement, "config"), "model") != request.NativeModel) throw InvalidEvent();
+                return;
+            }
+        }
         if (IsGoogle)
         {
             await SendAsync(new() { ["setup"] = request.GoogleSetup() }, token).ConfigureAwait(false);
@@ -147,12 +162,13 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             await SendFrameAsync(new byte[OpenAIMinimumBytes - sent], token).ConfigureAwait(false);
         Volatile.Write(ref ending, 1);
         await SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject { ["audioStreamEnd"] = true } }
-            : new() { ["type"] = IsOpenAI ? "input_audio_buffer.commit" : "input_audio.end" }, token).ConfigureAwait(false);
+            : new() { ["type"] = IsOpenAI ? "input_audio_buffer.commit" : IsFish ? "audio_done" : "input_audio.end" }, token).ConfigureAwait(false);
         return true;
     }
 
     private ValueTask SendFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
     {
+        if (IsFish) return FishAudioWire.SendPcmAsync(socket, frame, token);
         var audio = Convert.ToBase64String(frame.Span);
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
         {
@@ -171,8 +187,9 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 throw Disconnected();
             }
             var root = packet.RootElement;
-            CheckError(root);
             var type = ReadString(root, "type");
+            if (IsFish && type == "error" && Field(root, "recoverable").ValueKind == JsonValueKind.True && ReadString(root, "error_type") != "server_restarting") continue;
+            CheckError(root);
             if (utterances is not null) { utterances.Receive(root); continue; }
             if (IsGoogle)
             {
@@ -209,6 +226,18 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                     Publish(preview);
                     return;
                 }
+            }
+            else if (IsFish)
+            {
+                if (type == "draft") AppendPartial(ReadString(root, "text") ?? throw InvalidEvent(), replace: true);
+                else if (type == "committed")
+                {
+                    AppendConfirmed(ReadString(root, "text") ?? throw InvalidEvent());
+                    partial.Clear();
+                    googleLanguage = ReadString(root, "language_code") ?? googleLanguage;
+                }
+                else if (type == "session_done" && Ending) return;
+                else continue;
             }
             else if (type == "transcription.text.delta") AppendPartial(ReadString(root, "text") ?? throw InvalidEvent());
             else if (type == "transcription.done")
@@ -248,6 +277,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        if (IsFish) { await FishAudioWire.SendAsync(socket, json, deadline.Token).ConfigureAwait(false); return; }
         await socket.SendAsync(Encoding.UTF8.GetBytes(json.ToJsonString()).AsMemory(), WebSocketMessageType.Text, true, deadline.Token).ConfigureAwait(false);
     }
 
@@ -255,17 +285,19 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     {
         var result = await socket.ReceiveAsync(receiveBuffer.AsMemory(), token).ConfigureAwait(false);
         if (result.MessageType == WebSocketMessageType.Close) return null;
-        if (result.EndOfMessage) return JsonDocument.Parse(receiveBuffer.AsMemory(0, result.Count));
+        if (IsFish && result.MessageType != WebSocketMessageType.Binary) throw InvalidEvent();
+        if (result.EndOfMessage) return Decode(receiveBuffer.AsMemory(0, result.Count));
         // Google may deliver JSON in binary frames. Reassemble fragmented messages before parsing either form.
         using var message = new MemoryStream();
         while (true)
         {
             if (result.MessageType == WebSocketMessageType.Close) throw Disconnected();
-            if (message.Length + result.Count > MaxMessage) throw InvalidEvent();
+            if (message.Length + result.Count > (IsFish ? 1024 * 1024 : MaxMessage)) throw InvalidEvent();
             message.Write(receiveBuffer, 0, result.Count);
-            if (result.EndOfMessage) return JsonDocument.Parse(message.GetBuffer().AsMemory(0, (int)message.Length));
+            if (result.EndOfMessage) return Decode(message.GetBuffer().AsMemory(0, (int)message.Length));
             result = await socket.ReceiveAsync(receiveBuffer.AsMemory(), token).ConfigureAwait(false);
         }
+        JsonDocument Decode(ReadOnlyMemory<byte> bytes) => IsFish ? FishAudioWire.Decode(bytes) : JsonDocument.Parse(bytes);
     }
 
     private static bool EqualsInt(JsonElement value, string key, int expected) => Field(value, key) is { ValueKind: JsonValueKind.Number } number

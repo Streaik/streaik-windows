@@ -11,7 +11,8 @@ public static class RealtimeChatModels
     public const string Robotics = "google/gemini-robotics-er-2-streaming-preview";
     public const string Omnio = "soniox/omnio-v1";
     public static bool SupportsOmnio(this CatalogItem model) => model.Id == Omnio && model.Type == "audio" && model.Tags.Contains("realtime");
-    public static bool SupportsChat(this CatalogItem model) => IsRobotics(model) || model.SupportsOmnio();
+    public static bool SupportsChat(this CatalogItem model) => IsRobotics(model) || model.SupportsOmnio() || model.SupportsFishRealtime();
+    public static bool SupportsFishRealtime(this CatalogItem model) => model.Id == "fishaudio/realtime-1-mini" && model.Type == "audio" && model.Tags.Contains("realtime");
     public static bool SupportsCamera(this CatalogItem model) => IsRobotics(model) && model.Tags.Contains("video");
     internal static bool IsRobotics(CatalogItem model) => model.Id == Robotics && model.Type == "language" && model.Tags.Contains("realtime");
 }

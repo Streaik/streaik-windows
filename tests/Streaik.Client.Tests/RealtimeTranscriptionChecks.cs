@@ -311,6 +311,7 @@ internal static class RealtimeTranscriptionChecks
         private readonly Channel<(ReadOnlyMemory<byte> Data, WebSocketMessageType Type, bool End)> incoming =
             Channel.CreateUnbounded<(ReadOnlyMemory<byte>, WebSocketMessageType, bool)>();
         public Action<JsonElement>? OnSend { get; set; }
+        public Action<ReadOnlyMemory<byte>>? OnBinarySend { get; set; }
         private WebSocketCloseStatus? close;
         public override WebSocketCloseStatus? CloseStatus => close;
         public override string? CloseStatusDescription => null;
@@ -335,6 +336,12 @@ internal static class RealtimeTranscriptionChecks
         public override ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (messageType == WebSocketMessageType.Binary && OnBinarySend is { } binary)
+            {
+                Check(endOfMessage, "client sends complete MessagePack frames");
+                binary(buffer);
+                return ValueTask.CompletedTask;
+            }
             Check(messageType == WebSocketMessageType.Text && endOfMessage, "client sends JSON text frames");
             using var document = JsonDocument.Parse(buffer);
             OnSend?.Invoke(document.RootElement);
