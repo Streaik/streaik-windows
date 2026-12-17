@@ -129,10 +129,11 @@ public sealed partial class MainWindow
             SavePreferences();
         };
         general.Children.Add(PreferenceCard("ColorMode", theme));
+        general.Children.Add(BuildChatBackgroundSettings());
         return general;
     }
 
-    private static SettingsCard PreferenceCard(string key, ComboBox input)
+    private static SettingsCard PreferenceCard(string key, FrameworkElement input)
     {
         var card = new SettingsCard { Content = input }.Localize(SettingsCard.HeaderProperty, key);
         card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 320

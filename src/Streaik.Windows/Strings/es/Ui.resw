@@ -186,6 +186,12 @@
   <data name="ColorMode" xml:space="preserve">
     <value>Modo de color</value>
   </data>
+  <data name="ChatBackgroundChange" xml:space="preserve"><value>Cambiar</value></data>
+  <data name="ChatBackgroundChangeName" xml:space="preserve"><value>Cambiar fondo</value></data>
+  <data name="ChatBackgroundClear" xml:space="preserve"><value>Quitar fondo</value></data>
+  <data name="ChatBackgroundOpacity" xml:space="preserve"><value>Opacidad</value></data>
+  <data name="ChatBackgroundInvalid" xml:space="preserve"><value>Imagen de fondo no válida (máx. 20 MB).</value></data>
+  <data name="ChatBackgroundSaveFailed" xml:space="preserve"><value>No se pudo guardar el fondo.</value></data>
   <data name="Compatibility" xml:space="preserve">
     <value>Compatibilidad</value>
   </data>

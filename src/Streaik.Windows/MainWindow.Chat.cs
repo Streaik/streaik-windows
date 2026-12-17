@@ -67,6 +67,9 @@ public sealed partial class MainWindow
         _chat.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _chat.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         _chat.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        _chatBackdrop = new Border { IsHitTestVisible = false, Opacity = _preferences.ChatBackgroundOpacity / 100d };
+        Grid.SetRow(_chatBackdrop, 1);
+        _chat.Children.Add(_chatBackdrop);
 
         _modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         _model = new DropDownButton { MaxWidth = 310, Content = _modelCaption };
@@ -187,6 +190,7 @@ public sealed partial class MainWindow
         _chat.Children.Add(footer);
         InitializeMessageTimeRefresh();
         RenderTurns();
+        _ = RestoreChatBackgroundAsync();
     }
 
     private ComboBox BuildReasoningPicker()

@@ -21,6 +21,7 @@ public sealed record ChatSkillPreferences(SkillExecution Execution = SkillExecut
 public sealed class Preferences
 {
     public string Theme { get; set; } = "System";
+    public int ChatBackgroundOpacity { get; set; } = 25;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Language { get; set; }
     // Use the legacy switch only until a source is selected explicitly.
@@ -71,6 +72,7 @@ public sealed class LocalState(string editionDirectory)
     public Preferences ReadPreferences()
     {
         var preferences = Read<Preferences>(Path.Combine(editionDirectory, "settings.json")) ?? new();
+        preferences.ChatBackgroundOpacity = Math.Clamp(preferences.ChatBackgroundOpacity, 0, 100);
         preferences.ToolOutput ??= new();
         preferences.ToolPolicy = (preferences.ToolPolicy ?? new()).Normalized();
         preferences.ChatMaxFileSizeMb = ChatAttachments.NormalizeFileLimit(preferences.ChatMaxFileSizeMb);

@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window
         var profileDirectory = App.ExecutableName == "Streaik.Windows" ? Edition.Id : Path.Combine(Edition.Id, App.ExecutableName);
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Streaik", "Windows", profileDirectory);
         _state = new(directory);
+        _chatBackgroundPath = Path.Combine(directory, "chat-background");
         _mcpLibrary = new(directory);
         var unreadableSettings = false;
         try { _preferences = _state.ReadPreferences(); }

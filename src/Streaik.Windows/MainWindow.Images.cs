@@ -512,12 +512,12 @@ public sealed partial class MainWindow
         [".gif"] = "image/gif", [".bmp"] = "image/bmp", [".avif"] = "image/avif", [".svg"] = "image/svg+xml"
     };
 
-    private FileOpenPicker ImagePicker(bool pngOnly = false)
+    private FileOpenPicker ImagePicker(bool pngOnly = false, IEnumerable<string>? extensions = null)
     {
         var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary, ViewMode = PickerViewMode.Thumbnail };
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         if (pngOnly) picker.FileTypeFilter.Add(".png");
-        else foreach (var extension in ImageMediaTypes.Keys) picker.FileTypeFilter.Add(extension);
+        else foreach (var extension in extensions ?? ImageMediaTypes.Keys) picker.FileTypeFilter.Add(extension);
         return picker;
     }
 

@@ -402,6 +402,7 @@ try
     File.WriteAllText(settingsPath, """{"theme":"Dark","enterToSend":false,"chatDelayMilliseconds":40}""");
     var legacy = state.ReadPreferences();
     Check(legacy.Theme == "Dark" && legacy.ToolChoice == ChatToolChoice.Automatic, "Legacy settings lost the theme or did not default to Automatic.");
+    Check(legacy.ChatBackgroundOpacity == 25, "Legacy settings did not get the default chat background opacity.");
     Check(legacy.ToolPolicy.MaxToolCalls is null && legacy.ToolPolicy.StopTools.Length == 0, "Legacy settings enabled a tool policy.");
     state.Save(legacy);
     var persisted = File.ReadAllText(settingsPath);
@@ -416,6 +417,12 @@ try
         "Persisted settings did not round trip.");
     Check(preferences.ToolPolicy.MaxToolCalls == 3 && preferences.ToolPolicy.StopTools.SequenceEqual(new[] { "finish" }),
         "Tool policy was not restored and normalized.");
+    foreach (var (value, expected) in new[] { (-1, 0), (0, 0), (60, 60), (101, 100) })
+    {
+        preferences.ChatBackgroundOpacity = value;
+        state.Save(preferences);
+        Check(state.ReadPreferences().ChatBackgroundOpacity == expected, "Chat background opacity was not restored and clamped.");
+    }
     state.Save("BYOK", conversation);
     var reloaded = state.History("BYOK", "hello").Single();
     Check(reloaded.Id == conversation.Id && state.History("entra-other").Count == 0, "History isolation or search failed.");
