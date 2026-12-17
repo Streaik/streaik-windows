@@ -156,7 +156,8 @@ public sealed partial class MainWindow
             _skillBadges.Remove(key);
         }
         var agentPlugins = RefreshAgentPluginBadges();
-        _contextBadgeScroll.Visibility = RefreshChatMcpBadges(route) || agentPlugins || activeSkills.Count > 0 || _pluginBadges.Values.Any(badge => badge.Visibility == Visibility.Visible)
+        var nativeTools = RefreshNativeToolBadges(route);
+        _contextBadgeScroll.Visibility = RefreshChatMcpBadges(route) || agentPlugins || nativeTools || activeSkills.Count > 0 || _pluginBadges.Values.Any(badge => badge.Visibility == Visibility.Visible)
             ? Visibility.Visible : Visibility.Collapsed;
         RefreshComposerUsage();
         ArrangeComposerMetadata(_composerMeta.ActualWidth);

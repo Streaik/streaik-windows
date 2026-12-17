@@ -29,13 +29,11 @@ public static class AnthropicChatOptions
             yield return AdvisorBeta;
     }
 
-    internal static JsonObject ForChat(JsonObject saved)
+    internal static void ForChat(JsonObject body)
     {
-        var body = (JsonObject)saved.DeepClone();
         foreach (var key in body.Select(entry => entry.Key).Where(key => key.Equals(VersionHeader, StringComparison.OrdinalIgnoreCase)
             || key.Equals(BetaHeader, StringComparison.OrdinalIgnoreCase)).ToArray()) body.Remove(key);
         body["max_tokens"] ??= DefaultMaxTokens;
-        return body;
     }
 
     internal static IReadOnlyDictionary<string, string> Headers(JsonObject saved, JsonObject body)

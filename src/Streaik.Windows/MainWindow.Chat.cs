@@ -45,10 +45,10 @@ public sealed partial class MainWindow
 
     private static string? PartSummary(UIMessage message)
     {
-        var parts = message.Parts.Where(p => p.Type is not ("text" or "step-start") && !(message.Role == Role.user && p.Type == "file") && (message.Role != Role.assistant
+        var parts = message.Parts.Where(p => p.Type is not ("text" or "step-start" or "file") && (message.Role != Role.assistant
             || (p.Type is not ("reasoning" or "dynamic-tool") && !p.Type.StartsWith("tool-", StringComparison.Ordinal)))).ToArray();
         if (parts.Length == 0) return null;
-        var types = parts.Select(p => p.Type == "file" ? "file" : p.Type.StartsWith("tool-", StringComparison.Ordinal) || p.Type == "dynamic-tool"
+        var types = parts.Select(p => p.Type.StartsWith("tool-", StringComparison.Ordinal) || p.Type == "dynamic-tool"
             ? "tool activity" : p.Type.StartsWith("source-", StringComparison.Ordinal) ? "source" : p.Type == "reasoning" ? "reasoning" : "other data").Distinct();
         return $"Included in export: {string.Join(", ", types)}.";
     }
@@ -306,16 +306,19 @@ public sealed partial class MainWindow
         _replyViews.Clear();
         _messageTimes.Clear();
         var messages = _conversation.Messages;
+        ReplyView? previousRound = null;
         for (var i = 0; i < messages.Count; i++)
         {
             var turn = messages[i];
             if (turn.Role == Role.user) AppendUserTurn(turn);
-            else if (turn.Role == Role.assistant)
+            if (turn.Role == Role.assistant)
             {
                 var reply = AppendReply(_conversation.TargetFor(turn), PortableConversations.MetadataString(turn, "model"),
-                    PortableConversations.MetadataString(turn, "provider"));
+                    PortableConversations.MetadataString(turn, "provider"), previousRound);
                 UpdateReply(reply, turn, live: false, foldTrailing: i + 1 == messages.Count || messages[i + 1].Role != Role.assistant);
+                previousRound = reply;
             }
+            else previousRound = null;
         }
         PlaceComposer();
         RefreshComposerMetadata(ActiveChatRoute);
@@ -643,7 +646,7 @@ public sealed partial class MainWindow
             while (displayedMessages < conversation.Messages.Count)
             {
                 UpdateReply(output!, conversation.Messages[displayedMessages++], live: false, foldTrailing: false);
-                output = AppendReply(conversation.Target, answer?.Id, answer is null ? null : ReplyIdentity.ProviderId(conversation.Target, answer));
+                output = AppendReply(conversation.Target, answer?.Id, answer is null ? null : ReplyIdentity.ProviderId(conversation.Target, answer), output);
             }
         }
     }

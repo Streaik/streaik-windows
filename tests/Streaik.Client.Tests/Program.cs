@@ -50,6 +50,7 @@ await OmnioChatChecks.RunAsync(token);
 await GeminiLiveInteractionChecks.RunAsync(token);
 await AgentPluginPackageChecks.RunAsync(token);
 await DocumentLibraryChecks.RunAsync(token);
+await ChatParityChecks.RunAsync(token);
 var model = new CatalogItem("echo/test", "Fixture", null, ["echo"], "language");
 var firstReply = Reply("**Hello** from the previous model", "openai/previous", "openai", "done");
 var secondReply = Reply("Stopped partway", "anthropic/new", "anthropic", "streaming");

@@ -1641,6 +1641,7 @@
   <data name="CouldNotReadConversationFiles" xml:space="preserve"><value>Windows kon geen documenten uit de gespreksgeschiedenis laden.</value></data>
   <data name="CouldNotOpenFilesFolder" xml:space="preserve"><value>Windows kon de map Bestanden niet openen.</value></data>
   <data name="CouldNotOpenDocument" xml:space="preserve"><value>Windows kon dit document niet openen of opslaan.</value></data>
+  <data name="CouldNotOpenAttachment" xml:space="preserve"><value>Windows kon deze bijlage niet openen of opslaan.</value></data>
   <data name="CouldNotAddFiles" xml:space="preserve"><value>Windows kon een of meer geselecteerde bestanden niet toevoegen.</value></data>
   <data name="FilesDocumentsOnly" xml:space="preserve"><value>Gebruik Bestanden voor documenten, niet voor afbeeldingen, video's of audio.</value></data>
   <data name="FilesDoNotAcceptFolders" xml:space="preserve"><value>Voeg bestanden toe, geen mappen.</value></data>

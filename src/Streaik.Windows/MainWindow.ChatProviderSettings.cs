@@ -11,6 +11,7 @@ public sealed partial class MainWindow
 {
     private string? _chatProviderProfile;
     private Dictionary<string, JsonObject> _chatProviderOptions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<NativeToolBadge, (Button Button, TextBlock Caption)> _nativeToolBadges = [];
     private Action? _refreshChatSettingsCounts;
 
     private void LoadChatProviderSettings(string? profile)
@@ -26,6 +27,60 @@ public sealed partial class MainWindow
             || route.Target == ChatTarget.Gateway && !ChatProviderSettings.Supports(provider, forRouteDecision ? ChatProtocol.ApiChat : route.Protocol)) return null;
         LoadChatProviderSettings(profile);
         return _chatProviderOptions;
+    }
+
+    private bool RefreshNativeToolBadges(AgentChatRoute? route)
+    {
+        IReadOnlyList<NativeToolBadge> active = [];
+        if (!_agentMode && route is { Target: ChatTarget.Direct or ChatTarget.Gateway } current && _edition.Profile is { } profile)
+        {
+            var models = ModelChoices().Where(model => !model.SupportsChat() &&
+                (current.Target != ChatTarget.Direct || Direct?.Supports(model, current.Protocol) == true)).Select(model => model.Id).ToArray();
+            if (models.Length > 0)
+            {
+                try
+                {
+                    LoadChatProviderSettings(profile);
+                    active = ChatProviderSettings.ToolBadges(current.Target, current.Protocol, models, _chatProviderOptions);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        foreach (var badge in _nativeToolBadges.Keys.Except(active).ToArray())
+        {
+            _contextBadges.Children.Remove(_nativeToolBadges[badge].Button);
+            _nativeToolBadges.Remove(badge);
+        }
+        foreach (var badge in active)
+        {
+            var provider = ChatProviderForms.Find(badge.Provider)?.Label ?? ProviderDirectory.Find(badge.Provider)?.Name ?? badge.Provider;
+            var tool = L.Text(badge.Label ?? "Tool");
+            var label = tool.StartsWith(provider + " ", StringComparison.OrdinalIgnoreCase) ? provider + tool[provider.Length..] : $"{provider} {tool}";
+            if (!_nativeToolBadges.TryGetValue(badge, out var view))
+            {
+                view = ContextBadge(label, Icon.Wrench, () => RemoveNativeToolBadge(badge));
+                _nativeToolBadges.Add(badge, view);
+                _contextBadges.Children.Add(view.Button);
+            }
+            else SetContextBadgeLabel(view.Button, view.Caption, label);
+            view.Button.IsEnabled = CanChangeConnection;
+        }
+        return active.Count > 0;
+    }
+
+    private bool RemoveNativeToolBadge(NativeToolBadge badge)
+    {
+        if (_closed || _agentMode || !CanChangeConnection || !_nativeToolBadges.ContainsKey(badge)
+            || _edition.Profile is not { } profile || profile != _chatProviderProfile
+            || ChatProviderSettings.WithoutTool(_chatProviderOptions, badge) is not { } options) return false;
+        try { _state.SaveChatProviderSettings(profile, options); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            SetStatus(L.Ref("WindowsCouldNotSaveProviderSettingsTryAgain"));
+            return false;
+        }
+        _chatProviderOptions = options;
+        return true;
     }
 
     private async Task ShowChatSettingsTabsAsync(IReadOnlyList<ToggleSwitch> localSwitches, FrameworkElement choice, Action refreshTools)

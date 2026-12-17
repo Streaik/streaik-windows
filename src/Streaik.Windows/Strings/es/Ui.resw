@@ -1641,6 +1641,7 @@
   <data name="CouldNotReadConversationFiles" xml:space="preserve"><value>Windows no pudo cargar los documentos del historial de conversaciones.</value></data>
   <data name="CouldNotOpenFilesFolder" xml:space="preserve"><value>Windows no pudo abrir la carpeta Archivos.</value></data>
   <data name="CouldNotOpenDocument" xml:space="preserve"><value>Windows no pudo abrir o guardar este documento.</value></data>
+  <data name="CouldNotOpenAttachment" xml:space="preserve"><value>Windows no pudo abrir o guardar este archivo adjunto.</value></data>
   <data name="CouldNotAddFiles" xml:space="preserve"><value>Windows no pudo añadir uno o más archivos seleccionados.</value></data>
   <data name="FilesDocumentsOnly" xml:space="preserve"><value>Usa Archivos para documentos, no para imágenes, vídeos ni audio.</value></data>
   <data name="FilesDoNotAcceptFolders" xml:space="preserve"><value>Añade archivos, no carpetas.</value></data>

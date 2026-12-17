@@ -2,6 +2,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -43,11 +44,14 @@ public partial class App : Application
             var clipboardOnly = Environment.GetCommandLineArgs().Contains("--clipboard-only", StringComparer.Ordinal);
             var speechOnly = Environment.GetCommandLineArgs().Contains("--speech-only", StringComparer.Ordinal);
             var providersOnly = Environment.GetCommandLineArgs().Contains("--providers-only", StringComparer.Ordinal);
-            if (providersOnly) await window.RunProviderDetailsSmokeAsync();
+            var chatParityOnly = Environment.GetCommandLineArgs().Contains("--chat-parity-only", StringComparer.Ordinal);
+            if (chatParityOnly) await window.RunChatParitySmokeAsync();
+            else if (providersOnly) await window.RunProviderDetailsSmokeAsync();
             else if (speechOnly) await window.RunSpeechSmokeAsync();
             else await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
-            File.WriteAllText(result, providersOnly ? "Windows provider details passed."
+            File.WriteAllText(result, chatParityOnly ? "Windows native tool badges and reply attachments passed."
+                : providersOnly ? "Windows provider details passed."
                 : speechOnly ? "Windows audio card UI, image prompts, and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
                 ? "Windows agent dialogs passed."
                 : "Agent dialogs, model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
@@ -266,6 +270,47 @@ internal sealed class Edition : IEditionSession
 
 public sealed partial class MainWindow
 {
+    internal async Task RunChatParitySmokeAsync()
+    {
+        await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);
+        _appAgentChoices[AppAgentRole.Welcome] = new(false);
+        _state.SaveChatProviderSettings(_edition.Profile, new()
+        {
+            ["openai"] = JsonNode.Parse("""{"seed":0,"tools":[{"type":"shell","environment":{"type":"container_auto"}}]}""")!.AsObject()
+        });
+        LoadChatProviderSettings(null);
+        StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
+        SelectRoute(ChatTarget.Gateway, ChatProtocol.ApiChat);
+        var native = _nativeToolBadges.Values.Single();
+        Check(native.Button.IsEnabled && native.Caption.Text == "OpenAI Shell" && _contextBadgeScroll.Visibility == Visibility.Visible,
+            "Enabled native tools should be shown in the composer badge strip.");
+        Invoke(native.Button);
+        await WaitFor(() => _nativeToolBadges.Count == 0);
+        Check(_state.ReadChatProviderSettings(_edition.Profile)["openai"] is { Count: 1 } settings && (int?)settings["seed"] == 0,
+            "Dismissing the badge should update the same saved provider settings as the form.");
+
+        _conversation = PortableConversations.Parse("""
+            {"id":"attachment-fixture","messages":[{"id":"ask","role":"user","parts":[{"type":"text","text":"Save a file"}]},
+              {"id":"tool","role":"assistant","parts":[{"type":"dynamic-tool","toolName":"download_file","toolCallId":"download",
+                "state":"output-available","output":{"structuredContent":{"uri":"urn:fixture:file","filename":"report.docx"},
+                "content":[{"type":"resource","resource":{"uri":"urn:fixture:file","mimeType":"application/octet-stream","blob":"Yg=="}}]}}]},
+              {"id":"final","role":"assistant","parts":[{"type":"file","mediaType":"image/png","filename":"plot.png","url":"data:image/png;base64,Yg=="}]}]}
+            """);
+        RenderTurns();
+        Check(_replyViews[0].Attachments.Visibility == Visibility.Collapsed, "The tool round should share the final reply's attachment menu.");
+        var reply = _replyViews[1];
+        Check(reply.Root.Visibility == Visibility.Visible && reply.Copy.Visibility == Visibility.Collapsed && reply.Body.Children.Count == 0
+            && reply.Attachments.Visibility == Visibility.Visible && reply.Attachments.Content is IconElement
+            && AutomationProperties.GetName(reply.Attachments) == L.Text("Attachments") && !_notice.IsOpen,
+            "A file-only reply must expose an accessible paperclip without a placeholder or notice.");
+        var menu = (MenuFlyout)reply.Attachments.Flyout;
+        menu.ShowAt(reply.Attachments);
+        await WaitFor(() => menu.IsOpen);
+        Check(menu.Items.OfType<MenuFlyoutItem>().Select(item => item.Text).SequenceEqual(new[] { "report.docx", "plot.png" }),
+            "The reply menu should list filenames from the MCP result and the file UI part.");
+        menu.Hide();
+    }
+
     internal async Task RunDecisionsSmokeAsync(bool agentsOnly, bool contextOnly, bool chatSettingsOnly, bool dictationOnly, bool clipboardOnly)
     {
         await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);

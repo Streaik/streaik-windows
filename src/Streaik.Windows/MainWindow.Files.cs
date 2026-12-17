@@ -188,24 +188,7 @@ public sealed partial class MainWindow
                 if (Current() && !await Launcher.LaunchFileAsync(file, new LauncherOptions { TreatAsUntrusted = true })) throw new IOException();
                 return;
             }
-            if (document.WriteContent is not { } write) return;
-            var name = document.SaveName ?? document.Name;
-            var extension = Path.GetExtension(name);
-            if (extension.Length is < 2 or > 32 || !extension.Skip(1).All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_'))
-            {
-                extension = ".bin";
-                name += extension;
-            }
-            var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.Downloads, SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-            picker.FileTypeChoices.Add(L.Text("Document"), [extension]);
-            if (await picker.PickSaveFileAsync() is not { } target || !Current()) return;
-            using var fileStream = await target.OpenAsync(FileAccessMode.ReadWrite);
-            if (!Current()) return;
-            fileStream.Size = 0;
-            using var stream = fileStream.AsStreamForWrite();
-            await write(stream, token);
-            await stream.FlushAsync(token);
+            await SaveDocumentCopyAsync(document, Current, token);
         }
 
         async Task<IReadOnlyList<IStorageItem>> PickFilesAsync() => (await PickChatFilesAsync()).Cast<IStorageItem>().ToArray();
@@ -270,5 +253,27 @@ public sealed partial class MainWindow
             try { await AddFilesAsync(async () => await args.DataView.GetStorageItemsAsync()); }
             finally { deferral.Complete(); }
         }
+    }
+
+    private async Task SaveDocumentCopyAsync(LibraryDocument document, Func<bool> current, CancellationToken token)
+    {
+        if (document.WriteContent is not { } write || !current()) return;
+        var name = document.SaveName ?? document.Name;
+        var extension = Path.GetExtension(name);
+        if (extension.Length is < 2 or > 32 || !extension.Skip(1).All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_'))
+        {
+            extension = ".bin";
+            name += extension;
+        }
+        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.Downloads, SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+        picker.FileTypeChoices.Add(L.Text("Document"), [extension]);
+        if (await picker.PickSaveFileAsync() is not { } target || !current()) return;
+        using var fileStream = await target.OpenAsync(FileAccessMode.ReadWrite);
+        if (!current()) return;
+        fileStream.Size = 0;
+        using var stream = fileStream.AsStreamForWrite();
+        await write(stream, token);
+        await stream.FlushAsync(token);
     }
 }

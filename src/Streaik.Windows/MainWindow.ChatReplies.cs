@@ -31,6 +31,9 @@ public sealed partial class MainWindow
         public string? CopyText;
         public ReplyUsage? Usage;
         public Button Copy = null!;
+        public Button Attachments = null!;
+        public IReadOnlyList<LibraryDocument> Files = [];
+        public ReplyView? PreviousRound { get; init; }
     }
 
     private sealed class ReplyTextView
@@ -49,13 +52,15 @@ public sealed partial class MainWindow
         }
     }
 
-    private ReplyView AppendReply(ChatTarget target, string? modelId, string? providerId)
+    private ReplyView AppendReply(ChatTarget target, string? modelId, string? providerId, ReplyView? previousRound = null)
     {
-        var view = new ReplyView(target, modelId, providerId);
+        var view = new ReplyView(target, modelId, providerId) { PreviousRound = previousRound };
         UpdateReplyHeader(view);
         view.Copy = MessageCopyButton("reply", () => view.CopyText);
         view.Copy.Visibility = Visibility.Collapsed;
         view.Actions.Children.Add(view.Copy);
+        view.Attachments = ReplyAttachmentButton(view);
+        view.Actions.Children.Add(view.Attachments);
         view.Actions.Children.Add(view.Badges);
         view.Actions.Visibility = Visibility.Collapsed;
         view.Root.Children.Add(view.Header);
@@ -162,13 +167,16 @@ public sealed partial class MainWindow
 
         if (!live) view.CopyText = PortableConversations.Text(message);
         view.Copy.Visibility = view.CopyText is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        view.Files = live || foldTrailing ? ConversationDocuments.OutputForReply(ReplyRounds(view)) : [];
+        view.Attachments.Visibility = view.Files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var usage = ReplyUsage.From(message);
         if (usage != view.Usage)
         {
             view.Usage = usage;
             UpdateReplyBadges(view);
         }
-        view.Actions.Visibility = view.Copy.Visibility == Visibility.Visible || view.Badges.Children.Count != 0 ? Visibility.Visible : Visibility.Collapsed;
+        view.Actions.Visibility = view.Copy.Visibility == Visibility.Visible || view.Files.Count > 0 || view.Badges.Children.Count != 0
+            ? Visibility.Visible : Visibility.Collapsed;
         view.Root.Visibility = visuals.Count != 0 || view.Actions.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     }
 

@@ -1907,6 +1907,7 @@
   <data name="CouldNotReadConversationFiles" xml:space="preserve"><value>Windows could not load documents from conversation history.</value></data>
   <data name="CouldNotOpenFilesFolder" xml:space="preserve"><value>Windows could not open the Files folder.</value></data>
   <data name="CouldNotOpenDocument" xml:space="preserve"><value>Windows could not open or save this document.</value></data>
+  <data name="CouldNotOpenAttachment" xml:space="preserve"><value>Windows could not open or save this attachment.</value></data>
   <data name="CouldNotAddFiles" xml:space="preserve"><value>Windows could not add one or more selected files.</value></data>
   <data name="FilesDocumentsOnly" xml:space="preserve"><value>Use Files for documents, not images, videos, or audio.</value></data>
   <data name="FilesDoNotAcceptFolders" xml:space="preserve"><value>Add files, not folders.</value></data>
