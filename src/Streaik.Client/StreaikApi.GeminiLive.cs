@@ -9,11 +9,14 @@ namespace Streaik.Client;
 public static class RealtimeChatModels
 {
     public const string Robotics = "google/gemini-robotics-er-2-streaming-preview";
+    public const string Live = "google/gemini-live-1";
+    public const string Duplex = "google/gemini-live-duplex-1";
     public const string Omnio = "soniox/omnio-v1";
     public static bool SupportsOmnio(this CatalogItem model) => model.Id == Omnio && model.Type == "audio" && model.Tags.Contains("realtime");
-    public static bool SupportsChat(this CatalogItem model) => IsRobotics(model) || model.SupportsOmnio() || model.SupportsFishRealtime();
+    public static bool SupportsChat(this CatalogItem model) => IsRobotics(model) || model.SupportsGeminiLiveInteraction() || model.SupportsOmnio() || model.SupportsFishRealtime();
+    public static bool SupportsGeminiLiveInteraction(this CatalogItem model) => model.Id is Live or Duplex && model.Type == "audio" && model.Tags.Contains("realtime");
     public static bool SupportsFishRealtime(this CatalogItem model) => model.Id == "fishaudio/realtime-1-mini" && model.Type == "audio" && model.Tags.Contains("realtime");
-    public static bool SupportsCamera(this CatalogItem model) => IsRobotics(model) && model.Tags.Contains("video");
+    public static bool SupportsCamera(this CatalogItem model) => (IsRobotics(model) || model.SupportsGeminiLiveInteraction()) && model.Tags.Contains("video");
     internal static bool IsRobotics(CatalogItem model) => model.Id == Robotics && model.Type == "language" && model.Tags.Contains("realtime");
 }
 
@@ -63,6 +66,7 @@ public sealed record RealtimeChatUpdate(string? Text = null, string? Input = nul
 public interface IRealtimeChatSession : IAsyncDisposable
 {
     bool SupportsVideo { get; }
+    bool SupportsText => true;
     Task<bool> SendPromptAsync(string text);
     Task CaptureMicrophoneAsync(IPcmAudioSource source, CancellationToken token);
     Task SendJpegAsync(byte[] jpeg, CancellationToken token);

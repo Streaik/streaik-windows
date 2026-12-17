@@ -26,7 +26,7 @@ public sealed partial class MainWindow
         if (!CurrentRealtime(run)) return;
         run.Session = session;
         RefreshChatControls();
-        var updates = new Progress<RealtimeChatUpdate>(update => OnOmnioUpdate(run, update));
+        var updates = new Progress<RealtimeChatUpdate>(update => OnRealtimeMessageUpdate(run, update));
         _ = ToggleRealtimeDeviceAsync(camera: false);
         var receiving = session.ReceiveTurnsAsync(updates);
         if (await Task.WhenAny(receiving, speaker.Failed) == speaker.Failed)
@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         if (CurrentRealtime(run) && !run.Stopping) SetStatus("The voice session ended.");
     }
 
-    private void OnOmnioUpdate(RealtimeRun run, RealtimeChatUpdate update)
+    private void OnRealtimeMessageUpdate(RealtimeRun run, RealtimeChatUpdate update)
     {
         if (!CurrentRealtime(run)) return;
         if (update.Caption is { } caption)
@@ -56,7 +56,7 @@ public sealed partial class MainWindow
         else if (row.Parts.Count > 0)
         {
             if (!run.OmnioReplies.TryGetValue(row.Id, out var reply))
-                run.OmnioReplies.Add(row.Id, reply = AppendReply(ChatTarget.Gateway, run.Model.Id, "soniox"));
+                run.OmnioReplies.Add(row.Id, reply = AppendReply(ChatTarget.Gateway, run.Model.Id, ReplyIdentity.ProviderId(ChatTarget.Gateway, run.Model)));
             UpdateReply(reply, row, live: update.Provisional, foldTrailing: !update.Provisional);
         }
         else if (run.OmnioReplies.Remove(row.Id, out var removed))

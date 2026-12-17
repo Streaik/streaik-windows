@@ -128,8 +128,8 @@ public sealed partial class MainWindow
         var camera = run?.Camera is not null;
         SetAction(_realtimeCameraButton, camera ? "Disable camera" : "Enable camera", Icon.Video);
         _realtimeCameraButton.Style = (Style)Application.Current.Resources[camera ? "AccentButtonStyle" : "SubtleButtonStyle"];
-        _realtimeTextButton.Visibility = run?.Session is not null && !string.IsNullOrWhiteSpace(_prompt.Text) ? Visibility.Visible : Visibility.Collapsed;
-        _realtimeTextButton.IsEnabled = run is { Session: not null, Waiting: false, Stopping: false } && _prompt.Text.Trim().Length is > 0 and <= 16_000 && _chatAttachments.Count == 0;
+        _realtimeTextButton.Visibility = run?.Session?.SupportsText == true && !string.IsNullOrWhiteSpace(_prompt.Text) ? Visibility.Visible : Visibility.Collapsed;
+        _realtimeTextButton.IsEnabled = run is { Session.SupportsText: true, Waiting: false, Stopping: false } && _prompt.Text.Trim().Length is > 0 and <= 16_000 && _chatAttachments.Count == 0;
 
         static void SetAction(Button button, string label, Icon icon, FluentIcon? glyph = null)
         {
@@ -144,6 +144,16 @@ public sealed partial class MainWindow
         if (_realtimeChat is { Session: OmnioChat omnio } run)
         {
             if (!run.Stopping) { run.Stopping = true; omnio.Stop(); RefreshChatControls(); }
+            return;
+        }
+        if (_realtimeChat is { Session: GeminiLiveInteraction gemini } live)
+        {
+            if (!live.Stopping)
+            {
+                live.Stopping = true;
+                live.Microphone?.Cancel(); live.Camera?.Cancel();
+                gemini.Stop(); RefreshChatControls();
+            }
             return;
         }
         if (_realtimeChat is not null) { StopRealtimeChat(); return; }
@@ -165,6 +175,7 @@ public sealed partial class MainWindow
             if (transcriber is not null) { await RunVoiceChatAsync(run, transcriber); return; }
             if (model.SupportsOmnio()) { await RunOmnioChatAsync(run); return; }
             if (model.SupportsFishRealtime()) { await RunFishRealtimeChatAsync(run); return; }
+            if (model.SupportsGeminiLiveInteraction()) { await RunGeminiLiveInteractionAsync(run); return; }
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
             if (!CurrentRealtime(run)) return;
             run.Session = session;
@@ -197,7 +208,7 @@ public sealed partial class MainWindow
 
     private async Task SendRealtimePromptAsync()
     {
-        if (_realtimeChat is not { Session: { } session } run || !CurrentRealtime(run) || !_realtimeTextButton.IsEnabled) return;
+        if (_realtimeChat is not { Session: { SupportsText: true } session } run || !CurrentRealtime(run) || !_realtimeTextButton.IsEnabled) return;
         var text = _prompt.Text.Trim();
         run.Waiting = true;
         RefreshChatControls();
@@ -300,7 +311,7 @@ public sealed partial class MainWindow
 
     private async Task ToggleRealtimeDeviceAsync(bool camera)
     {
-        if (_realtimeChat is not { Session: { } session } run || !CurrentRealtime(run) || camera && !session.SupportsVideo) return;
+        if (_realtimeChat is not { Session: { } session, Stopping: false } run || !CurrentRealtime(run) || camera && !session.SupportsVideo) return;
         if ((camera ? run.Camera : run.Microphone) is { } previous) { previous.Cancel(); return; }
         using var device = CancellationTokenSource.CreateLinkedTokenSource(run.Lifetime.Token);
         if (camera) run.Camera = device; else run.Microphone = device;

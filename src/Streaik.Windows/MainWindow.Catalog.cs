@@ -172,7 +172,7 @@ public sealed partial class MainWindow
             || !GatewayChatModels.Any(item => item.Id == model.Id));
         return new(model.Name, model.Id, provider, model.Description, kind, tags, brand,
             async () => await ShowCatalogDetailsAsync(model.Name, model.Id, model.Description, kind, provider, capabilities),
-            !readOnly && (ChatOptionsForGateway(model) || !direct && model.SupportsOmnio())
+            !readOnly && (ChatOptionsForGateway(model) || !direct && (model.SupportsOmnio() || model.SupportsGeminiLiveInteraction()))
                 ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
             ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly);
     }

@@ -50,6 +50,24 @@ public sealed class OmnioAudio(int sampleRate)
         }
     }
 
+    // Full-duplex streams have no explicit interruption event. Prefer current audio to stale queued speech.
+    internal void AddLatest(int index, byte[] pcm, int bytes)
+    {
+        if ((pcm.Length & 1) != 0) throw new ClientFailure("The provider returned invalid PCM audio.");
+        lock (gate)
+        {
+            if (pcm.Length == 0 || !outputs.TryGetValue(index, out var output) || output.Ended || output.Cancelled) return;
+            if (pcm.Length > bytes) pcm = pcm[^bytes..];
+            while (queued + pcm.Length > bytes && output.Chunks.TryDequeue(out var old))
+            {
+                queued -= old.Length - output.Offset;
+                output.Offset = 0;
+            }
+            output.Chunks.Enqueue(pcm);
+            queued += pcm.Length;
+        }
+    }
+
     internal void Cancel(int index)
     {
         lock (gate) if (outputs.TryGetValue(index, out var output)) Cancel(index, output);
