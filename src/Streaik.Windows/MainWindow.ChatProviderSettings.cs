@@ -114,6 +114,27 @@ public sealed partial class MainWindow
         var refresh = refreshTools;
         refreshTools = () => { refresh(); refreshSkills(); if (plugins is { } settings) settings.Refresh(); };
         _refreshSettingsConnectionActions = refreshTools;
+        if (RealtimeChatChoice() is { } liveModel && liveModel.SupportsGeminiLiveInteraction())
+        {
+            var (fields, read) = GoogleSpeechFields(_preferences.GoogleLiveSpeech);
+            sections.Add((ModelPickerPresentation.ProviderLabel("google"), fields, null));
+            try
+            {
+                await ShowSettingsDialogAsync(L.Text("Settings"), BuildSections(), 550, 420, dialog =>
+                {
+                    dialog.PrimaryButtonText = L.Text("Save");
+                    dialog.CloseButtonText = L.Text("Cancel");
+                    dialog.PrimaryButtonClick += (_, args) =>
+                    {
+                        if (!CanChangeConnection || RealtimeChatChoice()?.Id != liveModel.Id) { args.Cancel = true; return; }
+                        _preferences.GoogleLiveSpeech = read();
+                        SavePreferences();
+                    };
+                });
+            }
+            finally { lifetime.Cancel(); }
+            return;
+        }
         if (model is null || profile is null || ChatProviderSettings.ProviderId(model.Id) is not { } provider
             || ChatProviderForms.Find(provider) is not { } registration)
         {

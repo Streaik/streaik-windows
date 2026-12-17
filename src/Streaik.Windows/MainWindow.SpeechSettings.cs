@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using FluentIcons.Common;
 using Streaik.Client;
 
 namespace Streaik.Windows;
@@ -90,7 +91,9 @@ public sealed partial class MainWindow
 
         FrameworkElement GoogleForm()
         {
-            var panel = new StackPanel { Spacing = 8 };
+            var (audio, readAudio) = GoogleSpeechFields(draft.GoogleSpeech);
+            var speakerPanel = new StackPanel { Spacing = 8 };
+            var panel = new StackPanel { Spacing = 10, Children = { audio, speakerPanel } };
             var speakers = draft.GoogleSpeakers.ToList();
             var names = GoogleSpeechTranscript.Parse(_speechDraft)?.Speakers ?? [];
             var voices = GoogleSpeechTranscript.Voices.ToArray();
@@ -100,33 +103,30 @@ public sealed partial class MainWindow
                 var normalized = speakers.Select(row => row with { Speaker = row.Speaker.Trim() }).ToArray();
                 if (normalized.Any(row => row.Speaker.Length == 0) || normalized.Select(row => row.Speaker).Distinct(StringComparer.Ordinal).Count() != normalized.Length)
                     return L.Text("DifferentSpeakerNames");
-                draft = draft with { GoogleSpeakers = normalized };
+                draft = draft with { GoogleSpeech = readAudio(), GoogleSpeakers = normalized };
                 return null;
             });
             return panel;
 
             void Draw()
             {
-                panel.Children.Clear();
-                panel.Children.Add(new TextBlock { Text = L.Text("GoogleSpeechSpeakerHelp"), TextWrapping = TextWrapping.Wrap });
+                speakerPanel.Children.Clear();
                 for (var i = 0; i < speakers.Count; i++)
                 {
                     var index = i;
                     var row = speakers[i];
-                    var fields = new Grid { ColumnSpacing = 8 };
-                    fields.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-                    fields.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
                     var name = new TextBox { Text = row.Speaker, MaxLength = 128 }.Localize(TextBox.HeaderProperty, "SpeakerName");
-                    var voice = new ComboBox { Header = L.Text("Voice"), ItemsSource = voices, SelectedItem = row.Voice, HorizontalAlignment = HorizontalAlignment.Stretch };
+                    var voice = new ComboBox { Header = L.Text("Voice"), ItemsSource = voices, SelectedItem = row.Voice,
+                        MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
                     name.TextChanged += (_, _) => speakers[index] = speakers[index] with { Speaker = name.Text };
                     voice.SelectionChanged += (_, _) => { if (voice.SelectedItem is string selected) speakers[index] = speakers[index] with { Voice = selected }; };
-                    fields.Children.Add(name);
-                    Grid.SetColumn(voice, 1);
-                    fields.Children.Add(voice);
-                    panel.Children.Add(fields);
-                    var remove = new Button().Localize(ContentControl.ContentProperty, "RemoveSpeaker");
-                    remove.Click += (_, _) => { speakers.RemoveAt(index); Draw(); };
-                    panel.Children.Add(remove);
+                    var remove = IconButton(L.Ref("RemoveSpeaker"), Icon.Dismiss, (_, _) => { speakers.RemoveAt(index); Draw(); });
+                    remove.VerticalAlignment = VerticalAlignment.Bottom;
+                    var fields = SpeechFieldRow(name, voice);
+                    fields.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                    Grid.SetColumn(remove, 2);
+                    fields.Children.Add(remove);
+                    speakerPanel.Children.Add(fields);
                 }
                 if (speakers.Count >= 2) return;
                 var add = new Button().Localize(ContentControl.ContentProperty, "AddSpeaker");
@@ -135,7 +135,7 @@ public sealed partial class MainWindow
                     speakers.Add(new(names.FirstOrDefault(name => speakers.All(row => row.Speaker != name)) ?? "", speakers.Count == 0 ? "Puck" : "Kore"));
                     Draw();
                 };
-                panel.Children.Add(add);
+                speakerPanel.Children.Add(add);
             }
         }
 
@@ -146,7 +146,21 @@ public sealed partial class MainWindow
             void Set(Func<SpeechOptions, SpeechOptions> change) => draft = compatible
                 ? draft with { Native = change(draft.Native) } : draft with { Vercel = change(draft.Vercel) };
             if (general) panel.Children.Add(Caption(SpeechRouteLabel(SharedSpeechRoute(route, choices))));
-            AddNumber(panel, "Speed", options.Speed, compatible ? .25 : .5, compatible ? 4 : 2, n => Set(value => value with { Speed = n }), placeholder: "1");
+            var speed = NumberField(L.Text("Speed"), options.Speed, compatible ? .25 : .5, compatible ? 4 : 2,
+                n => Set(value => value with { Speed = n }), placeholder: "1");
+            var formats = SpeechSettings.Formats.Select(format => format.ToUpperInvariant()).ToArray();
+            var format = Choice(L.Text("Format"), formats, options.OutputFormat?.ToUpperInvariant());
+            inputs.Add(() => { Set(value => value with { OutputFormat = format.SelectedIndex == 0 ? null : (format.SelectedItem as string)?.ToLowerInvariant() }); return null; });
+            if (native && general)
+            {
+                var stream = Choice(L.Text("StreamFormat"), ["Audio", "SSE"], options.StreamFormat == "audio" ? "Audio" : options.StreamFormat?.ToUpperInvariant());
+                inputs.Add(() => { Set(value => value with { StreamFormat = stream.SelectedIndex == 0 ? null : (stream.SelectedItem as string)?.ToLowerInvariant() }); return null; });
+                panel.Children.Add(SpeechFieldRow(speed, format, stream));
+            }
+            else if (!compatible) panel.Children.Add(SpeechFieldRow(speed, format,
+                TextField(L.Text("Language"), options.Language, 35, language => Set(value => value with { Language = language }))));
+            else panel.Children.Add(SpeechFieldRow(speed, format));
+
             if (compatible)
             {
                 var presets = SpeechSettings.Voices.Append("Custom").ToArray();
@@ -155,8 +169,7 @@ public sealed partial class MainWindow
                 var customVoice = new TextBox {  MaxLength = 200, Text = custom ? options.Voice! : "",
                     Visibility = custom ? Visibility.Visible : Visibility.Collapsed }.Localize(TextBox.HeaderProperty, "CustomVoice");
                 voice.SelectionChanged += (_, _) => customVoice.Visibility = voice.SelectedItem is "Custom" ? Visibility.Visible : Visibility.Collapsed;
-                panel.Children.Add(voice);
-                panel.Children.Add(customVoice);
+                panel.Children.Add(SpeechFieldRow(voice, customVoice));
                 inputs.Add(() =>
                 {
                     var name = voice.SelectedIndex == 0 ? null : voice.SelectedItem is "Custom" ? customVoice.Text.Trim() : voice.SelectedItem as string;
@@ -165,35 +178,25 @@ public sealed partial class MainWindow
                     return null;
                 });
             }
-            else AddText(L.Text("Voice"), options.Voice, 200, voice => Set(value => value with { Voice = voice }));
-
-            var formats = SpeechSettings.Formats.Select(format => format.ToUpperInvariant()).ToArray();
-            var format = Choice(native && general ? L.Text("ResponseFormat") : L.Text("OutputFormat"), formats, options.OutputFormat?.ToUpperInvariant());
-            panel.Children.Add(format);
-            inputs.Add(() => { Set(value => value with { OutputFormat = format.SelectedIndex == 0 ? null : (format.SelectedItem as string)?.ToLowerInvariant() }); return null; });
-            if (native && general)
-            {
-                var stream = Choice(L.Text("StreamFormat"), ["Audio", "SSE"], options.StreamFormat == "audio" ? "Audio" : options.StreamFormat?.ToUpperInvariant());
-                panel.Children.Add(stream);
-                inputs.Add(() => { Set(value => value with { StreamFormat = stream.SelectedIndex == 0 ? null : (stream.SelectedItem as string)?.ToLowerInvariant() }); return null; });
-            }
-            if (!compatible) AddText(L.Text("Language"), options.Language, 35, language => Set(value => value with { Language = language }));
-            AddText(L.Text("Instructions"), options.Instructions, 4096, instructions => Set(value => value with { Instructions = instructions }), multiline: true);
+            else panel.Children.Add(SpeechFieldRow(TextField(L.Text("Voice"), options.Voice, 200, voice => Set(value => value with { Voice = voice }))));
+            panel.Children.Add(TextField(L.Text("Instructions"), options.Instructions, 4096, instructions => Set(value => value with { Instructions = instructions }), multiline: true));
             return panel;
 
-            void AddText(string label, string? initial, int limit, Action<string?> set, bool multiline = false)
+            TextBox TextField(string label, string? initial, int limit, Action<string?> set, bool multiline = false)
             {
                 var field = new TextBox { Header = label, Text = initial ?? "", MaxLength = limit,  AcceptsReturn = multiline,
                     TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap, MinHeight = multiline ? 100 : 0 }.Localize(TextBox.PlaceholderTextProperty, "Default");
-                panel.Children.Add(field);
                 inputs.Add(() => { set(field.Text.Trim() is { Length: > 0 } text ? text : null); return null; });
+                return field;
             }
         }
 
-        void AddNumber(StackPanel panel, string label, double? initial, double min, double max, Action<double?> set, bool whole = false, string placeholder = "Default")
+        void AddNumber(StackPanel panel, string label, double? initial, double min, double max, Action<double?> set, bool whole = false) =>
+            panel.Children.Add(NumberField(label, initial, min, max, set, whole));
+
+        TextBox NumberField(string label, double? initial, double min, double max, Action<double?> set, bool whole = false, string placeholder = "Default")
         {
             var field = new TextBox { Header = label, Text = initial?.ToString(CultureInfo.CurrentCulture) ?? "", PlaceholderText = placeholder };
-            panel.Children.Add(field);
             inputs.Add(() =>
             {
                 if (string.IsNullOrWhiteSpace(field.Text)) { set(null); return null; }
@@ -203,12 +206,35 @@ public sealed partial class MainWindow
                 set(number);
                 return null;
             });
+            return field;
         }
 
         static ComboBox Choice(string label, string[] values, string? selected) => new()
         {
-            Header = label, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { "Default" }.Concat(values).ToArray(),
+            Header = label, MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { "Default" }.Concat(values).ToArray(),
             SelectedIndex = Array.IndexOf(values, selected) + 1
         };
+    }
+
+    private static Grid SpeechFieldRow(params FrameworkElement[] fields)
+    {
+        var row = new Grid { ColumnSpacing = 8 };
+        for (var index = 0; index < fields.Length; index++)
+        {
+            row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            Grid.SetColumn(fields[index], index);
+            row.Children.Add(fields[index]);
+        }
+        return row;
+    }
+
+    private static (Grid View, Func<GoogleSingleSpeech> Read) GoogleSpeechFields(GoogleSingleSpeech? value)
+    {
+        var voice = new ComboBox { IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0,
+            ItemsSource = GoogleSpeechTranscript.Voices.ToArray(), Text = value?.Voice ?? "" }
+            .Localize(ComboBox.HeaderProperty, "Voice").Localize(ComboBox.PlaceholderTextProperty, "Default");
+        var language = new TextBox { MaxLength = 35, Text = value?.Language ?? "" }
+            .Localize(TextBox.HeaderProperty, "Language").Localize(TextBox.PlaceholderTextProperty, "Default");
+        return (SpeechFieldRow(voice, language), () => new GoogleSingleSpeech(voice.Text, language.Text).Normalized());
     }
 }

@@ -19,7 +19,7 @@ public sealed partial class MainWindow
             .Where(text => !string.IsNullOrWhiteSpace(text)));
         var local = new LocalToolContext(_models, _state, profile, run.Conversation.Id, (_, _) => Task.FromResult(false), _conversationLibrary);
         await using var session = await run.Gateway.ConnectGeminiLiveInteractionAsync(run.Model, run.Conversation.Messages,
-            instructions, mcp?.Tools ?? [], local, _preferences.ToolOutput, token);
+            instructions, mcp?.Tools ?? [], local, _preferences.ToolOutput, token, _preferences.GoogleLiveSpeech, _preferences.Reasoning);
         using var speaker = await WindowsOmnioSpeaker.StartAsync(session.Audio, token);
         if (!CurrentRealtime(run)) return;
         run.Session = session;

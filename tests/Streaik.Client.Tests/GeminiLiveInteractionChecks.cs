@@ -42,6 +42,11 @@ internal static class GeminiLiveInteractionChecks
             var seed = GeminiLiveInteractionSetup.Build([PortableConversations.TextMessage(Role.user, "earlier message")], "Be concise", [tool]);
             Check(seed["input_mode"]!.GetValue<string>() == "silent" && seed["input"]![0]!["type"]!.GetValue<string>() == "user_input"
                 && seed["tools"]![0]!["name"]!.GetValue<string>() == "lookup", "native setup preserves history and declared tools");
+            Check((string?)seed["generation_config"]?["thinking_level"] == "low", "preserve default tool thinking");
+            var customizable = GeminiLiveInteractionSetup.Build([], null, [], new(" voice_custom ", " nl-NL "), ChatReasoningLevel.High);
+            var generation = customizable["generation_config"];
+            Check((string?)generation?["thinking_level"] == "high" && (string?)generation?["speech_config"]?[0]?["voice"] == "voice_custom"
+                && (string?)generation?["speech_config"]?[0]?["language"] == "nl-NL", "native speech and reasoning settings do not require tools");
 
             var sent = Channel.CreateUnbounded<JsonElement>();
             var sockets = Enumerable.Range(0, 2).Select(_ => new RealtimeTranscriptionChecks.ScriptedSocket

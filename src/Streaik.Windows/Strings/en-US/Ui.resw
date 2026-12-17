@@ -1850,7 +1850,7 @@
     <value>Enter a different name for each speaker.</value>
   </data>
   <data name="SpeakerName" xml:space="preserve">
-    <value>Speaker name</value>
+    <value>Speaker</value>
   </data>
   <data name="AddSpeaker" xml:space="preserve">
     <value>Add speaker</value>

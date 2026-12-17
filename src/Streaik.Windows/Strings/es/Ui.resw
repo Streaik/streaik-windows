@@ -1581,7 +1581,7 @@
     <value>Introduce un nombre distinto para cada hablante.</value>
   </data>
   <data name="SpeakerName" xml:space="preserve">
-    <value>Nombre del hablante</value>
+    <value>Hablante</value>
   </data>
   <data name="AddSpeaker" xml:space="preserve">
     <value>Añadir hablante</value>

@@ -14,7 +14,7 @@ public sealed record SpeechOptions(string? Voice = null, string? Instructions = 
         OutputFormat is { } format && SpeechSettings.Formats.Contains(format) ? format : null,
         native ? null : Limit(Language, 35), native && StreamFormat is ("sse" or "audio") ? StreamFormat : null);
 
-    private static string? Limit(string? value, int max) => value?.Trim() is { Length: > 0 } text ? text[..Math.Min(text.Length, max)] : null;
+    internal static string? Limit(string? value, int max) => value?.Trim() is { Length: > 0 } text ? text[..Math.Min(text.Length, max)] : null;
 }
 
 public sealed record SpeechProviderField(string Key, string Label, double? Min = null, double? Max = null, double Step = .01);
@@ -35,6 +35,8 @@ public sealed record SpeechSettings
     public SpeechOptions Vercel { get; init; } = new();
     public SpeechOptions Native { get; init; } = new();
     public Dictionary<string, JsonObject> Providers { get; init; } = new(StringComparer.Ordinal);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GoogleSingleSpeech? GoogleSpeech { get; init; }
     public GoogleSpeechSpeaker[] GoogleSpeakers { get; init; } = [];
 
     public SpeechSettings Normalized()
@@ -56,7 +58,8 @@ public sealed record SpeechSettings
         var speakers = (GoogleSpeakers ?? []).Take(2).Where(row => row?.Speaker is { } speaker && !string.IsNullOrWhiteSpace(speaker)
             && GoogleSpeechTranscript.Voices.Contains(row.Voice)).Select(row => row with { Speaker = row.Speaker.Trim()[..Math.Min(row.Speaker.Trim().Length, 128)] }).ToArray();
         return this with { Route = Enum.IsDefined(Route) ? Route : SpeechRoute.Automatic,
-            Vercel = (Vercel ?? new()).Normalize(false), Native = (Native ?? new()).Normalize(true), Providers = providers, GoogleSpeakers = speakers };
+            Vercel = (Vercel ?? new()).Normalize(false), Native = (Native ?? new()).Normalize(true), Providers = providers,
+            GoogleSpeech = GoogleSpeech?.Normalized(), GoogleSpeakers = speakers };
 
         static bool TryNumber(JsonValue value, out double number)
         {

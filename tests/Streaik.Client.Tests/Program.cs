@@ -40,6 +40,15 @@ if (args is ["--realtime-chat"])
     return;
 }
 
+if (args is ["--speech"])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    await SpeechChecks.RunAsync(timeout.Token);
+    await RealtimeSpeechChecks.RunAsync(timeout.Token);
+    Console.WriteLine("Speech checks passed.");
+    return;
+}
+
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 var token = deadline.Token;
 EntraConfigurationChecks.Run();

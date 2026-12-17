@@ -26,6 +26,8 @@ public sealed partial class StreaikApi
         }
         var transcript = GoogleSpeechTranscript.Parse(text);
         var extensions = transcript?.Options(provider, settings.GoogleSpeakers) ?? settings.Extensions(provider);
+        if (transcript is null && provider == "google" && settings.GoogleSpeech?.SpeechConfig(options.Voice) is { } speech)
+            extensions = new() { ["generation_config"] = new JsonObject { ["speech_config"] = speech } };
         var body = new JsonObject { ["model"] = model };
         if (transcript is null && options.Voice is { } voice) body["voice"] = voice;
         if (transcript is null && options.Instructions is { } instructions) body["instructions"] = instructions;

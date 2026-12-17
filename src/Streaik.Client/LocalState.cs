@@ -43,6 +43,8 @@ public sealed class Preferences
     public ChatToolChoice ToolChoice { get; set; }
     public ChatToolPolicy ToolPolicy { get; set; } = new();
     public ChatReasoningLevel Reasoning { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GoogleSingleSpeech? GoogleLiveSpeech { get; set; }
     public HashSet<string> LocalPlugins { get; set; } = [];
     public HashSet<string> PinnedPages { get; set; } = [];
     public ChatTarget Target { get; set; } = ChatTarget.Gateway;

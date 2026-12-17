@@ -167,6 +167,19 @@ internal static class SpeechChecks
             (string?)batch["providerOptions"]?["google"]?["generation_config"]?["speech_config"]?["speakers"]?[1]?["voice"] == "Kore"
             && !native.ContainsKey("instructions"), "speaker names and voices serialize in Google's provider-native shape");
         Check(!StreaikApi.SpeechBody(id, "google", "Plain speech", settings).ContainsKey("providerOptions"), "speaker settings do not affect plain speech");
+        var customized = settings with { GoogleSpeech = new(" voice_custom ", " nl-NL ") };
+        foreach (var route in new[] { SpeechRoute.ApiSpeech, SpeechRoute.ApiStream, SpeechRoute.AudioSpeech })
+        {
+            var plain = StreaikApi.SpeechBody(id, "google", "Plain speech", customized with { Route = route });
+            var payload = route == SpeechRoute.AudioSpeech ? plain : plain["providerOptions"]?["google"];
+            var speech = payload?["generation_config"]?["speech_config"]?[0];
+            Check((string?)speech?["voice"] == "voice_custom" && (string?)speech?["language"] == "nl-NL",
+                $"{route} passes through the single speaker's native voice ID and language");
+            var dialogue = StreaikApi.SpeechBody(id, "google", text, customized with { Route = route });
+            var transcriptPayload = route == SpeechRoute.AudioSpeech ? dialogue : dialogue["providerOptions"]?["google"];
+            Check((string?)transcriptPayload?["generation_config"]?["speech_config"]?["speakers"]?[0]?["voice"] == "Puck",
+                $"{route} applies speaker assignments independently of the single voice");
+        }
         try
         {
             StreaikApi.SpeechBody(id, "google", text, settings with { GoogleSpeakers = [new("Other", "Puck"), new("Jane", "Kore")] });

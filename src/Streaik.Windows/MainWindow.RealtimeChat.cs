@@ -119,7 +119,11 @@ public sealed partial class MainWindow
             _stop.Visibility = Visibility.Collapsed;
         }
         if (model is not null || run is not null) _chatDictate.Visibility = Visibility.Collapsed;
-        if (model is not null) _reasoning.Visibility = Visibility.Collapsed;
+        if (model is not null)
+        {
+            _reasoning.Visibility = model.SupportsGeminiLiveInteraction() ? Visibility.Visible : Visibility.Collapsed;
+            _reasoning.IsEnabled = run is null && CanEditChatAttachments;
+        }
         if (run is { Native: false }) _prompt.IsReadOnly = true;
         _realtimeMicButton.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
         _realtimeCameraButton.Visibility = run?.Session?.SupportsVideo == true ? Visibility.Visible : Visibility.Collapsed;

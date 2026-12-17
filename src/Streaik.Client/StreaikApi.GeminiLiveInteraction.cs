@@ -11,7 +11,7 @@ public sealed partial class StreaikApi
 {
     public async Task<GeminiLiveInteraction> ConnectGeminiLiveInteractionAsync(CatalogItem model, IEnumerable<UIMessage> history,
         string? instructions, IEnumerable<LocalTool> tools, LocalToolContext context, ToolOutputPreferences output,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, GoogleSingleSpeech? speech = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default)
     {
         if (!model.SupportsGeminiLiveInteraction()) throw new ClientFailure("Choose a Gemini Live Interactions model.");
         var configured = tools.Where(tool => tool.Name is { Length: > 0 and <= 64 } &&
@@ -21,7 +21,7 @@ public sealed partial class StreaikApi
         startup.CancelAfter(TimeSpan.FromSeconds(25));
         try
         {
-            var payload = new { sessionConfig = new { providerOptions = new { google = GeminiLiveInteractionSetup.Build(history, instructions, configured.Values) } } };
+            var payload = new { sessionConfig = new { providerOptions = new { google = GeminiLiveInteractionSetup.Build(history, instructions, configured.Values, speech, reasoning) } } };
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, "api/realtime/token/" + model.Id)) { Content = JsonContent.Create(payload) };
             request.Headers.Accept.ParseAdd("application/json");
             request.Headers.CacheControl = new() { NoStore = true };
@@ -71,7 +71,8 @@ internal static class GeminiLiveInteractionSetup
         return (id, new($"{Endpoint}?auth_token={Uri.EscapeDataString(token)}"), seconds);
     }
 
-    internal static JsonObject Build(IEnumerable<UIMessage> history, string? instructions, IEnumerable<LocalTool> tools)
+    internal static JsonObject Build(IEnumerable<UIMessage> history, string? instructions, IEnumerable<LocalTool> tools,
+        GoogleSingleSpeech? speech = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default)
     {
         var payload = new JsonObject { ["store"] = false };
         if (!string.IsNullOrWhiteSpace(instructions)) payload["system_instruction"] = instructions;
@@ -93,11 +94,16 @@ internal static class GeminiLiveInteractionSetup
             payload["input"] = JsonSerializer.SerializeToNode(historySteps);
         }
         var declarations = tools.Select(tool => new { type = "function", name = tool.Name, description = tool.Description, parameters = tool.Schema }).ToArray();
-        if (declarations.Length != 0)
+        if (declarations.Length != 0) payload["tools"] = JsonSerializer.SerializeToNode(declarations);
+        var generation = new JsonObject();
+        if (speech?.SpeechConfig() is { } voice) generation["speech_config"] = voice;
+        var thinking = reasoning switch
         {
-            payload["tools"] = JsonSerializer.SerializeToNode(declarations);
-            payload["generation_config"] = new JsonObject { ["thinking_level"] = "low" };
-        }
+            ChatReasoningLevel.Low => "low", ChatReasoningLevel.Medium => "medium", ChatReasoningLevel.High => "high",
+            _ => declarations.Length != 0 ? "low" : null
+        };
+        if (thinking is not null) generation["thinking_level"] = thinking;
+        if (generation.Count != 0) payload["generation_config"] = generation;
         return payload;
     }
 }
