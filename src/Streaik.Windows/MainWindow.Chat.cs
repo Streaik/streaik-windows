@@ -429,6 +429,7 @@ public sealed partial class MainWindow
         _refreshSettingsConnectionActions?.Invoke();
         var tools = LocalPlugins.ForRoute(LocalPlugins.Enabled(_preferences.LocalPlugins), route.Target, route.Protocol);
         var displayedMessages = conversation.Messages.Count;
+        var displayedRounds = new List<(UIMessage Message, List<UIMessagePart> Parts, ReplyView View)>();
         var renderQueued = false;
         try
         {
@@ -643,9 +644,20 @@ public sealed partial class MainWindow
 
         void ShowFinishedRounds()
         {
+            for (var i = 0; i < displayedRounds.Count; i++)
+            {
+                var (round, parts, view) = displayedRounds[i];
+                if (ReferenceEquals(parts, round.Parts)) continue;
+                displayedRounds[i] = (round, round.Parts, view);
+                UpdateReply(view, round, live: false, foldTrailing: false);
+                _savedComposerUsage = default;
+                _summarizedChatMessages = 0;
+            }
             while (displayedMessages < conversation.Messages.Count)
             {
-                UpdateReply(output!, conversation.Messages[displayedMessages++], live: false, foldTrailing: false);
+                var round = conversation.Messages[displayedMessages++];
+                UpdateReply(output!, round, live: false, foldTrailing: false);
+                displayedRounds.Add((round, round.Parts, output!));
                 output = AppendReply(conversation.Target, answer?.Id, answer is null ? null : ReplyIdentity.ProviderId(conversation.Target, answer), output);
             }
         }

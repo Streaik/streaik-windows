@@ -192,7 +192,7 @@ public sealed class FishRealtimeChat : IRealtimeChatSession
                 var result = await LocalPlugins.ExecuteAsync(tool, document.RootElement, context, timeout.Token).ConfigureAwait(false);
                 if (result.Error is null && result.Output is { } value)
                 {
-                    var filtered = output.Filter(value, structuredText: true).GetRawText();
+                    var filtered = output.Filter(LocalToolWire.WithoutResultMetadata(value), structuredText: true).GetRawText();
                     if (Encoding.UTF8.GetByteCount(filtered) <= 48_000) wire = filtered;
                 }
             }

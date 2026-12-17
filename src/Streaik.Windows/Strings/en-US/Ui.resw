@@ -276,6 +276,12 @@
   <data name="ConversationCostEstimatedFromReportedPrices" xml:space="preserve">
     <value>Conversation cost · estimated from reported prices</value>
   </data>
+  <data name="GatewayCost" xml:space="preserve">
+    <value>Gateway cost</value>
+  </data>
+  <data name="ApprovalSignature" xml:space="preserve">
+    <value>Approval signature</value>
+  </data>
   <data name="ConversationExported" xml:space="preserve">
     <value>Conversation exported.</value>
   </data>

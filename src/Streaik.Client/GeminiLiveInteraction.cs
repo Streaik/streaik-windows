@@ -266,7 +266,7 @@ public sealed class GeminiLiveInteraction : IRealtimeChatSession
                     {
                         if (Field(value, "isError").ValueKind == JsonValueKind.True || Field(value, "is_error").ValueKind == JsonValueKind.True)
                             error ??= "The tool returned an error.";
-                        wire = output.Filter(value, structuredText: true);
+                        wire = output.Filter(LocalToolWire.WithoutResultMetadata(value), structuredText: true);
                     }
                 }
                 catch (Exception) when (!cancellationToken.IsCancellationRequested) { error = "The client could not complete the tool call."; }

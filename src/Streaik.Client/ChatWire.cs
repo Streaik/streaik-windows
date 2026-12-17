@@ -171,7 +171,7 @@ internal static class ChatWire
                     if (ReplayPart(part, protocol, message, model, localTools, replayTools, CurrentTurn(message), resourceReplayScope))
                     {
                         var wire = LocalToolWire.IsInvocation(part) ? EditorMarkdown.Strip(part) : part;
-                        parts.Add(toolOutput is not null && LocalToolWire.IsInvocation(wire) ? LocalToolWire.FilterPart(wire, toolOutput) : wire);
+                        parts.Add(LocalToolWire.IsInvocation(wire) ? LocalToolWire.FilterPart(wire, toolOutput) : wire);
                     }
                     else if (replayTools && apiMcpScope is not null && ApiChatApprovals.Replay(part, message, approvalFrontier, apiMcpScope, model) is { } mcp)
                         parts.Add(mcp);

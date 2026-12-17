@@ -11,7 +11,7 @@ public sealed record ReplyText(int Start, string Text) : ReplyGroup(Start);
 public sealed record ReplyActivity(int Start, IReadOnlyList<ActivityPage> Pages) : ReplyGroup(Start);
 
 public sealed record ActivityPage(int Index, string Title, string? Reasoning, string? Status,
-    string? Error, JsonElement Input, JsonElement Output, EditorMarkdown? Markdown = null);
+    string? Error, JsonElement Input, JsonElement Output, EditorMarkdown? Markdown = null, double? Cost = null, string? ApprovalSignature = null);
 
 /// <summary>Display only: projecting a portable message does not modify history or make tools actionable.</summary>
 public static class ChatTranscript
@@ -47,7 +47,10 @@ public static class ChatTranscript
                 var name = FirstNonempty(String(value, "title"), toolName) ?? "Tool";
                 var input = Value(value, "input");
                 var output = Value(value, "output");
-                var status = (Value(Value(value, "approval"), "approved").ValueKind, String(value, "state")) switch
+                var approval = Value(value, "approval");
+                var approved = Value(approval, "approved").ValueKind;
+                var state = String(value, "state");
+                var status = (approved, state) switch
                 {
                     (JsonValueKind.False, _) or (_, "output-denied") => "Declined",
                     _ when decision is not null && Value(output, "fallback").ValueKind == JsonValueKind.True => "Fallback used",
@@ -60,8 +63,9 @@ public static class ChatTranscript
                     (_, "output-available") => "Completed",
                     _ => null
                 };
+                var signature = state == "output-available" && approved == JsonValueKind.True ? String(approval, "signature") : null;
                 page = new(index, decision ?? name, null, status, String(value, "errorText"), input, output,
-                    EditorMarkdown.From(value, toolName, input, output));
+                    EditorMarkdown.From(value, toolName, input, output), ReplyUsage.ToolCost(value), string.IsNullOrWhiteSpace(signature) ? null : signature);
             }
 
             if (page is null) continue; // Step boundaries and other ineligible parts don't split groups.
@@ -126,6 +130,9 @@ public sealed record ReplyUsage(double? Input, double? Output, double? Total, do
         var cost = Number(Value(gateway, "cost")) ?? Number(Value(legacy, "cost")) ?? Number(Field("cost"));
         return new(input, output, total, cost, Number(Value(metrics, "ttft")), Number(Value(metrics, "tps")));
     }
+
+    internal static double? ToolCost(JsonElement part) => String(part, "state") == "output-available" && part.TryGetProperty("toolCallId", out _)
+        ? Number(Value(Value(Value(Value(part, "output"), "_meta"), "gateway"), "cost")) : null;
 
     internal static double? Number(JsonElement value)
     {

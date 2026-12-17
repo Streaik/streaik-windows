@@ -256,7 +256,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         var supportsResponsesMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.Responses;
         var pluginBinding = supportsApiMcp && hostedPlugins is { Count: > 0 } ? AgentPluginArchives.Binding(hostedPlugins) : null;
         await using var asyncTools = hostedSelection is null && inlineAgent is null && !openAIManaged && executeEditors && ClientAsyncToolRun.Eligible(modelContext, protocol, model.Id)
-            ? new ClientAsyncToolRun(protocol, model.Id, modelContext!, token) : null;
+            ? new ClientAsyncToolRun(protocol, model.Id, modelContext!, conversation, token) : null;
         if (asyncTools is not null)
         {
             if (enabled.Any(tool => tool.Name == asyncTools.WaitName)) throw new ClientFailure("The Wait name conflicts with a local tool.");

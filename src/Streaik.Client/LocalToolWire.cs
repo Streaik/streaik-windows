@@ -21,13 +21,18 @@ internal static class LocalToolWire
 
     internal static IEnumerable<ToolInvocationPart> Invocations(IEnumerable<UIMessagePart> parts) => parts.Select(Invocation).OfType<ToolInvocationPart>();
 
-    internal static UIMessagePart FilterPart(UIMessagePart part, ToolOutputPreferences preferences)
+    internal static JsonElement WithoutResultMetadata(JsonElement output) => output.ValueKind == JsonValueKind.Object && output.TryGetProperty("_meta", out _)
+        ? JsonSerializer.SerializeToElement(ToolOutputView.Fields(output, "_meta")) : output;
+
+    internal static UIMessagePart FilterPart(UIMessagePart part, ToolOutputPreferences? preferences)
     {
         var json = PortableConversations.Element(part);
         var output = PortableConversations.Value(json, "output");
         if (PortableConversations.String(json, "state") != "output-available" || output.ValueKind != JsonValueKind.Object) return part;
-        var windowsTool = Invocation(part) is { ProviderExecuted: not true } call && WindowsLocalPlugins.IsWindowsTool(Name(call));
-        var filtered = preferences.Filter(output, structuredText: windowsTool);
+        var local = PortableConversations.Value(json, "providerExecuted").ValueKind != JsonValueKind.True;
+        var windowsTool = local && Invocation(part) is { } call && WindowsLocalPlugins.IsWindowsTool(Name(call));
+        var wire = local ? WithoutResultMetadata(output) : output;
+        var filtered = preferences?.Filter(wire, structuredText: windowsTool) ?? wire;
         if (filtered.Equals(output)) return part;
         var fields = ToolOutputView.Fields(json, "output");
         fields["output"] = filtered;
@@ -65,7 +70,7 @@ internal static class LocalToolWire
                 continue;
             }
             var parts = message.Parts.Where(part => replay(part, message))
-                .Select(part => toolOutput is not null && IsInvocation(part) ? FilterPart(part, toolOutput) : part).ToArray();
+                .Select(part => IsInvocation(part) ? FilterPart(part, toolOutput) : part).ToArray();
             var content = ChatAttachmentWire.NativeContent.From(parts);
             var text = content.Text;
             var calls = Invocations(parts).ToArray();

@@ -97,7 +97,7 @@ internal static class ChatMcpChecks
             {
                 calls++;
                 Check(request.Headers.GetValues("Mcp-Name").Single() == "preview" && parameters.GetProperty("name").GetString() == "preview", "call resolves the real tool name");
-                return """{"content":[{"type":"text","text":"Fixture result"}],"_meta":{"private":"not forwarded"}}""";
+                return """{"content":[{"type":"text","text":"Fixture result"}],"_meta":{"private":"not forwarded","gateway":{"cost":0.0625}}}""";
             }
             string Read()
             {
@@ -234,6 +234,7 @@ internal static class ChatMcpChecks
         await CheckContinuation(ChatTarget.Gateway);
         await CheckContinuation(ChatTarget.Direct);
         Check(calls == 2, "one actual call per completed client tool round");
+        await CheckLateResultMetadata();
         await CheckHostedActivity();
         await CheckDeniedMutation();
         foreach (var target in new[] { ChatTarget.Gateway, ChatTarget.Direct })
@@ -287,6 +288,30 @@ internal static class ChatMcpChecks
         }));
         try { await new McpChatConnection(blocked, server).DiscoverAsync(cancellation.Token); throw new InvalidOperationException("Expected cancellation."); }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+
+        async Task CheckLateResultMetadata()
+        {
+            var chat = Chat(ChatTarget.Direct);
+            var config = new ChatMcpTurn(ChatTarget.Direct, ChatProtocol.Responses, settings, [selected]);
+            await using var run = new ClientAsyncToolRun(ChatProtocol.Responses, Model.Id, config, chat, token);
+            var reply = new ReplyAccumulator(Model, ChatTarget.Direct, DateTimeOffset.UtcNow);
+            var callId = "late-fixture";
+            reply.Apply(JsonSerializer.SerializeToElement(new { type = "tool-input-available", toolCallId = callId, toolName = "preview", input = new { } }));
+            var call = LocalToolWire.Invocations(reply.Snapshot(false).Parts).Single();
+            JsonElement? output = JsonSerializer.SerializeToElement(new { content = new[] { new { type = "text", text = "Finished" } },
+                _meta = new { gateway = new { cost = 0.0625 }, client = "test" } });
+            run.Launch(call, "task-fixture", _ => ValueTask.FromResult((output, (string?)null)), reply);
+            var original = reply.Snapshot(true);
+            chat.Messages.Add(original);
+            reply.Reset();
+            await run.CollectAsync(null, true, run.EarlierIds(), reply);
+            var page = ChatTranscript.Group(original, true, false).OfType<ReplyActivity>().Single().Pages.Single();
+            Check(page.Cost == 0.0625 && page.Output.GetProperty("_meta").GetProperty("client").ValueEquals("test"),
+                "a late result preserves its metadata on the original tool card");
+            run.Save(JsonSerializer.SerializeToElement(Array.Empty<object>()), reply);
+            var wire = ClientAsyncToolRun.Replay(reply.Snapshot(true), ChatProtocol.Responses, Model.Id)!.Single();
+            Check(wire.GetRawText().Contains("Finished") && !wire.GetRawText().Contains("_meta"), "native async replay contains only the model-facing result");
+        }
 
         async Task CheckHostedActivity()
         {
@@ -362,7 +387,8 @@ internal static class ChatMcpChecks
                     var output = ids.Select(id => new { type = "function_call", id = "item_" + id, call_id = "call_" + id, name, arguments = "{}" });
                     return Sse(JsonSerializer.Serialize(new { type = "response.completed", response = new { status = "completed", output } }));
                 }
-                Check(payload.Contains("function_call_output") && payload.Contains("Fixture result") && !payload.Contains("not forwarded"), "completed call includes the result in the next request");
+                Check(payload.Contains("function_call_output") && payload.Contains("Fixture result") && !payload.Contains("not forwarded") &&
+                    !payload.Contains("0.0625"), "completed call sends its result but not its MCP metadata to the model");
                 Check(noTools == (policy is not null), $"only a turn that reached its policy requests an answer without more tool calls ({target}, limit {policy?.MaxToolCalls}, tool choice: {choice.ValueKind})");
                 if (policy is not null)
                 {

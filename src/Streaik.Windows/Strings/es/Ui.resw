@@ -225,6 +225,12 @@
   <data name="ConversationCostEstimatedFromReportedPrices" xml:space="preserve">
     <value>Coste de la conversación · estimación según los precios indicados</value>
   </data>
+  <data name="GatewayCost" xml:space="preserve">
+    <value>Coste de la puerta de enlace</value>
+  </data>
+  <data name="ApprovalSignature" xml:space="preserve">
+    <value>Firma de aprobación</value>
+  </data>
   <data name="ConversationExported" xml:space="preserve">
     <value>Conversación exportada.</value>
   </data>

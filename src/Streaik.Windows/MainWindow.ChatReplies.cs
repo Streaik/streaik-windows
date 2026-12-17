@@ -222,7 +222,8 @@ public sealed partial class MainWindow
         void AddBadge(Icon icon, string label, string text) => view.Badges.Children.Add(MetricBadge(icon, label, text));
     }
 
-    private static Border CostBadge(double cost) => MetricBadge(Icon.Money, L.Text("EstimatedCostActualCostsMayVary"), $"{cost:0.00######}");
+    private static Border CostBadge(double cost, bool tool = false) =>
+        MetricBadge(Icon.Money, L.Text(tool ? "GatewayCost" : "EstimatedCostActualCostsMayVary"), $"{cost:0.00######}");
 
     private static Border MetricBadge(Icon icon, string label, string text, string? tooltip = null)
     {

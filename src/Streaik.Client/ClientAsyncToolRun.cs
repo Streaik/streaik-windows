@@ -4,7 +4,7 @@ using Streaik.Vercel.Models;
 
 namespace Streaik.Client;
 
-internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, ChatMcpTurn settings, CancellationToken token) : IAsyncDisposable
+internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, ChatMcpTurn settings, Conversation conversation, CancellationToken token) : IAsyncDisposable
 {
     internal const string HistoryKey = "streaikNativeAsyncReplay";
     private const string CaptureKey = "streaikNativeAsyncTurn";
@@ -12,7 +12,7 @@ internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, Ch
     private const int WaitLimit = 600;
     private readonly CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
     private readonly Dictionary<string, Job> jobs = new(StringComparer.Ordinal);
-    private sealed record Job(string Id, string Name, Task<(JsonElement? Output, string? Error)> Result) { public bool Delivered { get; set; } }
+    private sealed record Job(string Id, string Name, int Round, Task<(JsonElement? Output, string? Error)> Result) { public bool Delivered { get; set; } }
     private readonly List<object> results = [];
     private readonly Dictionary<string, int> runningResults = new(StringComparer.Ordinal);
     private bool Anthropic => Dialect(protocol, model) == "messages";
@@ -143,7 +143,7 @@ internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, Ch
     {
         if (handle is not { Length: > 0 and <= 128 } key || key.Any(char.IsWhiteSpace) || jobs.Count >= 32 || jobs.ContainsKey(key))
             throw new ClientFailure("The provider returned an invalid or duplicate async task handle.");
-        jobs.Add(key, new(call.ToolCallId, LocalToolWire.Name(call), Run()));
+        jobs.Add(key, new(call.ToolCallId, LocalToolWire.Name(call), conversation.Messages.Count, Run()));
         if (Anthropic) Result(call.ToolCallId, $"Tool call {call.ToolCallId} is still running.", "running");
         reply.SetLocalToolResult(call.ToolCallId, JsonSerializer.SerializeToElement("Running…"), null, protocol);
 
@@ -156,7 +156,9 @@ internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, Ch
     }
 
     internal void Final(ToolInvocationPart call, JsonElement? output, string? error)
-        => Result(call.ToolCallId, error ?? JsonSerializer.Serialize(output, ChatWire.Json), error is null ? null : "failed");
+        => Result(call.ToolCallId, error ?? JsonSerializer.Serialize(ModelOutput(output), ChatWire.Json), error is null ? null : "failed");
+
+    private static JsonElement? ModelOutput(JsonElement? output) => output is { } value ? LocalToolWire.WithoutResultMetadata(value) : null;
 
     internal async Task CollectAsync(ToolInvocationPart? wait, bool onlyWait, IReadOnlySet<string> earlierIds, ReplyAccumulator reply)
     {
@@ -187,13 +189,33 @@ internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, Ch
         foreach (var (key, job) in late)
         {
             var (output, error) = await job.Result;
-            Result(job.Id, Anthropic ? error ?? JsonSerializer.Serialize(output, ChatWire.Json)
-                : JsonSerializer.Serialize(new { task_handle = key, output, error }), error is null ? null : "failed");
+            var wire = ModelOutput(output);
+            Result(job.Id, Anthropic ? error ?? JsonSerializer.Serialize(wire, ChatWire.Json)
+                : JsonSerializer.Serialize(new { task_handle = key, output = wire, error }), error is null ? null : "failed");
+            if (error is null && output is { } display && !display.Equals(wire.GetValueOrDefault())) SaveResultMetadata(job, display, reply);
             job.Delivered = true;
         }
         if (wait is null) return;
         if (!Anthropic) Result(wait.ToolCallId, status);
         reply.SetLocalToolResult(wait.ToolCallId, JsonSerializer.SerializeToElement(status), null, protocol);
+    }
+
+    private void SaveResultMetadata(Job job, JsonElement output, ReplyAccumulator reply)
+    {
+        // A late MCP result belongs on the original card, not on the Wait tool or in the native replay payload.
+        if (job.Round == conversation.Messages.Count) reply.SetLocalToolResult(job.Id, output, null, protocol);
+        else if (job.Round < conversation.Messages.Count)
+        {
+            var round = conversation.Messages[job.Round];
+            var parts = round.Parts.ToList();
+            var index = parts.FindIndex(part => LocalToolWire.IsInvocation(part) &&
+                Text(PortableConversations.Element(part), "toolCallId") == job.Id);
+            if (index < 0) return;
+            var fields = ToolOutputView.Fields(PortableConversations.Element(parts[index]), "output");
+            fields["output"] = output;
+            parts[index] = PortableConversations.Part(JsonSerializer.SerializeToElement(fields));
+            round.Parts = parts;
+        }
     }
 
     internal HashSet<string> EarlierIds() => jobs.Values.Select(job => job.Id).ToHashSet(StringComparer.Ordinal);

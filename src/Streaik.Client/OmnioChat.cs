@@ -331,7 +331,7 @@ public sealed class OmnioChat : IRealtimeChatSession
                         error ??= Bound(output.GetRawText(), 8000);
                     else
                     {
-                        wire = outputPreferences.Filter(output, structuredText: true).GetRawText();
+                        wire = outputPreferences.Filter(LocalToolWire.WithoutResultMetadata(output), structuredText: true).GetRawText();
                         call.Result = new(wire, output);
                     }
                 }

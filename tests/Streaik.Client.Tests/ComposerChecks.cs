@@ -7,7 +7,12 @@ internal static class ComposerChecks
     public static void Run()
     {
         var first = Reply("""{"model":"openai/older","usage":{"promptTokens":25,"completionTokens":10},"cost":0.125}""");
-        var pricedTool = Tool("output-available", "0.0625");
+        using var priced = JsonDocument.Parse("""
+            {"type":"dynamic-tool","toolName":"fixture","toolCallId":"signed","state":"output-available",
+             "approval":{"id":"review","approved":true,"signature":"fixture-signature"},
+             "output":{"content":[],"_meta":{"gateway":{"cost":0.0625},"private":"client only"}}}
+            """);
+        var pricedTool = PortableConversations.Part(priced.RootElement);
         var pendingTool = Tool("input-available", "1");
         var errorTool = Tool("output-error", "1");
         var latest = Reply("""{"model":"openai/winner","usage":{"totalTokens":"2034"},"providerMetadata":{"gateway":{"cost":0}}}""",
@@ -23,6 +28,15 @@ internal static class ComposerChecks
         var reopened = PortableConversations.Parse(PortableConversations.Write(new Conversation { Messages = [first, latest, user, unmetered] }));
         Check(ComposerUsage.From(reopened.Messages) is { Cost: 0.1875, TokensUsed: 2034, ModelId: "openai/winner" },
             "Reopened transcripts use the actual latest model with token metadata and don't count user costs.");
+        var saved = reopened.Messages[1];
+        var pages = ChatTranscript.Group(saved, true, false).OfType<ReplyActivity>().Single().Pages;
+        Check(pages[0] is { Cost: 0.0625, ApprovalSignature: "fixture-signature" } &&
+              pages.Skip(1).All(page => page is { Cost: null, ApprovalSignature: null }), "Only the completed signed tool has both badges after reopening.");
+        Check(pages[0].Output.GetProperty("_meta").GetProperty("private").ValueEquals("client only"), "The transcript keeps the full result metadata.");
+        var outbound = PortableConversations.Element(LocalToolWire.FilterPart(saved.Parts[0], null));
+        Check(!outbound.GetProperty("output").TryGetProperty("_meta", out _) &&
+              outbound.GetProperty("approval").GetProperty("signature").ValueEquals("fixture-signature"),
+              "API Chat replay keeps the signature but omits result metadata even without filtering preferences.");
         var huge = Reply("""{"cost":"1.7976931348623157E+308"}""");
         Check(ComposerUsage.From([huge, huge]).Cost is null, "The total must stay finite.");
     }

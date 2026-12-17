@@ -20,6 +20,8 @@ public sealed partial class MainWindow
         private readonly ContentControl _icon = new() { IsTabStop = false, VerticalAlignment = VerticalAlignment.Top };
         private readonly TextBlock _title = BodyText("");
         private readonly TextBlock _status = Caption("");
+        private readonly ContentControl _price = new() { IsTabStop = false, VerticalAlignment = VerticalAlignment.Center };
+        private readonly ContentControl _approval = new() { IsTabStop = true, VerticalAlignment = VerticalAlignment.Center };
         private readonly TextBlock _count = Caption("");
         private readonly StackPanel _pager = new() { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Top };
         private readonly Button _previous;
@@ -44,7 +46,16 @@ public sealed partial class MainWindow
             _title.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
             AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level3);
             labels.Children.Add(_title);
-            labels.Children.Add(_status);
+            var badges = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            _status.VerticalAlignment = VerticalAlignment.Center;
+            var shield = FluentIconOf(Icon.ShieldCheckmark);
+            shield.FontSize = 14;
+            _approval.Content = new Border { Style = (Style)Application.Current.Resources["ChatBadgeStyle"], Child = shield };
+            _approval.Localize(AutomationProperties.NameProperty, "ApprovalSignature");
+            badges.Children.Add(_status);
+            badges.Children.Add(_price);
+            badges.Children.Add(_approval);
+            labels.Children.Add(badges);
             _previous = IconButton(L.Ref("PreviousActivity"), Icon.ChevronLeft, (_, _) => Select(-1));
             _next = IconButton(L.Ref("NextActivity"), Icon.ChevronRight, (_, _) => Select(1));
             _count.VerticalAlignment = VerticalAlignment.Center;
@@ -105,6 +116,15 @@ public sealed partial class MainWindow
             _title.Text = page.Title;
             _status.Text = page.Status ?? "";
             _status.Visibility = page.Status is null ? Visibility.Collapsed : Visibility.Visible;
+            if (_displayed?.Cost != page.Cost) _price.Content = page.Cost is { } cost ? CostBadge(cost, tool: true) : null;
+            _price.Visibility = page.Cost is null ? Visibility.Collapsed : Visibility.Visible;
+            if (_displayed?.ApprovalSignature != page.ApprovalSignature)
+            {
+                ToolTipService.SetToolTip(_approval, page.ApprovalSignature is { } signature
+                    ? new TextBlock { Text = signature, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 } : null);
+                AutomationProperties.SetHelpText(_approval, page.ApprovalSignature ?? "");
+            }
+            _approval.Visibility = page.ApprovalSignature is null ? Visibility.Collapsed : Visibility.Visible;
             var previous = _displayed;
             _displayed = page;
             _displayedSettled = formatReasoning;

@@ -68,7 +68,7 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         for (var round = 0; ; round++)
         {
             var result = await session.SendAsync("tools/call", (JsonObject)parameters.DeepClone(), name, ct);
-            if (String(result, "resultType", 32) != "input_required") return Project(result, "content", "structuredContent", "isError");
+            if (String(result, "resultType", 32) != "input_required") return Project(result, "content", "structuredContent", "isError", "_meta");
             if (elicit is null || !session.Stateless || round == 8 || result.GetRawText().Length > 256 * 1024 ||
                 Get(result, "inputRequests") is not { ValueKind: JsonValueKind.Object } requests)
                 throw new ClientFailure("The MCP server returned an unsupported form request.");

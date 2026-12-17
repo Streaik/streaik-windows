@@ -27,9 +27,7 @@ public readonly record struct ComposerUsage
         foreach (var part in message.Parts)
         {
             if (!LocalToolWire.IsInvocation(part)) continue;
-            var tool = Element(part);
-            if (String(tool, "state") != "output-available" || !tool.TryGetProperty("toolCallId", out _)) continue;
-            usage = usage.AddCost(ReplyUsage.Number(Value(Value(Value(Value(tool, "output"), "_meta"), "gateway"), "cost")));
+            usage = usage.AddCost(ReplyUsage.ToolCost(Element(part)));
         }
         return usage;
     }

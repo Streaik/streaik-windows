@@ -162,7 +162,7 @@ public sealed class DirectChatClient : IDisposable
         if (!persistent) deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
         await using var asyncTools = ClientAsyncToolRun.Eligible(modelContext, protocol, model.Id)
-            ? new ClientAsyncToolRun(protocol, model.Id, modelContext!, token) : null;
+            ? new ClientAsyncToolRun(protocol, model.Id, modelContext!, conversation, token) : null;
         if (asyncTools is not null)
         {
             if (tools.Any(tool => tool.Name == asyncTools.WaitName)) throw new ClientFailure("The Wait name conflicts with a local tool.");

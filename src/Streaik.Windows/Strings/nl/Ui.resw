@@ -228,6 +228,12 @@
   <data name="ConversationCostEstimatedFromReportedPrices" xml:space="preserve">
     <value>Gesprekskosten · geschat op basis van gemelde prijzen</value>
   </data>
+  <data name="GatewayCost" xml:space="preserve">
+    <value>Gatewaykosten</value>
+  </data>
+  <data name="ApprovalSignature" xml:space="preserve">
+    <value>Goedkeuringshandtekening</value>
+  </data>
   <data name="ConversationExported" xml:space="preserve">
     <value>Gesprek geëxporteerd.</value>
   </data>
