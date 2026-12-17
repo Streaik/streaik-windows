@@ -1129,6 +1129,9 @@
   <data name="ShellSkills" xml:space="preserve">
     <value>Skills de Shell</value>
   </data>
+  <data name="Shell" xml:space="preserve">
+    <value>Shell</value>
+  </data>
   <data name="ShowContextSize" xml:space="preserve">
     <value>Mostrar el tamaño del contexto</value>
   </data>

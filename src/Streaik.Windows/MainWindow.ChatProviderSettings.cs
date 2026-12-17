@@ -54,7 +54,8 @@ public sealed partial class MainWindow
         foreach (var badge in active)
         {
             var provider = ChatProviderForms.Find(badge.Provider)?.Label ?? ProviderDirectory.Find(badge.Provider)?.Name ?? badge.Provider;
-            var tool = L.Text(badge.Label ?? "Tool");
+            // Native labels come from provider data, not from the required UI resources.
+            var tool = L.TryText(badge.Label) ?? badge.NativeType ?? badge.Label ?? L.Text("Tool");
             var label = tool.StartsWith(provider + " ", StringComparison.OrdinalIgnoreCase) ? provider + tool[provider.Length..] : $"{provider} {tool}";
             if (!_nativeToolBadges.TryGetValue(badge, out var view))
             {

@@ -276,18 +276,31 @@ public sealed partial class MainWindow
         _appAgentChoices[AppAgentRole.Welcome] = new(false);
         _state.SaveChatProviderSettings(_edition.Profile, new()
         {
-            ["openai"] = JsonNode.Parse("""{"seed":0,"tools":[{"type":"shell","environment":{"type":"container_auto"}}]}""")!.AsObject()
+            ["openai"] = JsonNode.Parse("""
+                {"seed":0,"tools":[{"type":"shell","environment":{"type":"container_auto"}},
+                 {"type":"web_search"},{"type":"image_generation"},{"type":"code_interpreter","container":{"type":"auto"}}]}
+                """)!.AsObject(),
+            ["anthropic"] = JsonNode.Parse("""{"tools":[{"name":"fixture_tool","type":"fixture_tool_20990101"}]}""")!.AsObject()
         });
         LoadChatProviderSettings(null);
         StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
         SelectRoute(ChatTarget.Gateway, ChatProtocol.ApiChat);
-        var native = _nativeToolBadges.Values.Single();
-        Check(native.Button.IsEnabled && native.Caption.Text == "OpenAI Shell" && _contextBadgeScroll.Visibility == Visibility.Visible,
-            "Enabled native tools should be shown in the composer badge strip.");
-        Invoke(native.Button);
-        await WaitFor(() => _nativeToolBadges.Count == 0);
-        Check(_state.ReadChatProviderSettings(_edition.Profile)["openai"] is { Count: 1 } settings && (int?)settings["seed"] == 0,
-            "Dismissing the badge should update the same saved provider settings as the form.");
+        var badges = _nativeToolBadges.Values.ToArray();
+        Check(badges.All(badge => badge.Button.IsEnabled) && _contextBadgeScroll.Visibility == Visibility.Visible
+            && badges.Select(badge => badge.Caption.Text).SequenceEqual(new[] { "OpenAI Shell", "OpenAI web_search", "OpenAI image_generation", "OpenAI code_interpreter" }),
+            "Show translated tools and fall back to raw native types for missing resources.");
+        Invoke(badges[0].Button);
+        await WaitFor(() => _nativeToolBadges.Count == 3);
+        var saved = _state.ReadChatProviderSettings(_edition.Profile)["openai"];
+        Check((int?)saved["seed"] == 0 && saved["tools"] is JsonArray { Count: 3 } remaining && (string?)remaining[0]?["type"] == "web_search",
+            "Dismissing the badge should remove only that tool from the same saved settings as the form.");
+
+        var anthropic = new CatalogItem("anthropic/fixture", "Fixture", null, [], "language");
+        _models = _models.Append(anthropic).ToArray();
+        StartCatalogChat(ChatTarget.Gateway, anthropic);
+        SelectRoute(ChatTarget.Gateway, ChatProtocol.Messages);
+        Check(_nativeToolBadges.Values.Single().Caption.Text == "Anthropic fixture_tool_20990101",
+            "An unknown tool from another provider should use its native type, even if it has a different name.");
 
         _conversation = PortableConversations.Parse("""
             {"id":"attachment-fixture","messages":[{"id":"ask","role":"user","parts":[{"type":"text","text":"Save a file"}]},
@@ -303,6 +316,7 @@ public sealed partial class MainWindow
             && reply.Attachments.Visibility == Visibility.Visible && reply.Attachments.Content is IconElement
             && AutomationProperties.GetName(reply.Attachments) == L.Text("Attachments") && !_notice.IsOpen,
             "A file-only reply must expose an accessible paperclip without a placeholder or notice.");
+        await WaitFor(() => reply.Attachments.IsLoaded && reply.Attachments.ActualWidth > 0);
         var menu = (MenuFlyout)reply.Attachments.Flyout;
         menu.ShowAt(reply.Attachments);
         await WaitFor(() => menu.IsOpen);

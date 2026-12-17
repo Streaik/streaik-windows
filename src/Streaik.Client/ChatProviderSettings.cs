@@ -133,7 +133,11 @@ public static class ChatProviderSettings
     private static string? ToolText(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 }
 
-public sealed record NativeToolBadge(string Provider, int Index, JsonNode Row, string? Label);
+public sealed record NativeToolBadge(string Provider, int Index, JsonNode Row, string? Label)
+{
+    public string? NativeType => (Row is JsonObject tool ? tool["type"] : Row) is JsonValue value
+        && value.TryGetValue<string>(out var type) && !string.IsNullOrWhiteSpace(type) ? type : null;
+}
 internal sealed record ChatProviderRequest(string Provider, JsonElement Options, IReadOnlyDictionary<string, string>? Headers);
 
 internal static class OpenAIChatOptions

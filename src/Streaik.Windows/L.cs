@@ -39,11 +39,14 @@ internal static class L
         return context;
     }
 
+    internal static string? TryText(string? key) => string.IsNullOrWhiteSpace(key) ? null
+        : (Strings.TryGetValue(key, _context) ?? Strings.TryGetValue(key, English))?.ValueAsString;
+
     internal static string Text(string key, params object?[] args)
     {
-        var candidate = Strings.TryGetValue(key, _context) ?? Strings.TryGetValue(key, English);
-        Debug.Assert(candidate is not null, $"Missing English UI resource: {key}");
-        var text = candidate?.ValueAsString ?? key;
+        var translation = TryText(key);
+        Debug.Assert(translation is not null, $"Missing English UI resource: {key}");
+        var text = translation ?? key;
         return args.Length == 0 ? text : string.Format(CultureInfo.CurrentCulture, text, args);
     }
 

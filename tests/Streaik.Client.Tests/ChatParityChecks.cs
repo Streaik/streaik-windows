@@ -26,7 +26,8 @@ internal static class ChatParityChecks
                 {"seed":0,"tools":[{"type":"file_search","vector_store_ids":[]},
                 {"type":"shell","environment":{"type":"container_auto","skills":[{"type":"skill_reference","skill_id":""}]}},
                 {"type":"tool_search","execution":"client"},{"type":"web_search","search_context_size":"low"},
-                {"type":"web_search","search_context_size":"high"},{"type":"code_interpreter","container":{"type":"auto"}}]}
+                {"type":"web_search","search_context_size":"high"},{"type":"code_interpreter","container":{"type":"auto"}},
+                {"type":"image_generation"}]}
                 """)!.AsObject(),
             ["anthropic"] = JsonNode.Parse("""{"max_tokens":64,"tools":[{"type":"native_future_tool"}]}""")!.AsObject(),
             ["future"] = JsonNode.Parse("""{"tools":[{"type":"other_tool"}]}""")!.AsObject()
@@ -34,17 +35,20 @@ internal static class ChatParityChecks
         var badges = ChatProviderSettings.ToolBadges(ChatTarget.Gateway, ChatProtocol.ApiChat, ["openai/a", "openai/b", "anthropic/c"], settings);
         Require(badges.Select(badge => (badge.Provider, badge.Index, badge.Label)).SequenceEqual(
             new (string, int, string?)[] { ("openai", 1, "Shell"), ("openai", 3, "Web search"), ("openai", 4, "Web search"),
-                ("openai", 5, "Code interpreter"), ("anthropic", 0, "Native future tool") }), "effective native tool rows");
+                ("openai", 5, "Code interpreter"), ("openai", 6, "Image generation"), ("anthropic", 0, "Native future tool") }), "effective native tool rows");
+        Require(badges.Select(badge => badge.NativeType).SequenceEqual(
+            ["shell", "web_search", "web_search", "code_interpreter", "image_generation", "native_future_tool"]),
+            "retain the provider's exact type independently of the display label");
         Require(ChatProviderSettings.ToolBadges(ChatTarget.Gateway, ChatProtocol.Messages, ["openai/a", "anthropic/c"], settings).Single() == badges[^1]
             && ChatProviderSettings.ToolBadges(ChatTarget.Gateway, ChatProtocol.ApiChat, [], settings).Count == 0
             && ChatProviderSettings.ToolBadges(ChatTarget.Direct, ChatProtocol.ChatCompletions, ["future/x"], settings).Single().Label == "Other tool",
             "route, selection and passthrough filtering");
         var changed = ChatProviderSettings.WithoutTool(settings, badges[1])!;
         var rows = changed["openai"]["tools"]!.AsArray();
-        Require(rows.Count == 5 && (string?)rows[3]?["search_context_size"] == "high" && (int?)changed["openai"]["seed"] == 0
+        Require(rows.Count == 6 && (string?)rows[3]?["search_context_size"] == "high" && (int?)changed["openai"]["seed"] == 0
             && ReferenceEquals(changed["anthropic"], settings["anthropic"]) && ChatProviderSettings.WithoutTool(changed, badges[1]) is null,
             "remove exact entry without applying normalized request values or touching other settings");
-        Require(JsonNode.DeepEquals(rows[1], settings["openai"]["tools"]![1]) && settings["openai"]["tools"]!.AsArray().Count == 6,
+        Require(JsonNode.DeepEquals(rows[1], settings["openai"]["tools"]![1]) && settings["openai"]["tools"]!.AsArray().Count == 7,
             "projection or removal mutated saved options");
         changed = ChatProviderSettings.WithoutTool(changed, badges[^1])!;
         Require(changed["anthropic"]["tools"] is null && (int?)changed["anthropic"]["max_tokens"] == 64, "last tool cleanup");
