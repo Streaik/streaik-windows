@@ -27,7 +27,7 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
         _fields = new(new StackPanel { Spacing = 12 }, Change);
 
         Reasoning(); WebSearch(); ImageGeneration();
-        ToolSearch(); ProgrammaticCalling(); CodeInterpreter(); Shell(); ApplyPatch();
+        ToolSearch(); VideoRead(); ProgrammaticCalling(); CodeInterpreter(); Shell(); ApplyPatch();
         MultiAgent(); FileSearch(); PromptCaching(); ContextManagement(); Moderation();
         ManagedAgent(); ManagedEnvironment(); Other();
     }

@@ -7,6 +7,7 @@ namespace Streaik.Client;
 public sealed record LocalToolContext(IReadOnlyList<CatalogItem> Catalog, LocalState State, string Profile, string ActiveConversation,
     Func<Conversation, CancellationToken, Task<bool>> ConfirmDelete, ConversationLibrary? History = null)
 {
+    public Func<byte[], string, JsonElement, int, CancellationToken, Task<JsonElement>>? ReadVideo { get; init; }
     public Func<string, JsonElement, CancellationToken, Task<JsonElement>>? RunWindowsTool { get; init; }
 }
 

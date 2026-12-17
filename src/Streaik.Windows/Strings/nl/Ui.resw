@@ -1317,6 +1317,8 @@
   <data name="ReasoningLow" xml:space="preserve"><value>Laag</value></data>
   <data name="ReasoningMedium" xml:space="preserve"><value>Medium</value></data>
   <data name="ReasoningHigh" xml:space="preserve"><value>Hoog</value></data>
+  <data name="VideoRead" xml:space="preserve"><value>Video’s lezen</value></data>
+  <data name="VideoReadExecution" xml:space="preserve"><value>Uitvoering</value></data>
   <data name="ToolSearch" xml:space="preserve">
     <value>Tools zoeken</value>
   </data>

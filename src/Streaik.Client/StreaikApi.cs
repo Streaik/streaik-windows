@@ -261,7 +261,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (enabled.Any(tool => tool.Name == asyncTools.WaitName)) throw new ClientFailure("The Wait name conflicts with a local tool.");
             enabled = [.. enabled, asyncTools.WaitTool()];
         }
-        if (openAIManaged || enabled.Length > 0 || editor is not null || candidateOptions?.Values.Any(options => EditorTools.Native(protocol, options, executeEditors) is not null) == true
+        if (openAIManaged || enabled.Length > 0 || editor is not null || VideoReadWire.Mode(provider) is not null
+            || candidateOptions?.Values.Any(options => EditorTools.Native(protocol, options, executeEditors) is not null) == true
             || modelContext?.HasHosted == true || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null
             || supportsApiMcp && elicitProvider is not null)
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
@@ -286,6 +287,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 ? candidateOptions!.Values.OfType<ChatProviderRequest>().DistinctBy(options => options.Provider).ToArray()
                 : requestOptions is null ? [] : new[] { requestOptions };
             var roundEditor = EditorTools.Native(protocol, requestOptions, executeEditors);
+            var clientVideo = protocol is ChatProtocol.ApiChat or ChatProtocol.Responses && VideoReadWire.Mode(requestOptions) == "client"
+                && toolContext is not null && toolChoice != ChatToolChoice.None && hosted is null;
             var native = protocol != ChatProtocol.ApiChat && (enabled.Length != 0 || roundEditor is not null ||
                 (conversation.Target == ChatTarget.Gateway && modelContext?.HasHosted == true && elicitProvider is not null))
                 ? new NativeToolCalls(protocol, roundEditor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
@@ -318,6 +321,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 .Where(part => part.State is "input-available" or "approval-requested" && (ProviderInputForm.IsCall(part)
                     ? supportsApiMcp || conversation.Target == ChatTarget.Gateway && ProviderInputForm.IsHostedCall(part)
                     : progress?.Stopped != true && (part.ProviderExecuted != true && definitions.Count != 0
+                        || clientVideo && VideoReadWire.IsClientCall(part)
                         || supportsApiMcp && ApiChatApprovals.IsMcpRequest(part) && part.State == "approval-requested"))).ToArray();
             if (progress?.Stopped == true && calls.Length == 0) yield break;
             var count = calls.Length + mcpRequests.Length;
@@ -339,6 +343,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                     forms.Add(id, form);
                     continue;
                 }
+                if (clientVideo && VideoReadWire.IsClientCall(call)) continue;
                 if (call.ProviderExecuted != true && (!definitions.TryGetValue(LocalToolWire.Name(call), out var definition)
                         || definition.NativeEditorType == EditorTools.ApplyPatch && !EditorTools.IsPatchCall(call))
                     || call.Input is not JsonElement { ValueKind: JsonValueKind.Object } input)
@@ -368,6 +373,13 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             foreach (var call in calls)
             {
                 token.ThrowIfCancellationRequested();
+                if (clientVideo && VideoReadWire.IsClientCall(call))
+                {
+                    var result = await VideoReadWire.ReadAsync(conversation, reply.Snapshot(true), call, toolContext!, token);
+                    reply.SetLocalToolResult(call.ToolCallId, result, null, protocol);
+                    onProgress?.Invoke();
+                    continue;
+                }
                 if (forms.TryGetValue(call.ToolCallId, out var form))
                 {
                     var answer = await elicitProvider!(form, token);
@@ -462,8 +474,11 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext, JsonArray? hostedPlugins, Action<HttpStatusCode?>? onRetryWait)
     {
         var lyria = conversation.Target == ChatTarget.Gateway && model.Id == LyriaChatWire.Model && hosted is null;
+        var video = hosted is null && inlineAgent is null && protocol is ChatProtocol.ApiChat or ChatProtocol.Responses
+            && VideoReadWire.Mode(providers.FirstOrDefault(provider => provider.Provider == "openai")) is { } videoMode
+            ? new VideoReadWire(conversation, model.Id, videoMode) : null;
         var payload = lyria ? LyriaChatWire.Request(protocol, conversation, providers.FirstOrDefault(provider => provider.Provider == "google"))
-            : ChatWire.Request(protocol, model.Id, conversation, context, instructions, toolChoice, tools, toolOutput,
+            : ChatWire.Request(protocol, model.Id, protocol == ChatProtocol.Responses && video is not null ? video.PrepareNative() : conversation, context, instructions, toolChoice, tools, toolOutput,
             replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText,
             deferredToolNames: modelContext?.DeferredNames(protocol, model.Id), resourceReplayScope: modelContext?.ResourceReplayScope);
         var openAIManaged = !lyria && hosted is null && providers.Any(OpenAIManagedChat.Configured);
@@ -472,6 +487,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         {
             foreach (var message in chat.Messages ?? []) message.Parts.RemoveAll(OpenAIManagedChat.IsSession);
             chat.Messages?.RemoveAll(message => message.Parts.Count == 0 && message.Metadata is null);
+            video?.Compatibility(chat);
         }
         if (!lyria) foreach (var provider in providers) payload = ChatWire.WithProviderSettings(payload, protocol,
             openAIManaged && OpenAIManagedChat.Configured(provider) ? OpenAIManagedChat.WithReference(provider, conversation, model.Id) : provider);
@@ -501,6 +517,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         }
         if (!lyria && toolChoice == ChatToolChoice.Required && ChatRoutes.SupportsToolChoice(conversation.Target))
             payload = ChatWire.WithRequiredToolChoice(payload, protocol);
+        if (protocol == ChatProtocol.Responses && video is not null) payload = video.Native(payload);
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)
@@ -528,6 +545,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (hosted?.ReportedWinner(protocol, item) is { } winner) onModelSelected(winner);
             native?.Apply(item);
             mcp?.Observe(item);
+            if (protocol == ChatProtocol.Responses && reply is not null) video?.Observe(reply, item);
             if (openAIManaged && reply is not null && protocol != ChatProtocol.ApiChat) OpenAIManagedChat.ObserveNative(reply, protocol, item);
             if (observeHosted)
                 reply?.ObserveHostedTool(item);

@@ -478,7 +478,8 @@ public sealed partial class MainWindow
             UpdateReply(output, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
             if (run.Hosted is null) SetChatProgress(Responding);
             var toolChoice = ChatRoutes.SupportsToolChoice(run.Route.Target) ? _preferences.ToolChoice : ChatToolChoice.Automatic;
-            var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync, library);
+            var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync, library)
+                { ReadVideo = WindowsVideoRead.ReadAsync };
             if (run.Route is { Target: ChatTarget.Gateway, Protocol: ChatProtocol.ApiChat } && toolChoice != ChatToolChoice.None
                 && mcp?.Tools.Any(tool => tool.RequiresGatewayApproval) == true)
             {

@@ -1,11 +1,52 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Streaik.Client;
 using Streaik.Vercel.Models;
 
 internal static class ChatProviderChecks
 {
+    private static async Task CheckVideoReadAsync(LocalState state)
+    {
+        const string id = "video_ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        const string data = "data:video/mp4;base64,YWJj";
+        var model = new CatalogItem("openai/video-fixture", "Fixture", null, [], "language");
+        var settings = new Dictionary<string, JsonObject> { ["openai"] = JsonNode.Parse("""{"tools":[{"type":"video_read","execution":"client"}]}""")!.AsObject() };
+        var conversation = new Conversation { Target = ChatTarget.Gateway, Messages = [new UIMessage { Id = "video-user", Role = Role.user,
+            Parts = [new FileUIPart { Filename = "fixture.mp4", MediaType = "video/mp4", Url = data }, new TextUIPart { Text = "Read this" }] }] };
+        var rounds = 0;
+        var reads = 0;
+        var context = new LocalToolContext([], state, "default", conversation.Id, (_, _) => Task.FromResult(false))
+        {
+            ReadVideo = (bytes, media, call, _, _) =>
+            {
+                Require(bytes.SequenceEqual("abc"u8.ToArray()) && media == "video/mp4" && call.GetProperty("video_id").ValueEquals(id), "The native call did not resolve its local attachment.");
+                reads++;
+                return Task.FromResult(JsonSerializer.SerializeToElement(new { duration_seconds = 2, width = 16, height = 16, source_fps = 30, has_audio = false }));
+            }
+        };
+        using var http = new HttpClient(new Handler(async (request, token) =>
+        {
+            var wire = await request.Content!.ReadAsStringAsync(token);
+            var body = JsonNode.Parse(wire)!;
+            Require(!wire.Contains(data) && (string?)body["input"]![0]!["content"]![0]!["video_id"] == id, "The video attachment did not stay local.");
+            if (rounds++ == 0)
+            {
+                var frame = $$$"""{"type":"response.completed","response":{"id":"response-1","status":"completed","output":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"opaque"},{"type":"video_metadata_call","id":"vmc_1","call_id":"call_metadata","execution":"client","video_id":"{{{id}}}"}]}}""";
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"data: {frame}\n\n", Encoding.UTF8, "text/event-stream") };
+            }
+            var history = body["input"]!.AsArray().Skip(1).ToArray();
+            Require(history.Select(item => (string?)item?["type"]).SequenceEqual(new[] { "reasoning", "video_metadata_call", "video_metadata_call_output" })
+                && (string?)history[0]!["encrypted_content"] == "opaque" && (string?)history[2]!["call_id"] == "call_metadata",
+                "The native video continuation did not retain the matching result and encrypted state.");
+            return Sse(ChatProtocol.Responses);
+        }));
+        var api = new StreaikApi(http, new Uri("https://fixture.invalid/"), (_, _, _) => ValueTask.CompletedTask);
+        await foreach (var _ in api.StreamChatAsync(ChatProtocol.Responses, model, conversation, default, toolContext: context, providerSettings: settings)) { }
+        Require(rounds == 2 && reads == 1, "The client did not automatically execute exactly one metadata call and continue.");
+    }
+
     private static async Task CheckInlineAsync(JsonObject options)
     {
         var settings = new Dictionary<string, JsonObject> { ["openai"] = options };
@@ -61,6 +102,7 @@ internal static class ChatProviderChecks
         try
         {
             var state = new LocalState(directory.FullName);
+            await CheckVideoReadAsync(state);
             var options = JsonNode.Parse("""
                 {
                   "reasoning":{"effort":"max","summary":"detailed","context":"all_turns","mode":"pro"},

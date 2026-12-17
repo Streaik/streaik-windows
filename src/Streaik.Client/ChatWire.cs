@@ -157,6 +157,11 @@ internal static class ChatWire
                             parts.Add(part);
                         continue;
                     }
+                    if (replayTools && message.Role == Role.assistant && LocalToolWire.Invocation(part) is { } video && VideoReadWire.Replay(video, model))
+                    {
+                        parts.Add(part);
+                        continue;
+                    }
                     if (ReplayPart(part, protocol, message, model, localTools, replayTools, CurrentTurn(message), resourceReplayScope))
                     {
                         var wire = LocalToolWire.IsInvocation(part) ? EditorMarkdown.Strip(part) : part;

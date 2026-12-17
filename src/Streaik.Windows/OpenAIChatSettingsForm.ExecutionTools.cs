@@ -34,6 +34,17 @@ internal sealed partial class OpenAIChatSettingsForm
         });
     }
 
+    private void VideoRead()
+    {
+        OptionalCard("video_read", L.Text("VideoRead"), L.Text("VideoRead"), Tool("video_read"),
+            () => new JsonObject { ["execution"] = "server" }, (fields, video) =>
+            {
+                var mode = video.At("execution");
+                fields.Choice(L.Text("VideoReadExecution"), () => mode.Text ?? "server", next => mode.Write(next ?? "server"),
+                    [("server", L.Text("Server")), ("client", L.Text("Client"))]);
+            });
+    }
+
     private void ProgrammaticCalling()
     {
         var programmatic = Tool("programmatic_tool_calling");
