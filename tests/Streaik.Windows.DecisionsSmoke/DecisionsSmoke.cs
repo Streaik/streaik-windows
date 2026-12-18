@@ -932,6 +932,7 @@ public sealed partial class MainWindow
             Check(index > 0 && index < items.Length - 1 && Equals(items[index - 1].Content, "Routes") && Equals(items[index + 1].Content, "Chat"),
                 "Model Context must sit between Routes and Chat.");
             sections.SelectedItem = items[index];
+            await CheckSidebarLabelFitsAsync(items[index], "Model Context");
             var body = (Grid)items[index].Tag;
             var tabs = (NavigationView)body.Children[0];
             var pages = tabs.MenuItems.OfType<NavigationViewItem>().ToArray();
@@ -958,6 +959,9 @@ public sealed partial class MainWindow
             _refreshSettingsConnectionActions?.Invoke();
             Check(Equals(pages[1].Content, "Extensies") && Equals(slider.Header, "Tool timeout (60 minuten)"),
                 "Model Context controls should follow language changes while the dialog is open.");
+            await CheckSidebarLabelFitsAsync(items[index], "Model Context");
+            L.Use(UiLanguage.Spanish);
+            await CheckSidebarLabelFitsAsync(items[index], "Contexto del modelo");
         }
         finally
         {
@@ -965,6 +969,15 @@ public sealed partial class MainWindow
             await settings.WaitAsync(TimeSpan.FromSeconds(10));
             L.Use(previousLanguage);
             SaveChatMcpOptions(previousOptions);
+        }
+
+        static async Task CheckSidebarLabelFitsAsync(NavigationViewItem item, string text)
+        {
+            TextBlock? label = null;
+            await WaitFor(() => (label = VideoVisuals<TextBlock>(item).FirstOrDefault(block => block.Text == text && block.ActualWidth > 0)) is not null);
+            var available = label!.ActualWidth;
+            label.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            Check(available + 1 >= label.DesiredSize.Width, $"The expanded Settings sidebar must not clip '{text}'.");
         }
     }
 

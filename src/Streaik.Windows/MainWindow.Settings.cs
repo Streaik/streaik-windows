@@ -52,7 +52,7 @@ public sealed partial class MainWindow
     private static NavigationView UserSettingsSections(List<(string Key, Icon Icon, FrameworkElement Content)> items, FrameworkElement unscrolledPanel)
     {
         var sections = SectionNavigation("", NavigationViewPaneDisplayMode.Left).Localize(AutomationProperties.NameProperty, "SettingsSections");
-        sections.OpenPaneLength = 156;
+        sections.OpenPaneLength = 208;
         sections.CompactPaneLength = 48;
         sections.IsPaneOpen = true;
         foreach (var (key, icon, panel) in items)
