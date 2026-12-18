@@ -10994,24 +10994,7 @@
         "privacyPolicy": "https://haimaker.ai/privacy-policy",
         "console": "https://app.haimaker.ai/"
       }
-    },
-    {
-      "id": "supa",
-      "name": "SUPA",
-      "description": "Host powerful LLMs on German Servers. 100% GDPR Compliant. Drop-in OpenAI replacement for Agencies.",
-      "category": "gateway_router",
-      "country": "DE",
-      "regions": [
-        "Europe"
-      ],
-      "homepageOrigin": "https://supa.works",
-      "urls": {
-        "homepage": "https://supa.works/",
-        "docs": "https://docs.supa.works/quickstart",
-        "termsOfService": "https://supa.works/imprint",
-        "privacyPolicy": "https://supa.works/privacy"
-      }
-    },
+    },   
     {
       "id": "llmgateway",
       "name": "LLMGateway",
