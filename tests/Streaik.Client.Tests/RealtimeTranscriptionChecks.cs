@@ -22,9 +22,9 @@ internal static class RealtimeTranscriptionChecks
     {
         Check(new[] { OpenAI, Whisper, Google, GoogleLive1, Mistral, Model("mistral/voxtral-mini-transcribe-realtime-2602"),
             Model("mistral/voxtral-mini-transcribe-realtime-3") }.All(model => model.SupportsRealtime()), "known tagged model families");
-        Check(Enum.GetValues<TranscriptionRoute>().All(route => !route.SupportsFile(GoogleLive1))
+        Check(Enum.GetValues<TranscriptionRoute>().All(route => route.SupportsFile(GoogleLive1))
             && TranscriptionRoute.ApiTranscriptions.SupportsFile(Model("google/gemini-transcribe-1") with { Tags = [] }), "Google file and microphone model eligibility");
-        var fileOnly = Model("openai/gpt-transcribe") with { Tags = ["realtime", "transcription-file", "transcription-file-stream"] };
+        var fileOnly = Model("openai/gpt-transcribe");
         Check(!fileOnly.SupportsRealtime() && Enum.GetValues<TranscriptionRoute>().All(route => route.SupportsFile(fileOnly)), "GPT Transcribe stays file-only");
         Check(!Model("openai/gpt-live-transcribe-latest").SupportsRealtime() && !Model("openai/gpt-realtime-2-transcribe").SupportsRealtime()
             && !Model("google/gemini-3.1-flash-live-preview").SupportsRealtime() && !Model("deepgram/nova-3").SupportsRealtime()

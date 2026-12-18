@@ -19,10 +19,8 @@ public static class TranscriptionRoutes
     public static int UploadLimit(this TranscriptionRoute route) => route == TranscriptionRoute.AudioTranscriptions
         ? 25 * 1024 * 1024 - 16 * 1024 : (30_000_000 - 64 * 1024) * 3 / 4;
 
-    // Realtime microphone transport and streaming responses to uploaded files are separate capabilities.
-    public static bool SupportsFile(this TranscriptionRoute route, CatalogItem model) => model.Type == "transcription"
-        && (route == TranscriptionRoute.ApiStream ? model.Tags.Contains("transcription-file-stream")
-            : !model.Tags.Contains("realtime") || model.Tags.Contains("transcription-file"));
+    // The chosen route or provider reports unsupported uploads; realtime tags only describe live sessions.
+    public static bool SupportsFile(this TranscriptionRoute route, CatalogItem model) => model.Type == "transcription";
 }
 
 public sealed record TranscriptionSettings

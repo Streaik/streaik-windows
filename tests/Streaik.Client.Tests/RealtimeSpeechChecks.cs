@@ -14,8 +14,48 @@ internal static class RealtimeSpeechChecks
     private const string DeepgramUrl = "wss://api.deepgram.com/v1/speak?model=aura-2-asteria-en";
     private const string CartesiaUrl = "wss://api.cartesia.ai/tts/websocket?cartesia_version=2026-08-14";
 
+    private static async Task OpenAIAsync(CancellationToken token)
+    {
+        const string id = "openai/gpt-realtime-2.1-mini";
+        using var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($$"""{"data":[{"id":"{{id}}","type":"audio","tags":["realtime"]},{"id":"{{id}}","type":"speech","tags":["realtime"]}]}""")
+        })));
+        var api = new StreaikApi(http, new Uri("https://gateway.test/"), (_, _, _) => ValueTask.CompletedTask);
+        var catalog = await api.CatalogAsync(token);
+        var speech = catalog.Single(item => item.Type == "speech");
+        Check(catalog.Count == 2 && !catalog.Single(item => item.Type == "audio").SupportsRealtimeSpeech()
+            && SpeechRoute.Automatic.Resolve(speech) == SpeechRoute.WebSocket, "same-ID catalog variants stay separate and only speech uses the speech socket");
+        var config = new RealtimeSpeechRequest(speech, "Read this.", new());
+        Check(config.Path == "v1/realtime/client_secrets" && config.Credential["session"]?["model"]?.GetValue<string>() == id,
+            "native secret request uses the unchanged model ID");
+        var now = DateTimeOffset.UtcNow;
+        using var lease = JsonDocument.Parse(JsonSerializer.Serialize(new { value = "ek_fixture", expires_at = now.AddMinutes(1).ToUnixTimeSeconds() }));
+        var target = config.ReadTarget(lease.RootElement, now);
+        Check(target.Uri.Host == "api.openai.com" && target.Uri.Query == "?model=gpt-realtime-2.1-mini"
+            && target.Subprotocols.SequenceEqual(["realtime", "openai-insecure-api-key.ek_fixture"]), "OpenAI speech uses only the ephemeral secret");
+
+        var protocol = new OpenAIRealtimeSpeech(id, "Read this.", "marin", 1, null);
+        using var update = JsonDocument.Parse(protocol.Update().ToJsonString());
+        var messages = new List<System.Text.Json.Nodes.JsonObject>();
+        var pcm = new List<byte>();
+        ValueTask Send(System.Text.Json.Nodes.JsonObject message) { messages.Add(message); return ValueTask.CompletedTask; }
+        await protocol.OnEventAsync("session.updated", update.RootElement, Send, pcm.AddRange);
+        var requestId = messages.Single()["response"]!["metadata"]!["speech_request"]!.GetValue<string>();
+        using var created = JsonDocument.Parse(JsonSerializer.Serialize(new { response = new { id = "resp_1", metadata = new { speech_request = requestId } } }));
+        await protocol.OnEventAsync("response.created", created.RootElement, Send, pcm.AddRange);
+        using var unrelated = JsonDocument.Parse("""{"response_id":"other","delta":"AwQ="}""");
+        await protocol.OnEventAsync("response.output_audio.delta", unrelated.RootElement, Send, pcm.AddRange);
+        using var chunk = JsonDocument.Parse("""{"response_id":"resp_1","delta":"AQI="}""");
+        await protocol.OnEventAsync("response.output_audio.delta", chunk.RootElement, Send, pcm.AddRange);
+        using var done = JsonDocument.Parse("""{"response":{"id":"resp_1","status":"completed"}}""");
+        Check(await protocol.OnEventAsync("response.done", done.RootElement, Send, pcm.AddRange)
+            && pcm.SequenceEqual(new byte[] { 1, 2 }), "only the requested speech response supplies audio");
+    }
+
     public static async Task RunAsync(CancellationToken token)
     {
+        await OpenAIAsync(token);
         Check(new[] { Deepgram, Cartesia }.All(model => SpeechRoute.Automatic.Resolve(model) == SpeechRoute.WebSocket), "supported tagged speech is realtime by default");
         Check(SpeechRoute.Automatic.Resolve(Deepgram with { Tags = [] }) == SpeechRoute.ApiSpeech
             && SpeechRoute.Automatic.Resolve(Deepgram with { Id = "deepgram/aura-2-thalia-en" }) == SpeechRoute.ApiSpeech

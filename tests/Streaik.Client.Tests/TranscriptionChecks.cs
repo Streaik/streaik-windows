@@ -6,9 +6,9 @@ using Streaik.Client;
 internal static class TranscriptionChecks
 {
     private static readonly CatalogItem Whisper = Model("openai/whisper-1");
-    private static readonly CatalogItem Gpt = Model("openai/gpt-4o-mini-transcribe") with { Tags = ["transcription-file-stream"] };
+    private static readonly CatalogItem Gpt = Model("openai/gpt-4o-mini-transcribe");
     private static readonly CatalogItem Diarized = Model("openai/gpt-4o-transcribe-diarize");
-    private static readonly CatalogItem Deepgram = Model("deepgram/nova-3") with { Tags = ["realtime", "transcription-file", "transcription-file-stream"] };
+    private static readonly CatalogItem Deepgram = Model("deepgram/nova-3") with { Tags = ["realtime"] };
     private static readonly byte[] Audio = [1, 2, 3];
 
     public static async Task RunAsync(CancellationToken token)
@@ -17,13 +17,13 @@ internal static class TranscriptionChecks
             OpenAI = new() { Language = " nl ", Prompt = " Names ", Temperature = .35, Timestamps = ["word", "segment", "word", "ignored"] } };
         var batch = native with { Route = TranscriptionRoute.ApiTranscriptions };
         var stream = native with { Route = TranscriptionRoute.ApiStream };
-        Check(native.Route.SupportsFile(Whisper) && batch.Route.SupportsFile(Diarized) && stream.Route.SupportsFile(Gpt) && stream.Route.SupportsFile(Deepgram)
-            && !stream.Route.SupportsFile(Whisper) && !stream.Route.SupportsFile(Diarized)
-            && !batch.Route.SupportsFile(Model("fixture/live") with { Tags = ["realtime"] })
-            && batch.Route.SupportsFile(Model("sonexlabs/valmiki")) && !stream.Route.SupportsFile(Model("sonexlabs/valmiki")), "model eligibility by route");
+        foreach (var route in Enum.GetValues<TranscriptionRoute>())
+            Check(new[] { Whisper, Diarized, Gpt, Deepgram, Model("sonexlabs/valmiki") }.All(model => route.SupportsFile(model))
+                && !route.SupportsFile(Deepgram with { Type = "audio" }), "file eligibility follows model type, not tags or route");
 
         ApiAccess? auth = null;
         var endpoint = native.Route.Path();
+        var status = HttpStatusCode.OK;
         var responseType = "application/json";
         var responseBody = """
             {"text":"Hello.","language":"nl","duration":1.75,"segments":[{"text":"Hello.","start":0,"end":1.75,"speaker":"a"}],"words":[{"word":"Hello.","start":0,"end":1.75}]}
@@ -56,7 +56,7 @@ internal static class TranscriptionChecks
                 using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
                 sent = document.RootElement.Clone();
             }
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(responseBody, Encoding.UTF8, responseType) };
+            return new HttpResponseMessage(status) { Content = new StringContent(responseBody, Encoding.UTF8, responseType) };
         }));
         var api = new StreaikApi(http, new("https://gateway.example.test/gateway/"), (_, access, _) => { auth = access; return ValueTask.CompletedTask; });
         var transcript = await api.TranscribeAsync(Whisper, "interview.WAV", Audio, native, token);
@@ -128,8 +128,19 @@ internal static class TranscriptionChecks
         endpoint = native.Route.Path();
         responseBody = "data: {\"type\":\"transcript.text.delta\",\"delta\":\"native\"}\n\ndata: {\"type\":\"transcript.text.done\",\"text\":\"native\"}\n\n";
         Check((await api.TranscribeAsync(Gpt, "interview.WAV", Audio, native, token)).Text == "native", "OpenAI-compatible SSE result");
+        endpoint = stream.Route.Path();
+        status = HttpStatusCode.BadRequest;
+        responseType = "application/json";
+        responseBody = """{"error":{"message":"This model does not accept uploaded audio."}}""";
+        try
+        {
+            await api.TranscribeAsync(Whisper, "interview.WAV", Audio, stream, token);
+            throw new InvalidOperationException("Transcription: an unsupported upload returned a result.");
+        }
+        catch (ClientFailure error)
+        { Check(error.StatusCode == status && sent.GetProperty("model").ValueEquals(Whisper.Id), "gateway rejection for an uploaded file instead of a client tag gate"); }
         var previous = calls;
-        await Fails(() => api.TranscribeAsync(Whisper, "interview.WAV", Audio, stream, token), "ineligible model");
+        await Fails(() => api.TranscribeAsync(Whisper with { Type = "audio" }, "interview.WAV", Audio, stream, token), "non-transcription type");
         await Fails(() => api.TranscribeAsync(Gpt, "interview.txt", Audio, stream, token), "invalid extension");
         await Fails(() => api.TranscribeAsync(Gpt, "interview.WAV", new byte[stream.Route.UploadLimit() + 1], stream, token), "upload limit");
         Check(calls == previous, "validation occurs before any request");

@@ -148,7 +148,7 @@ internal sealed class Edition : IEditionSession
                  {"id":"google/imagen-fixture","type":"image"},
                  {"id":"google/veo-fixture","name":"Veo Fixture","type":"video"},
                   {"id":"openai/video-fixture","name":"Other Video","type":"video"},
-                 {"id":"openai/gpt-transcribe","type":"transcription","tags":["realtime","transcription-file","transcription-file-stream"]},
+                 {"id":"openai/gpt-transcribe","type":"transcription","tags":["realtime"]},
                  {"id":"openai/gpt-live-transcribe","type":"transcription","tags":["realtime"]},
                 {"id":"openai/gpt-6-luna","name":"Decision model","type":"decision"}]}
                 """);

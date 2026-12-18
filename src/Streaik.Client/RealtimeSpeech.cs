@@ -10,11 +10,13 @@ namespace Streaik.Client;
 public static class RealtimeSpeechModels
 {
     private static readonly Regex CartesiaModel = new(@"^cartesia/tts/sonic-3\.6/[A-Za-z0-9_-]+\z", RegexOptions.CultureInvariant);
+    private static readonly Regex OpenAIModel = new(@"^openai/gpt-realtime-(?:2\.1(?:-mini)?|2|1\.5)(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?\z", RegexOptions.CultureInvariant);
 
     public static bool SupportsRealtimeSpeech(this CatalogItem model) => Provider(model) is not null;
 
     internal static string? Provider(CatalogItem model) => model.Type == "speech" && model.Tags.Contains("realtime") ? model.Id switch
     {
+        var id when OpenAIModel.IsMatch(id) => "openai",
         "deepgram/aura-2-asteria-en" => "deepgram",
         var id when CartesiaModel.IsMatch(id) => "cartesia",
         "fishaudio/s3-pro" or "fishaudio/s3-pro-free" or "fishaudio/s2.1-pro" or "fishaudio/s2-pro" or "fishaudio/drama-3" => "fishaudio",
@@ -34,9 +36,11 @@ internal sealed class RealtimeSpeechRequest
     private readonly string _context = Guid.NewGuid().ToString();
     private readonly int _rate = 24000;
     private readonly JsonObject? _fishConfig;
+    private readonly OpenAIRealtimeSpeech? _openAI;
 
     internal string Provider { get; }
     internal string Path { get; }
+    internal JsonObject Credential => _openAI?.Credential() ?? new();
 
     internal RealtimeSpeechRequest(CatalogItem model, string text, SpeechSettings settings)
     {
@@ -47,9 +51,17 @@ internal sealed class RealtimeSpeechRequest
         if (string.IsNullOrWhiteSpace(text) || text.Length > 100_000)
             throw new ClientFailure("Enter between 1 and 100,000 characters for WebSocket speech.");
         _text = text;
-        Path = "api/realtime/token/" + string.Join('/', model.Id.Split('/').Select(Uri.EscapeDataString));
-        _options = settings.ForProvider(Provider);
+        Path = Provider == "openai" ? "v1/realtime/client_secrets" : "api/realtime/token/" + string.Join('/', model.Id.Split('/').Select(Uri.EscapeDataString));
+        _options = Provider == "openai" ? settings.Vercel : settings.ForProvider(Provider);
         if (_options.OutputFormat is not (null or "wav")) throw Unsupported("The selected output format");
+        if (Provider == "openai")
+        {
+            _voice = _options.Voice ?? "marin";
+            if (_options.Language is not null) throw Unsupported("Language");
+            if (_options.Speed is < .25 or > 1.5) throw Unsupported("The selected speed");
+            _openAI = new(model.Id, text, _voice, _options.Speed ?? 1, _options.Instructions);
+            return;
+        }
         if (_options.Instructions is not null) throw Unsupported("Instructions");
 
         var providerOptions = settings.Providers.GetValueOrDefault(Provider);
@@ -101,6 +113,14 @@ internal sealed class RealtimeSpeechRequest
 
     internal RealtimeSocketTarget ReadTarget(JsonElement lease, DateTimeOffset now)
     {
+        if (_openAI is not null)
+        {
+            if (ReadString(lease, "value") is not { Length: > 0 and <= 4096 } secret || !IsProtocolToken(secret)
+                || Field(lease, "expires_at") is not { ValueKind: JsonValueKind.Number } expires || !expires.TryGetInt64(out var end)
+                || end <= now.ToUnixTimeSeconds()) throw InvalidCredential();
+            return new(new("wss://api.openai.com/v1/realtime?model=" + Uri.EscapeDataString(_openAI.NativeModel)),
+                ["realtime", $"openai-insecure-api-key.{secret}"]);
+        }
         if (_fishConfig is not null) return FishAudioWire.Target(lease, "v1/tts/live", _voice, now);
         var url = ReadString(lease, "url");
         var token = ReadString(lease, "token");
@@ -122,6 +142,11 @@ internal sealed class RealtimeSpeechRequest
 
     internal IEnumerable<JsonObject> Input()
     {
+        if (_openAI is not null)
+        {
+            yield return _openAI.Update();
+            yield break;
+        }
         if (_fishConfig is not null) yield return new() { ["event"] = "start", ["request"] = _fishConfig.DeepClone() };
         for (var start = 0; start < _text.Length;)
         {
@@ -153,7 +178,7 @@ internal sealed class RealtimeSpeechRequest
     {
         foreach (var input in Input())
             if (_fishConfig is not null) await FishAudioWire.SendAsync(socket, input, token).ConfigureAwait(false);
-            else await socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token).ConfigureAwait(false);
+            else await SendAsync(input).ConfigureAwait(false);
 
         using var pcm = new MemoryStream();
         using var frame = new MemoryStream();
@@ -199,6 +224,7 @@ internal sealed class RealtimeSpeechRequest
                 if (type is "error" or "Error" || ReadString(data, "status") == "error" || ReadString(data, "message_type") == "error"
                     || (Field(data, "status_code") is { ValueKind: JsonValueKind.Number } status && status.GetDouble() >= 400))
                     throw new ClientFailure("The provider reported a WebSocket speech error. Check the selected model and settings.");
+                if (_openAI is not null && await _openAI.OnEventAsync(type, data, SendAsync, Append).ConfigureAwait(false)) break;
                 if (Provider == "deepgram" && type == "Flushed") break;
                 if (Provider == "cartesia" && ReadString(data, "context_id") == _context)
                 {
@@ -216,6 +242,8 @@ internal sealed class RealtimeSpeechRequest
         token.ThrowIfCancellationRequested();
         if (pcm.Length == 0 || pcm.Length % 2 != 0) throw InvalidAudio();
         return new(SpeechWire.PcmWave(pcm.ToArray(), _rate), "audio/wav", "wav", DateTimeOffset.UtcNow, []);
+
+        ValueTask SendAsync(JsonObject input) => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token);
 
         void Append(byte[] bytes)
         {

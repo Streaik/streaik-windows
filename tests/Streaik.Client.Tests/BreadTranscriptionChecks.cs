@@ -5,14 +5,14 @@ internal static class BreadTranscriptionChecks
 {
     internal static void Run()
     {
-        var model = new CatalogItem("breadtts/bread-stt-1", "BreadTTS", null, ["breadtts"], "transcription") { Tags = ["realtime", "transcription-file"] };
+        var model = new CatalogItem("breadtts/bread-stt-1", "BreadTTS", null, ["breadtts"], "transcription") { Tags = ["realtime"] };
         var request = new RealtimeTranscriptionRequest(model, "breadtts", "prefer_en");
         var now = DateTimeOffset.FromUnixTimeSeconds(1000);
         using var lease = JsonDocument.Parse("""{"url":"wss://api.breadtts.com/v1/audio/transcriptions/stream","token":"rt_fixture","expiresAt":1060}""");
         var target = request.ReadTarget(lease.RootElement, now);
         Require(target.Subprotocols.SequenceEqual(["bread-stt", "rt_fixture"]) && target.Uri.Query.Contains("language=prefer_en"), "socket target");
         Require(RealtimeTranscriptionModels.SupportsChatTurns(model) && TranscriptionRoute.AudioTranscriptions.SupportsFile(model)
-            && !TranscriptionRoute.ApiStream.SupportsFile(model), "route flags");
+            && TranscriptionRoute.ApiStream.SupportsFile(model), "realtime and offered file routes are independent");
         Require(ChatTranscriber.Choose([model], null, new AppAgentDefinition("Voice", "", "") { Models = [new(model.Id)] })?.Model == model,
             "agent selection");
 

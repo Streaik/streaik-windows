@@ -73,7 +73,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 Tags = Strings(entry, "tags"), ContextWindow = TokenLimit(entry, "context_window"), MaxTokens = TokenLimit(entry, "max_tokens"),
                 Pricing = Property(entry, "pricing") is { ValueKind: JsonValueKind.Object } pricing ? pricing.Clone() : null
             };
-        }).Where(m => !string.IsNullOrWhiteSpace(m.Id)).DistinctBy(m => (m.Id, IsDecision: m.Type == "decision")).ToArray();
+        }).Where(m => !string.IsNullOrWhiteSpace(m.Id)).DistinctBy(m => (m.Id, m.Type)).ToArray();
     }
 
     public async Task<DecisionResult> DecideAsync(DecisionRequest decision, CancellationToken cancellationToken)

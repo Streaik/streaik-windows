@@ -37,7 +37,7 @@ public sealed partial class StreaikApi
 
     internal async Task<RealtimeSocketTarget> RequestRealtimeSpeechTargetAsync(CatalogItem model, RealtimeSpeechRequest config, CancellationToken token)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, config.Path)) { Content = JsonContent.Create(new { }) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, config.Path)) { Content = JsonContent.Create(config.Credential) };
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.CacheControl = new() { NoStore = true };
         using var response = await SendAsync(request, new(ApiOperation.Speech, model, config.Provider), token).ConfigureAwait(false);

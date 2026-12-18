@@ -39,7 +39,7 @@ internal static class DictationChecks
 
     private static void SelectTarget()
     {
-        var file = Model("openai/gpt-transcribe", "realtime") with { Tags = ["realtime", "transcription-file", "transcription-file-stream"] };
+        var file = Model("openai/gpt-transcribe", "realtime");
         var live = Model("openai/gpt-live-transcribe", "realtime");
         var other = Model("openai/whisper-1");
         using var sample = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "app-agents.json"));
@@ -49,7 +49,8 @@ internal static class DictationChecks
         var ordered = assigned with { Definition = assigned.Definition with { Models = [new(file.Id), new(live.Id), new(other.Id)] } };
         Check(Dictation.ComposerModel(ordered, [other, live, file]) == live, "a compatible live assignment takes priority");
         Check(Dictation.ComposerModel(ordered, [other, live with { Tags = [] }, file]) == file, "fall back when live capability is missing");
-        Check(Dictation.ComposerModel(ordered, [other]) is null && Dictation.ComposerModel(null, [file]) is null, "never select an unsupported or unassigned model");
+        Check(Dictation.ComposerModel(ordered, [other]) == other && Dictation.ComposerModel(assigned, [other]) is null
+            && Dictation.ComposerModel(null, [file]) is null, "allow an assigned transcription model without tags, but never an unassigned model");
         Check(!Dictation.CanRecordFile(TranscriptionRoute.ApiStream, live) && Dictation.CanRecordFile(TranscriptionRoute.ApiStream, file)
             && Dictation.RecordingRoute(TranscriptionRoute.ApiStream) == TranscriptionRoute.ApiTranscriptions
             && Dictation.RecordingRoute(TranscriptionRoute.AudioTranscriptions) == TranscriptionRoute.AudioTranscriptions,
