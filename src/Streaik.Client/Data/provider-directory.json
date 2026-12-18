@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "255f92bb6130dc52a877204127e477e1a463e58dcee733fd74e28f7f93cc70d0",
+  "sourceManifestSha256": "5003159797373d263d1ded1b15888db0726398588c54af096133d5ea357556db",
   "providers": [
     {
       "id": "openai",
@@ -40,6 +40,17 @@
         ]
       },
       "tokenPricing": {
+        "openai/chat-latest": {
+          "input": 0.000005,
+          "output": 0.00003,
+          "cacheRead": 5e-7
+        },
+        "openai/gpt-6.3-astra": {
+          "input": 0.000008,
+          "output": 0.00004,
+          "cacheRead": 4e-7,
+          "cacheWrite": 0.00001
+        },
         "openai/gpt-6.1-terra": {
           "input": 0.000001,
           "output": 0.000005,
@@ -65,36 +76,6 @@
         "openai/gpt-5.2-pro": {
           "input": 0.000021,
           "output": 0.000168
-        },
-        "openai/gpt-5-mini": {
-          "input": 2.5e-7,
-          "output": 0.000002,
-          "cacheRead": 2.5e-8
-        },
-        "openai/gpt-5.2-chat-latest": {
-          "input": 0.00000175,
-          "output": 0.000014,
-          "cacheRead": 1.75e-7
-        },
-        "openai/gpt-5.1-chat-latest": {
-          "input": 0.00000125,
-          "output": 0.00001,
-          "cacheRead": 1.25e-7
-        },
-        "openai/gpt-5-chat-latest": {
-          "input": 0.00000125,
-          "output": 0.00001,
-          "cacheRead": 1.25e-7
-        },
-        "openai/gpt-5.2-codex": {
-          "input": 0.00000175,
-          "output": 0.000014,
-          "cacheRead": 1.75e-7
-        },
-        "openai/gpt-5.1-codex-max": {
-          "input": 0.00000125,
-          "output": 0.00001,
-          "cacheRead": 1.25e-7
         },
         "openai/gpt-5.5-2026-04-23": {
           "input": 0.000005,
@@ -125,26 +106,6 @@
           "input": 7.5e-7,
           "output": 0.0000045,
           "cacheRead": 7.5e-8
-        },
-        "openai/gpt-5.4-nano": {
-          "input": 2e-7,
-          "output": 0.00000125,
-          "cacheRead": 2e-8
-        },
-        "openai/gpt-5.4-nano-2026-03-17": {
-          "input": 2e-7,
-          "output": 0.00000125,
-          "cacheRead": 2e-8
-        },
-        "openai/gpt-5.3-chat-latest": {
-          "input": 0.00000175,
-          "output": 0.000014,
-          "cacheRead": 1.75e-7
-        },
-        "openai/gpt-5.3-codex": {
-          "input": 0.00000175,
-          "output": 0.000014,
-          "cacheRead": 1.75e-7
         },
         "openai/gpt-5.6-sol": {
           "input": 0.000004,
@@ -953,6 +914,17 @@
         "language": [
           "/chat/completions"
         ]
+      }
+    },
+    {
+      "id": "coze",
+      "name": "Coze",
+      "description": "Chat with published Coze bots and discover available bots across your Coze workspaces.",
+      "category": "inference_compute",
+      "homepageOrigin": "https://www.coze.com",
+      "urls": {
+        "homepage": "https://www.coze.com/",
+        "docs": "https://www.coze.com/open/docs"
       }
     },
     {
@@ -3211,6 +3183,22 @@
         "pricing": "https://www.hyperbrowser.ai/pricing",
         "termsOfService": "https://www.hyperbrowser.ai/terms",
         "privacyPolicy": "https://www.hyperbrowser.ai/privacy-policy"
+      }
+    },
+    {
+      "id": "hyperresearch",
+      "name": "Hyperresearch",
+      "description": "Evidence-backed research workspace and API with cited answers, web plus structured-source search, and report generation.",
+      "category": "search_data",
+      "country": "US",
+      "homepageOrigin": "https://hyperresearch.ai",
+      "urls": {
+        "homepage": "https://hyperresearch.ai/",
+        "docs": "https://hyperresearch.ai/docs",
+        "pricing": "https://hyperresearch.ai/pricing",
+        "termsOfService": "https://hyperresearch.ai/legal/terms",
+        "privacyPolicy": "https://hyperresearch.ai/legal/privacy",
+        "console": "https://console.hyperresearch.ai/"
       }
     },
     {
@@ -8999,7 +8987,7 @@
         "privacyPolicy": "https://www.together.ai/privacy",
         "console": "https://api.together.ai/"
       },
-      "apiBaseUrl": "https://api.together.xyz",
+      "apiBaseUrl": "https://api.together.ai",
       "endpoints": {
         "language": [
           "/v1/chat/completions"
@@ -9651,7 +9639,9 @@
       "apiBaseUrl": "https://api.moonshot.ai",
       "endpoints": {
         "language": [
-          "/v1/chat/completions"
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/anthropic/v1/messages"
         ]
       },
       "tokenPricing": {
@@ -10994,7 +10984,7 @@
         "privacyPolicy": "https://haimaker.ai/privacy-policy",
         "console": "https://app.haimaker.ai/"
       }
-    },   
+    },
     {
       "id": "llmgateway",
       "name": "LLMGateway",
@@ -11333,7 +11323,18 @@
       "endpoints": {
         "language": [
           "/v1/chat/completions",
-          "/v1/responses"
+          "/v1/responses",
+          "/anthropic/v1/messages"
+        ],
+        "image": [
+          "/v1/image_generation"
+        ],
+        "speech": [
+          "/v1/t2a_v2"
+        ],
+        "video": [
+          "/v1/video_generation",
+          "/v2/video_generation"
         ]
       },
       "tokenPricing": {
@@ -12289,7 +12290,17 @@
       "apiBaseUrl": "https://api.scaleway.ai",
       "endpoints": {
         "language": [
-          "/v1/chat/completions"
+          "/v1/chat/completions",
+          "/v1/responses"
+        ],
+        "embedding": [
+          "/v1/embeddings"
+        ],
+        "reranking": [
+          "/v1/rerank"
+        ],
+        "transcription": [
+          "/v1/audio/transcriptions"
         ]
       }
     },
@@ -12399,6 +12410,12 @@
           "output": 7.5e-7,
           "cacheRead": 3.5e-7,
           "cacheWrite": 3.5e-7
+        },
+        "cerebras/inkling-2-small": {
+          "input": 1.9e-7,
+          "output": 0.0000015,
+          "cacheRead": 1.9e-7,
+          "cacheWrite": 1.9e-7
         }
       }
     },
@@ -13423,6 +13440,218 @@
         "homepage": "https://inference.boundless.network/",
         "docs": "https://inference.boundless.network/docs",
         "pricing": "https://inference.boundless.network/models"
+      }
+    },
+    {
+      "id": "zerog",
+      "name": "ZeroG",
+      "description": "0G Compute Router for chat, image generation, and audio transcription with verifiable inference routing.",
+      "category": "inference_compute",
+      "country": "US",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://pc.0g.ai",
+      "urls": {
+        "homepage": "https://pc.0g.ai/",
+        "docs": "https://docs.0g.ai/",
+        "pricing": "https://pc.0g.ai/models",
+        "termsOfService": "https://pc.0g.ai/terms",
+        "privacyPolicy": "https://pc.0g.ai/privacy"
+      }
+    },
+    {
+      "id": "sandai",
+      "name": "SandAI",
+      "description": "Generate 1080p video with Magi-2 from text, frames, or media references.",
+      "category": "media_voice",
+      "country": "SG",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://sand.ai",
+      "urls": {
+        "homepage": "https://sand.ai/",
+        "docs": "https://platform.sand.ai/docs",
+        "pricing": "https://platform.sand.ai/docs/model-pricing",
+        "termsOfService": "https://sand.ai/terms-of-service",
+        "privacyPolicy": "https://sand.ai/privacy-policy",
+        "console": "https://platform.sand.ai/"
+      }
+    },
+    {
+      "id": "tilde",
+      "name": "Tilde",
+      "description": "Translate text with Tilde and TildeOpen machine translation engines.",
+      "category": "model_provider",
+      "country": "LV",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://tilde.ai",
+      "urls": {
+        "homepage": "https://tilde.ai/",
+        "console": "https://translate.tilde.ai/"
+      }
+    },
+    {
+      "id": "octen",
+      "name": "Octen",
+      "description": "Search infrastructure for AI with real-time web, image, and video search, extraction, monitoring, and embeddings for LLM and agent workflows.",
+      "category": "search_data",
+      "country": "US",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://octen.ai",
+      "urls": {
+        "homepage": "https://octen.ai/",
+        "docs": "https://docs.octen.ai/",
+        "pricing": "https://octen.ai/pricing",
+        "termsOfService": "https://octen.ai/terms-of-service",
+        "privacyPolicy": "https://octen.ai/privacy-policy",
+        "console": "https://octen.ai/platform"
+      }
+    },
+    {
+      "id": "sproutsdata",
+      "name": "SproutsData",
+      "description": "Business data API and MCP server for searching companies, people, and documents, with agent runs for multi-step research and enrichment.",
+      "category": "search_data",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://sproutsdata.ai",
+      "urls": {
+        "homepage": "https://sproutsdata.ai/",
+        "docs": "https://dashboard.sproutsdata.ai/docs",
+        "pricing": "https://dashboard.sproutsdata.ai/docs/guides/billing",
+        "termsOfService": "https://sproutsdata.ai/terms",
+        "privacyPolicy": "https://sproutsdata.ai/privacy",
+        "console": "https://dashboard.sproutsdata.ai/"
+      }
+    },
+    {
+      "id": "loynd",
+      "name": "Loynd",
+      "description": "European AI inference operated from Norway with an OpenAI-compatible API and zero data retention by default.",
+      "category": "inference_compute",
+      "country": "NO",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://loynd.no",
+      "urls": {
+        "homepage": "https://loynd.no/",
+        "docs": "https://loynd.no/developers/",
+        "pricing": "https://loynd.no/pricing/",
+        "termsOfService": "https://loynd.no/terms/",
+        "privacyPolicy": "https://loynd.no/privacy/",
+        "console": "https://loynd.no/login/"
+      }
+    },
+    {
+      "id": "logits",
+      "name": "Logits",
+      "description": "Logits provides an OpenAI-compatible API for long-context language and multimodal inference.",
+      "category": "gateway_router",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://logits.com",
+      "urls": {
+        "homepage": "https://logits.com/",
+        "docs": "https://logits.com/docs",
+        "pricing": "https://logits.com/pricing",
+        "termsOfService": "https://logits.com/terms",
+        "privacyPolicy": "https://logits.com/privacy",
+        "console": "https://app.logits.com/"
+      }
+    },
+    {
+      "id": "sensenova",
+      "name": "SenseNova",
+      "description": "SenseTime's AI model platform for language and image generation.",
+      "category": "model_provider",
+      "country": "CN",
+      "homepageOrigin": "https://www.sensenova.cn",
+      "urls": {
+        "homepage": "https://www.sensenova.cn/"
+      }
+    },
+    {
+      "id": "voracompute",
+      "name": "VoraCompute",
+      "description": "European inference provider offering OpenAI Chat Completions, OpenAI Responses, and Anthropic Messages compatibility for open-weight models.",
+      "category": "inference_compute",
+      "country": "DK",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://voracompute.com",
+      "urls": {
+        "homepage": "https://voracompute.com/inference",
+        "docs": "https://inference.voracompute.com/docs",
+        "pricing": "https://voracompute.com/inference#pricing",
+        "termsOfService": "https://inference.voracompute.com/legal/terms",
+        "privacyPolicy": "https://inference.voracompute.com/legal/privacy",
+        "console": "https://inference.voracompute.com/console"
+      },
+      "apiBaseUrl": "https://api.voracompute.com/v1",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/v1/messages"
+        ]
+      }
+    },
+    {
+      "id": "breadtts",
+      "name": "BreadTTS",
+      "description": "OpenAI-compatible text-to-speech and speech-to-text APIs with streaming, voice cloning, and realtime transcription.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://breadtts.com",
+      "urls": {
+        "homepage": "https://breadtts.com/",
+        "docs": "https://breadtts.com/docs",
+        "pricing": "https://breadtts.com/pricing",
+        "termsOfService": "https://breadtts.com/terms",
+        "privacyPolicy": "https://breadtts.com/privacy"
+      }
+    },
+    {
+      "id": "sonexlabs",
+      "name": "SonexLabs",
+      "description": "AI voice and video platform offering text to speech, speech to text, voice cloning, and LLM APIs in 250+ languages.",
+      "category": "media_voice",
+      "country": "IN",
+      "homepageOrigin": "https://www.sonexlabs.com",
+      "urls": {
+        "homepage": "https://www.sonexlabs.com/",
+        "docs": "https://docs.sonexlabs.com/",
+        "pricing": "https://www.sonexlabs.com/pricing",
+        "termsOfService": "https://www.sonexlabs.com/terms",
+        "privacyPolicy": "https://www.sonexlabs.com/privacy"
+      }
+    },
+    {
+      "id": "storkai",
+      "name": "StorkAI",
+      "description": "Talking photo video and voiceover API with prepaid credits, plus related media generation endpoints.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://www.stork.ai",
+      "urls": {
+        "homepage": "https://www.stork.ai/",
+        "docs": "https://www.stork.ai/developers/talking-photo-api",
+        "pricing": "https://www.stork.ai/pricing",
+        "termsOfService": "https://www.stork.ai/terms",
+        "privacyPolicy": "https://www.stork.ai/privacy",
+        "console": "https://www.stork.ai/dashboard/api"
       }
     }
   ]
