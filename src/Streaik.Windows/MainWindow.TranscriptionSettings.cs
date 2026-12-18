@@ -8,14 +8,16 @@ public sealed partial class MainWindow
 {
     private async Task ShowTranscriptionSettingsAsync()
     {
-        if (!CanShowSettings || !CanEditTranscriptions || TranscriptionChoice() is not { } model || ChatDecisions.QualifiedProvider(model.Id) != "openai") return;
+        if (!CanShowSettings || !CanEditTranscriptions || TranscriptionChoice() is not { } model
+            || ChatDecisions.QualifiedProvider(model.Id) is not ("openai" or "breadtts")) return;
+        var bread = model.Id.StartsWith("breadtts/", StringComparison.Ordinal);
         var version = _transcriptionsPageVersion;
         var route = _transcriptionSettings.Route;
         var file = route.SupportsFile(model);
         var native = route == TranscriptionRoute.AudioTranscriptions;
-        var whisper = model.Id == "openai/whisper-1";
+        var whisper = bread || model.Id == "openai/whisper-1";
         var diarized = OpenAITranscriptionSettings.IsDiarized(model.Id);
-        var draft = _transcriptionSettings.OpenAI;
+        var draft = bread ? _transcriptionSettings.BreadTTS : _transcriptionSettings.OpenAI;
         var host = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
         var body = new Grid { RowSpacing = 8 };
         body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
@@ -34,7 +36,7 @@ public sealed partial class MainWindow
             {
                 if (!CurrentTranscriptionsPage(version) || !CanEditTranscriptions || _transcriptionSettings.Route != route || TranscriptionChoice()?.Id != model.Id)
                 { args.Cancel = true; return; }
-                _transcriptionSettings = _transcriptionSettings with { OpenAI = draft };
+                _transcriptionSettings = bread ? _transcriptionSettings with { BreadTTS = draft } : _transcriptionSettings with { OpenAI = draft };
                 _transcriptionError = null;
                 SaveTranscriptionSettings();
                 _refreshTranscriptionPage?.Invoke();
@@ -46,8 +48,16 @@ public sealed partial class MainWindow
             var form = new StackPanel { Spacing = 10 };
             var language = new TextBox { Text = draft.Language ?? "", MaxLength = 35 }.Localize(TextBox.HeaderProperty, "Language");
             language.TextChanged += (_, _) => draft = draft with { Language = Optional(language.Text) };
-            form.Children.Add(language);
-            if (file && !diarized)
+            if (bread && model.SupportsRealtime())
+            {
+                string[] languages = ["auto", "en", "prefer_en"];
+                var select = new ComboBox { ItemsSource = languages, SelectedIndex = Math.Max(0, System.Array.IndexOf(languages, draft.Language)) }
+                    .Localize(ComboBox.HeaderProperty, "Language");
+                select.SelectionChanged += (_, _) => draft = draft with { Language = select.SelectedItem as string };
+                form.Children.Add(select);
+            }
+            else if (!bread) form.Children.Add(language);
+            if (!bread && file && !diarized)
             {
                 var prompt = new TextBox { Text = draft.Prompt ?? "", MaxLength = 1000 }.Localize(TextBox.HeaderProperty, "TranscriptionPrompt");
                 prompt.TextChanged += (_, _) => draft = draft with { Prompt = Optional(prompt.Text) };
@@ -88,7 +98,7 @@ public sealed partial class MainWindow
             }
             form.Children.Add(timestamps);
             UpdateTimestamps();
-            host.Content = TopSections(L.Text("TranscriptionSettings"), [(native ? L.Text("General") : "OpenAI", form)]);
+            host.Content = TopSections(L.Text("TranscriptionSettings"), [(native ? L.Text("General") : bread ? "BreadTTS" : "OpenAI", form)]);
 
             void UpdateTimestamps() => timestamps.Visibility = timestamps.Children.Count > 0 && (!native || draft.FormatFor(model.Id) == "verbose_json")
                 ? Visibility.Visible : Visibility.Collapsed;

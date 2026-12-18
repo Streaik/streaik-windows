@@ -16,11 +16,17 @@ internal sealed class WindowsMicrophone : IPcmAudioSource
 {
     // Parity is the mute state. A change also invalidates audio already queued by the capture callback.
     private int muteVersion;
-    internal int CaptureVersion => Volatile.Read(ref muteVersion);
+    private int playbackMuteVersion;
+    internal int CaptureVersion => Volatile.Read(ref muteVersion) + Volatile.Read(ref playbackMuteVersion);
+    internal bool PlaybackMuted
+    {
+        get => (Volatile.Read(ref playbackMuteVersion) & 1) != 0;
+        set { if (value != PlaybackMuted) Interlocked.Increment(ref playbackMuteVersion); }
+    }
 
     internal bool IsMuted
     {
-        get => (CaptureVersion & 1) != 0;
+        get => (Volatile.Read(ref muteVersion) & 1) != 0;
         set { if (value != IsMuted) Interlocked.Increment(ref muteVersion); }
     }
 
@@ -142,7 +148,7 @@ internal sealed class WindowsMicrophone : IPcmAudioSource
                 if (buffer.Length > 256_000 || buffer.Length % sizeof(float) != 0) throw new IOException("Invalid microphone frame.");
                 byte[] bytes;
                 // Keep the PCM clock and the provider connection running, without encoding muted samples.
-                if ((version & 1) != 0) bytes = new byte[buffer.Length / 2];
+                if (owner.IsMuted || owner.PlaybackMuted) bytes = new byte[buffer.Length / 2];
                 else
                 {
                     using var reference = buffer.CreateReference();

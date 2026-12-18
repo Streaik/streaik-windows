@@ -401,6 +401,8 @@ public sealed partial class MainWindow
         if (!CanChangeConnection || (spoken is null ? !_send.IsEnabled : !CanSubmitSpokenChat())
             || _changingHistory || ActiveChatRoute is not { } route || _edition.Profile is not { } profile
             || _conversationLibrary is not { } library) return;
+        var voiceRun = spoken is null ? null : _realtimeChat;
+        string? replyToSpeak = null;
         var input = spoken ?? _prompt.Text.Trim();
         var attachments = spoken is null ? _chatAttachments.ToArray() : [];
         if (input.Length == 0 && attachments.Length == 0) return;
@@ -530,6 +532,8 @@ public sealed partial class MainWindow
             if (committed && run?.Hosted is { } selection && answer is null && !token.IsCancellationRequested)
                 assembler?.PrependDecision(ChatDecisions.Activity(DecisionKind.Model, selection.Request, null));
             var message = committed ? assembler?.Snapshot(completed) : null;
+            if (completed && !token.IsCancellationRequested && voiceRun is not null && message is not null)
+                replyToSpeak = PortableConversations.Text(message);
             var following = !_closed && IsFollowingTranscript();
             if (!_closed && output is not null) ShowFinishedRounds();
             var saved = false;
@@ -575,6 +579,9 @@ public sealed partial class MainWindow
                 if (saved && firstTurn && answer is not null && conversation.Target != ChatTarget.Agents) QueueConversationName(profile, conversation);
             }
         }
+
+        if (voiceRun is not null && CurrentRealtime(voiceRun) && !string.IsNullOrWhiteSpace(replyToSpeak))
+            await PlayBreadReplyAsync(voiceRun, run?.Definition ?? (_agentMode ? SelectedAgentDefinition : ResolveAppAgent(AppAgentRole.Chat)?.Definition), replyToSpeak);
 
         void RememberAnswer(CatalogItem model)
         {

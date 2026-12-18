@@ -33,6 +33,7 @@ if (args is ["--provider-forms"])
 if (args is ["--realtime-chat"])
 {
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    BreadTranscriptionChecks.Run();
     await RealtimeChatChecks.RunAsync(timeout.Token);
     await OmnioChatChecks.RunAsync(timeout.Token);
     await GeminiLiveInteractionChecks.RunAsync(timeout.Token);
@@ -288,6 +289,7 @@ await RealtimeSpeechChecks.RunAsync(token);
 await TranscriptionChecks.RunAsync(token);
 await TranscriptionSplitChecks.RunAsync(token);
 await RealtimeTranscriptionChecks.RunAsync(token);
+BreadTranscriptionChecks.Run();
 await DictationChecks.RunAsync(token);
 AgentLaunchChecks.Run();
 AgentProviderOptionsChecks.Run();

@@ -10,7 +10,7 @@ public static class RealtimeTranscriptionModels
 
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
-    internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai";
+    internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai" or "breadtts";
 
     internal static bool IsGoogleLive(string model) => model is "google/gemini-3.5-transcribe-live" or GoogleLiveTranscriptionMeter.Model;
 
@@ -21,6 +21,7 @@ public static class RealtimeTranscriptionModels
             or "mistral/voxtral-mini-transcribe-realtime-3-0" => "mistral",
         var id when OpenAI.IsMatch(id) => "openai",
         "fishaudio/transcribe-stream-2" or "fishaudio/transcribe-stream-1" => "fishaudio",
+        "breadtts/bread-stt-1" => "breadtts",
         _ => null
     } : null;
 }
@@ -28,6 +29,7 @@ public static class RealtimeTranscriptionModels
 internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string provider, string? language)
 {
     private const string GoogleSocket = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
+    private const string BreadSocket = "wss://api.breadtts.com/v1/audio/transcriptions/stream";
     private string? Language { get; } = language?.Trim() is { Length: > 0 } value ? value : null;
     internal string Provider => provider;
     internal string NativeModel => model.Id[(provider.Length + 1)..];
@@ -76,6 +78,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
     internal JsonObject Body()
     {
+        if (provider == "breadtts") return new();
         if (provider == "openai")
         {
             var transcription = new JsonObject { ["model"] = model.Id };
@@ -114,6 +117,13 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "breadtts" && url == BreadSocket && token is { Length: > 3 } && token.StartsWith("rt_", StringComparison.Ordinal)
+            && IsProtocolToken(token) && expiry.GetInt64() <= now.ToUnixTimeSeconds() + 65)
+        {
+            var lang = Language?.ToLowerInvariant();
+            if (lang is not (null or "auto" or "en" or "prefer_en")) throw new ClientFailure("BreadTTS live language must be auto, en, or prefer_en.");
+            return new(new($"{BreadSocket}?encoding=pcm_s16le&sample_rate=16000&output=json" + (lang is null ? "" : $"&language={lang}")), ["bread-stt", token]);
+        }
         if (provider == "google" && url == GoogleSocket && token is { Length: > 0 and <= 4096 }
             && token.All(c => !char.IsWhiteSpace(c) && !char.IsControl(c)))
             return new(new($"{GoogleSocket}?access_token={Uri.EscapeDataString(token)}"), []);

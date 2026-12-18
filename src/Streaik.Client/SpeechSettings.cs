@@ -25,6 +25,7 @@ public sealed record SpeechSettings
     public static IReadOnlyList<string> Voices { get; } = Array.AsReadOnly(new[] { "alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse", "marin", "cedar" });
     public static IReadOnlyDictionary<string, SpeechProviderField[]> ProviderFields { get; } = new Dictionary<string, SpeechProviderField[]>
     {
+        ["breadtts"] = [new("normalize", "Normalize"), new("chunk_silence_ms", "Pause (ms)", 0, 2000, 1), new("sample_rate", "Sample rate", 8000, 48000, 1)],
         ["deepgram"] = [new("sample_rate", "Sample rate", 8000, 48000, 1), new("bit_rate", "Bit rate", 8000, 320000, 1), new("mip_opt_out", "Opt out of model improvement")],
         ["elevenlabs"] = [new("stability", "Stability", 0, 1), new("similarity_boost", "Similarity boost", 0, 1), new("style", "Style", 0, 1), new("use_speaker_boost", "Speaker boost")]
     };

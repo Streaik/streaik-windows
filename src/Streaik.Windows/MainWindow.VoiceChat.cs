@@ -1,4 +1,6 @@
 using Streaik.Client;
+using Windows.Media.Core;
+using Windows.Media.Playback;
 
 namespace Streaik.Windows;
 
@@ -9,7 +11,7 @@ public sealed partial class MainWindow
         var microphone = run.TranscriptionMic = new WindowsMicrophone();
         var utterances = new Progress<string>(text =>
         {
-            if (!CurrentRealtime(run)) return;
+            if (!CurrentRealtime(run) || microphone.PlaybackMuted) return;
             if (run.Utterances.Count >= 8) { SetStatus("Wait for the assistant before speaking again."); return; }
             run.Utterances.Enqueue(text);
             _ = DrainVoiceChatAsync(run);
@@ -35,5 +37,32 @@ public sealed partial class MainWindow
                 await SendAsync(spoken: text);
         }
         finally { run.Dispatching = false; }
+    }
+
+    private async Task PlayBreadReplyAsync(RealtimeRun run, AppAgentDefinition? agent, string text)
+    {
+        var speaker = BreadChatSpeech.Choose(_models, agent,
+            _agentMode ? null : ResolveAppAgent(AppAgentRole.Speech)?.Definition);
+        if (speaker is null || !CurrentRealtime(run) || run.TranscriptionMic is not { } microphone) return;
+        using var playback = CancellationTokenSource.CreateLinkedTokenSource(run.Lifetime.Token);
+        playback.CancelAfter(TimeSpan.FromMinutes(5));
+        try
+        {
+            var clip = await run.Gateway.GenerateSpeechAsync(speaker.Model, text, speaker.Settings, playback.Token);
+            if (!CurrentRealtime(run)) return;
+            using var stream = new MemoryStream(clip.Bytes, writable: false).AsRandomAccessStream();
+            using var source = MediaSource.CreateFromStream(stream, clip.MediaType);
+            using var player = new MediaPlayer { Source = source };
+            var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            player.MediaEnded += (_, _) => ended.TrySetResult();
+            player.MediaFailed += (_, _) => ended.TrySetException(new ClientFailure("BreadTTS reply audio could not be played."));
+            microphone.PlaybackMuted = true;
+            player.Play();
+            await ended.Task.WaitAsync(playback.Token);
+        }
+        catch (OperationCanceledException) when (playback.IsCancellationRequested) { }
+        catch (Exception error) when (error is ClientFailure or IOException or InvalidOperationException or ArgumentException or System.Runtime.InteropServices.COMException)
+        { if (CurrentRealtime(run)) SetStatus("BreadTTS reply audio is unavailable."); }
+        finally { microphone.PlaybackMuted = false; }
     }
 }

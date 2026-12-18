@@ -21,7 +21,12 @@ public sealed partial class StreaikApi
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(5));
-        var options = provider == "openai" ? settings.OpenAI.Options(route, model.Id) : new JsonObject();
+        var options = provider switch
+        {
+            "openai" => settings.OpenAI.Options(route, model.Id),
+            "breadtts" => (settings.BreadTTS with { Language = null, Prompt = null, Temperature = null }).Options(route, model.Id),
+            _ => new JsonObject()
+        };
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, route.Path()));
         string? format = null;
         if (route == TranscriptionRoute.AudioTranscriptions)

@@ -27,6 +27,8 @@ public static class TranscriptionRoutes
     {
         if (model.Type == "transcription" && model.Id is "fishaudio/transcribe-2-pro" or "fishaudio/transcribe-1-pro")
             return route != TranscriptionRoute.ApiStream;
+        if (model.Type == "transcription" && model.Id is "breadtts/bread-stt-1" or "breadtts/whisper-1" or "breadtts/gpt-4o-transcribe" or "breadtts/gpt-4o-mini-transcribe")
+            return route != TranscriptionRoute.ApiStream;
         if (model.Type != "transcription" || ChatDecisions.QualifiedProvider(model.Id) is not ("openai" or "openrouter" or "google" or "gladia" or "deepgram")) return false;
         if (RealtimeTranscriptionModels.IsGoogleLive(model.Id) || model.Id.StartsWith("openai/gpt-live-transcribe", StringComparison.Ordinal)
             || model.Id.StartsWith("openai/gpt-realtime", StringComparison.Ordinal) || model.Id.StartsWith("openai/gpt-4o-realtime", StringComparison.Ordinal)) return false;
@@ -39,12 +41,14 @@ public sealed record TranscriptionSettings
     public TranscriptionRoute Route { get; init; }
     public string? Model { get; init; }
     public OpenAITranscriptionSettings OpenAI { get; init; } = new();
+    public OpenAITranscriptionSettings BreadTTS { get; init; } = new();
     public TranscriptionSplitPreferences Split { get; init; } = new();
 
     internal TranscriptionSettings Normalized() => this with
     {
         Route = Enum.IsDefined(Route) ? Route : TranscriptionRoute.ApiTranscriptions,
         OpenAI = (OpenAI ?? new()).Normalized(),
+        BreadTTS = (BreadTTS ?? new()).Normalized(),
         Split = (Split ?? new()).Normalized()
     };
 }
@@ -78,7 +82,7 @@ public sealed record OpenAITranscriptionSettings
     public string[] Timestamps { get; init; } = [];
 
     public static bool IsDiarized(string model) => model.Contains("transcribe-diarize", StringComparison.Ordinal);
-    public static string[] Formats(string model) => model == "openai/whisper-1" ? ["verbose_json", "json", "text", "srt", "vtt"]
+    public static string[] Formats(string model) => model == "openai/whisper-1" || model.StartsWith("breadtts/", StringComparison.Ordinal) ? ["verbose_json", "json", "text", "srt", "vtt"]
         : IsDiarized(model) ? ["diarized_json", "json", "text"] : ["json", "text"];
 
     public string FormatFor(string model)
@@ -108,7 +112,7 @@ public sealed record OpenAITranscriptionSettings
         else if (route != TranscriptionRoute.ApiStream) options["chunking_strategy"] = "auto";
 
         if (native) options["response_format"] = format;
-        if (model == "openai/whisper-1" && Timestamps.Length > 0)
+        if ((model == "openai/whisper-1" || model.StartsWith("breadtts/", StringComparison.Ordinal)) && Timestamps.Length > 0)
         {
             // Native multipart repeats the field. The SDK batch adapter accepts one value per key.
             if (native && format == "verbose_json") options["timestamp_granularities[]"] = new JsonArray(Timestamps.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());

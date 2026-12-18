@@ -31,7 +31,12 @@ public sealed partial class MainWindow
             _realtimePreview = JoinTranscript(update);
             _refreshTranscriptionPage?.Invoke();
         });
-        var language = ChatDecisions.QualifiedProvider(model.Id) == "openai" ? _transcriptionSettings.OpenAI.Language : null;
+        var language = ChatDecisions.QualifiedProvider(model.Id) switch
+        {
+            "openai" => _transcriptionSettings.OpenAI.Language,
+            "breadtts" => _transcriptionSettings.BreadTTS.Language,
+            _ => null
+        };
 
         try
         {

@@ -40,13 +40,12 @@ public sealed partial class StreaikApi
         try
         {
             var target = await RequestRealtimeTargetAsync(model, request, startup.Token).ConfigureAwait(false);
+            if (provider == "breadtts")
+                return await BreadTranscriptionSession.RunAsync(target, RealtimeSocketHttp, source, stop, cancellationToken, startup.Token,
+                    preview, Listening, utterances).ConfigureAwait(false);
             foreach (var protocol in target.Subprotocols) socket.Options.AddSubProtocol(protocol);
             await socket.ConnectAsync(target.Uri, RealtimeSocketHttp, startup.Token).ConfigureAwait(false);
-            return await new RealtimeTranscriptionSession(socket, request).RunAsync(source, stop, cancellationToken, startup.Token, preview, () =>
-            {
-                listening = true;
-                onListening?.Invoke();
-            }, utterances).ConfigureAwait(false);
+            return await new RealtimeTranscriptionSession(socket, request).RunAsync(source, stop, cancellationToken, startup.Token, preview, Listening, utterances).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) when (stop.IsCancellationRequested && !listening)
@@ -59,6 +58,8 @@ public sealed partial class StreaikApi
             if (stop.IsCancellationRequested && !listening) return new("", []);
             throw new ClientFailure("The microphone session could not connect or was disconnected.");
         }
+
+        void Listening() { listening = true; onListening?.Invoke(); }
     }
 
     internal async Task<RealtimeSocketTarget> RequestRealtimeTargetAsync(CatalogItem model, RealtimeTranscriptionRequest config, CancellationToken token)
