@@ -67,7 +67,7 @@ public sealed partial class StreaikApi
         try
         {
             using var response = await SendAsync(request, new(ApiOperation.Transcription, model, provider), deadline.Token).ConfigureAwait(false);
-            return await TranscriptionWire.ReadAsync(response, route, format, preview, deadline.Token).ConfigureAwait(false);
+            return await TranscriptionWire.ReadAsync(response, route, format, preview, deadline.Token, model.Id).ConfigureAwait(false);
         }
         catch (JsonException) { throw new ClientFailure("The gateway returned an unreadable transcript."); }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new ClientFailure("Transcription timed out."); }

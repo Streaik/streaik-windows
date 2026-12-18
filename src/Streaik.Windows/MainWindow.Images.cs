@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -362,8 +363,9 @@ public sealed partial class MainWindow
                         // Keep the latest failed write available to preview/export without retaining unbounded image bytes.
                         for (var i = _imageGallery.Count - 1; i >= 0; i--)
                             if (_imageGallery[i].Unsaved is not null) _imageGallery.RemoveAt(i);
+                        var details = JsonSerializer.SerializeToElement(reply.Response);
                         for (var i = 0; i < reply.Images.Count; i++)
-                            _imageGallery.Insert(i, new(Unsaved: reply.Images[i], UnsavedModel: reply.ModelId));
+                            _imageGallery.Insert(i, new(Unsaved: reply.Images[i], UnsavedModel: reply.ModelId, UnsavedResponse: details));
                         _imageError = error is ContentStorageFailure ? error.Message : "Windows could not save the generated images to My images. Open a preview to save a copy.";
                         _imageStatus = null;
                     }
@@ -540,14 +542,23 @@ public sealed partial class MainWindow
         if (!CanShowSettings) return;
         var profile = _edition.Profile;
         var preview = await item.LoadSourceAsync(1600, autoplay: true);
+        JsonElement result;
+        try
+        {
+            result = item.Saved is { } saved && _imageLibrary is { } library
+                ? (await library.ReadResponseAsync(saved, _lifetime.Token)) ?? default : item.UnsavedResponse;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
         if (!CanShowSettings || _page != "images" || _edition.Profile != profile) return;
         FrameworkElement body = preview is null ? BodyText(L.Ref("WindowsCouldntPreviewThisImage"))
-            : new Image { Source = preview, Stretch = Stretch.Uniform };
+            : new Image { Source = preview, Stretch = Stretch.Uniform, MaxHeight = 440 };
         AutomationProperties.SetName(body, L.Text("GeneratedImage", item.Model));
         var save = false;
-        await ShowSettingsDialogAsync(L.Text("ImagePreview"), body, 720, preview is null ? 80 : 570, dialog =>
+        var mime = ImageMediaTypes.GetValueOrDefault(item.Extension, "image/png");
+        await ShowMediaDetailsAsync(L.Text("ImagePreview"), item.Model, item.Saved?.CreatedAt, null,
+            result, [(mime, body)], preview is null ? 270 : 570, dialog =>
         {
-            dialog.PrimaryButtonText = L.Text("SaveImage");
+            dialog.PrimaryButtonText = L.Text("MediaDownload");
             dialog.PrimaryButtonClick += (_, _) => save = true;
         });
         if (save && !_closed && _edition.Profile == profile) await SaveImageAsync(item);

@@ -25,9 +25,9 @@ public sealed partial class MainWindow
         _speechPreview = null;
     }
 
-    private static MediaPlayerElement SpeechPlayer(bool visible = false) => new()
+    private static MediaPlayerElement SpeechPlayer(bool visible = false, double height = 104) => new()
     {
-        Height = 104, HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = visible ? Visibility.Visible : Visibility.Collapsed,
+        Height = height, HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = visible ? Visibility.Visible : Visibility.Collapsed,
         AreTransportControlsEnabled = true,
         TransportControls = new MediaTransportControls
         {
@@ -41,21 +41,31 @@ public sealed partial class MainWindow
         var delete = new MenuFlyoutItem { Icon = FluentIconOf(Icon.Delete) }.Localize(MenuFlyoutItem.TextProperty, "Deletef6fdb");
         delete.Localize(AutomationProperties.NameProperty, "Deletea92ec", clip.Title);
         content.Children.Add(AudioCardHeader(clip.Model, clip.Timestamp, clip.GatewayCost, delete));
-        content.Children.Add(CardPreview.Text(clip.DisplayText));
-        var element = SpeechPlayer(visible: true);
+        var element = SpeechPlayer(visible: true, height: 56);
         AutomationProperties.SetName(element, L.Text("Playback", clip.Title));
         if (clip.CanPlay) content.Children.Add(element);
         else content.Children.Add(Caption("Save a copy to open this format"));
         var save = IconButton(L.Ref("SaveACopy"), Icon.ArrowDownload);
         save.Localize(AutomationProperties.NameProperty, "SaveACopyOf", clip.Title);
         save.HorizontalAlignment = HorizontalAlignment.Left;
-        content.Children.Add(save);
+        var text = clip.DisplayText.AsSpan().Trim();
+        var lineEnd = text.IndexOfAny('\r', '\n');
+        var snippet = lineEnd < 0 ? text.ToString() : text[..lineEnd].TrimEnd().ToString() + "…";
+        var caption = CardPreview.Text(snippet);
+        caption.TextWrapping = TextWrapping.NoWrap;
+        caption.MaxLines = 1;
+        caption.VerticalAlignment = VerticalAlignment.Center;
+        content.Children.Add(caption);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { save } };
+        content.Children.Add(MediaCardFooter(actions));
 
         var card = SpeechCard(content);
         MediaPlayer? player = null;
+        MediaPlayerElement activeElement = element;
         MediaSource? source = null;
         IRandomAccessStream? stream = null;
         var activation = 0;
+        actions.Children.Insert(0, IconButton(L.Ref("Details", clip.Title), Icon.Info, async (_, _) => await ShowDetailsAsync()));
         delete.Click += async (_, _) => await DeleteClipAsync();
         if (clip.CanPlay)
         {
@@ -112,10 +122,51 @@ public sealed partial class MainWindow
                 player.MediaFailed += Failed;
                 player.PlaybackSession.PlaybackStateChanged += PlaybackStateChanged;
                 player.Source = source;
-                element.SetMediaPlayer(player);
+                activeElement.SetMediaPlayer(player);
                 element.Visibility = Visibility.Visible;
             }
             catch (Exception) { if (CurrentSpeechPage(version) && request == activation) PlaybackError(); }
+        }
+
+        async Task ShowDetailsAsync()
+        {
+            if (!CanShowSettings || !CurrentSpeechPage(version)) return;
+            CloseSpeechPlayback();
+            FrameworkElement general = Caption("Save a copy to open this format");
+            if (clip.CanPlay)
+            {
+                var modalPlayer = SpeechPlayer(visible: true, height: 56);
+                AutomationProperties.SetName(modalPlayer, L.Text("Playback", clip.Title));
+                modalPlayer.Loaded += async (_, _) =>
+                {
+                    element.SetMediaPlayer(null);
+                    activeElement = modalPlayer;
+                    if (player is not null) modalPlayer.SetMediaPlayer(player);
+                    else await LoadPlayerAsync();
+                };
+                modalPlayer.Unloaded += (_, _) => Detach(modalPlayer);
+                general = modalPlayer;
+            }
+            var script = BodyText(clip.DisplayText);
+            script.IsTextSelectionEnabled = true;
+            try
+            {
+                await ShowMediaDetailsAsync(L.Text("Speech"), clip.Model, clip.Timestamp, (double?)clip.GatewayCost,
+                    clip.SpeechResponse ?? default, [(L.Text("General"), general), (L.Text("Text"), script)], 420);
+            }
+            finally
+            {
+                if (!ReferenceEquals(activeElement, element)) Detach(activeElement);
+            }
+
+            void Detach(MediaPlayerElement modalPlayer)
+            {
+                if (!ReferenceEquals(activeElement, modalPlayer)) return;
+                Pause();
+                modalPlayer.SetMediaPlayer(null);
+                activeElement = element;
+                if (card.IsLoaded && player is not null) element.SetMediaPlayer(player);
+            }
         }
 
         async Task DeleteClipAsync()
@@ -185,7 +236,7 @@ public sealed partial class MainWindow
                 active.MediaFailed -= Failed;
                 active.PlaybackSession.PlaybackStateChanged -= PlaybackStateChanged;
                 active.Source = null;
-                element.SetMediaPlayer(null);
+                activeElement.SetMediaPlayer(null);
                 active.Dispose();
             }
             source?.Dispose(); source = null;

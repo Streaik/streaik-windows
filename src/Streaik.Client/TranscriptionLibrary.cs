@@ -2,7 +2,11 @@ using System.Text.Json;
 
 namespace Streaik.Client;
 
-public sealed record CompletedTranscription(Guid Id, string Model, string SourceName, DateTimeOffset Timestamp, Transcript Transcript);
+public sealed record CompletedTranscription(Guid Id, string Model, string SourceName, DateTimeOffset Timestamp, Transcript Transcript)
+{
+    internal CompletedTranscription WithResult() => Transcript.TranscriptionResponse is not null ? this :
+        this with { Transcript = Transcript with { TranscriptionResponse = TranscriptionWire.Result(Transcript, Model, Timestamp) } };
+}
 
 public interface ITranscriptionLibrary
 {
@@ -43,7 +47,7 @@ public sealed class TranscriptionLibrary(string directory) : ITranscriptionLibra
         try
         {
             await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true))
-                await JsonSerializer.SerializeAsync(stream, entry, Json, token).ConfigureAwait(false);
+                await JsonSerializer.SerializeAsync(stream, entry.WithResult(), Json, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             File.Move(temporary, EntryPath(entry.Id), overwrite: true);
         }

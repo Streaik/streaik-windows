@@ -77,7 +77,8 @@ internal static class ContentStorageChecks
                 && File.ReadAllBytes(speech.AudioPath(clip)).SequenceEqual(new byte[] { 1, 2, 3 }), "web speech, searchable text, and audio");
             await speech.RemoveAsync(clip, token);
             await speech.SaveAsync(new(Guid.NewGuid(), "Windows speech", clip.Model, Stamp, "audio/mpeg", "mp3") { Text = "Full text" }, [1, 2, 3], token);
-            Assert((string?)fixture.LastWrite!["audio"] == "data:audio/mpeg;base64,AQID" && fixture.LastWrite["timestamp"]!.GetValue<string>().EndsWith('Z')
+            Assert((string?)fixture.LastWrite!["speechResponse"]!["audio"]!["base64"] == "AQID" && fixture.LastWrite["audio"] is null
+                && fixture.LastWrite["timestamp"]!.GetValue<string>().EndsWith('Z')
                 && (string?)fixture.LastWrite["text"] == "Full text", "Windows speech wire format");
 
             var transcriptions = new CentralTranscriptionLibrary(client, lifetime.Token);

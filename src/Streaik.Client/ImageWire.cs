@@ -150,10 +150,11 @@ internal static class ImageWire
             || !DateTimeOffset.TryParse(String(Property(metadata, "timestamp")), out var timestamp)) throw Invalid();
         var messages = warnings.EnumerateArray().Select(Warning).Where(text => !string.IsNullOrWhiteSpace(text))
             .Select(text => text!.Length > 500 ? text[..500] : text).Distinct().Take(10).ToArray();
-        // Keep structured warnings, usage, and provider-specific extensions verbatim. Never
-        // carry transport headers (which can contain secrets) or duplicate the image payloads.
+        // The gateway's nested response metadata is part of the Vercel result, not HTTP transport headers.
         var response = CopyProperties(result, "images", "headers", "response");
-        response["response"] = CopyProperties(metadata, "headers");
+        var details = CopyProperties(metadata);
+        MediaResponseHeaders.RetainSafe(details);
+        response["response"] = details;
         return new(images, messages, modelId, timestamp, response, options);
     }
 
@@ -185,7 +186,7 @@ internal static class ImageWire
             var details = CopyProperties(usage, "input_tokens", "output_tokens", "total_tokens");
             if (details.Count > 0) native["usage"] = details;
         }
-        if (native.Count > 0) providers["openai"] = native;
+        if (native.Count > 0) providers[ChatDecisions.QualifiedProvider(model) ?? "openai"] = native;
         if (providers.Count > 0) response["providerMetadata"] = providers;
         return new(images, [], model, timestamp, response, options);
     }

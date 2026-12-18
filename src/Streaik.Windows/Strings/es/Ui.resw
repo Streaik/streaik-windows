@@ -2073,4 +2073,7 @@
   <data name="UsageNext" xml:space="preserve">
     <value>Siguiente</value>
   </data>
+  <data name="MediaRequest" xml:space="preserve"><value>Solicitud</value></data>
+  <data name="MediaResponse" xml:space="preserve"><value>Respuesta</value></data>
+  <data name="MediaDownload" xml:space="preserve"><value>Descargar</value></data>
 </root>

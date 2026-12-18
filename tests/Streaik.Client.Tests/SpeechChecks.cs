@@ -126,8 +126,11 @@ internal static class SpeechChecks
             var library = local.SpeechLibrary("a");
             var clip = SpeechClip.Create(" Hello \n world ", Model.Id, pcm);
             await library.SaveAsync(clip, pcm.Bytes, token);
+            var reopened = (await library.ListAsync(token)).Single();
             Check(clip.Title == "Hello world" && clip.TextPreview == "Hello \n world" && clip.GatewayCost == 0.00125m
-                && clip.Extension == ".wav" && (await library.ListAsync(token)).Single() == clip
+                && clip.Extension == ".wav" && reopened with { SpeechResponse = null } == clip with { SpeechResponse = null }
+                && reopened.SpeechResponse is { } saved && !saved.GetProperty("audio").TryGetProperty("base64", out _)
+                && reopened.CompleteResult(pcm.Bytes)["audio"]!["base64"]!.GetValue<string>() == Convert.ToBase64String(pcm.Bytes)
                 && (await File.ReadAllBytesAsync(library.AudioPath(clip), token)).SequenceEqual(pcm.Bytes)
                 && (await local.SpeechLibrary("b").ListAsync(token)).Count == 0, "clip metadata/bytes and history isolation");
             library.Remove(clip.Id);

@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Streaik.Client;
 
 public sealed record TranscriptSegment(string Text, double StartSecond, double EndSecond, string? Speaker = null);
+public sealed record TranscriptionSource(double Offset, double End, JsonElement Result);
 public sealed record Transcript(string Text, TranscriptSegment[] Segments, double? DurationInSeconds = null, string? Language = null)
 {
     public string? SubtitleFormat { get; init; }
@@ -13,6 +15,10 @@ public sealed record Transcript(string Text, TranscriptSegment[] Segments, doubl
     public JsonElement? Words { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? ProviderMetadata { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? TranscriptionResponse { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TranscriptionSource>? SourceResponses { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public decimal? GatewayCost => GatewayAudioCost.Read(ProviderMetadata ?? default);
 }
@@ -22,30 +28,38 @@ internal static partial class TranscriptionWire
     private const int ResponseLimit = 8 * 1024 * 1024;
 
     internal static async Task<Transcript> ReadAsync(HttpResponseMessage response, TranscriptionRoute route, string? format,
-        IProgress<string>? preview, CancellationToken token)
+        IProgress<string>? preview, CancellationToken token, string? model = null)
     {
         var mediaType = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant();
         var native = route == TranscriptionRoute.AudioTranscriptions;
         if (mediaType == "text/event-stream" && (native || route == TranscriptionRoute.ApiStream))
-            return await ReadStreamAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), native, preview, token).ConfigureAwait(false);
+            return await ReadStreamAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), native, preview, token, model).ConfigureAwait(false);
         if (route == TranscriptionRoute.ApiStream) throw new ClientFailure("The gateway did not return a transcription event stream.");
         await response.Content.LoadIntoBufferAsync(ResponseLimit, token).ConfigureAwait(false);
         if (mediaType == "application/json")
         {
             using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), cancellationToken: token).ConfigureAwait(false);
-            return Read(document.RootElement, native);
+            var item = document.RootElement;
+            var transcript = Read(item, native);
+            if (native) return transcript with { TranscriptionResponse = Result(transcript, model, DateTimeOffset.UtcNow, item) };
+            var result = item.Deserialize<JsonObject>()!;
+            if (result["response"] is JsonObject details) MediaResponseHeaders.RetainSafe(details);
+            return transcript with { TranscriptionResponse = JsonSerializer.SerializeToElement(result) };
         }
         if (native && format is ("text" or "srt" or "vtt") && mediaType is ("text/plain" or "text/vtt" or "application/octet-stream"))
         {
             var raw = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
-            return format == "text" ? new(raw, []) : ReadSubtitles(raw, format);
+            var transcript = format == "text" ? new Transcript(raw, []) : ReadSubtitles(raw, format);
+            return transcript with { TranscriptionResponse = Result(transcript, model, DateTimeOffset.UtcNow, JsonSerializer.SerializeToElement(raw)) };
         }
         throw new ClientFailure("The gateway did not return a transcript.");
     }
 
-    private static async Task<Transcript> ReadStreamAsync(Stream stream, bool native, IProgress<string>? preview, CancellationToken token)
+    private static async Task<Transcript> ReadStreamAsync(Stream stream, bool native, IProgress<string>? preview, CancellationToken token, string? model)
     {
         var text = new StringBuilder();
+        var metadata = new JsonObject { ["modelId"] = model, ["timestamp"] = DateTimeOffset.UtcNow };
+        JsonNode warnings = new JsonArray();
         await foreach (var (name, data) in ServerEvents.ReadAsync(stream, "A transcription stream event is too large.", token).ConfigureAwait(false))
         {
             token.ThrowIfCancellationRequested();
@@ -57,9 +71,22 @@ internal static partial class TranscriptionWire
             switch (type)
             {
                 case "error": throw new ClientFailure("The transcription stream failed.");
+                case "stream-start" when Property(item, "warnings") is { ValueKind: JsonValueKind.Array } values:
+                    warnings = values.Deserialize<JsonNode>()!;
+                    break;
+                case "response-metadata":
+                    foreach (var field in item.EnumerateObject())
+                        if (field.Name != "type") metadata[field.Name] = field.Value.Deserialize<JsonNode>();
+                    break;
                 case "finish" when !native:
                 case "transcript.text.done" when native:
-                    return Read(item, native);
+                    var fields = item.Deserialize<JsonObject>()!;
+                    fields.Remove("type");
+                    fields["segments"] ??= new JsonArray();
+                    fields["warnings"] ??= warnings;
+                    fields["response"] ??= metadata;
+                    if (fields["response"] is JsonObject details) MediaResponseHeaders.RetainSafe(details);
+                    return Read(item, native) with { TranscriptionResponse = JsonSerializer.SerializeToElement(fields) };
                 case "transcript-delta" or "transcript.text.delta" when Text(item, "delta") is { } delta:
                     Append(delta, separate: false);
                     break;
@@ -95,10 +122,19 @@ internal static partial class TranscriptionWire
         return new(text, providerSegments.Length > 0 ? providerSegments : Segments(Property(item, "segments"), native),
             Number(item, "duration") ?? Number(item, "durationInSeconds"), Text(item, "language"))
         { Words = Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() : null,
-          ProviderMetadata = Property(google, "annotations").ValueKind == JsonValueKind.Array ? metadata.Clone() : CostMetadata(GatewayAudioCost.Read(metadata)) };
+          ProviderMetadata = Property(google, "annotations").ValueKind == JsonValueKind.Array ? metadata.Clone() :
+              CostMetadata(GatewayAudioCost.Read(metadata) ?? (native && Property(item, "cost") is { ValueKind: JsonValueKind.Number } price
+                  && price.TryGetDecimal(out var cost) && cost >= 0 ? cost : null)) };
     }
 
     internal static JsonElement? CostMetadata(decimal? cost) => cost is { } value ? JsonSerializer.SerializeToElement(new { gateway = new { cost = value } }) : null;
+
+    private static readonly JsonSerializerOptions ResultJson = new(JsonSerializerDefaults.Web)
+        { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
+    internal static JsonElement Result(Transcript transcript, string? model, DateTimeOffset timestamp, JsonElement? body = null) =>
+        JsonSerializer.SerializeToElement(new { transcript.Text, transcript.Segments, transcript.DurationInSeconds, transcript.Language,
+            transcript.ProviderMetadata, warnings = Array.Empty<object>(), response = new { modelId = model, timestamp, body } }, ResultJson);
 
     private static TranscriptSegment[] GoogleSegments(JsonElement annotations)
     {

@@ -108,6 +108,7 @@ public static partial class TranscriptionChunks
         private readonly StringBuilder text = new();
         private readonly List<string> tail = [];
         private readonly List<TranscriptSegment> segments = [];
+        private readonly List<TranscriptionSource> sources = [];
         private double previousEnd, coveredUntil;
         private string? language, subtitles;
         private decimal? cost = 0m;
@@ -115,6 +116,7 @@ public static partial class TranscriptionChunks
 
         internal void Append(Transcript transcript, double offset, double end)
         {
+            if (transcript.TranscriptionResponse is { } result) sources.Add(new(offset, end, result));
             try { cost += transcript.GatewayCost; }
             catch (OverflowException) { cost = null; }
             var trimmed = transcript.Text.Trim();
@@ -153,7 +155,11 @@ public static partial class TranscriptionChunks
         internal Transcript Result()
         {
             var ordered = segments.OrderBy(segment => segment.StartSecond).ToArray();
-            var result = new Transcript(Text, ordered, previousEnd, language) { ProviderMetadata = previousEnd > 0 ? TranscriptionWire.CostMetadata(cost) : null };
+            var result = new Transcript(Text, ordered, previousEnd, language)
+            {
+                ProviderMetadata = previousEnd > 0 ? TranscriptionWire.CostMetadata(cost) : null,
+                SourceResponses = sources.Count > 0 ? sources : null
+            };
             if (subtitles is not ("srt" or "vtt")) return result;
             var output = new StringBuilder(subtitles == "vtt" ? "WEBVTT\n\n" : "");
             for (var i = 0; i < ordered.Length; i++)

@@ -39,7 +39,12 @@ public sealed class ContentMediaCache : IDisposable
 
 public sealed class CentralImageLibrary(ContentClient content, ContentMediaCache cache, CancellationToken lifetime) : IImageLibrary
 {
+    private sealed record SavedImageResponse(JsonElement Value);
+    private readonly ConditionalWeakTable<LibraryImage, SavedImageResponse> _responses = new();
     public string? LocalFolder => null;
+
+    public Task<JsonElement?> ReadResponseAsync(LibraryImage image, CancellationToken token) =>
+        Task.FromResult<JsonElement?>(_responses.TryGetValue(image, out var saved) ? saved.Value : null);
 
     public async Task<IReadOnlyList<LibraryImage>> ListAsync(CancellationToken token)
     {
@@ -64,8 +69,16 @@ public sealed class CentralImageLibrary(ContentClient content, ContentMediaCache
         return Render(batch, lifetime);
     }
 
-    private LibraryImage[] Render(ImageBatch batch, CancellationToken token) => batch.Images.Select((image, index) =>
-        new LibraryImage(cache.Write(image.Extension, image.Bytes, token), batch.ModelId, batch.Timestamp, ImageLibrary.Cost(batch, index))).ToArray();
+    private LibraryImage[] Render(ImageBatch batch, CancellationToken token)
+    {
+        var response = new SavedImageResponse(JsonSerializer.SerializeToElement(batch.Response));
+        return batch.Images.Select((image, index) =>
+        {
+            var item = new LibraryImage(cache.Write(image.Extension, image.Bytes, token), batch.ModelId, batch.Timestamp, ImageLibrary.Cost(batch, index));
+            _responses.Add(item, response);
+            return item;
+        }).ToArray();
+    }
 }
 
 public sealed class CentralSpeechLibrary(ContentClient content, ContentMediaCache cache, CancellationToken lifetime) : ISpeechLibrary
@@ -82,15 +95,21 @@ public sealed class CentralSpeechLibrary(ContentClient content, ContentMediaCach
         {
             var doc = record.Document;
             var id = CentralMediaWire.Required(doc, "id");
-            var (mediaType, audio) = CentralMediaWire.ReadInline(doc, "audio", SpeechRoutes.MaxAudioBytes + 44);
+            var model = CentralMediaWire.Required(doc, "model");
+            var format = PortableConversations.String(doc, "format");
+            var result = PortableConversations.Value(doc, "speechResponse");
+            var (mediaType, audio) = result.ValueKind == JsonValueKind.Object
+                ? SpeechWire.RestoreAudio(result, model, format)
+                : CentralMediaWire.ReadInline(doc, "audio", SpeechRoutes.MaxAudioBytes + 44);
             if (PortableConversations.Value(doc, "timestamp") is not { ValueKind: JsonValueKind.String } when
                 || !when.TryGetDateTimeOffset(out var timestamp)) throw ContentClient.InvalidDocument();
-            var clip = new SpeechClip(CentralMediaWire.UiId(id), CentralMediaWire.Required(doc, "title"), CentralMediaWire.Required(doc, "model"),
-                timestamp, mediaType, PortableConversations.String(doc, "format"))
+            var clip = new SpeechClip(CentralMediaWire.UiId(id), CentralMediaWire.Required(doc, "title"), model,
+                timestamp, mediaType, format)
             {
                 TextPreview = PortableConversations.String(doc, "textPreview"),
                 Text = PortableConversations.String(doc, "text"),
-                GatewayCost = PortableConversations.Value(doc, "gatewayCost") is { ValueKind: JsonValueKind.Number } cost && cost.TryGetDecimal(out var price) ? price : null
+                GatewayCost = PortableConversations.Value(doc, "gatewayCost") is { ValueKind: JsonValueKind.Number } cost && cost.TryGetDecimal(out var price) ? price : null,
+                SpeechResponse = result.ValueKind == JsonValueKind.Object ? result.Clone() : null
             };
             _saved.Add(clip, new(id, record.Revision, cache.Write(clip.Extension, audio, request.Token)));
             return clip;
@@ -103,7 +122,7 @@ public sealed class CentralSpeechLibrary(ContentClient content, ContentMediaCach
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime, token);
         var id = clip.Id.ToString();
         var doc = new JsonObject { ["id"] = id, ["title"] = clip.Title, ["model"] = clip.Model, ["timestamp"] = PortableConversations.Timestamp(clip.Timestamp),
-            ["audio"] = CentralMediaWire.Inline(clip.MediaType, audio) };
+            ["speechResponse"] = clip.CompleteResult(audio) };
         if (clip.Format is not null) doc["format"] = clip.Format;
         if (clip.TextPreview is not null) doc["textPreview"] = clip.TextPreview;
         if (clip.Text is not null) doc["text"] = clip.Text;
@@ -154,7 +173,8 @@ public sealed class CentralTranscriptionLibrary(ContentClient content, Cancellat
     {
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime, token);
         var id = entry.Id.ToString();
-        var doc = JsonSerializer.Serialize(new { id, name = entry.SourceName, entry.Model, timestamp = entry.Timestamp.ToUnixTimeMilliseconds(), entry.Transcript }, CentralMediaWire.Json);
+        var doc = JsonSerializer.Serialize(new { id, name = entry.SourceName, entry.Model, timestamp = entry.Timestamp.ToUnixTimeMilliseconds(),
+            transcript = entry.WithResult().Transcript }, CentralMediaWire.Json);
         var revision = await content.SaveAsync(Transcriptions, id, doc, null, request.Token).ConfigureAwait(false);
         _saved.Add(entry, new(id, revision));
     }

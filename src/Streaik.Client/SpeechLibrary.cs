@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Streaik.Client;
@@ -11,6 +12,8 @@ public sealed record SpeechClip(Guid Id, string Title, string Model, DateTimeOff
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? TextPreview { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Text { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public decimal? GatewayCost { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? SpeechResponse { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int OriginalAudioOffset { get; init; }
     [JsonIgnore] public string DisplayText => Text ?? TextPreview ?? Title;
 
     [JsonIgnore] public string Extension => MediaType switch
@@ -40,7 +43,23 @@ public sealed record SpeechClip(Guid Id, string Title, string Model, DateTimeOff
         var title = string.Concat(string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).EnumerateRunes().Take(72).Select(r => r.ToString()));
         var fullText = text.Trim();
         return new(Guid.NewGuid(), title, model, audio.Timestamp, audio.MediaType, audio.Format)
-        { TextPreview = value, Text = fullText == value ? null : fullText, GatewayCost = audio.GatewayCost };
+        { TextPreview = value, Text = fullText == value ? null : fullText, GatewayCost = audio.GatewayCost,
+            SpeechResponse = audio.SpeechResponse, OriginalAudioOffset = audio.OriginalAudioOffset };
+    }
+
+    internal JsonObject Result() => SpeechResponse?.Deserialize<JsonObject>() ?? new JsonObject
+    {
+        ["audio"] = new JsonObject { ["mediaType"] = MediaType, ["format"] = Format },
+        ["warnings"] = new JsonArray(), ["response"] = new JsonObject { ["modelId"] = Model, ["timestamp"] = Timestamp },
+        ["providerMetadata"] = GatewayCost is { } cost ? new JsonObject { ["gateway"] = new JsonObject { ["cost"] = cost } } : null
+    };
+
+    internal JsonObject CompleteResult(byte[] bytes)
+    {
+        var result = Result();
+        if (result["audio"] is JsonObject audio && audio["base64"] is null)
+            audio["base64"] = Convert.ToBase64String(bytes.AsSpan(OriginalAudioOffset == 44 && bytes.Length > 44 ? 44 : 0));
+        return result;
     }
 }
 
@@ -55,7 +74,7 @@ public interface ISpeechLibrary
 public sealed class SpeechLibrary(string directory) : ISpeechLibrary
 {
     // The source text may need six JSON bytes per input byte when escaped.
-    private const int ManifestLimit = 6 * SpeechRoutes.MaxTextBytes + 16 * 1024;
+    private const int ManifestLimit = 6 * SpeechRoutes.MaxTextBytes + 8 * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private string Folder(Guid id) => Path.Combine(directory, id.ToString("N"));
     public string AudioPath(SpeechClip clip) => Path.Combine(Folder(clip.Id), "audio" + clip.Extension);
@@ -91,7 +110,11 @@ public sealed class SpeechLibrary(string directory) : ISpeechLibrary
         try
         {
             await File.WriteAllBytesAsync(Path.Combine(temporary, "audio" + clip.Extension), audio, token).ConfigureAwait(false);
-            await File.WriteAllTextAsync(Path.Combine(temporary, "clip.json"), JsonSerializer.Serialize(clip, Json), token).ConfigureAwait(false);
+            var result = clip.Result();
+            // The neighboring audio file supplies the bytes; the manifest retains the Vercel fields.
+            (result["audio"] as JsonObject)?.Remove("base64");
+            var saved = clip with { SpeechResponse = JsonSerializer.SerializeToElement(result) };
+            await File.WriteAllTextAsync(Path.Combine(temporary, "clip.json"), JsonSerializer.Serialize(saved, Json), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             Directory.Move(temporary, Folder(clip.Id));
         }

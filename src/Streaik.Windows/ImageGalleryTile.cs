@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using System.Text.Json;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -10,7 +11,8 @@ using Windows.UI.ViewManagement;
 
 namespace Streaik.Windows;
 
-internal sealed record ImageGalleryItem(LibraryImage? Saved = null, GeneratedImage? Unsaved = null, string? UnsavedModel = null)
+internal sealed record ImageGalleryItem(LibraryImage? Saved = null, GeneratedImage? Unsaved = null, string? UnsavedModel = null,
+    JsonElement UnsavedResponse = default)
 {
     public bool Pending => Saved is null && Unsaved is null;
     public string Model => Saved?.Model ?? UnsavedModel ?? "";

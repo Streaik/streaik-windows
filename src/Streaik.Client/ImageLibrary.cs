@@ -10,6 +10,7 @@ public interface IImageLibrary
     string? LocalFolder { get; }
     Task<IReadOnlyList<LibraryImage>> ListAsync(CancellationToken token);
     Task<IReadOnlyList<LibraryImage>> SaveAsync(ImageBatch batch, string model, ImageRoute route, ImageDraft draft);
+    Task<JsonElement?> ReadResponseAsync(LibraryImage image, CancellationToken token) => Task.FromResult<JsonElement?>(null);
 }
 
 /// <summary>AI Happey's versioned generation manifest with ordinary image files beside it.</summary>
@@ -44,6 +45,21 @@ public sealed class ImageLibrary(string folder) : IImageLibrary
             items.AddRange(outputs.Select(output => new LibraryImage(output.Path, model, saved.CreatedAt, saved.Outputs[output.Index].Cost)));
         }
         return items.OrderByDescending(image => image.CreatedAt).ToArray();
+    }
+
+    public async Task<JsonElement?> ReadResponseAsync(LibraryImage image, CancellationToken token)
+    {
+        var directory = Path.GetDirectoryName(image.Path);
+        if (directory is null || !string.Equals(Path.GetDirectoryName(directory), Folder, StringComparison.OrdinalIgnoreCase)) return null;
+        try
+        {
+            var manifest = Path.Combine(directory, Manifest);
+            if (!Ordinary(directory) || !Ordinary(manifest)) return null;
+            await using var stream = File.OpenRead(manifest);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token).ConfigureAwait(false);
+            return document.RootElement.TryGetProperty("response", out var result) ? result.Clone() : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return null; }
     }
 
     internal async Task<MediaUsage> ReadUsageAsync(CancellationToken token)

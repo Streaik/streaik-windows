@@ -81,7 +81,7 @@ public sealed partial class StreaikApi
         try
         {
             using var response = await SendAsync(request, new(ApiOperation.Speech, model, provider), deadline.Token).ConfigureAwait(false);
-            return await SpeechWire.ReadAsync(response, settings.Route, provider, options.OutputFormat, preview, deadline.Token).ConfigureAwait(false);
+            return await SpeechWire.ReadAsync(response, settings.Route, provider, options.OutputFormat, preview, deadline.Token, model.Id).ConfigureAwait(false);
         }
         catch (JsonException) { throw new ClientFailure("The gateway returned an unreadable speech response."); }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new ClientFailure("Speech generation timed out."); }
@@ -92,6 +92,8 @@ public sealed record SpeechChunk(byte[] Bytes, string MediaType, int? PcmRate);
 public sealed record SpeechAudio(byte[] Bytes, string MediaType, string? Format, DateTimeOffset Timestamp, IReadOnlyList<string> Warnings)
 {
     public decimal? GatewayCost { get; init; }
+    public JsonElement? SpeechResponse { get; init; }
+    internal int OriginalAudioOffset { get; init; }
 }
 
 internal static class SpeechWire
@@ -120,7 +122,7 @@ internal static class SpeechWire
         && time.TryGetDateTimeOffset(out var stamp) ? stamp : null;
 
     internal static async Task<SpeechAudio> ReadAsync(HttpResponseMessage response, SpeechRoute route, string provider, string? format,
-        Action<SpeechChunk>? preview, CancellationToken token)
+        Action<SpeechChunk>? preview, CancellationToken token, string? model = null)
     {
         var contentType = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant();
         var mediaType = Binary;
@@ -128,6 +130,9 @@ internal static class SpeechWire
         int? rate = null;
         decimal? cost = null;
         var warnings = new HashSet<string>(StringComparer.Ordinal);
+        var saved = new JsonObject();
+        var metadata = new JsonObject { ["modelId"] = model, ["timestamp"] = timestamp };
+        JsonNode rawWarnings = new JsonArray();
         using var audio = new MemoryStream();
         var native = route == SpeechRoute.AudioSpeech;
         bool IsPcm() => mediaType == "audio/pcm" || (mediaType == "audio/l16" && provider == "google")
@@ -149,6 +154,8 @@ internal static class SpeechWire
             await response.Content.LoadIntoBufferAsync((SpeechRoutes.MaxAudioBytes + 2L) / 3 * 4 + 1024 * 1024, token).ConfigureAwait(false);
             using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), cancellationToken: token).ConfigureAwait(false);
             var value = json.RootElement;
+            saved = value.Deserialize<JsonObject>()!;
+            if (saved["response"] is JsonObject details) MediaResponseHeaders.RetainSafe(details);
             var output = Property(value, "audio");
             format = Text(output, "format") ?? format;
             mediaType = AudioType(Text(output, "mediaType")) ?? TypeFor(format);
@@ -173,14 +180,23 @@ internal static class SpeechWire
                 {
                     case "error" when native: throw new ClientFailure("The gateway reported a speech streaming error.");
                     case "error": warnings.Add("The speech provider reported a streaming error."); break;
-                    case "stream-start" when !native: AddWarnings(item); break;
+                    case "stream-start" when !native:
+                        rawWarnings = Property(item, "warnings").ValueKind == JsonValueKind.Array
+                            ? Property(item, "warnings").Deserialize<JsonNode>()! : rawWarnings;
+                        AddWarnings(item);
+                        break;
                     case "response-metadata" when !native:
                         timestamp = Timestamp(item) ?? timestamp;
                         cost = GatewayAudioCost.Read(Property(item, "providerMetadata")) ?? cost;
+                        foreach (var field in item.EnumerateObject())
+                            if (field.Name == "providerMetadata") saved[field.Name] = field.Value.Deserialize<JsonNode>();
+                            else if (field.Name != "type") metadata[field.Name] = field.Value.Deserialize<JsonNode>();
                         break;
                     case "finish" when !native:
                     case "speech.audio.done" when native:
                         cost = GatewayAudioCost.Read(Property(item, "providerMetadata")) ?? cost;
+                        foreach (var field in item.EnumerateObject())
+                            if (field.Name != "type") saved[field.Name] = field.Value.Deserialize<JsonNode>();
                         done = true;
                         break;
                     case "audio" when !native:
@@ -218,10 +234,14 @@ internal static class SpeechWire
         token.ThrowIfCancellationRequested();
         if (audio.Length == 0) throw new ClientFailure("The gateway did not return speech audio.");
         var bytes = audio.ToArray();
+        var offset = 0;
         if (bytes.Length >= 12 && bytes.AsSpan().StartsWith("RIFF"u8) && bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8))
             (mediaType, format) = ("audio/wav", "wav");
         else if (PcmRate() is { } sampleRate && bytes.Length % 2 == 0)
+        {
             (bytes, mediaType, format) = (PcmWave(bytes, sampleRate), "audio/wav", "wav");
+            if (route == SpeechRoute.ApiSpeech) offset = 44;
+        }
         else if (mediaType == Binary || native && contentType == Sse && format is null)
         {
             if (bytes.AsSpan().StartsWith("ID3"u8)) (mediaType, format) = ("audio/mpeg", "mp3");
@@ -229,7 +249,18 @@ internal static class SpeechWire
             else if (bytes.AsSpan().StartsWith("fLaC"u8)) (mediaType, format) = ("audio/flac", "flac");
             else if (bytes.AsSpan().StartsWith("PK\u0003\u0004"u8)) (mediaType, format) = ("application/zip", "zip");
         }
-        return new(bytes, mediaType, format, timestamp, warnings.ToArray()) { GatewayCost = cost };
+        if (route != SpeechRoute.ApiSpeech)
+        {
+            MediaResponseHeaders.RetainSafe(metadata);
+            saved["response"] ??= metadata;
+            saved["warnings"] ??= rawWarnings;
+            saved["audio"] = new JsonObject { ["mediaType"] = mediaType, ["format"] = format };
+        }
+        return new(bytes, mediaType, format, timestamp, warnings.ToArray())
+        {
+            GatewayCost = cost, OriginalAudioOffset = offset,
+            SpeechResponse = JsonSerializer.SerializeToElement(saved)
+        };
 
         void AddWarnings(JsonElement item)
         {
@@ -246,6 +277,19 @@ internal static class SpeechWire
 
     private static byte[] Decode(JsonElement parent, string key) => Property(parent, key) is { ValueKind: JsonValueKind.String } base64
         && base64.TryGetBytesFromBase64(out var bytes) ? bytes : throw new ClientFailure("The gateway returned invalid speech audio.");
+
+    internal static (string MediaType, byte[] Bytes) RestoreAudio(JsonElement result, string model, string? fallbackFormat)
+    {
+        var audio = Property(result, "audio");
+        var format = Text(audio, "format") ?? fallbackFormat;
+        var type = AudioType(Text(audio, "mediaType")) ?? TypeFor(format);
+        var bytes = Decode(audio, "base64");
+        if (bytes.Length is 0 or > SpeechRoutes.MaxAudioBytes + 44) throw new ClientFailure("Invalid saved speech audio size.");
+        if (bytes.Length >= 12 && bytes.AsSpan().StartsWith("RIFF"u8) && bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8)) return ("audio/wav", bytes);
+        var provider = ChatDecisions.QualifiedProvider(model);
+        var pcm = type == "audio/pcm" || type == "audio/l16" && provider == "google" || type == Binary && format is "pcm" or "pcm16" or "pcm_s16le";
+        return pcm && provider is "openai" or "google" && bytes.Length % 2 == 0 ? ("audio/wav", PcmWave(bytes, 24000)) : (type, bytes);
+    }
 
     internal static byte[] PcmWave(byte[] pcm, int rate)
     {

@@ -21,9 +21,8 @@ public sealed partial class MainWindow
     private Border BuildTranscriptionCard(CompletedTranscription entry, int version)
     {
         var delete = new MenuFlyoutItem { Icon = FluentIconOf(Icon.Delete) }.Localize(MenuFlyoutItem.TextProperty, "Deletef6fdb");
-        var header = AudioCardHeader(entry.Model, entry.Timestamp, entry.Transcript.GatewayCost, delete, entry.SourceName, entry.Transcript.Language);
-
         var text = CardPreview.Text(entry.Transcript.Text.Length == 0 ? L.Text("NoSpeechDetected") : entry.Transcript.Text);
+        var header = AudioCardHeader(entry.Model, entry.Timestamp, entry.Transcript.GatewayCost, delete, entry.SourceName, entry.Transcript.Language);
         text.IsTextSelectionEnabled = true;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         actions.Children.Add(IconButton(L.Ref("CopyTranscript"), Icon.Copy, (_, _) => Copy()));
@@ -47,11 +46,27 @@ public sealed partial class MainWindow
             finally { download.IsEnabled = true; }
         };
         actions.Children.Add(download);
+        actions.Children.Insert(0, IconButton(L.Ref("Details", entry.SourceName), Icon.Info, async (_, _) => await ShowDetailsAsync()));
 
         var card = new StackPanel { Spacing = 8 };
         card.Children.Add(header);
         card.Children.Add(text);
-        if (entry.Transcript.Segments.Length > 0)
+        card.Children.Add(MediaCardFooter(actions));
+        return TranscriptionCard(card);
+
+        async Task ShowDetailsAsync()
+        {
+            if (!CanShowSettings || !CurrentTranscriptionsPage(version)) return;
+            var full = BodyText(text.Text);
+            full.IsTextSelectionEnabled = true;
+            var panel = new StackPanel { Spacing = 8, Children = { full } };
+            if (entry.Transcript.Segments.Length > 0) panel.Children.Add(Segments());
+            await ShowMediaDetailsAsync(L.Text("Transcription"), entry.Model, entry.Timestamp, (double?)entry.Transcript.GatewayCost,
+                entry.Transcript.TranscriptionResponse ?? default, [(L.Text("Text"), panel)], 480,
+                fallbackProviders: entry.Transcript.ProviderMetadata ?? default);
+        }
+
+        Expander Segments()
         {
             var segments = new Expander { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch }
                 .Localize(Expander.HeaderProperty, "TranscriptionSegments");
@@ -72,10 +87,8 @@ public sealed partial class MainWindow
                 catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
                 finally { formatting = false; }
             };
-            card.Children.Add(segments);
+            return segments;
         }
-        card.Children.Add(actions);
-        return TranscriptionCard(card);
 
         void Copy()
         {
