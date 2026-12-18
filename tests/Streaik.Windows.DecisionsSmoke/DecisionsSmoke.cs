@@ -45,12 +45,15 @@ public partial class App : Application
             var speechOnly = Environment.GetCommandLineArgs().Contains("--speech-only", StringComparer.Ordinal);
             var providersOnly = Environment.GetCommandLineArgs().Contains("--providers-only", StringComparer.Ordinal);
             var chatParityOnly = Environment.GetCommandLineArgs().Contains("--chat-parity-only", StringComparer.Ordinal);
-            if (chatParityOnly) await window.RunChatParitySmokeAsync();
+            var modelContextOnly = Environment.GetCommandLineArgs().Contains("--model-context-settings-only", StringComparer.Ordinal);
+            if (modelContextOnly) await window.CheckModelContextSettingsAsync();
+            else if (chatParityOnly) await window.RunChatParitySmokeAsync();
             else if (providersOnly) await window.RunProviderDetailsSmokeAsync();
             else if (speechOnly) await window.RunSpeechSmokeAsync();
             else await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
-            File.WriteAllText(result, chatParityOnly ? "Windows native tool badges and reply attachments passed."
+            File.WriteAllText(result, modelContextOnly ? "Windows Model Context settings passed."
+                : chatParityOnly ? "Windows native tool badges and reply attachments passed."
                 : providersOnly ? "Windows provider details passed."
                 : speechOnly ? "Windows audio card UI, image prompts, and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
                 ? "Windows agent dialogs passed."
@@ -345,6 +348,7 @@ public sealed partial class MainWindow
         await CheckAgentDialogAsync();
         if (agentsOnly) return;
         await CheckRouteSettingsAsync();
+        await CheckModelContextSettingsAsync();
         await CheckModelPickerAsync();
         await CheckComposerSkillsAsync();
         await CheckContextPreferencesAsync();
@@ -910,6 +914,58 @@ public sealed partial class MainWindow
                 && _edition.VideoCalls.Count == 0, "Videos must accept a bitmap and reject documents without sending.");
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    internal async Task CheckModelContextSettingsAsync()
+    {
+        await WaitFor(() => CanShowSettings && CanChangeConnection && _edition.Profile is not null);
+        var previousLanguage = _preferences.Language;
+        var previousOptions = ChatMcpOptions;
+        L.Use(UiLanguage.English);
+        var settings = ShowUserSettingsAsync();
+        try
+        {
+            var dialog = _settingsDialog!;
+            var sections = (NavigationView)dialog.Content;
+            var items = sections.MenuItems.OfType<NavigationViewItem>().ToArray();
+            var index = Array.FindIndex(items, item => Equals(item.Content, "Model Context"));
+            Check(index > 0 && index < items.Length - 1 && Equals(items[index - 1].Content, "Routes") && Equals(items[index + 1].Content, "Chat"),
+                "Model Context must sit between Routes and Chat.");
+            sections.SelectedItem = items[index];
+            var body = (Grid)items[index].Tag;
+            var tabs = (NavigationView)body.Children[0];
+            var pages = tabs.MenuItems.OfType<NavigationViewItem>().ToArray();
+            Check(tabs.PaneDisplayMode == NavigationViewPaneDisplayMode.Top && AutomationProperties.GetName(tabs) == "Model Context" &&
+                pages.Select(item => item.Content).SequenceEqual(new[] { "Client", "Extensions" }) && Equals(tabs.SelectedItem, pages[0]),
+                "Client and Extensions must be accessible top sections, with Client selected first.");
+            await WaitFor(() => VideoVisuals<Slider>(body).Any());
+            var slider = VideoVisuals<Slider>(body).Single();
+            var switches = VideoVisuals<ToggleSwitch>(body).ToDictionary(toggle => AutomationProperties.GetName(toggle));
+            Check(slider is { Minimum: 1, Maximum: 60, Value: 5, IsEnabled: true } && AutomationProperties.GetName(slider) == "Tool timeout" &&
+                switches["Form"].IsOn && switches["Reset timeout on progress"].IsOn && switches["URL"] is { IsOn: false, IsEnabled: false } &&
+                AutomationProperties.GetHelpText(switches["URL"]).Length > 0, "Client settings must expose the web defaults and explain why URL is disabled.");
+            slider.Value = 60;
+            switches["Form"].IsOn = false;
+            switches["Reset timeout on progress"].IsOn = false;
+            await WaitFor(() => _state.ReadChatMcpSettings(_edition.Profile!) is
+                { FormElicitation: false, ToolTimeoutMinutes: 60, ResetTimeoutOnProgress: false });
+            tabs.SelectedItem = pages[1];
+            await WaitFor(() => VideoVisuals<ToggleSwitch>(body).Any(toggle => AutomationProperties.GetName(toggle) == "Apps"));
+            var extensions = VideoVisuals<ToggleSwitch>(body).ToArray();
+            Check(extensions.Select(toggle => AutomationProperties.GetName(toggle)).SequenceEqual(new[] { "Apps", "Skills" }) &&
+                extensions.All(toggle => !toggle.IsOn && !toggle.IsEnabled), "Extensions must show disabled Apps and Skills switches.");
+            L.Use(UiLanguage.Dutch);
+            _refreshSettingsConnectionActions?.Invoke();
+            Check(Equals(pages[1].Content, "Extensies") && Equals(slider.Header, "Tool timeout (60 minuten)"),
+                "Model Context controls should follow language changes while the dialog is open.");
+        }
+        finally
+        {
+            _settingsDialog?.Hide();
+            await settings.WaitAsync(TimeSpan.FromSeconds(10));
+            L.Use(previousLanguage);
+            SaveChatMcpOptions(previousOptions);
+        }
     }
 
     private async Task CheckChatSettingsAsync()

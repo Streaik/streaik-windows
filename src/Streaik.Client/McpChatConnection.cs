@@ -24,9 +24,10 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
     private static readonly Regex NamePattern = new(@"\A[A-Za-z0-9_-]{1,256}\z");
     private static readonly Regex UriPattern = new(@"\A[A-Za-z][A-Za-z0-9+.-]*:[^\s\x00-\x1f\x7f]*\z");
     private static readonly object Client = new { name = "Streaik Windows", version = "1.0.0" };
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
     public static bool ResourceUri(string? value) => value is { Length: <= 8192 } && UriPattern.IsMatch(value);
 
-    public Task<McpChatDiscovery> DiscoverAsync(CancellationToken token, bool includeResources = true) => RunAsync(25, async (session, ct) =>
+    public Task<McpChatDiscovery> DiscoverAsync(CancellationToken token, bool includeResources = true) => RunAsync(TimeSpan.FromSeconds(25), async (session, ct) =>
     {
         var tools = await List("tools/list", "tools", "name", entry => String(entry, "name", 256) is { } name && NamePattern.IsMatch(name)
             && Get(entry, "inputSchema").ValueKind == JsonValueKind.Object, session.Tools, optional: session.Resources);
@@ -61,13 +62,23 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
     }, token);
 
     public Task<JsonElement> CallAsync(string name, JsonElement input, CancellationToken token,
-        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null) => RunAsync(elicit is null ? 60 : 300, async (session, ct) =>
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null,
+        int toolTimeoutMinutes = ChatMcpSettings.DefaultToolTimeoutMinutes, bool resetTimeoutOnProgress = true)
+    {
+        var timeout = TimeSpan.FromMinutes(Math.Clamp(toolTimeoutMinutes, ChatMcpSettings.MinToolTimeoutMinutes, ChatMcpSettings.MaxToolTimeoutMinutes));
+        // Progress can extend an individual request, never the deadline for the whole call (including form input).
+        return RunAsync(resetTimeoutOnProgress ? timeout * 2 : timeout,
+            (session, ct) => CallToolAsync(session, name, input, elicit, resetTimeoutOnProgress ? timeout : null, ct), token, elicit);
+    }
+
+    private static async Task<JsonElement> CallToolAsync(Session session, string name, JsonElement input,
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit, TimeSpan? idleTimeout, CancellationToken ct)
     {
         if (!session.Tools || !NamePattern.IsMatch(name) || input.ValueKind != JsonValueKind.Object) throw new ClientFailure("Invalid MCP tool call.");
         var parameters = new JsonObject { ["name"] = name, ["arguments"] = JsonNode.Parse(input.GetRawText()) };
         for (var round = 0; ; round++)
         {
-            var result = await session.SendAsync("tools/call", (JsonObject)parameters.DeepClone(), name, ct);
+            var result = await session.SendAsync("tools/call", (JsonObject)parameters.DeepClone(), name, ct, idleTimeout);
             if (String(result, "resultType", 32) != "input_required") return Project(result, "content", "structuredContent", "isError", "_meta");
             if (elicit is null || !session.Stateless || round == 8 || result.GetRawText().Length > 256 * 1024 ||
                 Get(result, "inputRequests") is not { ValueKind: JsonValueKind.Object } requests)
@@ -92,9 +103,9 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
             else parameters.Remove("requestState");
             parameters["inputResponses"] = answers;
         }
-    }, token, elicit);
+    }
 
-    public Task<JsonElement> ReadAsync(string uri, string? cursor, int? limit, CancellationToken token) => RunAsync(45, async (session, ct) =>
+    public Task<JsonElement> ReadAsync(string uri, string? cursor, int? limit, CancellationToken token) => RunAsync(TimeSpan.FromSeconds(45), async (session, ct) =>
     {
         if (!session.Resources || !ResourceUri(uri)) throw new ClientFailure("Invalid MCP resource URI.");
         var parameters = new JsonObject { ["uri"] = uri };
@@ -116,16 +127,18 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         .Select(field => (field, value: Get(value, field))).Where(pair => pair.value.ValueKind != JsonValueKind.Undefined)
         .ToDictionary(pair => pair.field, pair => pair.value));
 
-    private async Task<T> RunAsync<T>(int seconds, Func<Session, CancellationToken, Task<T>> operation, CancellationToken token,
+    private async Task<T> RunAsync<T>(TimeSpan timeout, Func<Session, CancellationToken, Task<T>> operation, CancellationToken token,
         Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
-        var session = new Session(http, server, acquireBearer, elicit);
+        using var deadline = new CancellationTokenSource(timeout, Clock);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
+        var session = new Session(http, server, acquireBearer, elicit, Clock);
         try
         {
-            await session.OpenAsync(deadline.Token);
-            return await operation(session, deadline.Token);
+            await session.OpenAsync(linked.Token);
+            var result = await operation(session, linked.Token);
+            linked.Token.ThrowIfCancellationRequested();
+            return result;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new ClientFailure("The MCP request timed out."); }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException) { throw new ClientFailure("The MCP request failed."); }
@@ -133,7 +146,7 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
     }
 
     private sealed class Session(HttpClient http, McpServer server, Func<CancellationToken, Task<string>>? acquire,
-        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit)
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit, TimeProvider clock)
     {
         private readonly Uri _endpoint = Endpoint(server.Remote.Endpoint) ?? throw new ClientFailure("Invalid MCP server URL.");
         private Dictionary<string, string> _headers = [];
@@ -224,11 +237,24 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
             }
         }
 
-        public async Task<JsonElement> SendAsync(string method, JsonObject? parameters, string? name, CancellationToken token)
+        public async Task<JsonElement> SendAsync(string method, JsonObject? parameters, string? name, CancellationToken token, TimeSpan? idleTimeout = null)
         {
             var id = ++_id;
+            using var idle = idleTimeout is { } duration ? new CancellationTokenSource(duration, clock) : null;
+            using var linked = idle is not null ? CancellationTokenSource.CreateLinkedTokenSource(token, idle.Token) : null;
+            if (idle is not null)
+            {
+                parameters ??= new();
+                var meta = parameters["_meta"] as JsonObject ?? new();
+                meta["progressToken"] = id;
+                if (meta.Parent is null) parameters["_meta"] = meta;
+                token = linked!.Token;
+            }
             using var response = await SendHttpAsync(method, parameters, name, id, token);
-            return Result(await ReceiveAsync(response, id, token, allowLegacyForms: method == "tools/call"));
+            var body = await ReceiveAsync(response, id, token, allowLegacyForms: method == "tools/call",
+                onProgress: idle is null ? null : () => idle.CancelAfter(idleTimeout!.Value));
+            token.ThrowIfCancellationRequested();
+            return Result(body);
         }
 
         private async Task<HttpResponseMessage> SendHttpAsync(string method, JsonObject? parameters, string? name, int? id, CancellationToken token)
@@ -273,7 +299,8 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
             catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException) { }
         }
 
-        private async Task<JsonElement> ReceiveAsync(HttpResponseMessage response, int id, CancellationToken token, bool allowLegacyForms = false)
+        private async Task<JsonElement> ReceiveAsync(HttpResponseMessage response, int id, CancellationToken token,
+            bool allowLegacyForms = false, Action? onProgress = null)
         {
             if (!response.IsSuccessStatusCode) throw new ClientFailure($"The MCP server rejected the request (HTTP {(int)response.StatusCode}).");
             if (_version == Revision && response.Headers.Contains("Mcp-Session-Id")) throw new ClientFailure("Unexpected MCP session identifier.");
@@ -287,6 +314,7 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
                 using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(token));
                 var line = new StringBuilder(); var data = new StringBuilder();
                 var buffer = new char[4096]; int total = 0, forms = 0; bool cr = false;
+                var lastProgress = double.NegativeInfinity;
                 while (await reader.ReadAsync(buffer, token) is var count && count > 0 && (total += count) <= Limit)
                     for (int i = 0; i < count; i++)
                     {
@@ -311,6 +339,11 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
                                 if (!acknowledgment.IsSuccessStatusCode) throw new ClientFailure("The MCP server rejected the form answer.");
                             }
                             else if (Matches(message, id)) return message.Clone();
+                            else if (onProgress is not null && Progress(message, id, out var progress) && progress > lastProgress)
+                            {
+                                lastProgress = progress;
+                                onProgress();
+                            }
                             data.Clear();
                         }
                         else if (line.ToString() is var field && field.StartsWith("data:", StringComparison.Ordinal)) data.AppendLine(field[5..].TrimStart(' '));
@@ -322,6 +355,16 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
 
         private static bool Matches(JsonElement body, int expected) => String(body, "jsonrpc") == "2.0" &&
             Get(body, "id") is { ValueKind: JsonValueKind.Number } id && id.TryGetInt32(out var number) && number == expected;
+
+        private static bool Progress(JsonElement body, int expected, out double progress)
+        {
+            progress = 0;
+            var parameters = Get(body, "params");
+            return String(body, "jsonrpc") == "2.0" && String(body, "method") == "notifications/progress" &&
+                Get(body, "id").ValueKind == JsonValueKind.Undefined &&
+                Get(parameters, "progressToken") is { ValueKind: JsonValueKind.Number } id && id.TryGetInt32(out var number) && number == expected &&
+                Get(parameters, "progress") is { ValueKind: JsonValueKind.Number } value && value.TryGetDouble(out progress) && double.IsFinite(progress);
+        }
 
         private static JsonElement Result(JsonElement body) => Get(body, "error").ValueKind == JsonValueKind.Undefined &&
             Get(body, "result") is { ValueKind: JsonValueKind.Object } result ? result : throw new ClientFailure("The MCP server could not complete the request.");

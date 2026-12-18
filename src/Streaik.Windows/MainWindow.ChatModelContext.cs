@@ -552,8 +552,6 @@ public sealed partial class MainWindow
         void DrawConfiguration()
         {
             configuration.Children.Clear();
-            configuration.Children.Add(Toggle(L.Text("DefaultElicitation"), current.FormElicitation,
-                enabled => Update(current with { FormElicitation = enabled }, true)));
             var caps = ChatMcpSettings.ToolOptionsSupported(active.Protocol, SelectedChatItem(active)?.Id);
             var namespaces = Toggle(L.Text("Namespace"), current.UseNamespaces, value => Update(current with { UseNamespaces = value }, true));
             namespaces.IsEnabled = caps.Namespaces && CanChangeConnection;

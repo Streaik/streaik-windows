@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using Streaik.Client;
 using Streaik.Vercel.Models;
 
-internal static class ChatMcpChecks
+internal static partial class ChatMcpChecks
 {
     private const string Endpoint = "https://mcp.example.test/tools";
     private static readonly CatalogItem Model = new("openai/gpt-5", "Fixture", null, ["openai"], "language");
@@ -67,6 +67,7 @@ internal static class ChatMcpChecks
     {
         CheckLegacyPreferences();
         await CheckClientFormsAsync(token);
+        await CheckClientTimeoutAsync(token);
         await CheckLegacyAgentImport(token);
         var server = new McpServer(Guid.NewGuid(), "Fixture", new(Endpoint, []), null, [], [new("X-Fixture", "private-fixture")], false);
         int calls = 0, reads = 0, legacyClosed = 0, lists = 0;
@@ -425,16 +426,26 @@ internal static class ChatMcpChecks
         try
         {
             var state = new LocalState(directory.FullName);
+            Check(state.ReadChatMcpSettings("fixture") is { FormElicitation: true, ToolTimeoutMinutes: 5, ResetTimeoutOnProgress: true },
+                "new profiles match the web client defaults");
             state.SaveChatMcpSettings("fixture", new());
             var path = Directory.GetFiles(Path.Combine(directory.FullName, "chat-mcp")).Single();
             File.WriteAllText(path, $$"""
-                {"policy": { "readOnly": true, "openWorld": false }, "servers": { "{{Endpoint}}": { "allowedTools": ["preview"], "approval": "always" } } }
+                {"formElicitation": false, "policy": { "readOnly": true, "openWorld": false },
+                 "servers": { "{{Endpoint}}": { "allowedTools": ["preview"], "approval": "always", "elicitation": true } } }
                 """);
             var settings = state.ReadChatMcpSettings("fixture", () => [installed]);
             Check(settings.Servers[Endpoint].ReadOnly && settings.Servers[Endpoint].AllowedTools?.Single() == "preview"
                 && settings.Servers[Endpoint].Approval == "always" && settings.Servers[installed].ReadOnly, "migrate saved read-only and retain explicit server options");
             Check(!File.ReadAllText(path).Contains("\"policy\"") && !state.ReadChatMcpSettings("fixture", () => [later]).Servers.ContainsKey(later),
                 "legacy policy is removed on disk and does not affect subsequently installed endpoints");
+            Check(settings is { FormElicitation: false, ToolTimeoutMinutes: 5, ResetTimeoutOnProgress: true } &&
+                settings.Servers[Endpoint].FormElicitation(settings.FormElicitation) && !new McpServerOptions(Elicitation: false).FormElicitation(true),
+                "old profile values and explicit per-server overrides survive the new defaults");
+            state.SaveChatMcpSettings("fixture", settings with { ToolTimeoutMinutes = 75, ResetTimeoutOnProgress = false });
+            Check(state.ReadChatMcpSettings("fixture") is { FormElicitation: false, ToolTimeoutMinutes: 60, ResetTimeoutOnProgress: false } &&
+                (settings with { ToolTimeoutMinutes = 0 }).Normalized().ToolTimeoutMinutes == 1,
+                "timeout/reset settings round-trip with the web bounds");
         }
         finally { directory.Delete(recursive: true); }
     }

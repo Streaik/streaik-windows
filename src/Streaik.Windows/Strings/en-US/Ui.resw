@@ -1778,7 +1778,12 @@
   <data name="Skill" xml:space="preserve"><value>Skill</value></data>
   <data name="Plugin" xml:space="preserve"><value>Plugin</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Elicitation</value></data>
-  <data name="DefaultElicitation" xml:space="preserve"><value>Default elicitation</value></data>
+  <data name="UrlElicitationUnavailable" xml:space="preserve"><value>URL elicitation is not supported yet.</value></data>
+  <data name="McpToolTimeout" xml:space="preserve"><value>Tool timeout</value></data>
+  <data name="McpToolTimeoutMinutes" xml:space="preserve"><value>Tool timeout ({0} minutes)</value></data>
+  <data name="McpResetTimeoutOnProgress" xml:space="preserve"><value>Reset timeout on progress</value></data>
+  <data name="Extensions" xml:space="preserve"><value>Extensions</value></data>
+  <data name="Apps" xml:space="preserve"><value>Apps</value></data>
   <data name="AllModelContext" xml:space="preserve"><value>All Model Context</value></data>
   <data name="Mixed" xml:space="preserve"><value>Mixed</value></data>
   <data name="EmbeddedIcon" xml:space="preserve"><value>Embedded icon</value></data>

@@ -31,6 +31,8 @@ public sealed partial class MainWindow
         sections.Add(("Account", Icon.Person, BuildAccountSettings(refreshActions)));
 #endif
         sections.Add(("Routes", Icon.Globe, BuildRouteSettings(refreshActions)));
+        var modelContext = BuildModelContextPreferences(refreshActions);
+        sections.Add(("ModelContext", ModelContextIcon, modelContext));
         sections.Add(("Chat", Icon.Chat, BuildChatPreferences()));
         sections.Add(("Attachments", Icon.Attach, BuildAttachmentPreferences(refreshActions)));
         sections.Add(("Transcriptions", Icon.Mic, BuildTranscriptionSplitPreferences(refreshActions)));
@@ -41,13 +43,13 @@ public sealed partial class MainWindow
         try
         {
             _refreshSettingsConnectionActions();
-            await ShowSettingsDialogAsync("", UserSettingsSections(sections), 650, 440,
+            await ShowSettingsDialogAsync("", UserSettingsSections(sections, modelContext), 650, 440,
                 dialog => dialog.Localize(ContentDialog.TitleProperty, "Settings"));
         }
         finally { _refreshSettingsConnectionActions = null; }
     }
 
-    private static NavigationView UserSettingsSections(List<(string Key, Icon Icon, FrameworkElement Content)> items)
+    private static NavigationView UserSettingsSections(List<(string Key, Icon Icon, FrameworkElement Content)> items, FrameworkElement unscrolledPanel)
     {
         var sections = SectionNavigation("", NavigationViewPaneDisplayMode.Left).Localize(AutomationProperties.NameProperty, "SettingsSections");
         sections.OpenPaneLength = 156;
@@ -56,7 +58,7 @@ public sealed partial class MainWindow
         foreach (var (key, icon, panel) in items)
         {
             var label = L.Ref(key);
-            var item = new NavigationViewItem { Tag = SettingsScroll(panel), Icon = FluentIconOf(icon) };
+            var item = new NavigationViewItem { Tag = panel == unscrolledPanel ? panel : SettingsScroll(panel), Icon = FluentIconOf(icon) };
             item.Localize(ContentControl.ContentProperty, label).Localize(AutomationProperties.NameProperty, label)
                 .Localize(ToolTipService.ToolTipProperty, label);
             sections.MenuItems.Add(item);

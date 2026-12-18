@@ -1512,7 +1512,12 @@
   <data name="Skill" xml:space="preserve"><value>Skill</value></data>
   <data name="Plugin" xml:space="preserve"><value>Complemento</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Solicitud de información</value></data>
-  <data name="DefaultElicitation" xml:space="preserve"><value>Solicitud de información predeterminada</value></data>
+  <data name="UrlElicitationUnavailable" xml:space="preserve"><value>Las solicitudes por URL aún no son compatibles.</value></data>
+  <data name="McpToolTimeout" xml:space="preserve"><value>Tiempo de espera de la herramienta</value></data>
+  <data name="McpToolTimeoutMinutes" xml:space="preserve"><value>Tiempo de espera de la herramienta ({0} minutos)</value></data>
+  <data name="McpResetTimeoutOnProgress" xml:space="preserve"><value>Reiniciar el tiempo de espera al recibir progreso</value></data>
+  <data name="Extensions" xml:space="preserve"><value>Extensiones</value></data>
+  <data name="Apps" xml:space="preserve"><value>Aplicaciones</value></data>
   <data name="AllModelContext" xml:space="preserve"><value>Todo el contexto del modelo</value></data>
   <data name="Mixed" xml:space="preserve"><value>Mixto</value></data>
   <data name="EmbeddedIcon" xml:space="preserve"><value>Icono incrustado</value></data>

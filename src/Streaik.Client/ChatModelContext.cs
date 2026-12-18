@@ -99,8 +99,12 @@ public sealed record McpToolOptions(string? Method = null, bool Search = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Async = false);
 public sealed record ChatMcpSettings
 {
+    public const int MinToolTimeoutMinutes = 1, MaxToolTimeoutMinutes = 60, DefaultToolTimeoutMinutes = 5;
+
     public McpExecution Execution { get; init; }
-    public bool FormElicitation { get; init; }
+    public bool FormElicitation { get; init; } = true;
+    public int ToolTimeoutMinutes { get; init; } = DefaultToolTimeoutMinutes;
+    public bool ResetTimeoutOnProgress { get; init; } = true;
     public DateTimeToolSettings DateTime { get; init; } = new();
     public WaitToolSettings Wait { get; init; } = new();
     public McpSearchSettings ToolSearch { get; init; } = new();
@@ -116,6 +120,7 @@ public sealed record ChatMcpSettings
     internal ChatMcpSettings Normalized() => this with
     {
         Execution = Enum.IsDefined(Execution) ? Execution : McpExecution.Client,
+        ToolTimeoutMinutes = Math.Clamp(ToolTimeoutMinutes, MinToolTimeoutMinutes, MaxToolTimeoutMinutes),
         DateTime = DateTime is { } clock ? clock with { RequireApproval = HostedApproval(clock.RequireApproval) } : new(),
         Wait = Wait ?? new(),
         ToolSearch = ToolSearch is { } tools ? tools with { RequireApproval = null } : new(),
@@ -335,7 +340,7 @@ public sealed class ChatMcpTurn
             var config = ServerOptions(value, entry);
             tools.Add(new(namesByTool[key], remote.Description ?? "", remote.Schema,
                 async (input, _, ct) => await entry.Connection.CallAsync(remote.Name, input, ct,
-                    config.FormElicitation(value.FormElicitation) ? elicit : null))
+                    config.FormElicitation(value.FormElicitation) ? elicit : null, value.ToolTimeoutMinutes, value.ResetTimeoutOnProgress))
             {
                 ReturnsToolContent = true, RequiresReview = entry.FromPlugin || Get(remote.Annotations, "readOnlyHint").ValueKind != JsonValueKind.True,
                 Source = entry.Server.Title, DisplayName = remote.Title ?? remote.Name, SettingsKey = ToolName(entry.Server, remote.Name),

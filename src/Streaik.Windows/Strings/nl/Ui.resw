@@ -1511,8 +1511,13 @@
   <data name="Agent" xml:space="preserve"><value>Agent</value></data>
   <data name="Skill" xml:space="preserve"><value>Skill</value></data>
   <data name="Plugin" xml:space="preserve"><value>Plug-in</value></data>
-  <data name="Elicitation" xml:space="preserve"><value>Elicitation</value></data>
-  <data name="DefaultElicitation" xml:space="preserve"><value>Standaard uitvragen</value></data>
+  <data name="Elicitation" xml:space="preserve"><value>Uitvragen</value></data>
+  <data name="UrlElicitationUnavailable" xml:space="preserve"><value>URL-uitvragen worden nog niet ondersteund.</value></data>
+  <data name="McpToolTimeout" xml:space="preserve"><value>Tool timeout</value></data>
+  <data name="McpToolTimeoutMinutes" xml:space="preserve"><value>Tool timeout ({0} minuten)</value></data>
+  <data name="McpResetTimeoutOnProgress" xml:space="preserve"><value>Reset timeout bij voortgang</value></data>
+  <data name="Extensions" xml:space="preserve"><value>Extensies</value></data>
+  <data name="Apps" xml:space="preserve"><value>Apps</value></data>
   <data name="AllModelContext" xml:space="preserve"><value>Alle modelcontext</value></data>
   <data name="Mixed" xml:space="preserve"><value>Gemengd</value></data>
   <data name="EmbeddedIcon" xml:space="preserve"><value>Ingesloten pictogram</value></data>
