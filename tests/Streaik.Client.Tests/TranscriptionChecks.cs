@@ -6,9 +6,9 @@ using Streaik.Client;
 internal static class TranscriptionChecks
 {
     private static readonly CatalogItem Whisper = Model("openai/whisper-1");
-    private static readonly CatalogItem Gpt = Model("openai/gpt-4o-mini-transcribe");
+    private static readonly CatalogItem Gpt = Model("openai/gpt-4o-mini-transcribe") with { Tags = ["transcription-file-stream"] };
     private static readonly CatalogItem Diarized = Model("openai/gpt-4o-transcribe-diarize");
-    private static readonly CatalogItem Deepgram = Model("deepgram/nova-3");
+    private static readonly CatalogItem Deepgram = Model("deepgram/nova-3") with { Tags = ["realtime", "transcription-file", "transcription-file-stream"] };
     private static readonly byte[] Audio = [1, 2, 3];
 
     public static async Task RunAsync(CancellationToken token)
@@ -19,7 +19,8 @@ internal static class TranscriptionChecks
         var stream = native with { Route = TranscriptionRoute.ApiStream };
         Check(native.Route.SupportsFile(Whisper) && batch.Route.SupportsFile(Diarized) && stream.Route.SupportsFile(Gpt) && stream.Route.SupportsFile(Deepgram)
             && !stream.Route.SupportsFile(Whisper) && !stream.Route.SupportsFile(Diarized)
-            && !batch.Route.SupportsFile(Model("openai/gpt-live-transcribe")) && !batch.Route.SupportsFile(Model("google/gemini-3.5-transcribe-live")), "model eligibility by route");
+            && !batch.Route.SupportsFile(Model("fixture/live") with { Tags = ["realtime"] })
+            && batch.Route.SupportsFile(Model("sonexlabs/valmiki")) && !stream.Route.SupportsFile(Model("sonexlabs/valmiki")), "model eligibility by route");
 
         ApiAccess? auth = null;
         var endpoint = native.Route.Path();
@@ -95,6 +96,12 @@ internal static class TranscriptionChecks
         Check(options.GetProperty("chunking_strategy").ValueEquals("auto") && !options.TryGetProperty("prompt", out _) && !options.TryGetProperty("temperature", out _), "diarized model only receives supported fields");
         await api.TranscribeAsync(Deepgram, "interview.WAV", Audio, batch, token);
         Check(auth?.Provider == "deepgram" && !sent.TryGetProperty("providerOptions", out _), "OpenAI options do not leak to other providers");
+        responseBody = """{"text":"Valmiki transcript","durationInSeconds":2.5,"segments":[],"providerMetadata":{"sonexlabs":{"request_id":"fixture","seconds_billed":0}}}""";
+        var valmiki = Model("sonexlabs/valmiki");
+        var sonex = await api.TranscribeAsync(valmiki, "interview.WAV", Audio, batch, token);
+        Check(auth is { Operation: ApiOperation.Transcription, Provider: "sonexlabs" } && auth.Item == valmiki
+            && sent.GetProperty("model").ValueEquals(valmiki.Id) && !sent.TryGetProperty("providerOptions", out _)
+            && sonex is { Text: "Valmiki transcript", DurationInSeconds: 2.5 }, "catalog-driven SonexLabs transcription over the common gateway route");
 
         endpoint = stream.Route.Path();
         responseType = "text/event-stream";

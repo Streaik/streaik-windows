@@ -39,7 +39,7 @@ internal static class DictationChecks
 
     private static void SelectTarget()
     {
-        var file = Model("openai/gpt-transcribe", "realtime");
+        var file = Model("openai/gpt-transcribe", "realtime") with { Tags = ["realtime", "transcription-file", "transcription-file-stream"] };
         var live = Model("openai/gpt-live-transcribe", "realtime");
         var other = Model("openai/whisper-1");
         using var sample = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "app-agents.json"));

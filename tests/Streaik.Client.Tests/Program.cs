@@ -50,6 +50,17 @@ if (args is ["--speech"])
     return;
 }
 
+if (args is ["--transcription"])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+    await TranscriptionChecks.RunAsync(timeout.Token);
+    await RealtimeTranscriptionChecks.RunAsync(timeout.Token);
+    BreadTranscriptionChecks.Run();
+    await DictationChecks.RunAsync(timeout.Token);
+    Console.WriteLine("Transcription checks passed.");
+    return;
+}
+
 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 var token = deadline.Token;
 EntraConfigurationChecks.Run();

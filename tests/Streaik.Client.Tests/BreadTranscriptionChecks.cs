@@ -5,7 +5,7 @@ internal static class BreadTranscriptionChecks
 {
     internal static void Run()
     {
-        var model = new CatalogItem("breadtts/bread-stt-1", "BreadTTS", null, ["breadtts"], "transcription") { Tags = ["realtime"] };
+        var model = new CatalogItem("breadtts/bread-stt-1", "BreadTTS", null, ["breadtts"], "transcription") { Tags = ["realtime", "transcription-file"] };
         var request = new RealtimeTranscriptionRequest(model, "breadtts", "prefer_en");
         var now = DateTimeOffset.FromUnixTimeSeconds(1000);
         using var lease = JsonDocument.Parse("""{"url":"wss://api.breadtts.com/v1/audio/transcriptions/stream","token":"rt_fixture","expiresAt":1060}""");

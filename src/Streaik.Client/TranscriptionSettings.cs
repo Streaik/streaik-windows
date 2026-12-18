@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 
 namespace Streaik.Client;
 
@@ -20,20 +19,10 @@ public static class TranscriptionRoutes
     public static int UploadLimit(this TranscriptionRoute route) => route == TranscriptionRoute.AudioTranscriptions
         ? 25 * 1024 * 1024 - 16 * 1024 : (30_000_000 - 64 * 1024) * 3 / 4;
 
-    private static readonly Regex OpenAIFileStream = new(@"^openai/gpt-(?:4o(?:-mini)?-)?transcribe(?:$|-(?!diarize))", RegexOptions.CultureInvariant);
-
-    // Match the web file picker capabilities, without listing microphone-only models.
-    public static bool SupportsFile(this TranscriptionRoute route, CatalogItem model)
-    {
-        if (model.Type == "transcription" && model.Id is "fishaudio/transcribe-2-pro" or "fishaudio/transcribe-1-pro")
-            return route != TranscriptionRoute.ApiStream;
-        if (model.Type == "transcription" && model.Id is "breadtts/bread-stt-1" or "breadtts/whisper-1" or "breadtts/gpt-4o-transcribe" or "breadtts/gpt-4o-mini-transcribe")
-            return route != TranscriptionRoute.ApiStream;
-        if (model.Type != "transcription" || ChatDecisions.QualifiedProvider(model.Id) is not ("openai" or "openrouter" or "google" or "gladia" or "deepgram")) return false;
-        if (RealtimeTranscriptionModels.IsGoogleLive(model.Id) || model.Id.StartsWith("openai/gpt-live-transcribe", StringComparison.Ordinal)
-            || model.Id.StartsWith("openai/gpt-realtime", StringComparison.Ordinal) || model.Id.StartsWith("openai/gpt-4o-realtime", StringComparison.Ordinal)) return false;
-        return route != TranscriptionRoute.ApiStream || OpenAIFileStream.IsMatch(model.Id) || model.Id.StartsWith("deepgram/", StringComparison.Ordinal);
-    }
+    // Realtime microphone transport and streaming responses to uploaded files are separate capabilities.
+    public static bool SupportsFile(this TranscriptionRoute route, CatalogItem model) => model.Type == "transcription"
+        && (route == TranscriptionRoute.ApiStream ? model.Tags.Contains("transcription-file-stream")
+            : !model.Tags.Contains("realtime") || model.Tags.Contains("transcription-file"));
 }
 
 public sealed record TranscriptionSettings
