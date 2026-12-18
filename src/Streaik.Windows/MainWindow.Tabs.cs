@@ -32,8 +32,6 @@ public sealed partial class MainWindow
         return item;
     }
 
-    private static readonly (string Key, string LabelKey)[] SourceTabs = [("all", "All"), ("local", "Local"), ("central", "Central")];
-
     private static IconElement? FilterTabIcon(string key) => key switch
     {
         "all" => FluentIconOf(Icon.Apps),

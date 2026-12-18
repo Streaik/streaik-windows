@@ -374,7 +374,7 @@ public sealed partial class MainWindow
                         Edit: _agentLibraryIssue is null && CanChangeConnection ? async () => await OpenAsync(entry, edit: true) : null,
                         LaunchControl: () => BuildAgentLaunchControl(entry, targets),
                         HeaderDelete: entry.IsLocal && _agentLibraryIssue is null && CanChangeConnection ? async () => await DeleteAsync(entry) : null,
-                        Favorite: FavoriteForCard(true, entry.Key, RemoveVisibleFavorite)));
+                        Favorite: FavoriteForCard(FavoriteKind.Agent, entry.Key, RemoveVisibleFavorite)));
                 }
             }
             if (showCentral && centralStatus.Text.Length == 0)
@@ -383,7 +383,7 @@ public sealed partial class MainWindow
                     && (Match(a.Id) || Match(a.Name) || Match(a.Description) || a.Tags.Any(Match))))
                     cards.Add(new(item.Name, item.Id, null, item.Description, null, string.Join(" · ", item.Tags), AgentProvider(item.Id),
                         async () => await ShowAgentDialogAsync(hosted: item), () => StartCatalogChat(ChatTarget.Agents, item), IconOnlyDetails: true,
-                        Favorite: FavoriteForCard(true, RemoteAgentKey(item.Id), RemoveVisibleFavorite)));
+                        Favorite: FavoriteForCard(FavoriteKind.Agent, RemoteAgentKey(item.Id), RemoveVisibleFavorite)));
             }
             grid.Children.Clear();
             foreach (var card in cards.OrderBy(card => card.Title, StringComparer.CurrentCultureIgnoreCase))

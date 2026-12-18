@@ -182,7 +182,7 @@ public sealed partial class MainWindow
             !readOnly && (ChatOptionsForGateway(model) || !direct && (model.SupportsOmnio() || model.SupportsGeminiLiveInteraction()))
                 ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
             ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly,
-            Favorite: readOnly ? null : FavoriteForCard(false, CatalogFavorites.ModelKey(model)));
+            Favorite: readOnly ? null : FavoriteForCard(FavoriteKind.Model, CatalogFavorites.ModelKey(model)));
     }
 
     private Task ShowCatalogDetailsAsync(string title, string id, string? description, string? kind, string? subtitle, string hint)

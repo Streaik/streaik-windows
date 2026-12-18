@@ -14,6 +14,9 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
+    private static readonly (string Key, string LabelKey)[] SkillSourceTabs =
+        [("all", "All"), ("favorites", "Favorites"), ("local", "Local"), ("central", "Central")];
+
     private Action? _refreshSkillsConnection;
     private Action? _leaveSkillsPage;
     private IReadOnlyList<LocalSkill> _guestSkills = [];
@@ -79,7 +82,7 @@ public sealed partial class MainWindow
         string? cursor = null;
         string? centralError = null;
 
-        var tabs = FilterTabs(L.Ref("SkillSources"), SourceTabs);
+        var tabs = FilterTabs(L.Ref("SkillSources"), SkillSourceTabs);
         Place(page, header, 0);
         Place(page, search, 1);
         Place(page, tabs, 2);
@@ -287,23 +290,40 @@ public sealed partial class MainWindow
             request?.Cancel();
         }
 
+        void RemoveVisibleFavorite()
+        {
+            if (!IsActive() || SelectedFilter(tabs) != "favorites") return;
+            search.Focus(FocusState.Programmatic);
+            Render();
+        }
+
         void Render(bool resetScroll = false)
         {
             var source = SelectedFilter(tabs);
             var showLocal = source != "central";
             var showCentral = source != "local";
+            var favoritesOnly = source == "favorites";
+            var favorites = Favorites.Skills;
+            bool MatchesFavoriteFilter(string key) => !favoritesOnly || favorites.Contains(key);
             var query = search.Text.Trim();
             bool Match(string? text) => text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
             var profile = localProfile; // Bind card actions to the account whose data is currently displayed.
             Task<IReadOnlyList<LocalSkill>> Change(Func<IReadOnlyList<LocalSkill>, LocalSkill[]> change) => importing is null
                 ? ApplyToProfileAsync(profile, change) : throw new ClientFailure("Wait for the skill import to finish before saving.");
+            CatalogCardData LocalCard(LocalSkill skill, string key) => new(
+                skill.Current.Draft.Name, $"Version {skill.DefaultVersion}", null, skill.Current.Draft.Description, "Local", "", null,
+                async () => await ShowLocalSkillDetailsAsync(skill, Change), IconOnlyDetails: true,
+                Edit: async () => await ShowSkillEditorAsync(skill, Change), Delete: async () => await DeleteSkillAsync(skill, Change),
+                Favorite: FavoriteForCard(FavoriteKind.Skill, key, RemoveVisibleFavorite));
+
             var localCards = showLocal ? local.Where(skill => Match(skill.Current.Draft.Name) || Match(skill.Current.Draft.Description))
-                .OrderBy(skill => skill.Current.Draft.Name, StringComparer.CurrentCultureIgnoreCase).Select(skill => new CatalogCardData(
-                    skill.Current.Draft.Name, $"Version {skill.DefaultVersion}", null, skill.Current.Draft.Description, "Local", "", null,
-                    async () => await ShowLocalSkillDetailsAsync(skill, Change), IconOnlyDetails: true,
-                    Edit: async () => await ShowSkillEditorAsync(skill, Change), Delete: async () => await DeleteSkillAsync(skill, Change))) : [];
-            var remoteCards = showCentral ? central.Values.Where(skill => Match(skill.Id) || Match(skill.Name) || Match(skill.Description))
-                .Select(skill => CentralSkillCard(skill, gateway)) : [];
+                .OrderBy(skill => skill.Current.Draft.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(skill => (Skill: skill, Key: CatalogFavorites.SkillKey(skill.Id))).Where(item => MatchesFavoriteFilter(item.Key))
+                .Select(item => LocalCard(item.Skill, item.Key)) : [];
+            var remoteCards = showCentral && gateway is { } api
+                ? central.Values.Where(skill => Match(skill.Id) || Match(skill.Name) || Match(skill.Description))
+                    .Select(skill => (Skill: skill, Key: CatalogFavorites.SkillKey(skill.Id, api.SkillGatewayScope))).Where(item => MatchesFavoriteFilter(item.Key))
+                    .Select(item => CentralSkillCard(item.Skill, api, FavoriteForCard(FavoriteKind.Skill, item.Key, RemoveVisibleFavorite))) : [];
             var items = localCards.Concat(remoteCards).ToArray();
             cards.ItemsSource = items;
 
@@ -319,6 +339,7 @@ public sealed partial class MainWindow
                 && !(showCentral && centralError is not null) && !waitingForCentral && (source != "central" || gateway is not null);
             SetStatusText(empty, !showEmpty ? null : query.Length > 0 ? "No skills match your search." : source switch
             {
+                "favorites" => L.Text("NoFavoriteSkillsYet"),
                 "local" => null, "central" => "No central skills found.", _ => L.Text("NoSkillsFound")
             });
             status.Visibility = new[] { importStatus, localStatus, centralStatus, empty }.Any(text => text.Visibility == Visibility.Visible)
@@ -340,13 +361,13 @@ public sealed partial class MainWindow
         return await picker.PickMultipleFilesAsync();
     }
 
-    private CatalogCardData CentralSkillCard(CentralSkill skill, StreaikApi? gateway)
+    private CatalogCardData CentralSkillCard(CentralSkill skill, StreaikApi gateway, CardFavorite favorite)
     {
         var slash = skill.Id.IndexOf('/');
         var provider = slash > 0 ? ProviderDirectory.Find(skill.Id[..slash]) : null;
         var version = skill.DefaultVersion is { } number ? $"Version {number}" : "";
         return new(skill.Name, skill.Id, null, skill.Description, "Central", version, provider,
-            async () => await ShowCentralSkillDetailsAsync(skill, provider?.Name, gateway), IconOnlyDetails: true);
+            async () => await ShowCentralSkillDetailsAsync(skill, provider?.Name, gateway), IconOnlyDetails: true, Favorite: favorite);
     }
 
     private static TextBlock SkillsStatus()

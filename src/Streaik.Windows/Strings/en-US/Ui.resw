@@ -918,6 +918,7 @@
   <data name="SomeSelectedFavorites" xml:space="preserve"><value>Some selected items are favorites</value></data>
   <data name="AllSelectedFavorites" xml:space="preserve"><value>All selected items are favorites</value></data>
   <data name="NoFavoriteAgentsYet" xml:space="preserve"><value>No favorite agents yet.</value></data>
+  <data name="NoFavoriteSkillsYet" xml:space="preserve"><value>No favorite skills yet.</value></data>
   <data name="NoAgentsMatchYourSearch" xml:space="preserve">
     <value>No agents match your search.</value>
   </data>

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Streaik.Client;
 
 internal static class CatalogFavoriteChecks
@@ -12,29 +13,47 @@ internal static class CatalogFavoriteChecks
         Check(ModelSelection.Pick([language, speech], [language.Id], multiple: true).SequenceEqual([language]),
             "A typed favorite does not change the route's existing single choice per model ID.");
 
+        var skillId = Guid.NewGuid();
+        var localSkill = CatalogFavorites.SkillKey(skillId);
+        var centralSkill = CatalogFavorites.SkillKey(skillId.ToString(), "gateway-one");
+        Check(localSkill != centralSkill && centralSkill != CatalogFavorites.SkillKey(skillId.ToString(), "gateway-two"),
+            "Local and central skill favorites cannot collide, including across gateways.");
         var directory = Directory.CreateTempSubdirectory("streaik-favorites-");
         try
         {
             var state = new LocalState(directory.FullName);
             var favorites = state.ReadCatalogFavorites("account");
-            Check(favorites.Models.Count == 0 && favorites.Agents.Count == 0, "New profiles start with no favorites.");
+            Check(favorites.Models.Count == 0 && favorites.Agents.Count == 0 && favorites.Skills.Count == 0, "New profiles start with no favorites.");
             favorites.Models.Add(languageKey);
             favorites.Agents.UnionWith(["local:agent", "remote:agent", "sample:agent"]);
-            var anonymous = new CatalogFavorites(agents: ["sample:agent", "sample:agent", " "]);
             state.SaveCatalogFavorites("account", favorites);
+            var path = Directory.GetFiles(directory.FullName, "*.json", SearchOption.AllDirectories).Single();
+            var legacy = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            Check(legacy.Remove("skillKeys"), "Saved favorites include the skill keys field.");
+            File.WriteAllText(path, legacy.ToJsonString());
+            favorites = state.ReadCatalogFavorites("account");
+            Check(favorites.Models.SetEquals([languageKey]) && favorites.Agents.Count == 3 && favorites.Skills.Count == 0,
+                "Existing profiles without skill favorites keep their model and agent favorites.");
+            favorites.Skills.UnionWith([localSkill, centralSkill]);
+            state.SaveCatalogFavorites("account", favorites);
+            var anonymous = new CatalogFavorites(agents: ["sample:agent", "sample:agent", " "], skills: [centralSkill]);
             state.SaveCatalogFavorites(null, anonymous);
 
             var reopened = new LocalState(directory.FullName);
             var saved = reopened.ReadCatalogFavorites("account");
-            Check(saved.Models.SetEquals([languageKey]) && saved.Agents.SetEquals(favorites.Agents),
-                "Model and all three agent key namespaces persist independently.");
+            Check(saved.Models.SetEquals([languageKey]) && saved.Agents.SetEquals(favorites.Agents) && saved.Skills.SetEquals([localSkill, centralSkill]),
+                "Model, agent and skill favorites persist independently.");
             Check(reopened.ReadCatalogFavorites(null).Agents.SetEquals(["sample:agent"])
-                && reopened.ReadCatalogFavorites("anonymous").Agents.Count == 0, "Signed-out storage is isolated from named profiles.");
+                && reopened.ReadCatalogFavorites(null).Skills.SetEquals([centralSkill])
+                && reopened.ReadCatalogFavorites("anonymous").Agents.Count == 0 && reopened.ReadCatalogFavorites("anonymous").Skills.Count == 0,
+                "Signed-out storage is isolated from named profiles.");
             saved.Models.Remove(languageKey);
             saved.Agents.Remove("remote:agent");
+            saved.Skills.Remove(centralSkill);
             reopened.SaveCatalogFavorites("account", saved);
             Check(reopened.ReadCatalogFavorites("account").Models.Count == 0
-                && reopened.ReadCatalogFavorites("account").Agents.SetEquals(["local:agent", "sample:agent"]), "Unfavorites survive a reload.");
+                && reopened.ReadCatalogFavorites("account").Agents.SetEquals(["local:agent", "sample:agent"])
+                && reopened.ReadCatalogFavorites("account").Skills.SetEquals([localSkill]), "Unfavorites survive a reload.");
         }
         finally { directory.Delete(recursive: true); }
 

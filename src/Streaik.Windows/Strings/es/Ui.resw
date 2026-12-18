@@ -768,6 +768,7 @@
   <data name="SomeSelectedFavorites" xml:space="preserve"><value>Algunos de los elementos seleccionados son favoritos</value></data>
   <data name="AllSelectedFavorites" xml:space="preserve"><value>Todos los elementos seleccionados son favoritos</value></data>
   <data name="NoFavoriteAgentsYet" xml:space="preserve"><value>Aún no hay agentes favoritos.</value></data>
+  <data name="NoFavoriteSkillsYet" xml:space="preserve"><value>Aún no hay skills favoritas.</value></data>
   <data name="NoAgentsMatchYourSearch" xml:space="preserve">
     <value>Ningún agente coincide con tu búsqueda.</value>
   </data>

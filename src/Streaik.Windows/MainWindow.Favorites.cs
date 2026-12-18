@@ -7,6 +7,8 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
+    private enum FavoriteKind { Model, Agent, Skill }
+
     private string? _favoritesProfile;
     private CatalogFavorites? _favorites;
     private CatalogFavorites Favorites
@@ -21,30 +23,40 @@ public sealed partial class MainWindow
         }
     }
 
-    private void SetFavorite(bool agents, string key, bool value)
+    private static HashSet<string> FavoriteKeys(CatalogFavorites favorites, FavoriteKind kind) => kind switch
+    {
+        FavoriteKind.Model => favorites.Models,
+        FavoriteKind.Agent => favorites.Agents,
+        FavoriteKind.Skill => favorites.Skills,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    private void SetFavorite(FavoriteKind kind, string key, bool value)
     {
         if (_closed) return;
         var favorites = Favorites;
-        var keys = agents ? favorites.Agents : favorites.Models;
+        var keys = FavoriteKeys(favorites, kind);
         if (!(value ? keys.Add(key) : keys.Remove(key))) return;
         try { _state.SaveCatalogFavorites(_edition.Profile, favorites); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* Keep the in-session change. */ }
     }
 
-    private CardFavorite FavoriteForCard(bool agents, string key, Action? removed = null)
+    private CardFavorite FavoriteForCard(FavoriteKind kind, string key, Action? removed = null)
     {
         var profile = _edition.Profile;
-        bool IsFavorite() => (agents ? Favorites.Agents : Favorites.Models).Contains(key);
-        return new(IsFavorite(), value =>
+        return new(FavoriteKeys(Favorites, kind).Contains(key), value =>
         {
             if (_closed || profile != _edition.Profile) return;
-            SetFavorite(agents, key, value);
+            SetFavorite(kind, key, value);
             if (!value) removed?.Invoke();
         });
     }
 
-    private SelectionFavoriteButton BuildSelectionFavoriteButton(bool agents = false) => new(agents,
-        key => (agents ? Favorites.Agents : Favorites.Models).Contains(key), (key, value) => SetFavorite(agents, key, value));
+    private SelectionFavoriteButton BuildSelectionFavoriteButton(bool agents = false)
+    {
+        var kind = agents ? FavoriteKind.Agent : FavoriteKind.Model;
+        return new(agents, key => FavoriteKeys(Favorites, kind).Contains(key), (key, value) => SetFavorite(kind, key, value));
+    }
 
     private static void RefreshModelFavorites(SelectionFavoriteButton button, IEnumerable<CatalogItem> models) => button.Update(
         models.Select(model => new FavoriteItem(CatalogFavorites.ModelKey(model), ModelPickerPresentation.Label(model), model.Id)));
