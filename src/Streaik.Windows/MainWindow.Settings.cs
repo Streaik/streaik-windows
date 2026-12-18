@@ -110,6 +110,7 @@ public sealed partial class MainWindow
             RefreshStatusLanguage();
             RefreshChatControls();
             RefreshMessageTimes();
+            _refreshProviderAvailability?.Invoke();
             _refreshImagePage?.Invoke();
             _refreshVideoPage?.Invoke();
             _refreshSettingsConnectionActions?.Invoke();

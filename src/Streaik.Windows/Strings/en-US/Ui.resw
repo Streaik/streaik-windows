@@ -134,8 +134,8 @@
     <value>Automatic</value>
     <comment>Web: Automatic</comment>
   </data>
-  <data name="Available" xml:space="preserve">
-    <value>Available</value>
+  <data name="EnabledProvidersTab" xml:space="preserve">
+    <value>Enabled</value>
     <comment>Web: Available</comment>
   </data>
   <data name="Background" xml:space="preserve">
@@ -556,7 +556,6 @@
   <data name="ProviderLinkTerms" xml:space="preserve"><value>Terms</value><comment>Web: Terms</comment></data>
   <data name="ProviderLinkPrivacy" xml:space="preserve"><value>Privacy</value><comment>Web: Privacy</comment></data>
   <data name="ProviderLinkConsole" xml:space="preserve"><value>Console</value><comment>Web: Console</comment></data>
-  <data name="ProviderLinkName" xml:space="preserve"><value>{0} {1}</value><comment>Web: {{provider}} {{link}}</comment></data>
   <data name="Gateway" xml:space="preserve">
     <value>Gateway</value>
     <comment>Web: Gateway</comment>

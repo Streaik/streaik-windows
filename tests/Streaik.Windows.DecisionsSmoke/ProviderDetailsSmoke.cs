@@ -19,9 +19,48 @@ public sealed partial class MainWindow
         _models = [];
         _connecting = true;
         ShowPage("providers");
-        VideoVisuals<TextBox>(PageHost).Single(input => AutomationProperties.GetName(input) == "Search providers").Text = "OpenAI";
+        var overviewTabs = VideoVisuals<NavigationView>(PageHost).Single(tab => AutomationProperties.GetName(tab) == "Provider availability");
+        var providerSearch = VideoVisuals<TextBox>(PageHost).Single(input => AutomationProperties.GetName(input) == "Search providers");
+        var country = VideoVisuals<ComboBox>(PageHost).Single(filter => AutomationProperties.GetName(filter) == "Country of origin");
+        var region = VideoVisuals<ComboBox>(PageHost).Single(filter => AutomationProperties.GetName(filter) == "AI region");
+        ItemsRepeater? repeater = null;
+        await WaitFor(() => (repeater = VideoVisuals<ItemsRepeater>(PageHost).SingleOrDefault(view => view.ItemsSource is IEnumerable<CatalogCardData>)) is not null);
+        var overviewCards = repeater!;
+        CheckProviderCounts(ProviderDirectory.All.Count, 0);
+        providerSearch.Text = "OpenAI";
+        country.SelectedItem = country.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "US"));
+        region.SelectedItem = region.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "World"));
+        var matching = ProviderDirectory.Search("OpenAI").Count(provider => provider.Country == "US" && provider.Regions?.Contains("World") == true);
+        CheckProviderCounts(matching, 0);
+
+        var allCards = overviewCards.ItemsSource;
+        _models = catalog.Where(model => ReplyIdentity.ProviderId(ChatTarget.Gateway, model) == "openai").ToArray();
+        Check(_models.Count > 1, "The discovery fixture needs more than one model from the same provider.");
+        _refreshProviderAvailability?.Invoke();
+        CheckProviderCounts(matching, 1);
+        Check(overviewTabs.SelectedItem is NavigationViewItem { Tag: "all" } && ReferenceEquals(allCards, overviewCards.ItemsSource),
+            "Discovery must update the inactive tab count without replacing the All grid.");
+        overviewTabs.SelectedItem = overviewTabs.MenuItems[1];
+        await WaitFor(() => ((IEnumerable<CatalogCardData>)overviewCards.ItemsSource).Select(card => card.Id).SequenceEqual(new[] { "openai" }));
+        providerSearch.Text = "provider-not-in-directory-fixture";
+        await WaitFor(() => Equals(((NavigationViewItem)overviewTabs.MenuItems[0]).Content, "All (0)"));
+        CheckProviderCounts(0, 0);
+        overviewTabs.SelectedItem = overviewTabs.MenuItems[0];
+        providerSearch.Text = "OpenAI";
+        _models = [];
+        _refreshProviderAvailability?.Invoke();
+
         Button? opener = null;
         await WaitFor(() => (opener = VideoVisuals<Button>(PageHost).FirstOrDefault(button => AutomationProperties.GetName(button) == "Details: OpenAI")) is not null);
+        var openAiCard = VideoVisuals<CatalogCard>(overviewCards).Single(card => card.DataContext is CatalogCardData { Id: "openai" });
+        var docs = VideoVisuals<HyperlinkButton>(openAiCard).Single(link => AutomationProperties.GetName(link) == "Docs");
+        L.Use("nl");
+        _refreshProviderAvailability?.Invoke();
+        Check(Equals(((NavigationViewItem)overviewTabs.MenuItems[1]).Content, "Ingeschakeld (0)")
+            && AutomationProperties.GetName(docs) == "Documentatie" && Equals(ToolTipService.GetToolTip(docs), "Documentatie"),
+            "Enabled count and provider link labels should honor the UI language.");
+        L.Use(UiLanguage.English);
+        _refreshProviderAvailability?.Invoke();
         Invoke(opener!);
         await WaitFor(() => _settingsDialog is { IsLoaded: true });
         var dialog = _settingsDialog!;
@@ -36,7 +75,9 @@ public sealed partial class MainWindow
                 .Select(badge => ((TextBlock)badge.Child).Text)
                 .SequenceEqual(new[] { "United States", L.Text("ProviderModelBuilder"), L.Text("ProviderRegionWorld") })
             && overview.Children[1] is TextBlock description && description.Text == ProviderDirectory.Find("openai")!.Description
-            && overview.Children[2] is StackPanel links && links.Children.OfType<HyperlinkButton>().Any(button => button.NavigateUri?.Scheme == Uri.UriSchemeHttps)
+            && overview.Children[2] is StackPanel links && links.Children.OfType<HyperlinkButton>().Any(link =>
+                link.NavigateUri?.Scheme == Uri.UriSchemeHttps && AutomationProperties.GetName(link) == "Docs"
+                && Equals(ToolTipService.GetToolTip(link), "Docs"))
             && !VideoVisuals<TextBlock>(overview).Any(text => text.Text == "openai"),
             "General must place the country, type, and region badges before the description and links, without the provider ID.");
 
@@ -112,6 +153,15 @@ public sealed partial class MainWindow
             is NavigationViewItem { Content: "General" }, "Reopening should reset to General.");
         _settingsDialog.Hide();
         await WaitFor(() => _settingsDialog is null);
+
+        void CheckProviderCounts(int all, int enabled)
+        {
+            string[] expected = [$"All ({all:N0})", $"Enabled ({enabled:N0})"];
+            var items = overviewTabs.MenuItems.OfType<NavigationViewItem>().ToArray();
+            Check(items.Select(item => item.Content as string).SequenceEqual(expected)
+                && items.Select(AutomationProperties.GetName).SequenceEqual(expected),
+                $"Expected provider tabs {string.Join(", ", expected)}, got {string.Join(", ", items.Select(item => item.Content))}.");
+        }
 
         CatalogCardData[] VisibleModels() => ((IEnumerable<CatalogCardData>)cards.ItemsSource).ToArray();
 

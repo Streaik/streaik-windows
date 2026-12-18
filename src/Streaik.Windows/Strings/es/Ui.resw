@@ -108,8 +108,8 @@
   <data name="Automatic" xml:space="preserve">
     <value>Automático</value>
   </data>
-  <data name="Available" xml:space="preserve">
-    <value>Disponibles</value>
+  <data name="EnabledProvidersTab" xml:space="preserve">
+    <value>Habilitados</value>
   </data>
   <data name="Background" xml:space="preserve">
     <value>Fondo</value>
@@ -462,7 +462,6 @@
   <data name="ProviderLinkTerms" xml:space="preserve"><value>Condiciones</value></data>
   <data name="ProviderLinkPrivacy" xml:space="preserve"><value>Privacidad</value></data>
   <data name="ProviderLinkConsole" xml:space="preserve"><value>Consola</value></data>
-  <data name="ProviderLinkName" xml:space="preserve"><value>{1} de {0}</value></data>
   <data name="Gateway" xml:space="preserve">
     <value>Puerta de enlace</value>
   </data>

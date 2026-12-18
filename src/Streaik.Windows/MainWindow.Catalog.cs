@@ -11,7 +11,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private static readonly (string Key, string Label)[] ProviderTabs = [("all", "All"), ("available", "Available")];
+    private static readonly (string Key, string Label)[] ProviderTabs = [("all", "All"), ("available", "EnabledProvidersTab")];
     private static readonly (string Key, string Label, Icon Icon)[] ProviderLinkKinds =
     [
         ("homepage", "ProviderLinkWebsite", Icon.Globe), ("docs", "ProviderLinkDocs", Icon.BookOpen),
@@ -50,13 +50,7 @@ public sealed partial class MainWindow
         var capabilities = providers ? [] : ModelCapabilities.Tabs(catalog).ToArray();
         var tabs = providers ? FilterTabs(L.Ref("ProviderAvailability"), ProviderTabs)
             : FilterTabs(L.Ref("ModelCapabilities"), capabilities.Select(option => (option.Key, CatalogModelLabelKey(option.Label))));
-        if (providers)
-        {
-            _refreshProviderAvailability = () =>
-            {
-                if (SelectedFilter(tabs) == "available") Update(resetScroll: false);
-            };
-        }
+        if (providers) _refreshProviderAvailability = () => Update(resetScroll: false, availabilityChanged: true);
         Place(page, heading, 0);
         Place(page, filters, 1);
         Place(page, tabs, 2);
@@ -68,23 +62,37 @@ public sealed partial class MainWindow
         Update(resetScroll: false);
         return CenterColumn(page, 1120);
 
-        void Update(bool resetScroll)
+        void Update(bool resetScroll, bool availabilityChanged = false)
         {
             var query = search.Text.Trim();
             var selected = SelectedFilter(tabs);
             if (providers)
             {
-                var available = selected == "available" ? _models.Concat(_directModels)
+                var available = _models.Concat(_directModels)
                     .Select(model => ReplyIdentity.ProviderId(ChatTarget.Gateway, model)).OfType<string>()
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var country = OverviewFilterValue(countryFilter);
                 var region = OverviewFilterValue(regionFilter);
-                var matches = ProviderDirectory.Search(query).Where(provider => (available is null || available.Contains(provider.Id))
-                    && (country is null || string.Equals(provider.Country, country, StringComparison.OrdinalIgnoreCase))
+                var matches = ProviderDirectory.Search(query).Where(provider =>
+                    (country is null || string.Equals(provider.Country, country, StringComparison.OrdinalIgnoreCase))
                     && (region is null || provider.Regions?.Contains(region, StringComparer.OrdinalIgnoreCase) == true)).ToArray();
-                cards.ItemsSource = matches.Select(ProviderCard).ToArray();
-                summary.Text = matches.Length > 0 ? "" : available is not null && _connecting ? L.Text("LoadingModels")
-                    : available is { Count: 0 } && query.Length == 0 && country is null && region is null ? L.Text("NoProvidersHaveAvailableModels")
+                var enabled = matches.Where(provider => available.Contains(provider.Id)).ToArray();
+                for (var i = 0; i < ProviderTabs.Length; i++)
+                {
+                    var (key, label) = ProviderTabs[i];
+                    var count = key == "all" ? matches.Length : enabled.Length;
+                    var item = (NavigationViewItem)tabs.MenuItems[i];
+                    var title = $"{L.Text(label)} ({count:N0})";
+                    if (Equals(item.Content, title)) continue;
+                    item.Content = title;
+                    AutomationProperties.SetName(item, title);
+                }
+                // Discovery updates the inactive count without replacing the All grid or disturbing its scroll position.
+                if (availabilityChanged && selected == "all") return;
+                var visible = selected == "available" ? enabled : matches;
+                cards.ItemsSource = visible.Select(ProviderCard).ToArray();
+                summary.Text = visible.Length > 0 ? "" : selected == "available" && _connecting ? L.Text("LoadingModels")
+                    : selected == "available" && available.Count == 0 && query.Length == 0 && country is null && region is null ? L.Text("NoProvidersHaveAvailableModels")
                     : L.Text("NoProvidersMatchTheseFilters");
             }
             else
@@ -145,11 +153,10 @@ public sealed partial class MainWindow
         };
         var kind = categoryKey is null ? null : L.Text(categoryKey);
         var regions = (provider.Regions ?? []).Select(ProviderRegionName).ToArray();
-        var language = CultureInfo.GetCultureInfo(L.Language);
         var links = new List<ProviderCardLink>();
         foreach (var (key, label, icon) in ProviderLinkKinds)
             if (provider.PublicLink(key) is { } uri)
-                links.Add(new(uri, icon, L.Text("ProviderLinkName", provider.Name, L.Text(label).ToLower(language))));
+                links.Add(new(uri, icon, label));
         return new(provider.Name, provider.Id, country, provider.Description, kind, string.Join(" · ", regions), provider,
             async () => await ShowProviderDetailsAsync(provider, country, kind, regions, links),
             IconOnlyDetails: true, ProviderLinks: links);

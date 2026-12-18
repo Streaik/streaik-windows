@@ -19,7 +19,7 @@ internal sealed record CatalogCardData(string Title, string Id, string? Subtitle
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 internal sealed record ModelTokenPrices(decimal? InputPerMillion, decimal? OutputPerMillion);
-internal sealed record ProviderCardLink(Uri Uri, Icon Icon, string Name);
+internal sealed record ProviderCardLink(Uri Uri, Icon Icon, string LabelKey);
 
 // The repeater creates only cards near the viewport and rebinds their data context on reuse.
 public sealed class CatalogCard : Grid
@@ -249,9 +249,7 @@ public sealed class CatalogCard : Grid
             NavigateUri = link.Uri, Content = MainWindow.FluentIconOf(link.Icon), Width = 32, Height = 36, Padding = new(0),
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center
         };
-        AutomationProperties.SetName(button, link.Name);
-        ToolTipService.SetToolTip(button, link.Name);
-        return button;
+        return button.Localize(AutomationProperties.NameProperty, link.LabelKey).Localize(ToolTipService.ToolTipProperty, link.LabelKey);
     }
 
     private static Border TokenBadge(Icon icon, string label, int count)

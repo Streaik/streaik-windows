@@ -108,8 +108,8 @@
   <data name="Automatic" xml:space="preserve">
     <value>Automatisch</value>
   </data>
-  <data name="Available" xml:space="preserve">
-    <value>Beschikbaar</value>
+  <data name="EnabledProvidersTab" xml:space="preserve">
+    <value>Ingeschakeld</value>
   </data>
   <data name="Background" xml:space="preserve">
     <value>Achtergrond</value>
@@ -465,7 +465,6 @@
   <data name="ProviderLinkTerms" xml:space="preserve"><value>Voorwaarden</value></data>
   <data name="ProviderLinkPrivacy" xml:space="preserve"><value>Privacy</value></data>
   <data name="ProviderLinkConsole" xml:space="preserve"><value>Console</value></data>
-  <data name="ProviderLinkName" xml:space="preserve"><value>{1} van {0}</value></data>
   <data name="Gateway" xml:space="preserve">
     <value>Gateway</value>
   </data>
