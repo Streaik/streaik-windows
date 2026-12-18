@@ -15,7 +15,7 @@ internal sealed record CatalogCardData(string Title, string Id, string? Subtitle
     string? Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
     Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
     Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<ProviderCardLink>? ProviderLinks = null, bool ReadOnly = false,
-    ModelTokenPrices? ModelPrices = null);
+    ModelTokenPrices? ModelPrices = null, CardFavorite? Favorite = null);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 internal sealed record ModelTokenPrices(decimal? InputPerMillion, decimal? OutputPerMillion);
@@ -190,6 +190,7 @@ public sealed class CatalogCard : Grid
         if (item.Edit is { } edit) actions.Children.Add(MainWindow.IconButton(L.Ref("Edit", item.Title), Icon.Edit, (_, _) => edit()));
         if (item.ExportZip is { } export) actions.Children.Add(MainWindow.IconButton(L.Ref("DownloadPluginZip", item.Title), Icon.ArrowDownload, (_, _) => export()));
         if (item.Delete is { } delete) actions.Children.Add(MainWindow.IconButton(L.Ref("Delete", item.Title), Icon.Delete, (_, _) => delete()));
+        if (item.Favorite is { } favorite) actions.Children.Add(FavoriteButtons.CreateCardToggle(item.Title, favorite));
         Grid.SetRow(actions, layout.RowDefinitions.Count - 1);
         layout.Children.Add(actions);
         return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = layout };

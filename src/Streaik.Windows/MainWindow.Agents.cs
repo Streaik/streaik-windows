@@ -241,7 +241,7 @@ public sealed partial class MainWindow
         var scroll = new ScrollViewer { Content = panel, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var tabs = FilterTabs(L.Ref("AgentSources"), SourceTabs);
+        var tabs = FilterTabs(L.Ref("AgentSources"), new[] { ("all", "All"), ("favorites", "Favorites"), ("local", "Local"), ("central", "Central") });
         Place(page, header, 0);
         Place(page, filters, 1);
         Place(page, tabs, 2);
@@ -316,9 +316,11 @@ public sealed partial class MainWindow
         {
             add.IsEnabled = CanEditAgents();
             var source = SelectedFilter(tabs);
+            var favoritesOnly = source == "favorites";
+            var favorites = Favorites.Agents;
             var showLocal = source != "central";
             var hasDirectoryRoute = _edition.Routes.AgentDirectoryRoute != InferenceRoute.None;
-            var showCentral = source == "central" || (source == "all" && hasDirectoryRoute);
+            var showCentral = source == "central" || (source is "all" or "favorites") && hasDirectoryRoute;
             libraryStatus.Visibility = showLocal && _agentLibraryIssue is not null ? Visibility.Visible : Visibility.Collapsed;
             configStatus.Visibility = showLocal && _agentConfigIssue is not null ? Visibility.Visible : Visibility.Collapsed;
             centralStatus.Text = _connecting ? L.Text("LoadingCentralAgents") : _edition.AgentDirectory is null
@@ -338,7 +340,8 @@ public sealed partial class MainWindow
                 centralStatus.Text = L.Text("NoAgentBackendIsConfiguredForTheCurrentConnection");
 #endif
             }
-            centralStatus.Visibility = showCentral && centralStatus.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            centralStatus.Visibility = showCentral && centralStatus.Text.Length > 0 && (!favoritesOnly || _connecting || !_agentCatalogReady)
+                ? Visibility.Visible : Visibility.Collapsed;
             var localEntries = _effectiveAppAgents.Defaults.Select(entry => (Entry: entry, Owner: AgentFields.Owner(entry.Definition),
                 Tags: AgentFields.Tags(entry.Definition))).ToArray();
             var centralEntries = hasDirectoryRoute && _agentCatalogReady ? _agents : [];
@@ -348,12 +351,19 @@ public sealed partial class MainWindow
             bool Match(string? text) => text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
             bool FilterMatch(string? owner, string[] labels) => (!owners.IsActive || owners.Contains(owner))
                 && (!tags.IsActive || labels.Any(tags.Contains));
+            void RemoveVisibleFavorite()
+            {
+                if (SelectedFilter(tabs) != "favorites" || !IsActive()) return;
+                search.Focus(FocusState.Programmatic);
+                Update(resetScroll: false);
+            }
             var cards = new List<CatalogCardData>();
             if (showLocal)
             {
                 foreach (var (entry, owner, labels) in localEntries)
                 {
-                    if (!FilterMatch(owner, labels) || !(Match(entry.Id) || Match(entry.Definition.Name) || Match(entry.Definition.Description)
+                    if ((favoritesOnly && !favorites.Contains(entry.Key)) || !FilterMatch(owner, labels)
+                        || !(Match(entry.Id) || Match(entry.Definition.Name) || Match(entry.Definition.Description)
                         || entry.Definition.ConfiguredModels.Any(m => Match(m.Id)) || labels.Any(Match))) continue;
                     var ids = entry.Definition.ConfiguredModels.Select(model => (model.Id, Provider: AgentProvider(model.Id))).ToArray();
                     var brand = ids.Select(model => model.Provider).FirstOrDefault(provider => provider?.FaviconUri() is not null);
@@ -363,23 +373,25 @@ public sealed partial class MainWindow
                         async () => await OpenAsync(entry, edit: false), IconOnlyDetails: true,
                         Edit: _agentLibraryIssue is null && CanChangeConnection ? async () => await OpenAsync(entry, edit: true) : null,
                         LaunchControl: () => BuildAgentLaunchControl(entry, targets),
-                        HeaderDelete: entry.IsLocal && _agentLibraryIssue is null && CanChangeConnection ? async () => await DeleteAsync(entry) : null));
+                        HeaderDelete: entry.IsLocal && _agentLibraryIssue is null && CanChangeConnection ? async () => await DeleteAsync(entry) : null,
+                        Favorite: FavoriteForCard(true, entry.Key, RemoveVisibleFavorite)));
                 }
             }
             if (showCentral && centralStatus.Text.Length == 0)
             {
-                foreach (var item in centralEntries.Where(a => FilterMatch(a.OwnedBy, a.Tags)
+                foreach (var item in centralEntries.Where(a => (!favoritesOnly || favorites.Contains(RemoteAgentKey(a.Id))) && FilterMatch(a.OwnedBy, a.Tags)
                     && (Match(a.Id) || Match(a.Name) || Match(a.Description) || a.Tags.Any(Match))))
                     cards.Add(new(item.Name, item.Id, null, item.Description, null, string.Join(" · ", item.Tags), AgentProvider(item.Id),
-                        async () => await ShowAgentDialogAsync(hosted: item), () => StartCatalogChat(ChatTarget.Agents, item), IconOnlyDetails: true));
+                        async () => await ShowAgentDialogAsync(hosted: item), () => StartCatalogChat(ChatTarget.Agents, item), IconOnlyDetails: true,
+                        Favorite: FavoriteForCard(true, RemoteAgentKey(item.Id), RemoveVisibleFavorite)));
             }
             grid.Children.Clear();
             foreach (var card in cards.OrderBy(card => card.Title, StringComparer.CurrentCultureIgnoreCase))
                 grid.Children.Add(new CatalogCard { MinHeight = 160, DataContext = card });
-            empty.Visibility = cards.Count == 0 && (showLocal || centralStatus.Visibility == Visibility.Collapsed)
+            empty.Visibility = cards.Count == 0 && !(favoritesOnly && showCentral && _connecting) && (showLocal || centralStatus.Visibility == Visibility.Collapsed)
                 ? Visibility.Visible : Visibility.Collapsed;
             empty.Text = owners.IsActive || tags.IsActive ? L.Text("NoAgentsMatchTheseFilters")
-                : query.Length > 0 ? L.Text("NoAgentsMatchYourSearch") : L.Text("NoAgentsAvailable");
+                : query.Length > 0 ? L.Text("NoAgentsMatchYourSearch") : L.Text(favoritesOnly ? "NoFavoriteAgentsYet" : "NoAgentsAvailable");
             Arrange();
             if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);
         }

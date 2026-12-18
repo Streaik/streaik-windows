@@ -149,6 +149,16 @@ public sealed class LocalState(string editionDirectory)
     public ModelProviderFilters ReadModelProviderFilters(string profile) => new(Read<Dictionary<ModelProviderType, string[]>>(ModelProviderFiltersPath(profile)));
     public void SaveModelProviderFilters(string profile, ModelProviderFilters filters) => Write(ModelProviderFiltersPath(profile), filters.Snapshot());
     private string ModelProviderFiltersPath(string profile) => Path.Combine(editionDirectory, "provider-filters", Key(profile) + ".json");
+    public CatalogFavorites ReadCatalogFavorites(string? profile)
+    {
+        var keys = Read<FavoriteKeys>(CatalogFavoritesPath(profile));
+        return new(keys?.ModelKeys, keys?.AgentKeys);
+    }
+    public void SaveCatalogFavorites(string? profile, CatalogFavorites favorites) => Write(CatalogFavoritesPath(profile),
+        new FavoriteKeys(favorites.Models.Order(StringComparer.Ordinal).ToArray(), favorites.Agents.Order(StringComparer.Ordinal).ToArray()));
+    private string CatalogFavoritesPath(string? profile) => Path.Combine(editionDirectory, "favorites", profile is null ? "anonymous.json" : Key(profile) + ".json");
+    private sealed record FavoriteKeys(string[]? ModelKeys, string[]? AgentKeys);
+
     public ChatSkillPreferences ReadChatSkillPreferences(string profile, string gatewayScope)
     {
         var value = Read<ChatSkillPreferences>(ChatSkillPreferencesPath(profile, gatewayScope)) ?? new();

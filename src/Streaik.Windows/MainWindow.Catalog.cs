@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     private FrameworkElement BuildCardCatalog(string id, TextBlock heading)
     {
         var providers = id == "providers";
-        var catalog = providers ? [] : _models.Concat(_directModels).DistinctBy(model => (model.Id, ModelCapabilities.Type(model))).ToArray();
+        var catalog = providers ? [] : _models.Concat(_directModels).DistinctBy(model => (model.Id, model.Type)).ToArray();
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
         for (var i = 0; i < 3; i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
@@ -181,7 +181,8 @@ public sealed partial class MainWindow
             async () => await ShowCatalogDetailsAsync(model.Name, model.Id, model.Description, kind, provider, capabilities),
             !readOnly && (ChatOptionsForGateway(model) || !direct && (model.SupportsOmnio() || model.SupportsGeminiLiveInteraction()))
                 ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
-            ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly);
+            ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly,
+            Favorite: readOnly ? null : FavoriteForCard(false, CatalogFavorites.ModelKey(model)));
     }
 
     private Task ShowCatalogDetailsAsync(string title, string id, string? description, string? kind, string? subtitle, string hint)

@@ -129,6 +129,9 @@
   <data name="Chat" xml:space="preserve">
     <value>Chat</value>
   </data>
+  <data name="ChatHistory" xml:space="preserve">
+    <value>Historial de chat</value>
+  </data>
   <data name="ChatHistoryTool" xml:space="preserve">
     <value>Herramienta de historial de chats</value>
   </data>
@@ -756,6 +759,15 @@
   <data name="NoAgentsAvailable" xml:space="preserve">
     <value>No hay agentes disponibles.</value>
   </data>
+  <data name="Favorites" xml:space="preserve"><value>Favoritos</value></data>
+  <data name="FavoriteItem" xml:space="preserve"><value>Añadir {0} a favoritos</value></data>
+  <data name="UnfavoriteItem" xml:space="preserve"><value>Quitar {0} de favoritos</value></data>
+  <data name="ManageModelFavorites" xml:space="preserve"><value>Gestionar modelos favoritos</value></data>
+  <data name="ManageAgentFavorites" xml:space="preserve"><value>Gestionar agentes favoritos</value></data>
+  <data name="NoSelectedFavorites" xml:space="preserve"><value>Ninguno de los elementos seleccionados es favorito</value></data>
+  <data name="SomeSelectedFavorites" xml:space="preserve"><value>Algunos de los elementos seleccionados son favoritos</value></data>
+  <data name="AllSelectedFavorites" xml:space="preserve"><value>Todos los elementos seleccionados son favoritos</value></data>
+  <data name="NoFavoriteAgentsYet" xml:space="preserve"><value>Aún no hay agentes favoritos.</value></data>
   <data name="NoAgentsMatchYourSearch" xml:space="preserve">
     <value>Ningún agente coincide con tu búsqueda.</value>
   </data>

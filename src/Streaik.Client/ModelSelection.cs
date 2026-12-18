@@ -5,7 +5,8 @@ public static class ModelSelection
     public static CatalogItem[] Pick(IEnumerable<CatalogItem> catalog, IReadOnlyList<string> ids, bool multiple)
     {
         if (ids.Count == 0) return [];
-        var byId = catalog.ToDictionary(model => model.Id, StringComparer.Ordinal);
+        // Selection and routing use IDs; several catalog capabilities can share the same ID.
+        var byId = catalog.DistinctBy(model => model.Id, StringComparer.Ordinal).ToDictionary(model => model.Id, StringComparer.Ordinal);
         return ids.Distinct(StringComparer.Ordinal).Select(byId.GetValueOrDefault).OfType<CatalogItem>()
             .Take(multiple ? ids.Count : 1).ToArray();
     }

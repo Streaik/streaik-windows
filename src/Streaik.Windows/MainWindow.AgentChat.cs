@@ -16,6 +16,9 @@ public sealed partial class MainWindow
     private ToggleButton _modelModeButton = null!;
     private ToggleButton _agentModeButton = null!;
     private DropDownButton _agentPicker = null!;
+    private TextBlock _agentCaption = null!;
+    private SelectionFavoriteButton _modelFavorite = null!;
+    private SelectionFavoriteButton _agentFavorite = null!;
     private Button _clearAgent = null!;
     private TextBlock _agentChatHint = null!;
     private bool _agentMode;
@@ -46,15 +49,22 @@ public sealed partial class MainWindow
     private FrameworkElement BuildChatPickerBar()
     {
         var header = new StackPanel { Spacing = 4, Margin = new(12, 8, 12, 8) };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var row = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         _modelModeButton = ModeButton("Model chat", Icon.BrainCircuit, false);
         _agentModeButton = ModeButton("Agent chat", Icon.Bot, true);
-        row.Children.Add(_modelModeButton);
-        row.Children.Add(_agentModeButton);
-        row.Children.Add(_model);
-        row.Children.Add(_clearModel);
+        var modes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new(0, 0, 4, 0) };
+        modes.Children.Add(_modelModeButton);
+        modes.Children.Add(_agentModeButton);
+        row.Children.Add(modes);
+        _modelFavorite = BuildSelectionFavoriteButton();
+        var pickers = FavoritePickerRow(_model, _modelFavorite, _clearModel);
+        Grid.SetColumn(pickers, 1);
+        row.Children.Add(pickers);
 
-        _agentPicker = new DropDownButton { MaxWidth = 310 };
+        _agentCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        _agentPicker = new DropDownButton { Content = _agentCaption };
         _agentPicker.Localize(AutomationProperties.NameProperty, "SelectAgent");
         _agentPicker.Flyout = ChatPicker(L.Text("SearchAgents"), ChatAgentOptions, () => ActiveChatRoute?.Target != ChatTarget.Direct && SelectorFor(AppAgentRole.SelectAgent) is not null,
             () => AgentChoices().Select(agent => agent.Id).ToArray(), (removed, added, multiple) =>
@@ -75,8 +85,8 @@ public sealed partial class MainWindow
             RefreshChatControls();
         });
         _clearAgent.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(_agentPicker);
-        row.Children.Add(_clearAgent);
+        _agentFavorite = BuildSelectionFavoriteButton(agents: true);
+        AddFavoritePicker(pickers, _agentPicker, _agentFavorite, _clearAgent);
         header.Children.Add(row);
 
         _agentChatHint = Caption("");
@@ -106,9 +116,9 @@ public sealed partial class MainWindow
     }
 
     private IEnumerable<CatalogItem> ChatAgentOptions() => _effectiveAppAgents.Defaults
-        .Select(entry => new CatalogItem(entry.Key, entry.Definition.Name, entry.Definition.Description, [], null) { Tags = AgentFields.Tags(entry.Definition) })
-        .Concat(_agents.Select(agent => agent with { Id = RemoteAgentPrefix + agent.Id }))
-        .OrderBy(agent => agent.Name, StringComparer.CurrentCultureIgnoreCase);
+        .Select(entry => new CatalogItem(entry.Key, entry.Definition.Name, entry.Definition.Description, [], null)
+        { OwnedBy = AgentFields.Owner(entry.Definition), Tags = AgentFields.Tags(entry.Definition) })
+        .Concat(_agents.Select(agent => agent with { Id = RemoteAgentKey(agent.Id) }));
 
     private CatalogItem[] AgentChoices() => PickedItems(ChatAgentOptions(), _agentCandidates,
         ActiveChatRoute?.Target != ChatTarget.Direct && SelectorFor(AppAgentRole.SelectAgent) is not null);
@@ -152,11 +162,15 @@ public sealed partial class MainWindow
         _agentModeButton.IsChecked = _agentMode;
         _model.Visibility = _agentMode ? Visibility.Collapsed : Visibility.Visible;
         _agentPicker.Visibility = _agentMode ? Visibility.Visible : Visibility.Collapsed;
+        _modelFavorite.Visibility = _model.Visibility;
+        _agentFavorite.Visibility = _agentPicker.Visibility;
         _agentPicker.IsEnabled = CanChangeConnection && (hasLocal || _agents.Count > 0);
         _clearAgent.Visibility = _agentMode && _agentCandidates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _clearAgent.IsEnabled = CanChangeConnection;
         var choices = AgentChoices();
-        _agentPicker.Content = PickerCaption(choices, L.Text("SelectAgent"));
+        _agentFavorite.Update(choices.Select(agent => new FavoriteItem(agent.Id, agent.Name, agent.Id)));
+        _agentCaption.Text = PickerCaption(choices, L.Text("SelectAgent"));
+        AutomationProperties.SetHelpText(_agentPicker, _agentCaption.Text);
         ToolTipService.SetToolTip(_agentPicker, route is { } active ? $"{active.Target} · /{active.Protocol.Path()}" : L.Text("NoAgentRouteAvailable"));
         _agentChatHint.Text = !_agentMode || _connecting ? ""
             : _selectedAgentKey is null ? (hasLocal || _agents.Count > 0 ? "" : L.Text("NoAgentsAvailable"))

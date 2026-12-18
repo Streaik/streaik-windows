@@ -759,6 +759,15 @@
   <data name="NoAgentsAvailable" xml:space="preserve">
     <value>Geen agents beschikbaar.</value>
   </data>
+  <data name="Favorites" xml:space="preserve"><value>Favorieten</value></data>
+  <data name="FavoriteItem" xml:space="preserve"><value>{0} aan favorieten toevoegen</value></data>
+  <data name="UnfavoriteItem" xml:space="preserve"><value>{0} uit favorieten verwijderen</value></data>
+  <data name="ManageModelFavorites" xml:space="preserve"><value>Favoriete modellen beheren</value></data>
+  <data name="ManageAgentFavorites" xml:space="preserve"><value>Favoriete agents beheren</value></data>
+  <data name="NoSelectedFavorites" xml:space="preserve"><value>Geen van de geselecteerde items is favoriet</value></data>
+  <data name="SomeSelectedFavorites" xml:space="preserve"><value>Sommige geselecteerde items zijn favoriet</value></data>
+  <data name="AllSelectedFavorites" xml:space="preserve"><value>Alle geselecteerde items zijn favoriet</value></data>
+  <data name="NoFavoriteAgentsYet" xml:space="preserve"><value>Nog geen favoriete agents.</value></data>
   <data name="NoAgentsMatchYourSearch" xml:space="preserve">
     <value>Geen agents komen overeen met je zoekopdracht.</value>
   </data>

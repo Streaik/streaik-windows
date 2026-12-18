@@ -80,10 +80,10 @@ public sealed partial class MainWindow
         var version = _transcriptionsPageVersion;
         var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var picker = new DropDownButton { MaxWidth = 310, Content = modelCaption }.Localize(AutomationProperties.NameProperty, "SelectTranscriptionModel");
+        var favorite = BuildSelectionFavoriteButton();
         var clear = IconButton(L.Ref("ClearTranscriptionModelSelection"), Icon.Dismiss);
-        var pickerBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 8, 12, 8), Spacing = 4 };
-        pickerBar.Children.Add(picker);
-        pickerBar.Children.Add(clear);
+        var pickerBar = FavoritePickerRow(picker, favorite, clear);
+        pickerBar.Margin = new(12, 8, 12, 8);
         Place(page, pickerBar, 0);
 
         var panel = new StackPanel { Padding = new(22, 16, 22, 20), Spacing = 12 };
@@ -223,6 +223,7 @@ public sealed partial class MainWindow
         void Update()
         {
             var choice = TranscriptionChoice();
+            RefreshModelFavorites(favorite, choice is null ? Array.Empty<CatalogItem>() : new[] { choice });
             var available = _edition.Gateway is not null;
             var running = _transcriptionRun is not null;
             var recording = _transcriptionDictationStop is not null && _transcriptionRun is { IsCancellationRequested: false };

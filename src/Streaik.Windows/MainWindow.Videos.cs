@@ -45,13 +45,13 @@ public sealed partial class MainWindow
         var page = new Grid();
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        var pickerBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 8, 12, 8), Spacing = 4 };
         var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var model = new DropDownButton { MaxWidth = 310, Content = modelCaption };
         model.Localize(AutomationProperties.NameProperty, "SelectVideoModel");
+        var favorite = BuildSelectionFavoriteButton();
         var clearModel = IconButton(L.Ref("ClearVideoModelSelection"), Icon.Dismiss);
-        pickerBar.Children.Add(model);
-        pickerBar.Children.Add(clearModel);
+        var pickerBar = FavoritePickerRow(model, favorite, clearModel);
+        pickerBar.Margin = new(12, 8, 12, 8);
         Place(page, pickerBar, 0);
 
         var panel = new StackPanel { Padding = new(0, 16, 0, 12), Spacing = 12 };
@@ -153,6 +153,7 @@ public sealed partial class MainWindow
         void Update()
         {
             var choices = VideoModelChoices();
+            RefreshModelFavorites(favorite, choices);
             modelCaption.Text = ModelPickerCaption(choices, L.Text("SelectVideoModel"), ModelProviderType.Video, VideoModels);
             AutomationProperties.SetHelpText(model, modelCaption.Text);
             ToolTipService.SetToolTip(model, modelCaption.Text);

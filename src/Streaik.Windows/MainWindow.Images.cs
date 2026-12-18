@@ -102,14 +102,14 @@ public sealed partial class MainWindow
         var page = new Grid();
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        var pickerBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 8, 12, 8), Spacing = 4 };
         var modelCaption = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
         var model = new DropDownButton { MaxWidth = 310, Content = modelCaption };
         model.Localize(AutomationProperties.NameProperty, "SelectImageModel");
+        var favorite = BuildSelectionFavoriteButton();
         var clearModel = IconButton(L.Ref("ClearImageModelSelection"), Icon.Dismiss);
         clearModel.VerticalAlignment = VerticalAlignment.Center;
-        pickerBar.Children.Add(model);
-        pickerBar.Children.Add(clearModel);
+        var pickerBar = FavoritePickerRow(model, favorite, clearModel);
+        pickerBar.Margin = new(12, 8, 12, 8);
         Place(page, pickerBar, 0);
 
         var panel = new StackPanel { Padding = new(0, 16, 0, 12), Spacing = 12 };
@@ -238,6 +238,7 @@ public sealed partial class MainWindow
         {
             var route = _imagePreferences.Route;
             var choices = ImageModelChoices();
+            RefreshModelFavorites(favorite, choices);
             var (candidates, issue) = ImageModelSelection.Eligible(choices, route, CurrentImageDraft(), _imagePreferences.Settings);
             var hasModels = ImageModels.Any();
             var available = _edition.Gateway is not null && !_connecting;

@@ -293,6 +293,7 @@ await DirectMetricsChecks.RunAsync(token);
 await ChatActivityChecks.RunAsync(model, token);
 ComposerChecks.Run();
 ModelPickerChecks.Run();
+CatalogFavoriteChecks.Run();
 await ImageChecks.RunAsync(token);
 await VideoChecks.RunAsync(token);
 await SpeechChecks.RunAsync(token);
@@ -350,10 +351,13 @@ using (var http = new HttpClient(new FakeHandler(async (_, ct) => { await Task.D
 
 using (var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
 {
-    Content = new StringContent("""{"data":[{"id":"echo/test","name":"Fixture","type":"language","owned_by":"Fixture Team","tags":["realtime"],"context_window":64000,"max_tokens":4096},{"id":"echo/test"},{"bad":true}]}""", Encoding.UTF8, "application/json")
+    Content = new StringContent("""{"data":[{"id":"echo/test","name":"Fixture","type":"language","owned_by":"Fixture Team","tags":["realtime"],"context_window":64000,"max_tokens":4096},{"id":"echo/test","type":"language"},{"id":"echo/test","type":"speech"},{"bad":true}]}""", Encoding.UTF8, "application/json")
 }))))
 {
-    var entry = (await Api(http).CatalogAsync(token)).Single();
+    var entries = await Api(http).CatalogAsync(token);
+    Check(entries.Count == 2 && entries.Single(item => item.Type == "speech").Id == model.Id,
+        "The same provider-qualified ID can appear under more than one catalog type.");
+    var entry = entries.Single(item => item.Type == "language");
     Check(entry.Id == model.Id && entry.OwnedBy == "Fixture Team" && entry.Tags.SequenceEqual(new[] { "realtime" })
         && entry.ContextWindow == 64000 && entry.MaxTokens == 4096,
         "Catalog projection or optional card metadata failed.");

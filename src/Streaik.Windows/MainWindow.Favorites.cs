@@ -1,0 +1,90 @@
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Streaik.Client;
+
+namespace Streaik.Windows;
+
+public sealed partial class MainWindow
+{
+    private string? _favoritesProfile;
+    private CatalogFavorites? _favorites;
+    private CatalogFavorites Favorites
+    {
+        get
+        {
+            var profile = _edition.Profile;
+            if (_favorites is not null && _favoritesProfile == profile) return _favorites;
+            _favoritesProfile = profile;
+            try { return _favorites = _state.ReadCatalogFavorites(profile); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return _favorites = new(); }
+        }
+    }
+
+    private void SetFavorite(bool agents, string key, bool value)
+    {
+        if (_closed) return;
+        var favorites = Favorites;
+        var keys = agents ? favorites.Agents : favorites.Models;
+        if (!(value ? keys.Add(key) : keys.Remove(key))) return;
+        try { _state.SaveCatalogFavorites(_edition.Profile, favorites); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* Keep the in-session change. */ }
+    }
+
+    private CardFavorite FavoriteForCard(bool agents, string key, Action? removed = null)
+    {
+        var profile = _edition.Profile;
+        bool IsFavorite() => (agents ? Favorites.Agents : Favorites.Models).Contains(key);
+        return new(IsFavorite(), value =>
+        {
+            if (_closed || profile != _edition.Profile) return;
+            SetFavorite(agents, key, value);
+            if (!value) removed?.Invoke();
+        });
+    }
+
+    private SelectionFavoriteButton BuildSelectionFavoriteButton(bool agents = false) => new(agents,
+        key => (agents ? Favorites.Agents : Favorites.Models).Contains(key), (key, value) => SetFavorite(agents, key, value));
+
+    private static void RefreshModelFavorites(SelectionFavoriteButton button, IEnumerable<CatalogItem> models) => button.Update(
+        models.Select(model => new FavoriteItem(CatalogFavorites.ModelKey(model), ModelPickerPresentation.Label(model), model.Id)));
+
+    private Grid FavoritePickerRow(FrameworkElement picker, SelectionFavoriteButton favorite, FrameworkElement clear)
+    {
+        // Constrain the caption first so both icon buttons stay reachable at narrow window widths.
+        var row = new Grid { HorizontalAlignment = HorizontalAlignment.Left, ColumnSpacing = 4 };
+        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star), MaxWidth = 310 });
+        row.ColumnDefinitions.Add(new() { Width = new(36) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        AddFavoritePicker(row, picker, favorite, clear);
+        row.Loaded += (_, _) => { AppWindow.Changed += WindowChanged; FitViewport(); };
+        row.Unloaded += (_, _) => AppWindow.Changed -= WindowChanged;
+        row.SizeChanged += (_, _) => FitViewport();
+        return row;
+
+        void WindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+        {
+            if (args.DidSizeChange) FitViewport();
+        }
+
+        void FitViewport()
+        {
+            if (!row.IsLoaded || row.XamlRoot is not { } root) return;
+            // The shell can be arranged wider than the native client area at very small sizes.
+            var left = row.TransformToVisual(Shell).TransformPoint(default).X;
+            row.MaxWidth = Math.Max(0, AppWindow.ClientSize.Width / root.RasterizationScale - left - 12);
+        }
+    }
+
+    private static void AddFavoritePicker(Grid row, FrameworkElement picker, SelectionFavoriteButton favorite, FrameworkElement clear)
+    {
+        picker.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Grid.SetColumn(favorite, 1);
+        Grid.SetColumn(clear, 2);
+        row.Children.Add(picker);
+        row.Children.Add(favorite);
+        row.Children.Add(clear);
+    }
+
+    private static string RemoteAgentKey(string id) => RemoteAgentPrefix + id;
+}

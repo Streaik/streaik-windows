@@ -219,6 +219,7 @@ public sealed partial class MainWindow
         var route = ActiveChatRoute;
         var selected = SelectedChatItem(route);
         var selectedModels = _agentMode ? [] : ModelChoices();
+        RefreshModelFavorites(_modelFavorite, selectedModels);
         var caption = ModelPickerCaption(selectedModels, L.Text("SelectModel"), ModelProviderType.Language, ChatModels);
         _modelCaption.Text = caption;
         _model.IsEnabled = CanChangeConnection && CanChatOn(ModelChatRoute.Target) && ChatModels.Any();

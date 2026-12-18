@@ -909,6 +909,15 @@
   <data name="NoAgentsAvailable" xml:space="preserve">
     <value>No agents available.</value>
   </data>
+  <data name="Favorites" xml:space="preserve"><value>Favorites</value></data>
+  <data name="FavoriteItem" xml:space="preserve"><value>Favorite {0}</value></data>
+  <data name="UnfavoriteItem" xml:space="preserve"><value>Unfavorite {0}</value></data>
+  <data name="ManageModelFavorites" xml:space="preserve"><value>Manage model favorites</value></data>
+  <data name="ManageAgentFavorites" xml:space="preserve"><value>Manage agent favorites</value></data>
+  <data name="NoSelectedFavorites" xml:space="preserve"><value>No selected items are favorites</value></data>
+  <data name="SomeSelectedFavorites" xml:space="preserve"><value>Some selected items are favorites</value></data>
+  <data name="AllSelectedFavorites" xml:space="preserve"><value>All selected items are favorites</value></data>
+  <data name="NoFavoriteAgentsYet" xml:space="preserve"><value>No favorite agents yet.</value></data>
   <data name="NoAgentsMatchYourSearch" xml:space="preserve">
     <value>No agents match your search.</value>
   </data>
