@@ -32,20 +32,40 @@ public sealed class ImageLibrary(string folder) : IImageLibrary
     // Listing needs only identity and tile metadata. Skip provider payloads and options on read.
     private sealed record GenerationIndex(int Version, string Id, DateTimeOffset CreatedAt, string Model,
         ResponseEnvelope? Response, IReadOnlyList<Output> Outputs);
-    private sealed record ResponseEnvelope(ResponseModel? Response);
+    private sealed record ResponseEnvelope(ResponseModel? Response, JsonElement ProviderMetadata);
     private sealed record ResponseModel(string? ModelId);
 
     public async Task<IReadOnlyList<LibraryImage>> ListAsync(CancellationToken cancellationToken = default)
     {
         var items = new List<LibraryImage>();
+        await foreach (var (saved, outputs) in ReadIndexAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var model = string.IsNullOrWhiteSpace(saved.Response?.Response?.ModelId) ? saved.Model ?? "" : saved.Response.Response.ModelId;
+            items.AddRange(outputs.Select(output => new LibraryImage(output.Path, model, saved.CreatedAt, saved.Outputs[output.Index].Cost)));
+        }
+        return items.OrderByDescending(image => image.CreatedAt).ToArray();
+    }
+
+    internal async Task<MediaUsage> ReadUsageAsync(CancellationToken token)
+    {
+        var records = new List<MediaUsage>();
+        await foreach (var (saved, outputs) in ReadIndexAsync(token).ConfigureAwait(false))
+            records.Add(MediaUsage.Images(outputs.Select(output => output.Index), saved.Response?.ProviderMetadata ?? default));
+        return MediaUsage.Sum(records);
+    }
+
+    private async IAsyncEnumerable<(GenerationIndex Saved, List<(int Index, string Path)> Outputs)> ReadIndexAsync(
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
         string[] directories;
         try { directories = Directory.GetDirectories(Folder); }
-        catch (DirectoryNotFoundException) { return items; }
+        catch (DirectoryNotFoundException) { yield break; }
         foreach (var directory in directories)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var id = Path.GetFileName(directory);
             if (!Guid.TryParseExact(id, "N", out var guid) || guid.ToString("N") != id) continue;
+            (GenerationIndex Saved, List<(int Index, string Path)> Outputs)? entry = null;
             try
             {
                 if (!Ordinary(directory)) continue;
@@ -54,21 +74,23 @@ public sealed class ImageLibrary(string folder) : IImageLibrary
                 await using var input = File.OpenRead(manifest);
                 var saved = await JsonSerializer.DeserializeAsync<GenerationIndex>(input, Json, cancellationToken).ConfigureAwait(false);
                 if (saved is not { Version: Version, Outputs: not null } || saved.Id != id) continue;
-                var model = string.IsNullOrWhiteSpace(saved.Response?.Response?.ModelId) ? saved.Model ?? "" : saved.Response.Response.ModelId;
-                foreach (var output in saved.Outputs)
+                var outputs = new List<(int, string)>();
+                for (int i = 0; i < saved.Outputs.Count; i++)
                 {
+                    var output = saved.Outputs[i];
                     if (output?.File is not { } name || name != Path.GetFileName(name) || !name.StartsWith("image-", StringComparison.Ordinal)
                         || !MediaTypes.TryGetValue(Path.GetExtension(name), out var type) || type != output.MediaType
                         || !int.TryParse(Path.GetFileNameWithoutExtension(name).AsSpan(6), out var number) || number <= 0
                         || !name.Equals($"image-{number}{Path.GetExtension(name)}", StringComparison.Ordinal)) continue;
                     var path = Path.Combine(directory, name);
-                    if (File.Exists(path) && Ordinary(path)) items.Add(new(path, model, saved.CreatedAt, output.Cost));
+                    if (File.Exists(path) && Ordinary(path)) outputs.Add((i, path));
                 }
+                entry = (saved, outputs);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
             { /* Missing or externally edited generations must not break the rest of the library. */ }
+            if (entry is { } found) yield return found;
         }
-        return items.OrderByDescending(image => image.CreatedAt).ToArray();
     }
 
     // Once the gateway has returned a complete batch, stopping the run must not interrupt its commit.

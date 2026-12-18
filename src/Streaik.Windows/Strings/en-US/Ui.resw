@@ -2066,4 +2066,271 @@
   <data name="LocalSearchTimeout" xml:space="preserve"><value>Windows Search timed out. Try a narrower query or folder scope.</value></data>
   <data name="LocalSearchQueryFailed" xml:space="preserve"><value>Windows Search could not execute this query. Check the Advanced Query Syntax and index availability.</value></data>
   <data name="LocalToolFailed" xml:space="preserve"><value>The local tool could not be completed.</value></data>
+  <data name="Usage" xml:space="preserve">
+    <value>Usage</value>
+  </data>
+  <data name="UsageAgentic" xml:space="preserve">
+    <value>Agentic</value>
+  </data>
+  <data name="UsageOverview" xml:space="preserve">
+    <value>Overview</value>
+  </data>
+  <data name="UsageSummary" xml:space="preserve">
+    <value>Summary</value>
+  </data>
+  <data name="UsageConversations" xml:space="preserve">
+    <value>Conversations</value>
+  </data>
+  <data name="UsageActivity" xml:space="preserve">
+    <value>Activity</value>
+  </data>
+  <data name="UsageParts" xml:space="preserve">
+    <value>Parts</value>
+  </data>
+  <data name="UsageAttachments" xml:space="preserve">
+    <value>Attachments</value>
+  </data>
+  <data name="UsageRichParts" xml:space="preserve">
+    <value>Rich parts</value>
+  </data>
+  <data name="UsageTemperature" xml:space="preserve">
+    <value>Temperature</value>
+  </data>
+  <data name="UsageFinish" xml:space="preserve">
+    <value>Finish</value>
+  </data>
+  <data name="UsageModelsAgents" xml:space="preserve">
+    <value>Models &amp; Agents</value>
+  </data>
+  <data name="UsageMatrix" xml:space="preserve">
+    <value>Matrix</value>
+  </data>
+  <data name="UsageTokensCost" xml:space="preserve">
+    <value>Tokens &amp; Cost</value>
+  </data>
+  <data name="UsageTokens" xml:space="preserve">
+    <value>Tokens</value>
+  </data>
+  <data name="UsageCost" xml:space="preserve">
+    <value>Cost</value>
+  </data>
+  <data name="UsageOutliers" xml:space="preserve">
+    <value>Outliers</value>
+  </data>
+  <data name="UsagePerformance" xml:space="preserve">
+    <value>Performance</value>
+  </data>
+  <data name="UsageTtft" xml:space="preserve">
+    <value>TTFT</value>
+  </data>
+  <data name="UsageThroughput" xml:space="preserve">
+    <value>Throughput</value>
+  </data>
+  <data name="UsageStates" xml:space="preserve">
+    <value>States</value>
+  </data>
+  <data name="UsageResults" xml:space="preserve">
+    <value>Results</value>
+  </data>
+  <data name="UsageMedia" xml:space="preserve">
+    <value>Media</value>
+  </data>
+  <data name="UsageSections" xml:space="preserve">
+    <value>Usage sections</value>
+  </data>
+  <data name="UsageCount" xml:space="preserve">
+    <value>Count</value>
+  </data>
+  <data name="UsageReportedCost" xml:space="preserve">
+    <value>Reported cost</value>
+  </data>
+  <data name="UsageCoverage" xml:space="preserve">
+    <value>Partial coverage</value>
+  </data>
+  <data name="UsageVideoJobs" xml:space="preserve">
+    <value>Video jobs</value>
+  </data>
+  <data name="UsageNoData" xml:space="preserve">
+    <value>No data</value>
+  </data>
+  <data name="UsageLoading" xml:space="preserve">
+    <value>Loading usage…</value>
+  </data>
+  <data name="UsageLoadFailed" xml:space="preserve">
+    <value>Could not load usage.</value>
+  </data>
+  <data name="UsageMediaLoadFailed" xml:space="preserve">
+    <value>Some media usage could not be loaded.</value>
+  </data>
+  <data name="UsageSavedMedia" xml:space="preserve">
+    <value>Saved media</value>
+  </data>
+  <data name="UsageVideoStatus" xml:space="preserve">
+    <value>Video status</value>
+  </data>
+  <data name="UsageCompleted" xml:space="preserve">
+    <value>Completed</value>
+  </data>
+  <data name="UsagePending" xml:space="preserve">
+    <value>Pending</value>
+  </data>
+  <data name="UsageFailed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="UsageMessages" xml:space="preserve">
+    <value>Messages</value>
+  </data>
+  <data name="UsageTotalTokens" xml:space="preserve">
+    <value>Total tokens</value>
+  </data>
+  <data name="UsageEstimatedCost" xml:space="preserve">
+    <value>Estimated cost</value>
+  </data>
+  <data name="UsageRoleMix" xml:space="preserve">
+    <value>Role mix</value>
+  </data>
+  <data name="UsageMessagesOverTime" xml:space="preserve">
+    <value>Activity over time</value>
+  </data>
+  <data name="UsageConversationSizes" xml:space="preserve">
+    <value>Conversation sizes</value>
+  </data>
+  <data name="UsageTopConversations" xml:space="preserve">
+    <value>Top conversations by messages</value>
+  </data>
+  <data name="UsageHour" xml:space="preserve">
+    <value>Hour of day</value>
+  </data>
+  <data name="UsageDailyTokens" xml:space="preserve">
+    <value>Daily tokens</value>
+  </data>
+  <data name="UsageCharacters" xml:space="preserve">
+    <value>Characters</value>
+  </data>
+  <data name="UsagePartTypes" xml:space="preserve">
+    <value>Part types</value>
+  </data>
+  <data name="UsageSources" xml:space="preserve">
+    <value>Sources</value>
+  </data>
+  <data name="UsageAttachmentTypes" xml:space="preserve">
+    <value>Attachment types</value>
+  </data>
+  <data name="UsageReasoning" xml:space="preserve">
+    <value>Reasoning</value>
+  </data>
+  <data name="UsageDataParts" xml:space="preserve">
+    <value>Data parts</value>
+  </data>
+  <data name="UsageStructuredOutput" xml:space="preserve">
+    <value>Structured output</value>
+  </data>
+  <data name="UsageErrors" xml:space="preserve">
+    <value>Errors</value>
+  </data>
+  <data name="UsageFinishReasons" xml:space="preserve">
+    <value>Finish reasons</value>
+  </data>
+  <data name="UsageTopProviders" xml:space="preserve">
+    <value>Top providers</value>
+  </data>
+  <data name="UsageModelsPerProvider" xml:space="preserve">
+    <value>Models per provider</value>
+  </data>
+  <data name="UsageProviderMatrix" xml:space="preserve">
+    <value>Provider / model matrix</value>
+  </data>
+  <data name="UsageInputTokens" xml:space="preserve">
+    <value>Input tokens</value>
+  </data>
+  <data name="UsageOutputTokens" xml:space="preserve">
+    <value>Output tokens</value>
+  </data>
+  <data name="UsageTokenBreakdown" xml:space="preserve">
+    <value>Token breakdown</value>
+  </data>
+  <data name="UsageDailyCost" xml:space="preserve">
+    <value>Daily cost</value>
+  </data>
+  <data name="UsageTopCosts" xml:space="preserve">
+    <value>Top conversations by cost</value>
+  </data>
+  <data name="UsageConversation" xml:space="preserve">
+    <value>Conversation</value>
+  </data>
+  <data name="UsageLargestTokens" xml:space="preserve">
+    <value>Largest token usage</value>
+  </data>
+  <data name="UsageLargestCost" xml:space="preserve">
+    <value>Largest cost</value>
+  </data>
+  <data name="UsageAverageTtft" xml:space="preserve">
+    <value>Average TTFT</value>
+  </data>
+  <data name="UsageP95Ttft" xml:space="preserve">
+    <value>P95 TTFT</value>
+  </data>
+  <data name="UsageAverageThroughput" xml:space="preserve">
+    <value>Average throughput</value>
+  </data>
+  <data name="UsageMeasuredResponses" xml:space="preserve">
+    <value>Measured responses</value>
+  </data>
+  <data name="UsageMessagesWithTools" xml:space="preserve">
+    <value>Messages with tools</value>
+  </data>
+  <data name="UsageTopTools" xml:space="preserve">
+    <value>Top tools</value>
+  </data>
+  <data name="UsageToolStates" xml:space="preserve">
+    <value>Tool states</value>
+  </data>
+  <data name="UsageToolOutcomes" xml:space="preserve">
+    <value>Tool outcomes</value>
+  </data>
+  <data name="UsageSuccess" xml:space="preserve">
+    <value>Success</value>
+  </data>
+  <data name="UsageToolResultTypes" xml:space="preserve">
+    <value>Tool result types</value>
+  </data>
+  <data name="UsageTopModels" xml:space="preserve">
+    <value>Top models</value>
+  </data>
+  <data name="UsageTopAgents" xml:space="preserve">
+    <value>Top agents</value>
+  </data>
+  <data name="UsageAgentTokens" xml:space="preserve">
+    <value>Agent tokens</value>
+  </data>
+  <data name="UsageModelTokens" xml:space="preserve">
+    <value>Model tokens</value>
+  </data>
+  <data name="UsageAgent" xml:space="preserve">
+    <value>Agent</value>
+  </data>
+  <data name="UsageAverage" xml:space="preserve">
+    <value>Average</value>
+  </data>
+  <data name="UsageMedian" xml:space="preserve">
+    <value>Median</value>
+  </data>
+  <data name="UsageResponses" xml:space="preserve">
+    <value>Responses</value>
+  </data>
+  <data name="UsageP95" xml:space="preserve">
+    <value>P95</value>
+  </data>
+  <data name="UsageTimeToFirstToken" xml:space="preserve">
+    <value>Time to first token</value>
+  </data>
+  <data name="UsageTokensPerSecond" xml:space="preserve">
+    <value>Tokens per second</value>
+  </data>
+  <data name="UsagePrevious" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="UsageNext" xml:space="preserve">
+    <value>Next</value>
+  </data>
 </root>

@@ -1800,4 +1800,271 @@
   <data name="LocalSearchTimeout" xml:space="preserve"><value>Windows Search heeft de tijdslimiet overschreden. Probeer een specifiekere zoekopdracht of map.</value></data>
   <data name="LocalSearchQueryFailed" xml:space="preserve"><value>Windows Search kon deze zoekopdracht niet uitvoeren. Controleer de Advanced Query Syntax en beschikbaarheid van de index.</value></data>
   <data name="LocalToolFailed" xml:space="preserve"><value>De lokale tool kon niet worden uitgevoerd.</value></data>
+  <data name="Usage" xml:space="preserve">
+    <value>Gebruik</value>
+  </data>
+  <data name="UsageAgentic" xml:space="preserve">
+    <value>Agentic</value>
+  </data>
+  <data name="UsageOverview" xml:space="preserve">
+    <value>Overzicht</value>
+  </data>
+  <data name="UsageSummary" xml:space="preserve">
+    <value>Samenvatting</value>
+  </data>
+  <data name="UsageConversations" xml:space="preserve">
+    <value>Gesprekken</value>
+  </data>
+  <data name="UsageActivity" xml:space="preserve">
+    <value>Activiteit</value>
+  </data>
+  <data name="UsageParts" xml:space="preserve">
+    <value>Onderdelen</value>
+  </data>
+  <data name="UsageAttachments" xml:space="preserve">
+    <value>Bijlagen</value>
+  </data>
+  <data name="UsageRichParts" xml:space="preserve">
+    <value>Rijke onderdelen</value>
+  </data>
+  <data name="UsageTemperature" xml:space="preserve">
+    <value>Temperatuur</value>
+  </data>
+  <data name="UsageFinish" xml:space="preserve">
+    <value>Afloop</value>
+  </data>
+  <data name="UsageModelsAgents" xml:space="preserve">
+    <value>Modellen en agents</value>
+  </data>
+  <data name="UsageMatrix" xml:space="preserve">
+    <value>Matrix</value>
+  </data>
+  <data name="UsageTokensCost" xml:space="preserve">
+    <value>Tokens en kosten</value>
+  </data>
+  <data name="UsageTokens" xml:space="preserve">
+    <value>Tokens</value>
+  </data>
+  <data name="UsageCost" xml:space="preserve">
+    <value>Kosten</value>
+  </data>
+  <data name="UsageOutliers" xml:space="preserve">
+    <value>Uitschieters</value>
+  </data>
+  <data name="UsagePerformance" xml:space="preserve">
+    <value>Prestaties</value>
+  </data>
+  <data name="UsageTtft" xml:space="preserve">
+    <value>TTFT</value>
+  </data>
+  <data name="UsageThroughput" xml:space="preserve">
+    <value>Doorvoer</value>
+  </data>
+  <data name="UsageStates" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="UsageResults" xml:space="preserve">
+    <value>Resultaten</value>
+  </data>
+  <data name="UsageMedia" xml:space="preserve">
+    <value>Media</value>
+  </data>
+  <data name="UsageSections" xml:space="preserve">
+    <value>Gebruiksonderdelen</value>
+  </data>
+  <data name="UsageCount" xml:space="preserve">
+    <value>Aantal</value>
+  </data>
+  <data name="UsageReportedCost" xml:space="preserve">
+    <value>Gerapporteerde kosten</value>
+  </data>
+  <data name="UsageCoverage" xml:space="preserve">
+    <value>Gedeeltelijke dekking</value>
+  </data>
+  <data name="UsageVideoJobs" xml:space="preserve">
+    <value>Video-opdrachten</value>
+  </data>
+  <data name="UsageNoData" xml:space="preserve">
+    <value>Geen gegevens</value>
+  </data>
+  <data name="UsageLoading" xml:space="preserve">
+    <value>Gebruik laden…</value>
+  </data>
+  <data name="UsageLoadFailed" xml:space="preserve">
+    <value>Kon gebruik niet laden.</value>
+  </data>
+  <data name="UsageMediaLoadFailed" xml:space="preserve">
+    <value>Kon een deel van het mediagebruik niet laden.</value>
+  </data>
+  <data name="UsageSavedMedia" xml:space="preserve">
+    <value>Opgeslagen media</value>
+  </data>
+  <data name="UsageVideoStatus" xml:space="preserve">
+    <value>Videostatus</value>
+  </data>
+  <data name="UsageCompleted" xml:space="preserve">
+    <value>Voltooid</value>
+  </data>
+  <data name="UsagePending" xml:space="preserve">
+    <value>In behandeling</value>
+  </data>
+  <data name="UsageFailed" xml:space="preserve">
+    <value>Mislukt</value>
+  </data>
+  <data name="UsageMessages" xml:space="preserve">
+    <value>Berichten</value>
+  </data>
+  <data name="UsageTotalTokens" xml:space="preserve">
+    <value>Totaal aantal tokens</value>
+  </data>
+  <data name="UsageEstimatedCost" xml:space="preserve">
+    <value>Geschatte kosten</value>
+  </data>
+  <data name="UsageRoleMix" xml:space="preserve">
+    <value>Berichten per rol</value>
+  </data>
+  <data name="UsageMessagesOverTime" xml:space="preserve">
+    <value>Activiteit in de tijd</value>
+  </data>
+  <data name="UsageConversationSizes" xml:space="preserve">
+    <value>Gesprekslengtes</value>
+  </data>
+  <data name="UsageTopConversations" xml:space="preserve">
+    <value>Gesprekken met de meeste berichten</value>
+  </data>
+  <data name="UsageHour" xml:space="preserve">
+    <value>Uur van de dag</value>
+  </data>
+  <data name="UsageDailyTokens" xml:space="preserve">
+    <value>Tokens per dag</value>
+  </data>
+  <data name="UsageCharacters" xml:space="preserve">
+    <value>Tekens</value>
+  </data>
+  <data name="UsagePartTypes" xml:space="preserve">
+    <value>Onderdeeltypen</value>
+  </data>
+  <data name="UsageSources" xml:space="preserve">
+    <value>Bronnen</value>
+  </data>
+  <data name="UsageAttachmentTypes" xml:space="preserve">
+    <value>Bijlagetypen</value>
+  </data>
+  <data name="UsageReasoning" xml:space="preserve">
+    <value>Redenering</value>
+  </data>
+  <data name="UsageDataParts" xml:space="preserve">
+    <value>Gegevensonderdelen</value>
+  </data>
+  <data name="UsageStructuredOutput" xml:space="preserve">
+    <value>Gestructureerde uitvoer</value>
+  </data>
+  <data name="UsageErrors" xml:space="preserve">
+    <value>Fouten</value>
+  </data>
+  <data name="UsageFinishReasons" xml:space="preserve">
+    <value>Redenen voor beëindiging</value>
+  </data>
+  <data name="UsageTopProviders" xml:space="preserve">
+    <value>Meest gebruikte aanbieders</value>
+  </data>
+  <data name="UsageModelsPerProvider" xml:space="preserve">
+    <value>Modellen per aanbieder</value>
+  </data>
+  <data name="UsageProviderMatrix" xml:space="preserve">
+    <value>Matrix van aanbieders en modellen</value>
+  </data>
+  <data name="UsageInputTokens" xml:space="preserve">
+    <value>Invoertokens</value>
+  </data>
+  <data name="UsageOutputTokens" xml:space="preserve">
+    <value>Uitvoertokens</value>
+  </data>
+  <data name="UsageTokenBreakdown" xml:space="preserve">
+    <value>Tokenverdeling</value>
+  </data>
+  <data name="UsageDailyCost" xml:space="preserve">
+    <value>Kosten per dag</value>
+  </data>
+  <data name="UsageTopCosts" xml:space="preserve">
+    <value>Gesprekken met de hoogste kosten</value>
+  </data>
+  <data name="UsageConversation" xml:space="preserve">
+    <value>Gesprek</value>
+  </data>
+  <data name="UsageLargestTokens" xml:space="preserve">
+    <value>Hoogste tokengebruik</value>
+  </data>
+  <data name="UsageLargestCost" xml:space="preserve">
+    <value>Hoogste kosten</value>
+  </data>
+  <data name="UsageAverageTtft" xml:space="preserve">
+    <value>Gemiddelde TTFT</value>
+  </data>
+  <data name="UsageP95Ttft" xml:space="preserve">
+    <value>P95 TTFT</value>
+  </data>
+  <data name="UsageAverageThroughput" xml:space="preserve">
+    <value>Gemiddelde doorvoer</value>
+  </data>
+  <data name="UsageMeasuredResponses" xml:space="preserve">
+    <value>Gemeten antwoorden</value>
+  </data>
+  <data name="UsageMessagesWithTools" xml:space="preserve">
+    <value>Berichten met tools</value>
+  </data>
+  <data name="UsageTopTools" xml:space="preserve">
+    <value>Meest gebruikte tools</value>
+  </data>
+  <data name="UsageToolStates" xml:space="preserve">
+    <value>Toolstatus</value>
+  </data>
+  <data name="UsageToolOutcomes" xml:space="preserve">
+    <value>Toolresultaten</value>
+  </data>
+  <data name="UsageSuccess" xml:space="preserve">
+    <value>Geslaagd</value>
+  </data>
+  <data name="UsageToolResultTypes" xml:space="preserve">
+    <value>Typen toolresultaten</value>
+  </data>
+  <data name="UsageTopModels" xml:space="preserve">
+    <value>Meest gebruikte modellen</value>
+  </data>
+  <data name="UsageTopAgents" xml:space="preserve">
+    <value>Meest gebruikte agents</value>
+  </data>
+  <data name="UsageAgentTokens" xml:space="preserve">
+    <value>Tokens per agent</value>
+  </data>
+  <data name="UsageModelTokens" xml:space="preserve">
+    <value>Tokens per model</value>
+  </data>
+  <data name="UsageAgent" xml:space="preserve">
+    <value>Agent</value>
+  </data>
+  <data name="UsageAverage" xml:space="preserve">
+    <value>Gemiddelde</value>
+  </data>
+  <data name="UsageMedian" xml:space="preserve">
+    <value>Mediaan</value>
+  </data>
+  <data name="UsageResponses" xml:space="preserve">
+    <value>Antwoorden</value>
+  </data>
+  <data name="UsageP95" xml:space="preserve">
+    <value>P95</value>
+  </data>
+  <data name="UsageTimeToFirstToken" xml:space="preserve">
+    <value>Tijd tot eerste token</value>
+  </data>
+  <data name="UsageTokensPerSecond" xml:space="preserve">
+    <value>Tokens per seconde</value>
+  </data>
+  <data name="UsagePrevious" xml:space="preserve">
+    <value>Vorige</value>
+  </data>
+  <data name="UsageNext" xml:space="preserve">
+    <value>Volgende</value>
+  </data>
 </root>

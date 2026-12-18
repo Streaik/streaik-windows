@@ -5,6 +5,7 @@
   </PropertyGroup>
   <Import Project="../../src/Streaik.Windows/WinUI.Shared.props" />
   <ItemGroup>
-    <Compile Include="*.cs;$(StreaikShell)ChatChartJson.cs;$(StreaikShell)NativeChartAppearance.cs;$(StreaikShell)ReplyMarkdown.cs" />
+    <Compile Include="*.cs;$(StreaikShell)ChatChartJson.cs;$(StreaikShell)NativeChartAppearance.cs;$(StreaikShell)ReplyMarkdown.cs;$(StreaikShell)UsagePage.cs;$(StreaikShell)UsageVisuals.cs" />
+    <None Include="../Streaik.Client.Tests/usage.json" Link="usage.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

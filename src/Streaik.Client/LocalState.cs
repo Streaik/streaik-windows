@@ -116,6 +116,13 @@ public sealed class LocalState(string editionDirectory)
     public void SaveVideoSettings(string profile, VideoSettings settings) => Write(VideoSettingsPath(profile), settings.Normalized());
     private string VideoSettingsPath(string profile) => Path.Combine(editionDirectory, "video-settings", Key(profile) + ".json");
     public VideoLibrary VideoLibrary(string profile, string gatewayScope) => new(Path.Combine(editionDirectory, "videos", Key(profile), Key(gatewayScope)));
+    internal IEnumerable<VideoLibrary> VideoLibraries(string profile)
+    {
+        var root = Path.Combine(editionDirectory, "videos", Key(profile));
+        if (!Directory.Exists(root) || File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint)) yield break;
+        foreach (var folder in Directory.EnumerateDirectories(root, "*", new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint }))
+            if (Path.GetFileName(folder) is { Length: 64 } name && name.All(Uri.IsHexDigit)) yield return new(folder);
+    }
     public Dictionary<string, JsonObject> ReadChatProviderSettings(string profile) =>
         ChatProviderSettings.Persistent(Read<Dictionary<string, JsonObject>>(ChatProviderSettingsPath(profile)));
     public void SaveChatProviderSettings(string profile, Dictionary<string, JsonObject> options) =>

@@ -1,0 +1,40 @@
+{
+  "conversations": [
+    {
+      "id": "single",
+      "metadata": { "name": "Single run", "model": "echo/example" },
+      "messages": [
+        { "id": "s", "role": "system", "parts": [{ "type": "text", "text": "System" }] },
+        { "id": "u1", "role": "user", "metadata": { "timestamp": "2026-12-10T23:59:00Z" }, "parts": [{ "type": "text", "text": "Question" }] },
+        { "id": "a1", "role": "assistant", "metadata": { "timestamp": "2026-12-11T00:01:00Z", "usage": { "promptTokens": 12, "completionTokens": 8 }, "providerMetadata": { "gateway": { "ttft": "0", "tps": 10 } }, "gateway": { "cost": "0.125", "ttft": 2 }, "finishReason": "stop" },
+          "parts": [
+            { "type": "reasoning", "text": "Thinking" },
+            { "type": "dynamic-tool", "toolName": "lookup", "toolCallId": "x", "state": "output-available", "output": { "content": [{ "type": "text", "text": "Found" }] } },
+            { "type": "source-url", "url": "https://example.test/", "sourceId": "source" },
+            { "type": "text", "text": "Answer" }
+          ] }
+      ]
+    },
+    {
+      "id": "followup",
+      "metadata": { "name": "Follow-up" },
+      "messages": [
+        { "id": "u2", "role": "user", "parts": [{ "type": "file", "url": "data:image/png;base64,AA==", "mediaType": "image/png" }] },
+        { "id": "a2", "role": "assistant", "metadata": { "author": "Researcher", "model": "echo/example", "response": { "usage": { "total_tokens": "9" } }, "providerMetadata": { "gateway": { "cost": 0 } }, "cost": 5 }, "parts": [{ "type": "data-report", "data": { "ok": true } }] },
+        { "id": "u3", "role": "user", "parts": [{ "type": "text", "text": "Again" }] },
+        { "id": "a3", "role": "assistant", "metadata": { "model": "echo/example", "usage": { "totalTokens": 0 } }, "parts": [{ "type": "text", "text": "Done" }] }
+      ]
+    },
+    { "id": "unanswered", "messages": [{ "id": "u4", "role": "user", "parts": [{ "type": "text", "text": "Draft" }] }] },
+    { "id": "empty", "messages": [] }
+  ],
+  "media": {
+    "images": [
+      { "id": "batch", "imageResponse": { "images": ["not decoded", "not decoded"], "providerMetadata": { "gateway": { "cost": 0.5, "images": [{ "cost": 0.9 }, { "cost": 0.9 }] } } } },
+      { "id": "partial", "imageResponse": { "images": ["not decoded", "not decoded"], "providerMetadata": { "gateway": { "images": [{ "cost": 0.25 }] } } } }
+    ],
+    "speech": [{ "id": "clip", "audio": "not decoded", "gatewayCost": 0 }],
+    "transcriptions": [{ "id": "transcript", "audio": "not decoded", "transcript": { "providerMetadata": { "gateway": { "cost": 0.125 } } } }],
+    "videos": [{ "id": "waiting", "status": "pending" }, { "id": "ready", "status": "completed", "videos": [{ "type": "file", "blob": "not decoded" }] }, { "id": "failed", "status": "error" }]
+  }
+}

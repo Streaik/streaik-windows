@@ -17,7 +17,7 @@ public sealed partial class MainWindow : Window
         new("agents", "Agents", Icon.Bot),
         new("skills", "Skills", SkillsIcon), new("mcp", "ModelContext", ModelContextIcon)];
     private static readonly Destination[] MorePages =
-    [new("models", "Models", Icon.Box), new("providers", "Providers", Icon.Building), new("files", "Files", Icon.Folder), new("plugins", "Plugins", Icon.PlugConnected)];
+    [new("models", "Models", Icon.Box), new("providers", "Providers", Icon.Building), new("files", "Files", Icon.Folder), new("plugins", "Plugins", Icon.PlugConnected), new("usage", "Usage", Icon.Pulse)];
 
     private readonly LocalState _state;
     private readonly Preferences _preferences;
@@ -80,6 +80,7 @@ public sealed partial class MainWindow : Window
             _contentMedia?.Dispose();
             _leaveMcpPage?.Invoke();
             _leaveFilesPage?.Invoke();
+            _leaveUsagePage?.Invoke();
             _mcpHttp.Dispose();
             _videoSession?.Lifetime.Dispose();
             _edition.Dispose();
@@ -467,6 +468,8 @@ public sealed partial class MainWindow : Window
         _leaveMcpPage = _refreshMcpPage = null;
         _leaveFilesPage?.Invoke();
         _leaveFilesPage = null;
+        _leaveUsagePage?.Invoke();
+        _leaveUsagePage = null;
         _refreshFilesPage = null;
         _refreshProviderAvailability = null;
         PageHost.Children.Clear();

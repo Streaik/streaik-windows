@@ -35,6 +35,7 @@ public sealed partial class MainWindow
         if (id == "speech") return BuildSpeechPage(heading);
         if (id == "transcriptions") return BuildTranscriptionsPage(heading);
         if (id == "files") return BuildFilesPage(heading);
+        if (id == "usage") return BuildUsagePage(heading);
 
         throw new InvalidOperationException($"No page was registered for {id}.");
     }
