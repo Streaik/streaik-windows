@@ -1604,6 +1604,7 @@
   <data name="WindowsDictationFailed" xml:space="preserve"><value>Kan spraakgestuurd typen in Windows niet starten.</value></data>
   <data name="StopDictation" xml:space="preserve"><value>Dicteren stoppen</value></data>
   <data name="MoreActions" xml:space="preserve"><value>Meer acties</value></data>
+  <data name="MoreEllipsis" xml:space="preserve"><value>Meer…</value></data>
   <data name="NoSpeechDetected" xml:space="preserve"><value>Geen spraak gedetecteerd.</value></data>
   <data name="OpenTranscriptionFilesFailed" xml:space="preserve"><value>Kan de geselecteerde bestanden niet openen.</value></data>
   <data name="RemoveTranscriptionFile" xml:space="preserve"><value>{0} verwijderen</value></data>

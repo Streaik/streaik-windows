@@ -1601,6 +1601,7 @@
   <data name="WindowsDictationFailed" xml:space="preserve"><value>No se pudo iniciar el dictado por voz de Windows.</value></data>
   <data name="StopDictation" xml:space="preserve"><value>Detener dictado</value></data>
   <data name="MoreActions" xml:space="preserve"><value>Más acciones</value></data>
+  <data name="MoreEllipsis" xml:space="preserve"><value>Más…</value></data>
   <data name="NoSpeechDetected" xml:space="preserve"><value>No se detectó voz.</value></data>
   <data name="OpenTranscriptionFilesFailed" xml:space="preserve"><value>No se pudieron abrir los archivos seleccionados.</value></data>
   <data name="RemoveTranscriptionFile" xml:space="preserve"><value>Quitar {0}</value></data>

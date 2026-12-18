@@ -1870,6 +1870,7 @@
   <data name="WindowsDictationFailed" xml:space="preserve"><value>Could not start Windows voice typing.</value></data>
   <data name="StopDictation" xml:space="preserve"><value>Stop dictation</value></data>
   <data name="MoreActions" xml:space="preserve"><value>More actions</value></data>
+  <data name="MoreEllipsis" xml:space="preserve"><value>More…</value></data>
   <data name="NoSpeechDetected" xml:space="preserve"><value>No speech detected.</value></data>
   <data name="OpenTranscriptionFilesFailed" xml:space="preserve"><value>Could not open the selected files.</value></data>
   <data name="RemoveTranscriptionFile" xml:space="preserve"><value>Remove {0}</value></data>

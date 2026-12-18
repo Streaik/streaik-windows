@@ -39,6 +39,49 @@ public sealed partial class MainWindow
         return CenterColumn(catalog.Root, 1120);
     }
 
+    private void AddModelContextSubmenu(MenuFlyout menu)
+    {
+        var context = new MenuFlyoutSubItem { Icon = FluentIconOf(ModelContextIcon) }.Localize(MenuFlyoutSubItem.TextProperty, "ModelContext");
+        var more = new MenuFlyoutItem { Icon = FluentIconOf(Icon.MoreHorizontal) }.Localize(MenuFlyoutItem.TextProperty, "MoreEllipsis");
+        more.Click += async (_, _) => await ShowModelContextPickerAsync();
+        context.Items.Add(more);
+        menu.Items.Add(context);
+        menu.Opening += (_, _) => { Refresh(); ChatMcpSelectionChanged += Refresh; };
+        menu.Closed += (_, _) => { ChatMcpSelectionChanged -= Refresh; ClearServers(); };
+
+        void ClearServers()
+        {
+            while (context.Items.Count > 1) context.Items.RemoveAt(0);
+        }
+
+        void Refresh()
+        {
+            ClearServers();
+            var chat = _conversation.Id;
+            var profile = McpProfile;
+            bool Current() => CanChangeConnection && !_closed && _page == "chat" && _conversation.Id == chat && McpProfile == profile;
+            if (!Current() || ActiveChatRoute is not { Target: ChatTarget.Gateway or ChatTarget.Direct }) return;
+            McpServer[] installed;
+            try { installed = _mcpLibrary.Read(profile); }
+            catch (ClientFailure) { return; }
+            var enabled = SelectedChatMcp(chat).Select(entry => entry.Server.Remote.Endpoint)
+                .Concat(ConnectedChatPluginMcp().Select(item => item.Entry.Server.Remote.Endpoint)).ToHashSet(StringComparer.Ordinal);
+            foreach (var server in installed)
+            {
+                if (enabled.Contains(server.Remote.Endpoint) || _mcpDiscovering.ContainsKey((chat, server.Id)) || McpCredentialIssue(server) is not null) continue;
+                var item = new MenuFlyoutItem { Text = server.Title, Icon = FluentIconOf(ModelContextIcon) };
+                item.Click += async (_, _) =>
+                {
+                    if (!Current() || SelectedChatMcp(chat).Any(entry => entry.Server.Id == server.Id)) return;
+                    try { await ConnectChatMcpAsync(chat, server, Current, _lifetime.Token); }
+                    catch (ClientFailure error) { if (Current()) SetStatus(error.Message); }
+                    catch (OperationCanceledException) { }
+                };
+                context.Items.Insert(context.Items.Count - 1, item);
+            }
+        }
+    }
+
     private async Task ShowModelContextPickerAsync()
     {
         if (!CanShowSettings || !CanChangeConnection || _page != "chat") return;
@@ -192,7 +235,7 @@ public sealed partial class MainWindow
                 if (RegistryTab && !_started) await LoadRegistryAsync();
             };
             Reload();
-            if (conversation is not null && _installed.Length == 0 && _sources.Length != 0) _tabs.SelectedItem = _tabs.MenuItems[1];
+            if (conversation is not null) _tabs.SelectedItem = _tabs.MenuItems[1];
             Root.Loaded += async (_, _) => { if (!_started && _sources.Length != 0) await LoadRegistryAsync(); };
         }
 
@@ -277,20 +320,21 @@ public sealed partial class MainWindow
         private McpCardData InstalledCard(McpServer server, McpListing? listing)
         {
             var issue = _host.McpCredentialIssue(server);
-            return new(server.Title, listing, issue, () => _conversation is { } chat ? SelectionSwitch(chat, server, issue is null) : null, () =>
+            return new(server.Title, listing, issue, () =>
             {
                 var actions = Actions();
                 actions.Children.Add(CopyButton(server.Remote.Endpoint));
                 actions.Children.Add(IconButton(L.Ref("Edit523b1", server.Title), Icon.Edit, async (_, _) => await EditAsync(server, false)));
                 actions.Children.Add(IconButton(L.Ref("Remove", server.Title), Icon.Delete, (_, _) => Remove(server.Id)));
                 AddLinks(actions, listing);
-                return actions;
+                return (_conversation is { } chat ? SelectionSwitch(chat, server, issue is null) : null, actions);
             }, _host.LoadMcpArtworkAsync);
         }
 
         private McpCardData RegistryCard(McpListing item) => new(item.Title, item,
-            item.Remotes.Length == 0 ? "No compatible Streamable HTTP endpoint" : null, () => null, () =>
+            item.Remotes.Length == 0 ? "No compatible Streamable HTTP endpoint" : null, () =>
             {
+                var header = _conversation is not null ? new Grid { VerticalAlignment = VerticalAlignment.Center } : null;
                 var body = new StackPanel { Spacing = 4 };
                 var actions = Actions();
                 var preferred = item.Remotes.FirstOrDefault(remote => McpCatalog.AcceptsManagedBearer(remote.Headers) && _host.McpEdition.IsManagedMcp(new(remote.Endpoint)))
@@ -312,14 +356,17 @@ public sealed partial class MainWindow
                 }
                 body.Children.Add(actions);
                 Populate(preferred);
-                return body;
+                return (header, body);
 
                 void Populate(McpRemote? remote)
                 {
                     actions.Children.Clear();
+                    header?.Children.Clear();
                     if (remote is not null)
                     {
                         var installed = _installed.FirstOrDefault(server => server.Remote.Endpoint == remote.Endpoint);
+                        if (header is not null && _conversation is { } chat && installed is not null)
+                            header.Children.Add(SelectionSwitch(chat, installed, _host.McpCredentialIssue(installed) is null));
                         actions.Children.Add(CopyButton(remote.Endpoint));
                         actions.Children.Add(installed is null
                             ? IconButton(L.Ref("Installbd624", item.Title), Icon.Add, async (_, _) => await InstallAsync(item, remote))
@@ -332,9 +379,18 @@ public sealed partial class MainWindow
         private ToggleSwitch SelectionSwitch(string chat, McpServer server, bool ready)
         {
             bool Selected() => _host._mcpSelections.TryGetValue(chat, out var ids) && ids.ContainsKey(server.Id);
-            var toggle = new ToggleSwitch { OnContent = null, OffContent = null, MinWidth = 0, IsOn = Selected(), IsEnabled = Editable && (ready || Selected()) };
+            var toggle = new ToggleSwitch { OnContent = null, OffContent = null, MinWidth = 0 };
             AutomationProperties.SetName(toggle, L.Text("UseInThisConversation", server.Title));
             var changing = false;
+            void Sync()
+            {
+                if (changing) return;
+                toggle.IsOn = Selected();
+                toggle.IsEnabled = Editable && (ready || Selected()) && !_host._mcpDiscovering.ContainsKey((chat, server.Id));
+            }
+            Sync();
+            toggle.Loaded += (_, _) => { _host.ChatMcpSelectionChanged += Sync; Sync(); };
+            toggle.Unloaded += (_, _) => _host.ChatMcpSelectionChanged -= Sync;
             toggle.Toggled += async (_, _) =>
             {
                 if (changing || toggle.IsOn == Selected()) return;
@@ -351,7 +407,7 @@ public sealed partial class MainWindow
                 }
                 catch (ClientFailure error) { Report(error.Message); }
                 catch (OperationCanceledException) when (_token.IsCancellationRequested) { }
-                finally { toggle.IsOn = Selected(); toggle.IsEnabled = Editable && (ready || Selected()); changing = false; }
+                finally { changing = false; Sync(); }
             };
             return toggle;
         }

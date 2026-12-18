@@ -8,7 +8,7 @@ using Streaik.Client;
 namespace Streaik.Windows;
 
 internal sealed record McpCardData(string Title, McpListing? Listing, string? Status,
-    Func<FrameworkElement?> HeaderAction, Func<FrameworkElement> Footer, Func<McpIcon[], string, CancellationToken, Task<byte[]?>> Artwork);
+    Func<(FrameworkElement? HeaderAction, FrameworkElement Footer)> Controls, Func<McpIcon[], string, CancellationToken, Task<byte[]?>> Artwork);
 
 public sealed class McpCard : Grid
 {
@@ -21,7 +21,7 @@ public sealed class McpCard : Grid
     internal static double MeasureHeight()
     {
         var sample = Build(new("Aa\nAa", new("a", "Aa", "Aa\nAa\nAa", "1.0", null, null, [], []), "Aa",
-            () => new ToggleSwitch(), () => new ComboBox { ItemsSource = new[] { "Aa" }, SelectedIndex = 0 }, (_, _, _) => Task.FromResult<byte[]?>(null)));
+            () => (new ToggleSwitch(), new ComboBox { ItemsSource = new[] { "Aa" }, SelectedIndex = 0 }), (_, _, _) => Task.FromResult<byte[]?>(null)));
         sample.Measure(new(CatalogCard.CatalogItemWidth, double.PositiveInfinity));
         return Math.Ceiling(sample.DesiredSize.Height) + 8;
     }
@@ -46,7 +46,8 @@ public sealed class McpCard : Grid
         if (!string.IsNullOrWhiteSpace(item.Listing?.Version)) identity.Children.Add(Text(item.Listing.Version, "CaptionTextBlockStyle", 1));
         Grid.SetColumn(identity, 1);
         header.Children.Add(identity);
-        if (item.HeaderAction() is { } action)
+        var (action, footer) = item.Controls();
+        if (action is not null)
         {
             Grid.SetColumn(action, 2);
             header.Children.Add(action);
@@ -54,7 +55,7 @@ public sealed class McpCard : Grid
         MainWindowPlace(panel, header, 0);
         if (!string.IsNullOrWhiteSpace(item.Listing?.Description)) MainWindowPlace(panel, CardPreview.Text(item.Listing.Description), 1);
         if (!string.IsNullOrWhiteSpace(item.Status)) MainWindowPlace(panel, Text(item.Status, "CaptionTextBlockStyle", 1), 2);
-        MainWindowPlace(panel, item.Footer(), 3);
+        MainWindowPlace(panel, footer, 3);
         return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = panel };
     }
 

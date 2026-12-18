@@ -86,14 +86,12 @@ public sealed partial class MainWindow
             _ => Task.FromResult<Stream>(new MemoryStream(bytes, writable: false))) };
     }
 
-    private static MenuFlyout BuildComposerAttachmentFlyout(Func<Task> addFile, Func<Task> addLink,
-        Func<Task>? showModelContext = null, Func<bool>? canAddFile = null)
+    private static MenuFlyout BuildComposerAttachmentFlyout(Func<Task> addFile, Func<Task> addLink, Func<bool>? canAddFile = null)
     {
         var menu = new MenuFlyout();
         var file = AddItem(L.Text("File"), Icon.Document, addFile);
         if (canAddFile is not null) menu.Opening += (_, _) => file.IsEnabled = canAddFile();
         AddItem(L.Text("AddLink"), Icon.Link, addLink);
-        if (showModelContext is not null) AddItem(L.Text("ModelContext"), ModelContextIcon, showModelContext);
         return menu;
 
         MenuFlyoutItem AddItem(string label, Icon icon, Func<Task> action)

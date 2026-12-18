@@ -24,8 +24,10 @@ public sealed partial class MainWindow
     private Button BuildChatAttachmentMenu()
     {
         _attachmentMenu = IconButton(L.Ref("AddAttachmentsOrModelContext"), Icon.Add);
-        _attachmentMenu.Flyout = BuildComposerAttachmentFlyout(() => LoadChatFilesAsync(PickChatFilesAsync),
-            AddChatLinkAsync, ShowModelContextPickerAsync, () => _preferences.ChatFileUploadsEnabled);
+        var menu = BuildComposerAttachmentFlyout(() => LoadChatFilesAsync(PickChatFilesAsync),
+            AddChatLinkAsync, () => _preferences.ChatFileUploadsEnabled);
+        AddModelContextSubmenu(menu);
+        _attachmentMenu.Flyout = menu;
         return _attachmentMenu;
     }
 
