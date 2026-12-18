@@ -29,6 +29,7 @@ public sealed record TranscriptionSettings
     public string? Model { get; init; }
     public OpenAITranscriptionSettings OpenAI { get; init; } = new();
     public OpenAITranscriptionSettings BreadTTS { get; init; } = new();
+    public string? VoiceMakerLanguage { get; init; }
     public TranscriptionSplitPreferences Split { get; init; } = new();
 
     internal TranscriptionSettings Normalized() => this with

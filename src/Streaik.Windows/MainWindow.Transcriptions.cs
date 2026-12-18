@@ -236,7 +236,7 @@ public sealed partial class MainWindow
             clear.Visibility = choice is null ? Visibility.Collapsed : Visibility.Visible;
             add.IsEnabled = CanEditTranscriptions;
             foreach (var button in removeButtons) button.IsEnabled = CanEditTranscriptions;
-            settings.IsEnabled = CanEditTranscriptions && choice is not null && ChatDecisions.QualifiedProvider(choice.Id) is "openai" or "breadtts";
+            settings.IsEnabled = CanEditTranscriptions && choice is not null && ChatDecisions.QualifiedProvider(choice.Id) is "openai" or "breadtts" or "voicemaker";
             SetDictationButton(dictate, recording);
             dictate.IsEnabled = recording ? _transcriptionDictationStop?.IsCancellationRequested == false : CanRecordTranscription(choice);
             realtime.IsEnabled = CanStartRealtimeTranscription(choice);

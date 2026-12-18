@@ -29,6 +29,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly byte[] receiveBuffer = new byte[8192];
     private readonly StringBuilder confirmed = new();
     private readonly StringBuilder partial = new();
+    private readonly List<TranscriptSegment> voiceMakerSegments = [];
     private readonly GoogleLiveTranscriptionMeter? googleMeter = request.GooglePricing();
     private string? googleLanguage;
     private string? committedOpenAIItem;
@@ -38,6 +39,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private bool IsOpenAI => request.Provider == "openai";
     private bool IsGoogle => request.Provider == "google";
     private bool IsFish => request.Provider == "fishaudio";
+    private bool IsVoiceMaker => request.Provider == "voicemaker";
 
     internal async Task<Transcript> RunAsync(IPcmAudioSource source, CancellationToken stop, CancellationToken cancellationToken,
         CancellationToken startup, IProgress<RealtimeTranscriptionUpdate>? preview = null, Action? onListening = null,
@@ -85,6 +87,16 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private async Task ConfigureAsync(CancellationToken token)
     {
         if (IsOpenAI) return; // The ephemeral secret already binds the transcription session configuration.
+        if (IsVoiceMaker)
+        {
+            using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
+            var root = packet.RootElement;
+            CheckError(root);
+            if (ReadString(root, "type") != "session.begin" || ReadString(root, "encoding") != "linear16" || !EqualsInt(root, "sample_rate", 16000)
+                || ReadString(root, "language") != request.VoiceMakerLanguage) throw InvalidEvent();
+            googleLanguage = request.VoiceMakerLanguage;
+            return;
+        }
         if (IsFish)
         {
             var setup = request.FishConfig();
@@ -157,18 +169,19 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         token.ThrowIfCancellationRequested();
         if (chat && stop.IsCancellationRequested) return false;
         if (!stop.IsCancellationRequested) throw new ClientFailure("The microphone stopped unexpectedly.");
-        if (sent == 0) return false;
+        if (sent == 0 && !IsVoiceMaker) return false;
         if (IsOpenAI && sent < OpenAIMinimumBytes)
             await SendFrameAsync(new byte[OpenAIMinimumBytes - sent], token).ConfigureAwait(false);
         Volatile.Write(ref ending, 1);
         await SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject { ["audioStreamEnd"] = true } }
-            : new() { ["type"] = IsOpenAI ? "input_audio_buffer.commit" : IsFish ? "audio_done" : "input_audio.end" }, token).ConfigureAwait(false);
+            : new() { ["type"] = IsOpenAI ? "input_audio_buffer.commit" : IsFish ? "audio_done" : IsVoiceMaker ? "CloseStream" : "input_audio.end" }, token).ConfigureAwait(false);
         return true;
     }
 
     private ValueTask SendFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
     {
         if (IsFish) return FishAudioWire.SendPcmAsync(socket, frame, token);
+        if (IsVoiceMaker) return socket.SendAsync(frame, WebSocketMessageType.Binary, true, token);
         var audio = Convert.ToBase64String(frame.Span);
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
         {
@@ -239,6 +252,26 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 else if (type == "session_done" && Ending) return;
                 else continue;
             }
+            else if (IsVoiceMaker)
+            {
+                if (type == "session.end")
+                {
+                    if (!Ending || ReadString(root, "reason") != "client_close") throw Disconnected();
+                    return;
+                }
+                if (type != "transcript") continue;
+                var text = ReadString(root, "text") ?? throw InvalidEvent();
+                if (Field(root, "is_final").ValueKind == JsonValueKind.True)
+                {
+                    AppendConfirmed(text);
+                    partial.Clear();
+                    if (voiceMakerSegments.Count < 100_000 && Field(root, "start") is { ValueKind: JsonValueKind.Number } start
+                        && start.TryGetDouble(out var from) && double.IsFinite(from) && from >= 0
+                        && Field(root, "end") is { ValueKind: JsonValueKind.Number } end && end.TryGetDouble(out var to) && double.IsFinite(to) && to >= from)
+                        voiceMakerSegments.Add(new(text, from, to));
+                }
+                else AppendPartial(text, replace: true);
+            }
             else if (type == "transcription.text.delta") AppendPartial(ReadString(root, "text") ?? throw InvalidEvent());
             else if (type == "transcription.done")
             {
@@ -270,7 +303,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         partial.Append(text);
     }
 
-    private Transcript Snapshot() => new(confirmed.ToString(), [], Language: googleLanguage);
+    private Transcript Snapshot() => new(confirmed.ToString(), voiceMakerSegments.ToArray(), Language: googleLanguage);
     private void Publish(IProgress<RealtimeTranscriptionUpdate>? preview) => preview?.Report(new(Snapshot(), partial.ToString().Trim()));
 
     private async ValueTask SendAsync(JsonObject json, CancellationToken token)

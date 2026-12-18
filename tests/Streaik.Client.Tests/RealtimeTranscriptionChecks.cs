@@ -36,6 +36,7 @@ internal static class RealtimeTranscriptionChecks
         await GoogleAsync(GoogleLive1, true, token);
         await GoogleAsync(GoogleLive1, false, token);
         await MistralAsync(token);
+        await VoiceMakerAsync(token);
         await AbandonAsync(token);
     }
 
@@ -235,6 +236,37 @@ internal static class RealtimeTranscriptionChecks
         var unused = new AudioSource();
         await Fails(() => Session(invalid, Mistral).RunAsync(unused, default, token, token), "reject unacknowledged PCM settings");
         Check(unused.SampleRate == 0, "invalid provider setup never opens the microphone");
+    }
+
+    private static async Task VoiceMakerAsync(CancellationToken token)
+    {
+        var model = Model("voicemaker/transcribe");
+        var request = Request(model, "yo");
+        Check(model.SupportsRealtime() && TranscriptionRoute.ApiTranscriptions.SupportsFile(model), "VoiceMaker supports both upload and microphone capture");
+        var now = DateTimeOffset.UtcNow;
+        using var lease = JsonDocument.Parse(JsonSerializer.Serialize(new { url = "wss://api.myvoicemaker.ai/dev/v1/transcribe/stream", token = "vmst_fixture", expiresAt = now.AddSeconds(60).ToUnixTimeSeconds() }));
+        var target = request.ReadTarget(lease.RootElement, now);
+        Check(request.Path == "api/realtime/token/voicemaker/transcribe" && target.Uri.Query == "?language=yo&sample_rate=16000"
+            && target.Subprotocols.SequenceEqual(["vmk.v1", "vmk.key.vmst_fixture"]), "VoiceMaker ASR authenticates with the ephemeral subprotocol only");
+        using var stop = new CancellationTokenSource();
+        using var socket = new ScriptedSocket();
+        var capture = new AudioSource([1, 0, 2, 0]);
+        socket.Push("""{"type":"session.begin","language":"yo","sample_rate":16000,"encoding":"linear16"}""");
+        socket.OnBinarySend = frame =>
+        {
+            Check(frame.Span.SequenceEqual(new byte[] { 1, 0, 2, 0 }), "VoiceMaker sends binary PCM");
+            socket.Push("""{"type":"transcript","text":"draft","is_final":false}""");
+        };
+        socket.OnSend = packet =>
+        {
+            Check(capture.Disposed && packet.GetProperty("type").ValueEquals("CloseStream"), "VoiceMaker drains capture before closing");
+            socket.Push("""{"type":"transcript","text":"Bawo.","is_final":true,"start":0.1,"end":0.5}""");
+            socket.Push("""{"type":"session.end","reason":"client_close"}""");
+        };
+        var result = await new RealtimeTranscriptionSession(socket, request).RunAsync(capture, stop.Token, token, token,
+            new InlineProgress(update => { if (update.Partial == "draft") stop.Cancel(); }));
+        Check(capture.SampleRate == 16000 && result.Text == "Bawo." && result.Language == "yo" && result.Segments.Single().EndSecond == 0.5,
+            "VoiceMaker keeps the final transcript and timestamps");
     }
 
     private static async Task AbandonAsync(CancellationToken token)

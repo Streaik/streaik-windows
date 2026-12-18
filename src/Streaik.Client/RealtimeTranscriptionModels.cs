@@ -22,6 +22,7 @@ public static class RealtimeTranscriptionModels
         var id when OpenAI.IsMatch(id) => "openai",
         "fishaudio/transcribe-stream-2" or "fishaudio/transcribe-stream-1" => "fishaudio",
         "breadtts/bread-stt-1" => "breadtts",
+        "voicemaker/transcribe" => "voicemaker",
         _ => null
     } : null;
 }
@@ -32,6 +33,12 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     private const string BreadSocket = "wss://api.breadtts.com/v1/audio/transcriptions/stream";
     private string? Language { get; } = language?.Trim() is { Length: > 0 } value ? value : null;
     internal string Provider => provider;
+    internal string VoiceMakerLanguage => Language?.ToLowerInvariant() switch
+    {
+        null or "auto" => "en",
+        "en" or "yo" or "ig" or "ha" or "pcm" => Language.ToLowerInvariant(),
+        _ => throw new ClientFailure("VoiceMaker live transcription requires en, yo, ig, ha, or pcm.")
+    };
     internal string NativeModel => model.Id[(provider.Length + 1)..];
     internal JsonObject FishConfig() => new()
     {
@@ -79,6 +86,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     internal JsonObject Body()
     {
         if (provider == "breadtts") return new();
+        if (provider == "voicemaker") { _ = VoiceMakerLanguage; return new(); }
         if (provider == "openai")
         {
             var transcription = new JsonObject { ["model"] = model.Id };
@@ -105,6 +113,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     internal RealtimeSocketTarget ReadTarget(JsonElement payload, DateTimeOffset now)
     {
         if (provider == "fishaudio") return FishAudioWire.Target(payload, "v1/asr/realtime", NativeModel, now);
+        if (provider == "voicemaker") return VoiceMakerWire.Target(payload, "transcribe", $"language={VoiceMakerLanguage}&sample_rate=16000", now);
         var expiry = Field(payload, "expiresAt");
         if (expiry.ValueKind is JsonValueKind.Undefined) expiry = Field(payload, "expires_at");
         if (expiry.ValueKind is not JsonValueKind.Undefined || provider != "openai")

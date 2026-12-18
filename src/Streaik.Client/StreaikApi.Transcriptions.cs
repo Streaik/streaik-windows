@@ -25,6 +25,7 @@ public sealed partial class StreaikApi
         {
             "openai" => settings.OpenAI.Options(route, model.Id),
             "breadtts" => (settings.BreadTTS with { Language = null, Prompt = null, Temperature = null }).Options(route, model.Id),
+            "voicemaker" when settings.VoiceMakerLanguage is { Length: > 0 } language => new JsonObject { ["language"] = language },
             _ => new JsonObject()
         };
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, route.Path()));

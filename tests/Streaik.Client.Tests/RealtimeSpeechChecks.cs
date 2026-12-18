@@ -56,6 +56,7 @@ internal static class RealtimeSpeechChecks
     public static async Task RunAsync(CancellationToken token)
     {
         await OpenAIAsync(token);
+        await VoiceMakerAsync(token);
         Check(new[] { Deepgram, Cartesia }.All(model => SpeechRoute.Automatic.Resolve(model) == SpeechRoute.WebSocket), "supported tagged speech is realtime by default");
         Check(SpeechRoute.Automatic.Resolve(Deepgram with { Tags = [] }) == SpeechRoute.ApiSpeech
             && SpeechRoute.Automatic.Resolve(Deepgram with { Id = "deepgram/aura-2-thalia-en" }) == SpeechRoute.ApiSpeech
@@ -138,6 +139,37 @@ internal static class RealtimeSpeechChecks
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         }
+    }
+
+    private static async Task VoiceMakerAsync(CancellationToken token)
+    {
+        const string id = "voicemaker/tts";
+        var model = new CatalogItem(id, "VoiceMaker", null, ["voicemaker"], "speech") { Tags = ["realtime"] };
+        Check(SpeechRoute.Automatic.Resolve(model) == SpeechRoute.WebSocket, "VoiceMaker uses the existing direct speech route");
+        var request = new RealtimeSpeechRequest(model, "Sannu", new() { Vercel = new(Voice: "okoro", Language: "ha") });
+        var now = DateTimeOffset.UtcNow;
+        using var lease = JsonDocument.Parse(JsonSerializer.Serialize(new { url = "wss://api.myvoicemaker.ai/dev/v1/tts/stream", token = "vmst_fixture", expiresAt = now.AddSeconds(60).ToUnixTimeSeconds() }));
+        var target = request.ReadTarget(lease.RootElement, now);
+        Check(request.Path == "api/realtime/token/voicemaker/tts" && target.Uri.Query == "?voice_id=okoro&language=ha"
+            && target.Subprotocols.SequenceEqual(["vmk.v1", "vmk.key.vmst_fixture"]), "VoiceMaker speech authenticates with the ephemeral subprotocol only");
+        using var socket = new Socket();
+        socket.Push("""{"type":"session.begin","sample_rate":24000,"encoding":"pcm_s16le"}""");
+        var sent = 0;
+        socket.OnSend = frame =>
+        {
+            if (sent++ == 0) Check(frame.GetProperty("type").ValueEquals("Text") && frame.GetProperty("text").ValueEquals("Sannu"), "VoiceMaker sends text after readiness");
+            else
+            {
+                Check(frame.GetProperty("type").ValueEquals("CloseStream"), "VoiceMaker closes after the script");
+                socket.Push("""{"type":"chunk.start","index":0}""");
+                socket.Push(new byte[] { 1, 0, 2, 0 }, WebSocketMessageType.Binary, 2);
+                socket.Push("""{"type":"chunk.end","index":0}""");
+                socket.Push("""{"type":"session.end","reason":"client_close"}""");
+            }
+        };
+        var count = 0;
+        await request.RunAsync(socket, _ => count++, token);
+        Check(sent == 2 && count == 1, "VoiceMaker speech drains a fragmented PCM message exactly once");
     }
 
     private static async Task FishAudioAsync(CancellationToken token)

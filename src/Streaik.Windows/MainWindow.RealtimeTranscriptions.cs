@@ -35,6 +35,7 @@ public sealed partial class MainWindow
         {
             "openai" => _transcriptionSettings.OpenAI.Language,
             "breadtts" => _transcriptionSettings.BreadTTS.Language,
+            "voicemaker" => _transcriptionSettings.VoiceMakerLanguage,
             _ => null
         };
 

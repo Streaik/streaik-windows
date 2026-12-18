@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "5003159797373d263d1ded1b15888db0726398588c54af096133d5ea357556db",
+  "sourceManifestSha256": "c545d95c2e2a3fec3a67f356b853e556e9deaeafbf0d1a62e8a5cb6bee554e69",
   "providers": [
     {
       "id": "openai",
@@ -13652,6 +13652,38 @@
         "termsOfService": "https://www.stork.ai/terms",
         "privacyPolicy": "https://www.stork.ai/privacy",
         "console": "https://www.stork.ai/dashboard/api"
+      }
+    },
+    {
+      "id": "voicemaker",
+      "name": "VoiceMaker",
+      "description": "Nigerian speech AI APIs for transcription, text-to-speech, voice cloning, lip-sync animation, and language explain/summarization workflows.",
+      "category": "media_voice",
+      "country": "NG",
+      "homepageOrigin": "https://myvoicemaker.ai",
+      "urls": {
+        "homepage": "https://myvoicemaker.ai/",
+        "docs": "https://docs.myvoicemaker.ai/",
+        "pricing": "https://myvoicemaker.ai/pricing",
+        "termsOfService": "https://myvoicemaker.ai/terms-of-use",
+        "privacyPolicy": "https://myvoicemaker.ai/privacy-policy"
+      },
+      "apiBaseUrl": "https://api.myvoicemaker.ai/dev/v1",
+      "endpoints": {
+        "language": [
+          "/dev/v1/explain"
+        ],
+        "speech": [
+          "/dev/v1/tts/generate",
+          "/dev/v1/tts/stream"
+        ],
+        "transcription": [
+          "/dev/v1/transcribe",
+          "/dev/v1/transcribe/stream"
+        ],
+        "video": [
+          "/dev/v1/animate/generate"
+        ]
       }
     }
   ]

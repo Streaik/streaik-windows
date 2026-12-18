@@ -19,6 +19,7 @@ public static class RealtimeSpeechModels
         var id when OpenAIModel.IsMatch(id) => "openai",
         "deepgram/aura-2-asteria-en" => "deepgram",
         var id when CartesiaModel.IsMatch(id) => "cartesia",
+        "voicemaker/tts" => "voicemaker",
         "fishaudio/s3-pro" or "fishaudio/s3-pro-free" or "fishaudio/s2.1-pro" or "fishaudio/s2-pro" or "fishaudio/drama-3" => "fishaudio",
         _ => null
     } : null;
@@ -37,6 +38,7 @@ internal sealed class RealtimeSpeechRequest
     private readonly int _rate = 24000;
     private readonly JsonObject? _fishConfig;
     private readonly OpenAIRealtimeSpeech? _openAI;
+    private readonly string? _voiceMakerQuery;
 
     internal string Provider { get; }
     internal string Path { get; }
@@ -65,6 +67,33 @@ internal sealed class RealtimeSpeechRequest
         if (_options.Instructions is not null) throw Unsupported("Instructions");
 
         var providerOptions = settings.Providers.GetValueOrDefault(Provider);
+        if (Provider == "voicemaker")
+        {
+            if (text.Length > 5000) throw Unsupported("Text over 5,000 characters");
+            if (providerOptions?.Any(field => field.Key is not ("voice_id" or "language" or "speed" or "quality")) == true)
+                throw Unsupported("A provider speech setting");
+            _voice = Option("voice_id") ?? _options.Voice ?? "aisha";
+            if (string.IsNullOrWhiteSpace(_voice) || _voice.Length > 256) throw Unsupported("The selected voice");
+            var language = Option("language") ?? _options.Language;
+            if (language is not (null or "en" or "yo" or "ig" or "ha" or "pcm")) throw Unsupported("The selected language");
+            var quality = Option("quality");
+            if (quality is not (null or "standard" or "high")) throw Unsupported("Quality");
+            var speed = _options.Speed;
+            if (providerOptions?["speed"] is { } nativeSpeed)
+            {
+                if (nativeSpeed is not JsonValue json || !json.TryGetValue<double>(out var value)) throw Unsupported("The selected speed");
+                speed = value;
+            }
+            if (speed is { } pace && (!double.IsFinite(pace) || pace is < .5 or > 2)) throw Unsupported("The selected speed");
+            _voiceMakerQuery = "voice_id=" + Uri.EscapeDataString(_voice);
+            if (language is not null) _voiceMakerQuery += "&language=" + language;
+            if (speed is { } rate) _voiceMakerQuery += "&speed=" + rate.ToString(CultureInfo.InvariantCulture);
+            if (quality is not null) _voiceMakerQuery += "&quality=" + quality;
+            return;
+
+            string? Option(string name) => providerOptions?[name] is not { } entry ? null
+                : entry is JsonValue scalar && scalar.TryGetValue<string>(out var value) ? value : throw Unsupported(name);
+        }
         if (Provider == "fishaudio")
         {
             _voice = model.Id["fishaudio/".Length..];
@@ -113,6 +142,7 @@ internal sealed class RealtimeSpeechRequest
 
     internal RealtimeSocketTarget ReadTarget(JsonElement lease, DateTimeOffset now)
     {
+        if (_voiceMakerQuery is not null) return VoiceMakerWire.Target(lease, "tts", _voiceMakerQuery, now);
         if (_openAI is not null)
         {
             if (ReadString(lease, "value") is not { Length: > 0 and <= 4096 } secret || !IsProtocolToken(secret)
@@ -150,14 +180,19 @@ internal sealed class RealtimeSpeechRequest
         if (_fishConfig is not null) yield return new() { ["event"] = "start", ["request"] = _fishConfig.DeepClone() };
         for (var start = 0; start < _text.Length;)
         {
-            var end = Math.Min(start + 1000, _text.Length);
+            var end = Math.Min(start + (_voiceMakerQuery is null ? 1000 : 2000), _text.Length);
+            if (_voiceMakerQuery is not null && end < _text.Length)
+                for (var index = end - 1; index > start; index--)
+                    if (char.IsWhiteSpace(_text[index])) { end = index + 1; break; }
             if (end < _text.Length && char.IsHighSurrogate(_text[end - 1]) && char.IsLowSurrogate(_text[end])) end--;
             var part = _text[start..end];
             yield return _fishConfig is not null ? new() { ["event"] = "text", ["text"] = part }
+                : _voiceMakerQuery is not null ? new() { ["type"] = "Text", ["text"] = part }
                 : Provider == "deepgram" ? new() { ["type"] = "Speak", ["text"] = part } : CartesiaInput(part, true);
             start = end;
         }
         yield return _fishConfig is not null ? new() { ["event"] = "stop" }
+            : _voiceMakerQuery is not null ? new() { ["type"] = "CloseStream" }
             : Provider == "deepgram" ? new() { ["type"] = "Flush" } : CartesiaInput("", false);
     }
 
@@ -176,9 +211,9 @@ internal sealed class RealtimeSpeechRequest
 
     internal async Task<SpeechAudio> RunAsync(WebSocket socket, Action<SpeechChunk>? preview, CancellationToken token)
     {
-        foreach (var input in Input())
-            if (_fishConfig is not null) await FishAudioWire.SendAsync(socket, input, token).ConfigureAwait(false);
-            else await SendAsync(input).ConfigureAwait(false);
+        if (_voiceMakerQuery is null) await SendInputAsync().ConfigureAwait(false);
+        bool ready = false;
+        int? chunkIndex = null;
 
         using var pcm = new MemoryStream();
         using var frame = new MemoryStream();
@@ -212,7 +247,7 @@ internal sealed class RealtimeSpeechRequest
             }
             else if (packet.MessageType == WebSocketMessageType.Binary)
             {
-                if (Provider != "deepgram") throw InvalidAudio();
+                if (Provider != "deepgram" && (_voiceMakerQuery is null || chunkIndex is null || frame.Length % 2 != 0)) throw InvalidAudio();
                 Append(frame.ToArray());
             }
             else
@@ -226,6 +261,28 @@ internal sealed class RealtimeSpeechRequest
                     throw new ClientFailure("The provider reported a WebSocket speech error. Check the selected model and settings.");
                 if (_openAI is not null && await _openAI.OnEventAsync(type, data, SendAsync, Append).ConfigureAwait(false)) break;
                 if (Provider == "deepgram" && type == "Flushed") break;
+                if (_voiceMakerQuery is not null)
+                {
+                    if (type == "session.begin")
+                    {
+                        if (ready || ReadString(data, "encoding") != "pcm_s16le"
+                            || Field(data, "sample_rate") is not { ValueKind: JsonValueKind.Number } rate || !rate.TryGetInt32(out var sampleRate) || sampleRate != _rate)
+                            throw InvalidAudio();
+                        ready = true;
+                        await SendInputAsync().ConfigureAwait(false);
+                    }
+                    else if (type is "chunk.start" or "chunk.end")
+                    {
+                        if (!ready || Field(data, "index") is not { ValueKind: JsonValueKind.Number } field || !field.TryGetInt32(out var index)
+                            || (type == "chunk.start" ? chunkIndex is not null : chunkIndex != index)) throw InvalidAudio();
+                        chunkIndex = type == "chunk.start" ? index : null;
+                    }
+                    else if (type == "session.end")
+                    {
+                        if (!ready || chunkIndex is not null || ReadString(data, "reason") != "client_close") throw InvalidAudio();
+                        break;
+                    }
+                }
                 if (Provider == "cartesia" && ReadString(data, "context_id") == _context)
                 {
                     if (type == "chunk")
@@ -244,6 +301,12 @@ internal sealed class RealtimeSpeechRequest
         return new(SpeechWire.PcmWave(pcm.ToArray(), _rate), "audio/wav", "wav", DateTimeOffset.UtcNow, []);
 
         ValueTask SendAsync(JsonObject input) => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token);
+        async Task SendInputAsync()
+        {
+            foreach (var input in Input())
+                if (_fishConfig is not null) await FishAudioWire.SendAsync(socket, input, token).ConfigureAwait(false);
+                else await SendAsync(input).ConfigureAwait(false);
+        }
 
         void Append(byte[] bytes)
         {
