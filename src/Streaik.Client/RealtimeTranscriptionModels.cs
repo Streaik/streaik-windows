@@ -158,4 +158,5 @@ internal sealed class RealtimeSocketTarget(Uri uri, string[] subprotocols)
 {
     internal Uri Uri { get; } = uri;
     internal string[] Subprotocols { get; } = subprotocols;
+    internal string? Bearer { get; init; }
 }

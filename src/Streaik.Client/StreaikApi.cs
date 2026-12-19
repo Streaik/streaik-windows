@@ -46,7 +46,8 @@ public sealed record CentralSkill(string Id, string Name, string Description, st
 public sealed record CentralSkillPage(IReadOnlyList<CentralSkill> Skills, string? NextCursor);
 
 public sealed partial class StreaikApi(HttpClient http, Uri root,
-    Func<HttpRequestMessage, ApiAccess, CancellationToken, ValueTask> authenticate, string? videoGatewayScope = null)
+    Func<HttpRequestMessage, ApiAccess, CancellationToken, ValueTask> authenticate, string? videoGatewayScope = null,
+    Func<string?>? openAIRealtimeKey = null)
 {
     public string VideoGatewayScope { get; } = videoGatewayScope ?? root.AbsoluteUri;
 

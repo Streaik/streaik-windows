@@ -116,7 +116,8 @@ internal sealed class Edition : IEditionSession
         .FirstOrDefault(attribute => attribute.Key == key)?.Value is { } value ? new Uri(value, UriKind.Absolute) : null;
 
     private StreaikApi CreateApi(HttpClient http, Uri endpoint, bool agents, string? videoGatewayScope = null) =>
-        new(http, endpoint, (request, access, _) => AddKeys(request, access, agents), videoGatewayScope);
+        new(http, endpoint, (request, access, _) => AddKeys(request, access, agents), videoGatewayScope,
+            openAIRealtimeKey: agents ? null : () => _keys.TryGet("openai", out var key) ? key : null);
 
     public void Dispose()
     {

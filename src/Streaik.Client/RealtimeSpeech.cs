@@ -10,13 +10,12 @@ namespace Streaik.Client;
 public static class RealtimeSpeechModels
 {
     private static readonly Regex CartesiaModel = new(@"^cartesia/tts/sonic-3\.6/[A-Za-z0-9_-]+\z", RegexOptions.CultureInvariant);
-    private static readonly Regex OpenAIModel = new(@"^openai/gpt-realtime-(?:2\.1(?:-mini)?|2|1\.5)(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?\z", RegexOptions.CultureInvariant);
 
     public static bool SupportsRealtimeSpeech(this CatalogItem model) => Provider(model) is not null;
 
     internal static string? Provider(CatalogItem model) => model.Type == "speech" && model.Tags.Contains("realtime") ? model.Id switch
     {
-        var id when OpenAIModel.IsMatch(id) => "openai",
+        var id when RealtimeChatModels.IsOpenAIRealtime(id) => "openai",
         "deepgram/aura-2-asteria-en" => "deepgram",
         var id when CartesiaModel.IsMatch(id) => "cartesia",
         "voicemaker/tts" => "voicemaker",
@@ -55,15 +54,15 @@ internal sealed class RealtimeSpeechRequest
         _text = text;
         Path = Provider == "openai" ? "v1/realtime/client_secrets" : "api/realtime/token/" + string.Join('/', model.Id.Split('/').Select(Uri.EscapeDataString));
         _options = Provider == "openai" ? settings.Vercel : settings.ForProvider(Provider);
-        if (_options.OutputFormat is not (null or "wav")) throw Unsupported("The selected output format");
         if (Provider == "openai")
         {
+            // The Realtime wire format is fixed PCM; HTTP format and language preferences do not apply.
             _voice = _options.Voice ?? "marin";
-            if (_options.Language is not null) throw Unsupported("Language");
             if (_options.Speed is < .25 or > 1.5) throw Unsupported("The selected speed");
             _openAI = new(model.Id, text, _voice, _options.Speed ?? 1, _options.Instructions);
             return;
         }
+        if (_options.OutputFormat is not (null or "wav")) throw Unsupported("The selected output format");
         if (_options.Instructions is not null) throw Unsupported("Instructions");
 
         var providerOptions = settings.Providers.GetValueOrDefault(Provider);
@@ -143,14 +142,7 @@ internal sealed class RealtimeSpeechRequest
     internal RealtimeSocketTarget ReadTarget(JsonElement lease, DateTimeOffset now)
     {
         if (_voiceMakerQuery is not null) return VoiceMakerWire.Target(lease, "tts", _voiceMakerQuery, now);
-        if (_openAI is not null)
-        {
-            if (ReadString(lease, "value") is not { Length: > 0 and <= 4096 } secret || !IsProtocolToken(secret)
-                || Field(lease, "expires_at") is not { ValueKind: JsonValueKind.Number } expires || !expires.TryGetInt64(out var end)
-                || end <= now.ToUnixTimeSeconds()) throw InvalidCredential();
-            return new(new("wss://api.openai.com/v1/realtime?model=" + Uri.EscapeDataString(_openAI.NativeModel)),
-                ["realtime", $"openai-insecure-api-key.{secret}"]);
-        }
+        if (_openAI is not null) return OpenAIRealtimeSocket.FromLease(_openAI.NativeModel, lease, now);
         if (_fishConfig is not null) return FishAudioWire.Target(lease, "v1/tts/live", _voice, now);
         var url = ReadString(lease, "url");
         var token = ReadString(lease, "token");

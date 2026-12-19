@@ -35,6 +35,7 @@ if (args is ["--realtime-chat"])
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     BreadTranscriptionChecks.Run();
     await RealtimeChatChecks.RunAsync(timeout.Token);
+    await OpenAIRealtimeChatChecks.RunAsync(timeout.Token);
     await OmnioChatChecks.RunAsync(timeout.Token);
     await GeminiLiveInteractionChecks.RunAsync(timeout.Token);
     Console.WriteLine("Realtime chat checks passed.");
@@ -68,6 +69,7 @@ LocalizationChecks.Run();
 UsageChecks.Run();
 await ContentStorageChecks.RunAsync(token);
 await RealtimeChatChecks.RunAsync(token);
+await OpenAIRealtimeChatChecks.RunAsync(token);
 await OmnioChatChecks.RunAsync(token);
 await GeminiLiveInteractionChecks.RunAsync(token);
 await AgentPluginPackageChecks.RunAsync(token);

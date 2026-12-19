@@ -180,6 +180,7 @@ public sealed partial class MainWindow
             if (model.SupportsOmnio()) { await RunOmnioChatAsync(run); return; }
             if (model.SupportsFishRealtime()) { await RunFishRealtimeChatAsync(run); return; }
             if (model.SupportsGeminiLiveInteraction()) { await RunGeminiLiveInteractionAsync(run); return; }
+            if (model.SupportsOpenAIRealtime()) { await RunOpenAIRealtimeChatAsync(run); return; }
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
             if (!CurrentRealtime(run)) return;
             run.Session = session;
@@ -193,6 +194,43 @@ public sealed partial class MainWindow
         catch (Exception error) when (error is ClientFailure or IOException or HttpRequestException or UnauthorizedAccessException or COMException)
         { if (CurrentRealtime(run)) SetStatus(error is ClientFailure ? error.Message : "Could not start or continue the voice session."); }
         finally { if (_realtimeChat == run) StopRealtimeChat(); }
+    }
+
+    private async Task RunOpenAIRealtimeChatAsync(RealtimeRun run)
+    {
+        using var sessionLifetime = CancellationTokenSource.CreateLinkedTokenSource(run.Lifetime.Token);
+        var token = sessionLifetime.Token;
+        var context = CaptureContext(ChatTarget.Gateway);
+        var instructions = string.Join("\n\n", new[] { context?.SystemText(), context?.UserText() }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        await using var session = await run.Gateway.ConnectOpenAIRealtimeAsync(run.Model, run.Conversation.Messages.ToArray(), instructions, token);
+        using var speaker = await WindowsOmnioSpeaker.StartAsync(session.Audio, token);
+        if (!CurrentRealtime(run)) return;
+        run.Session = session;
+        RefreshChatControls();
+        var updates = new Progress<RealtimeChatUpdate>(update =>
+        {
+            if (!CurrentRealtime(run)) return;
+            OnRealtimeMessageUpdate(run, update);
+            if (update.TurnComplete) { run.Waiting = false; RefreshChatControls(); }
+        });
+        var capture = ToggleRealtimeDeviceAsync(camera: false);
+        var receiving = session.ReceiveTurnsAsync(updates);
+        try
+        {
+            if (await Task.WhenAny(receiving, speaker.Failed) == speaker.Failed)
+            {
+                sessionLifetime.Cancel();
+                try { await receiving; } catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                throw new ClientFailure("The OpenAI Realtime audio output stopped unexpectedly.");
+            }
+            await receiving;
+        }
+        finally
+        {
+            // Cancel capture even if the existing microphone control was toggled during playback.
+            run.Microphone?.Cancel();
+            await capture;
+        }
     }
 
     private void StopRealtimeChat(bool refresh = true)

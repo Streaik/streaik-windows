@@ -51,8 +51,9 @@ public sealed partial class MainWindow
         if (update.Message is not { } row) return;
 
         var index = run.OmnioRows.IndexOf(row.Id);
-        if (index < 0 && row.Parts.Count > 0) { index = run.OmnioRows.Count; run.OmnioRows.Add(row.Id); }
-        if (row.Role == Role.user) AppendUserTurn(row);
+        if (index < 0 && (row.Parts.Count > 0 || row.Role == Role.user && update.Provisional))
+        { index = run.OmnioRows.Count; run.OmnioRows.Add(row.Id); }
+        if (row.Role == Role.user) { if (row.Parts.Count > 0) AppendUserTurn(row); }
         else if (row.Parts.Count > 0)
         {
             if (!run.OmnioReplies.TryGetValue(row.Id, out var reply))

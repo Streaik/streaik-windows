@@ -16,7 +16,7 @@ internal static class RealtimeSpeechChecks
 
     private static async Task OpenAIAsync(CancellationToken token)
     {
-        const string id = "openai/gpt-realtime-2.1-mini";
+        const string id = "openai/gpt-realtime";
         using var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent($$"""{"data":[{"id":"{{id}}","type":"audio","tags":["realtime"]},{"id":"{{id}}","type":"speech","tags":["realtime"]}]}""")
@@ -25,15 +25,36 @@ internal static class RealtimeSpeechChecks
         var catalog = await api.CatalogAsync(token);
         var speech = catalog.Single(item => item.Type == "speech");
         Check(catalog.Count == 2 && !catalog.Single(item => item.Type == "audio").SupportsRealtimeSpeech()
-            && SpeechRoute.Automatic.Resolve(speech) == SpeechRoute.WebSocket, "same-ID catalog variants stay separate and only speech uses the speech socket");
-        var config = new RealtimeSpeechRequest(speech, "Read this.", new());
+            && SpeechRoute.Automatic.Resolve(speech) == SpeechRoute.WebSocket
+            && SpeechRoute.AudioSpeech.Resolve(speech) == SpeechRoute.WebSocket, "same-ID catalog variants stay separate and saved HTTP routes do not override realtime-only speech");
+        var config = new RealtimeSpeechRequest(speech, "Read this.", new() { Vercel = new(OutputFormat: "mp3") });
         Check(config.Path == "v1/realtime/client_secrets" && config.Credential["session"]?["model"]?.GetValue<string>() == id,
             "native secret request uses the unchanged model ID");
         var now = DateTimeOffset.UtcNow;
         using var lease = JsonDocument.Parse(JsonSerializer.Serialize(new { value = "ek_fixture", expires_at = now.AddMinutes(1).ToUnixTimeSeconds() }));
         var target = config.ReadTarget(lease.RootElement, now);
-        Check(target.Uri.Host == "api.openai.com" && target.Uri.Query == "?model=gpt-realtime-2.1-mini"
-            && target.Subprotocols.SequenceEqual(["realtime", "openai-insecure-api-key.ek_fixture"]), "OpenAI speech uses only the ephemeral secret");
+        Check(target.Uri.Host == "api.openai.com" && target.Uri.Query == "?model=gpt-realtime"
+            && target.Subprotocols.Length == 0 && target.Bearer == "ek_fixture", "OpenAI speech uses only the ephemeral secret as bearer");
+
+        using var byokHttp = new HttpClient(new FakeHandler((_, _) => throw new InvalidOperationException("BYOK opened the gateway")));
+        var byok = new StreaikApi(byokHttp, new Uri("https://gateway.test/"), (_, _, _) => throw new InvalidOperationException("BYOK requested a lease"),
+            openAIRealtimeKey: () => "sk_fixture");
+        Check((await byok.RequestRealtimeSpeechTargetAsync(speech, config, token)).Bearer == "sk_fixture", "BYOK speaks directly with the user's key");
+
+        using var entraHttp = new HttpClient(new FakeHandler(async (request, ct) =>
+        {
+            Check(request.RequestUri!.AbsolutePath == "/v1/realtime/client_secrets" && request.Headers.Authorization?.Parameter == "entra_fixture", "only Entra authenticates the lease request");
+            using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            Check(json.RootElement.GetProperty("session").GetProperty("model").ValueEquals(id), "secret is scoped to the requested model");
+            return new(HttpStatusCode.OK) { Content = new StringContent(lease.RootElement.GetRawText()) };
+        }));
+        var entra = new StreaikApi(entraHttp, new Uri("https://gateway.test/"), (request, access, _) =>
+        {
+            Check(access.Operation == ApiOperation.Speech, "speech lease retains its operation");
+            request.Headers.Authorization = new("Bearer", "entra_fixture");
+            return ValueTask.CompletedTask;
+        });
+        Check((await entra.RequestRealtimeSpeechTargetAsync(speech, config, token)).Bearer == "ek_fixture", "Entra's credential is never the provider bearer");
 
         var protocol = new OpenAIRealtimeSpeech(id, "Read this.", "marin", 1, null);
         using var update = JsonDocument.Parse(protocol.Update().ToJsonString());
