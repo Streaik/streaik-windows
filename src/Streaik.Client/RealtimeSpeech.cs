@@ -22,12 +22,14 @@ public static class RealtimeSpeechModels
         var id when CartesiaModel.IsMatch(id) => "cartesia",
         var id when SmallestModel.IsMatch(id) => "smallestai",
         "voicemaker/tts" => "voicemaker",
+        "evomlabs/loly-3.5" => "evomlabs",
+        "zeligate/zeli-turbo" => "zeligate",
         "fishaudio/s3-pro" or "fishaudio/s3-pro-free" or "fishaudio/s2.1-pro" or "fishaudio/s2-pro" or "fishaudio/drama-3" => "fishaudio",
         _ => null
     } : null;
 }
 
-internal sealed class RealtimeSpeechRequest
+internal sealed partial class RealtimeSpeechRequest
 {
     private const int FrameLimit = 2 * 1024 * 1024;
     private const string DeepgramSocket = "wss://api.deepgram.com/v1/speak?model=aura-2-asteria-en";
@@ -47,9 +49,12 @@ internal sealed class RealtimeSpeechRequest
 
     internal string Provider { get; }
     internal string Path { get; }
-    internal JsonObject Credential => _openAI?.Credential() ?? (_smallestConfig is null ? new() : new()
+    internal JsonObject Credential => _openAI?.Credential() ?? (Provider switch
     {
-        ["sessionConfig"] = new JsonObject { ["providerOptions"] = new JsonObject { ["smallestai"] = new JsonObject { ["ttl_seconds"] = 60 } } }
+        "smallestai" => TokenOptions(new() { ["ttl_seconds"] = 60 }),
+        "evomlabs" => TokenOptions(EvomTokenOptions()),
+        "zeligate" => TokenOptions(new() { ["voice_id"] = _voice }),
+        _ => new()
     });
 
     internal RealtimeSpeechRequest(CatalogItem model, string text, SpeechSettings settings)
@@ -75,6 +80,18 @@ internal sealed class RealtimeSpeechRequest
         if (_options.Instructions is not null) throw Unsupported("Instructions");
 
         var providerOptions = settings.Providers.GetValueOrDefault(Provider);
+        if (Provider == "evomlabs")
+        {
+            _voice = ProviderText(providerOptions, "voice_id") ?? _options.Voice ?? "";
+            _evomStart = ConfigureEvom(providerOptions);
+            return;
+        }
+        if (Provider == "zeligate")
+        {
+            _voice = ProviderText(providerOptions, "voice_id") ?? _options.Voice ?? "zeli-voice-1";
+            _zeliOpening = ConfigureZeligate(settings.Extensions(Provider));
+            return;
+        }
         if (Provider == "mistral")
         {
             if (_options.Speed is not null || _options.Language is not null || _options.StreamFormat is not null || providerOptions?.Count > 0)
@@ -201,11 +218,29 @@ internal sealed class RealtimeSpeechRequest
             return new(new(CartesiaSocket + "&access_token=" + Uri.EscapeDataString(token)), []);
         if (Provider == "smallestai" && url == SmallestSocket && Regex.IsMatch(token, @"\Awat_[A-Za-z0-9_.-]+\z", RegexOptions.CultureInvariant))
             return new(new(SmallestSocket + "?api_key=" + Uri.EscapeDataString(token)), []);
+        if (Provider == "evomlabs" && url == EvomSocket && seconds <= now.ToUnixTimeSeconds() + 65
+            && Regex.IsMatch(token, @"\A[A-Za-z0-9_.~\-]+\z", RegexOptions.CultureInvariant)
+            && !token.Contains("_sk_live_", StringComparison.OrdinalIgnoreCase))
+            return new(new(url + "?token=" + Uri.EscapeDataString(token)), []);
+        if (Provider == "zeligate" && url == ZeliSocket && seconds <= now.ToUnixTimeSeconds() + 305
+            && Regex.IsMatch(token, @"\Azsk_temp_[A-Za-z0-9_.-]+\z", RegexOptions.CultureInvariant))
+            return new(new(url + "?output_format=pcm_24000"), []) { InputToken = token };
         throw InvalidCredential();
     }
 
-    internal IEnumerable<JsonObject> Input()
+    internal IEnumerable<JsonObject> Input(string? inputToken = null)
     {
+        if (_evomStart is not null)
+        {
+            yield return (JsonObject)_evomStart.DeepClone();
+            yield break;
+        }
+        if (_zeliOpening is not null)
+        {
+            var opening = (JsonObject)_zeliOpening.DeepClone();
+            opening["authorization"] = "Bearer " + (inputToken ?? throw InvalidCredential());
+            yield return opening;
+        }
         if (_openAI is not null)
         {
             yield return _openAI.Update();
@@ -215,19 +250,21 @@ internal sealed class RealtimeSpeechRequest
         for (var start = 0; start < _text.Length;)
         {
             var end = Math.Min(start + (_voiceMakerQuery is null ? 1000 : 2000), _text.Length);
-            if (_voiceMakerQuery is not null && end < _text.Length)
+            if ((_voiceMakerQuery is not null || _zeliOpening is not null) && end < _text.Length)
                 for (var index = end - 1; index > start; index--)
                     if (char.IsWhiteSpace(_text[index])) { end = index + 1; break; }
             if (end < _text.Length && char.IsHighSurrogate(_text[end - 1]) && char.IsLowSurrogate(_text[end])) end--;
             var part = _text[start..end];
-            yield return _fishConfig is not null ? new() { ["event"] = "text", ["text"] = part }
+            yield return _zeliOpening is not null ? new() { ["text"] = part }
+                : _fishConfig is not null ? new() { ["event"] = "text", ["text"] = part }
                 : _voiceMakerQuery is not null ? new() { ["type"] = "Text", ["text"] = part }
                 : Provider == "deepgram" ? new() { ["type"] = "Speak", ["text"] = part }
                 : Provider == "mistral" ? new() { ["type"] = "input_text.append", ["text"] = part }
                 : _smallestConfig is not null ? SmallestInput(part) : CartesiaInput(part, true);
             start = end;
         }
-        yield return _fishConfig is not null ? new() { ["event"] = "stop" }
+        yield return _zeliOpening is not null ? new() { ["text"] = "" }
+            : _fishConfig is not null ? new() { ["event"] = "stop" }
             : _voiceMakerQuery is not null ? new() { ["type"] = "CloseStream" }
             : Provider == "deepgram" ? new() { ["type"] = "Flush" }
             : Provider == "mistral" ? new() { ["type"] = "input_text.end" }
@@ -255,12 +292,13 @@ internal sealed class RealtimeSpeechRequest
         return body;
     }
 
-    internal async Task<SpeechAudio> RunAsync(WebSocket socket, Action<SpeechChunk>? preview, CancellationToken token, TimeSpan? wavesQuietPeriod = null)
+    internal async Task<SpeechAudio> RunAsync(WebSocket socket, Action<SpeechChunk>? preview, CancellationToken token, TimeSpan? wavesQuietPeriod = null, string? inputToken = null)
     {
         var wave = Provider == "mistral" ? new RealtimePcmWave() : null;
         var mistralPhase = 0;
         if (_voiceMakerQuery is null && wave is null) await SendInputAsync().ConfigureAwait(false);
         bool ready = false;
+        byte? pendingZeliSample = null;
         int? chunkIndex = null;
         var pendingWaves = new HashSet<string>();
         var wavesCompleted = false;
@@ -306,7 +344,11 @@ internal sealed class RealtimeSpeechRequest
             }
             else if (packet.MessageType == WebSocketMessageType.Binary)
             {
-                if (Provider != "deepgram" && (_voiceMakerQuery is null || chunkIndex is null || frame.Length % 2 != 0)) throw InvalidAudio();
+                if (Provider == "evomlabs")
+                {
+                    if (!ready || frame.Length == 0 || frame.Length % 2 != 0) throw InvalidAudio();
+                }
+                else if (Provider != "deepgram" && (_voiceMakerQuery is null || chunkIndex is null || frame.Length % 2 != 0)) throw InvalidAudio();
                 Append(frame.ToArray());
             }
             else
@@ -318,6 +360,14 @@ internal sealed class RealtimeSpeechRequest
                 if (type is "error" or "Error" || ReadString(data, "status") == "error" || ReadString(data, "message_type") == "error"
                     || (Field(data, "status_code") is { ValueKind: JsonValueKind.Number } status && status.GetDouble() >= 400))
                     throw new ClientFailure("The provider reported a WebSocket speech error. Check the selected model and settings.");
+                if (Provider == "evomlabs")
+                {
+                    if (type == "start" && !ready && IsInteger(data, "channels", 1) && IsInteger(data, "sample_rate", _rate)
+                        && ReadString(data, "format") == "pcm16") ready = true;
+                    else if (type == "done" && ready) break;
+                    else throw InvalidAudio();
+                }
+                if (Provider == "zeligate" && ReadZeliFrame(data, ref pendingZeliSample, Append)) break;
                 if (_openAI is not null && await _openAI.OnEventAsync(type, data, SendAsync, Append).ConfigureAwait(false)) break;
                 if (Provider == "deepgram" && type == "Flushed") break;
                 if (wave is not null)
@@ -409,7 +459,7 @@ internal sealed class RealtimeSpeechRequest
         ValueTask SendAsync(JsonObject input) => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token);
         async Task SendInputAsync()
         {
-            foreach (var input in Input())
+            foreach (var input in Input(inputToken))
                 if (_fishConfig is not null) await FishAudioWire.SendAsync(socket, input, token).ConfigureAwait(false);
                 else await SendAsync(input).ConfigureAwait(false);
         }

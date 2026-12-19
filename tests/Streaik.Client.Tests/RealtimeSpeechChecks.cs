@@ -78,6 +78,7 @@ internal static class RealtimeSpeechChecks
     {
         await OpenAIAsync(token);
         await VoiceMakerAsync(token);
+        await EvomLabsAndZeligateAsync(token);
         Check(new[] { Deepgram, Cartesia }.All(model => SpeechRoute.Automatic.Resolve(model) == SpeechRoute.WebSocket), "supported tagged speech is realtime by default");
         Check(SpeechRoute.Automatic.Resolve(Deepgram with { Tags = [] }) == SpeechRoute.ApiSpeech
             && SpeechRoute.Automatic.Resolve(Deepgram with { Id = "deepgram/aura-2-thalia-en" }) == SpeechRoute.ApiSpeech
@@ -160,6 +161,51 @@ internal static class RealtimeSpeechChecks
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         }
+    }
+
+    private static async Task EvomLabsAndZeligateAsync(CancellationToken token)
+    {
+        var evom = Deepgram with { Id = "evomlabs/loly-3.5" };
+        var zeli = Deepgram with { Id = "zeligate/zeli-turbo" };
+        var now = DateTimeOffset.UtcNow;
+        using var evomLease = JsonDocument.Parse(JsonSerializer.Serialize(new { token = "short_fixture",
+            url = "wss://studio.evomlabs.com/ws/tts/stream", expiresAt = now.AddSeconds(60).ToUnixTimeSeconds() }));
+        using var zeliLease = JsonDocument.Parse(JsonSerializer.Serialize(new { token = "zsk_temp_fixture",
+            url = "wss://voice.zeligate.com/v1/text-to-speech/custom-1/stream-input", expiresAt = now.AddSeconds(60).ToUnixTimeSeconds() }));
+        const string text = "Olá 🎧!";
+        var evomConfig = new RealtimeSpeechRequest(evom, text, new() { Vercel = new(Voice: "evom-1", Language: "pt") });
+        Check(evomConfig.Credential["sessionConfig"]?["providerOptions"]?["evomlabs"]?["text_length"]?.GetValue<int>() == text.Length,
+            "Evom Labs reserves precisely the characters sent to its WebSocket");
+        Check(evomConfig.ReadTarget(evomLease.RootElement, now).Uri.Query == "?token=short_fixture", "Evom Labs uses only the leased stream token");
+        using (var socket = new Socket())
+        {
+            var input = new List<JsonElement>();
+            socket.OnSend = value => input.Add(value.Clone());
+            socket.Push("""{"type":"start","sample_rate":24000,"format":"pcm16","channels":1}""");
+            socket.Push(new byte[] { 1, 2 }, WebSocketMessageType.Binary, head: 1);
+            socket.Push("""{"type":"done"}""");
+            var preview = new List<SpeechChunk>();
+            var clip = await evomConfig.RunAsync(socket, preview.Add, token);
+            Check(input.Single().GetProperty("text").ValueEquals(text) && input[0].GetProperty("language").ValueEquals("pt")
+                && clip.Bytes.Length == 46 && preview.Single().PcmRate == 24000, "Evom Labs starts once and reads streamed binary PCM");
+        }
+        var zeliConfig = new RealtimeSpeechRequest(zeli, text, new() { Vercel = new(Voice: "custom-1"),
+            Providers = new() { ["zeligate"] = new() { ["style"] = .3 } } });
+        var target = zeliConfig.ReadTarget(zeliLease.RootElement, now);
+        Check(target.InputToken == "zsk_temp_fixture" && target.Bearer is null && target.Uri.Query == "?output_format=pcm_24000",
+            "Zeligate sends no credential in the URL or handshake headers");
+        using (var socket = new Socket())
+        {
+            var input = new List<JsonElement>();
+            socket.OnSend = value => input.Add(value.Clone());
+            socket.Push("""{"audio":"AQ==","isFinal":null}""");
+            socket.Push("""{"audio":"Ag==","isFinal":true}""");
+            var clip = await zeliConfig.RunAsync(socket, null, token, inputToken: target.InputToken);
+            Check(input.Count == 3 && input[0].GetProperty("authorization").ValueEquals("Bearer zsk_temp_fixture")
+                && input[1].GetProperty("text").ValueEquals(text) && input[2].GetProperty("text").ValueEquals("")
+                && clip.Bytes.AsSpan(44).SequenceEqual(new byte[] { 1, 2 }), "Zeligate follows BOS/text/EOS and aligns streamed PCM frames");
+        }
+        Check(!(evom with { Id = "evomlabs/loli-2.0", Type = "transcription" }).SupportsRealtime(), "Evom Labs is not a live microphone transcriber");
     }
 
     private static async Task VoiceMakerAsync(CancellationToken token)

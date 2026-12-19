@@ -42,21 +42,27 @@ public sealed partial class MainWindow
     private async Task PlayVoiceReplyAsync(RealtimeRun run, AppAgentDefinition? agent, string text)
     {
         var speaker = ChatSpeech.Choose(_models, agent,
-            _agentMode ? null : ResolveAppAgent(AppAgentRole.Speech)?.Definition);
+            _agentMode ? null : ResolveAppAgent(AppAgentRole.Speech)?.Definition, _speechSettings);
         if (speaker is null || !CurrentRealtime(run) || run.TranscriptionMic is not { } microphone) return;
         using var playback = CancellationTokenSource.CreateLinkedTokenSource(run.Lifetime.Token);
         playback.CancelAfter(TimeSpan.FromMinutes(5));
         try
         {
-            using var live = speaker.Settings.Route == SpeechRoute.WebSocket ? new SpeechLivePreview(DispatcherQueue) : null;
+            using var live = speaker.Settings.Route.Resolve(speaker.Model) == SpeechRoute.WebSocket ? new SpeechLivePreview(DispatcherQueue) : null;
+            var receivedAudio = false;
             if (live is not null) microphone.PlaybackMuted = true;
-            var clip = await run.Gateway.GenerateSpeechAsync(speaker.Model, text, speaker.Settings, playback.Token, live is null ? null : live.Append);
+            var clip = await run.Gateway.GenerateSpeechAsync(speaker.Model, text, speaker.Settings, playback.Token, live is null ? null : chunk =>
+            {
+                receivedAudio = true;
+                live.Append(chunk);
+            });
             if (!CurrentRealtime(run)) return;
             if (live is not null)
             {
                 live.Complete();
-                if (!await live.Playback.WaitAsync(playback.Token)) throw new ClientFailure("Voice reply audio could not be played.");
-                return;
+                if (await live.Playback.WaitAsync(playback.Token)) return;
+                if (receivedAudio) throw new ClientFailure("Voice reply audio could not be played.");
+                // Automatic mode may have used gateway clip synthesis without any live chunks.
             }
             using var stream = new MemoryStream(clip.Bytes, writable: false).AsRandomAccessStream();
             using var source = MediaSource.CreateFromStream(stream, clip.MediaType);

@@ -6,7 +6,7 @@ namespace Streaik.Client;
 
 public sealed record ChatSpeech(CatalogItem Model, SpeechSettings Settings)
 {
-    public static ChatSpeech? Choose(IEnumerable<CatalogItem> catalog, AppAgentDefinition? agent, AppAgentDefinition? fallback)
+    public static ChatSpeech? Choose(IEnumerable<CatalogItem> catalog, AppAgentDefinition? agent, AppAgentDefinition? fallback, SpeechSettings? preferences = null)
     {
         var speech = agent?.Extra?.GetValueOrDefault("speech") ?? default;
         var configured = ReadString(Field(speech, "model"), "id");
@@ -21,11 +21,14 @@ public sealed record ChatSpeech(CatalogItem Model, SpeechSettings Settings)
         var speed = Field(speech, "speed");
         var provider = RealtimeSpeechModels.Provider(model);
         var realtime = IsRealtimeChatSpeech(provider);
-        var settings = new SpeechSettings { Route = realtime ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech,
-            Vercel = new(ReadString(speech, "voice"), ReadString(speech, "instructions"), speed.ValueKind == JsonValueKind.Number && speed.TryGetDouble(out var value) ? value : null,
-                realtime && type == "pcm" ? "wav" : type, ReadString(speech, "language")) };
+        var newProvider = provider is "evomlabs" or "zeligate";
+        var stored = newProvider ? preferences?.Normalized() ?? new SpeechSettings() : new();
+        var settings = stored with { Route = newProvider ? SpeechRoute.Automatic : realtime ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech,
+            Vercel = new(ReadString(speech, "voice") ?? stored.Vercel.Voice, ReadString(speech, "instructions") ?? stored.Vercel.Instructions,
+                speed.ValueKind == JsonValueKind.Number && speed.TryGetDouble(out var value) ? value : stored.Vercel.Speed,
+                (realtime && type == "pcm" ? "wav" : type) ?? stored.Vercel.OutputFormat, ReadString(speech, "language") ?? stored.Vercel.Language) };
         if (Field(format, "rate") is { ValueKind: JsonValueKind.Number } rate && rate.TryGetInt32(out var hz)
-            && type is "pcm" or "wav" && provider is not ("cartesia" or "mistral")) settings.Providers[provider ?? "breadtts"] = new JsonObject { ["sample_rate"] = hz };
+            && type is "pcm" or "wav" && provider is not ("cartesia" or "mistral" or "evomlabs" or "zeligate")) settings.Providers[provider ?? "breadtts"] = new JsonObject { ["sample_rate"] = hz };
         return new(model, settings);
 
         CatalogItem? Find(string id) => catalog.FirstOrDefault(row => row.Id == id &&
@@ -33,5 +36,5 @@ public sealed record ChatSpeech(CatalogItem Model, SpeechSettings Settings)
                 || IsRealtimeChatSpeech(RealtimeSpeechModels.Provider(row))));
     }
 
-    private static bool IsRealtimeChatSpeech(string? provider) => provider is "smallestai" or "cartesia" or "deepgram" or "mistral";
+    private static bool IsRealtimeChatSpeech(string? provider) => provider is "smallestai" or "cartesia" or "deepgram" or "mistral" or "evomlabs" or "zeligate";
 }

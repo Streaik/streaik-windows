@@ -225,6 +225,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
 internal sealed class RealtimeSocketTarget(Uri uri, string[] subprotocols)
 {
+    internal string? InputToken { get; init; }
     internal Uri Uri { get; } = uri;
     internal string[] Subprotocols { get; } = subprotocols;
     internal string? Bearer { get; init; }

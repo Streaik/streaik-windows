@@ -28,7 +28,9 @@ public sealed record SpeechSettings
         ["breadtts"] = [new("normalize", "Normalize"), new("chunk_silence_ms", "Pause (ms)", 0, 2000, 1), new("sample_rate", "Sample rate", 8000, 48000, 1)],
         ["deepgram"] = [new("sample_rate", "Sample rate", 8000, 48000, 1), new("bit_rate", "Bit rate", 8000, 320000, 1), new("mip_opt_out", "Opt out of model improvement")],
         ["smallestai"] = [new("sample_rate", "Sample rate", 8000, 44100, 1)],
-        ["elevenlabs"] = [new("stability", "Stability", 0, 1), new("similarity_boost", "Similarity boost", 0, 1), new("style", "Style", 0, 1), new("use_speaker_boost", "Speaker boost")]
+        ["elevenlabs"] = [new("stability", "Stability", 0, 1), new("similarity_boost", "Similarity boost", 0, 1), new("style", "Style", 0, 1), new("use_speaker_boost", "Speaker boost")],
+        ["evomlabs"] = [new("cfg_value", "CFG value", 0, 4, .1), new("dit_steps", "DIT steps", 0, 64, 1)],
+        ["zeligate"] = [new("stability", "Stability", 0, 1), new("style", "Style", 0, 1)]
     };
 
     public SpeechRoute Route { get; init; } = SpeechRoute.Automatic;
@@ -87,7 +89,7 @@ public sealed record SpeechSettings
         if (Providers.GetValueOrDefault(provider)?.DeepClone() is not JsonObject preferences) return null;
         return provider switch
         {
-            "elevenlabs" => new() { ["voice_settings"] = preferences },
+            "elevenlabs" or "zeligate" => new() { ["voice_settings"] = preferences },
             _ => preferences
         };
     }

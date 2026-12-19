@@ -6,11 +6,10 @@ namespace Streaik.Client;
 
 public sealed partial class StreaikApi
 {
-    private async Task<SpeechAudio> GenerateRealtimeSpeechAsync(CatalogItem model, string text, SpeechSettings settings,
+    private async Task<SpeechAudio> GenerateRealtimeSpeechAsync(CatalogItem model, RealtimeSpeechRequest config,
         Action<SpeechChunk>? preview, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var config = new RealtimeSpeechRequest(model, text, settings);
         using var socket = new ClientWebSocket();
         try
         {
@@ -25,7 +24,7 @@ public sealed partial class StreaikApi
             if (target.Bearer is { } bearer) socket.Options.SetRequestHeader("Authorization", "Bearer " + bearer);
             foreach (var protocol in target.Subprotocols) socket.Options.AddSubProtocol(protocol);
             await socket.ConnectAsync(target.Uri, RealtimeSocketHttp, deadline.Token).ConfigureAwait(false);
-            return await config.RunAsync(socket, preview, deadline.Token).ConfigureAwait(false);
+            return await config.RunAsync(socket, preview, deadline.Token, inputToken: target.InputToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new ClientFailure("The speech WebSocket timed out."); }
         catch (JsonException) { throw new ClientFailure("The service returned an unreadable speech WebSocket response."); }

@@ -62,9 +62,20 @@ public sealed partial class StreaikApi
         if (text.Length == 0) throw new ClientFailure("Enter text to generate speech.");
         if (Encoding.UTF8.GetByteCount(text) > SpeechRoutes.MaxTextBytes) throw new ClientFailure("Speech text must be 10 MB or less.");
         settings = settings.Normalized();
+        var automatic = settings.Route == SpeechRoute.Automatic;
         settings = settings with { Route = settings.Route.Resolve(model) };
         if (settings.Route == SpeechRoute.WebSocket)
-            return await GenerateRealtimeSpeechAsync(model, text, settings, preview, token).ConfigureAwait(false);
+        {
+            // Validate preferences before making a potentially billable token request.
+            RealtimeSpeechRequest? realtime = null;
+            var gatewayFallback = automatic && provider is "evomlabs" or "zeligate";
+            try { realtime = new(model, text, settings); }
+            catch (ClientFailure) when (gatewayFallback) { }
+            if (realtime is not null)
+                try { return await GenerateRealtimeSpeechAsync(model, realtime, preview, token).ConfigureAwait(false); }
+                catch (ClientFailure error) when (gatewayFallback && provider == "zeligate" && error.StatusCode == System.Net.HttpStatusCode.NotImplemented) { }
+            settings = settings with { Route = SpeechRoute.ApiSpeech };
+        }
         var options = settings.ForProvider(provider);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(5));
@@ -137,7 +148,7 @@ internal static class SpeechWire
         var native = route == SpeechRoute.AudioSpeech;
         bool IsPcm() => mediaType == "audio/pcm" || (mediaType == "audio/l16" && provider == "google")
             || (mediaType == Binary && format?.ToLowerInvariant() is ("pcm" or "pcm16" or "pcm_s16le"));
-        int? PcmRate() => IsPcm() ? rate ?? (provider is "openai" or "google" ? 24000 : (int?)null) : null;
+        int? PcmRate() => IsPcm() ? rate ?? (provider is "openai" or "google" or "evomlabs" ? 24000 : (int?)null) : null;
 
         void Append(byte[] bytes, bool streaming = false)
         {
