@@ -24,6 +24,7 @@ public sealed record RealtimeTranscriptionUpdate(Transcript Confirmed, string Pa
 internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTranscriptionRequest request)
 {
     private const int OpenAIMinimumBytes = 4800; // 100 ms of 24 kHz mono PCM16
+    private const int ScribeMinimumBytes = 11200; // 350 ms of 16 kHz mono PCM16
     private const int MaxMessage = 4_000_000;
     private const int MaxTranscript = 2_000_000;
     private readonly byte[] receiveBuffer = new byte[8192];
@@ -33,6 +34,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly GoogleLiveTranscriptionMeter? googleMeter = request.GooglePricing();
     private readonly BinaryNativeTranscript? native = request.Provider is "speechmatics" or "smallestai" or "cartesia" ? new(request) : null;
     private readonly NovaDeepLTranscript? liveText = request.Provider is "deepgram" or "deepl" ? new(request) : null;
+    private readonly StreamingSttTranscript? streamingStt = request.Provider is "assemblyai" or "elevenlabs" or "soniox" or "gladia" ? new(request) : null;
     private string? googleLanguage;
     private string? committedOpenAIItem;
     private string? completedOpenAIItem;
@@ -72,7 +74,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 else await receive.ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            return Snapshot() with { ProviderMetadata = TranscriptionWire.CostMetadata(googleMeter?.Finish()) };
+            return streamingStt?.Snapshot() ?? Snapshot() with { ProviderMetadata = TranscriptionWire.CostMetadata(googleMeter?.Finish()) };
         }
         finally
         {
@@ -89,6 +91,16 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private async Task ConfigureAsync(CancellationToken token)
     {
         if (IsOpenAI || liveText is not null) return; // These protocols are configured before the socket opens.
+        if (streamingStt is not null)
+        {
+            if (request.Provider == "soniox") { await SendAsync(request.SonioxSetup(), token).ConfigureAwait(false); return; }
+            if (request.Provider == "gladia" && !request.IsGladiaConnect) return;
+            while (true)
+            {
+                using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
+                if (streamingStt.IsReady(packet.RootElement)) return;
+            }
+        }
         if (native is not null)
         {
             if (request.Provider == "smallestai") return;
@@ -169,9 +181,10 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private async Task<bool> SendAudioAsync(IPcmAudioCapture capture, CancellationToken stop, CancellationToken token, Action? onListening, bool chat)
     {
         var sent = 0;
+        var sentLimit = request.Provider == "elevenlabs" ? ScribeMinimumBytes : OpenAIMinimumBytes;
         var lastHeartbeat = Environment.TickCount64;
         var chatAudio = chat && IsOpenAI ? new OpenAIChatAudio() : null;
-        var deepLChunk = request.Provider == "deepl" ? new byte[3200] : null;
+        var pcmChunk = request.Provider is "deepl" or "assemblyai" or "elevenlabs" ? new byte[3200] : null; // 100 ms at 16 kHz
         var buffered = 0;
         ValueTask Send(ReadOnlyMemory<byte> frame) => SendFrameAsync(frame, token);
         ValueTask Commit() => SendAsync(new() { ["type"] = "input_audio_buffer.commit" }, token);
@@ -191,36 +204,60 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                     lastHeartbeat = Environment.TickCount64;
                 }
                 if (chatAudio is not null) await chatAudio.PushAsync(frame, Send, Commit).ConfigureAwait(false);
-                else if (deepLChunk is not null)
+                else if (pcmChunk is not null)
                 {
                     var remaining = frame;
                     while (!remaining.IsEmpty)
                     {
-                        var count = Math.Min(remaining.Length, deepLChunk.Length - buffered);
-                        remaining[..count].CopyTo(deepLChunk.AsMemory(buffered));
+                        var count = Math.Min(remaining.Length, pcmChunk.Length - buffered);
+                        remaining[..count].CopyTo(pcmChunk.AsMemory(buffered));
                         remaining = remaining[count..];
                         buffered += count;
-                        if (buffered != deepLChunk.Length) continue;
-                        await Send(deepLChunk).ConfigureAwait(false);
+                        if (buffered != pcmChunk.Length) continue;
+                        await Send(pcmChunk).ConfigureAwait(false);
                         buffered = 0;
                     }
                 }
                 else await Send(frame).ConfigureAwait(false);
-                sent = Math.Min(OpenAIMinimumBytes, sent + frame.Length);
+                sent = Math.Min(sentLimit, sent + frame.Length);
             }
         }
         token.ThrowIfCancellationRequested();
         if (chat && stop.IsCancellationRequested) return false;
         if (!stop.IsCancellationRequested) throw new ClientFailure("The microphone stopped unexpectedly.");
+        if (streamingStt is not null)
+        {
+            if (request.Provider == "assemblyai" && buffered > 0)
+            {
+                // AssemblyAI rejects audio frames shorter than 20 ms, even at Stop.
+                if (buffered < 640) Array.Clear(pcmChunk!, buffered, 640 - buffered);
+                await Send(pcmChunk!.AsMemory(0, Math.Max(640, buffered))).ConfigureAwait(false);
+            }
+            if (request.Provider == "elevenlabs" && sent == 0) return false;
+            Volatile.Write(ref ending, 1);
+            switch (request.Provider)
+            {
+                case "assemblyai": await SendAsync(new() { ["type"] = "Terminate" }, token).ConfigureAwait(false); break;
+                case "gladia": await SendAsync(new() { ["type"] = "stop_recording" }, token).ConfigureAwait(false); break;
+                case "soniox": await SendTextAsync("", token).ConfigureAwait(false); break;
+                case "elevenlabs":
+                    // Bundle the unsent tail into the commit; leave enough audio to finalize short captures.
+                    var commit = new byte[Math.Max(2, ScribeMinimumBytes - sent + buffered)];
+                    pcmChunk!.AsSpan(0, buffered).CopyTo(commit);
+                    await SendAsync(StreamingSttTranscript.ScribeAudio(commit, commit: true), token).ConfigureAwait(false);
+                    break;
+            }
+            return true;
+        }
         if (sent == 0 && !IsVoiceMaker && native is null) return false;
         if (IsOpenAI && sent < OpenAIMinimumBytes)
             await SendFrameAsync(new byte[OpenAIMinimumBytes - sent], token).ConfigureAwait(false);
         Volatile.Write(ref ending, 1);
         if (liveText is not null)
         {
-            if (deepLChunk is not null)
+            if (pcmChunk is not null)
             {
-                if (buffered > 0) await Send(deepLChunk.AsMemory(0, buffered)).ConfigureAwait(false);
+                if (buffered > 0) await Send(pcmChunk.AsMemory(0, buffered)).ConfigureAwait(false);
                 await SendAsync(new() { ["end_of_source_media"] = new JsonObject() }, token).ConfigureAwait(false);
             }
             else await SendAsync(new() { ["type"] = "CloseStream" }, token).ConfigureAwait(false);
@@ -241,6 +278,9 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private ValueTask SendFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
     {
         if (IsFish) return FishAudioWire.SendPcmAsync(socket, frame, token);
+        if (streamingStt is not null)
+            return request.Provider == "elevenlabs" ? SendAsync(StreamingSttTranscript.ScribeAudio(frame), token)
+                : SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         if (native is not null)
         {
             if (request.Provider == "speechmatics") native.SendingFrame();
@@ -257,18 +297,25 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ReceiveAsync(IProgress<RealtimeTranscriptionUpdate>? preview, CancellationToken token, IProgress<string>? turns)
     {
-        var utterances = turns is null || native is not null || liveText is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
+        var utterances = turns is null || native is not null || liveText is not null || streamingStt is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
         while (true)
         {
             using var packet = await ReceivePacketAsync(token).ConfigureAwait(false);
             if (packet is null)
             {
+                if (request.Provider == "gladia" && !request.IsGladiaConnect && Ending && socket.CloseStatus == WebSocketCloseStatus.NormalClosure) return;
                 if (IsGoogle && Ending && socket.CloseStatus == WebSocketCloseStatus.NormalClosure) return;
                 if (request.Provider == "cartesia" && Ending && socket.CloseStatus == WebSocketCloseStatus.NormalClosure)
                 { native!.Finish(preview); return; }
                 throw Disconnected();
             }
             var root = packet.RootElement;
+            if (streamingStt is not null)
+            {
+                token.ThrowIfCancellationRequested();
+                if (streamingStt.Receive(root, Ending, preview, turns)) return;
+                continue;
+            }
             var type = ReadString(root, "type");
             if (IsFish && type == "error" && Field(root, "recoverable").ValueKind == JsonValueKind.True && ReadString(root, "error_type") != "server_restarting") continue;
             CheckError(root);

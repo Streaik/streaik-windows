@@ -39,6 +39,7 @@ internal static class RealtimeTranscriptionChecks
         await VoiceMakerAsync(token);
         await NativePcmAsync(token);
         await AbandonAsync(token);
+        await StreamingSttChecks.RunAsync(token);
     }
 
     private static async Task CredentialsAsync(CancellationToken token, bool validateForms)
