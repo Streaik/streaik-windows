@@ -41,29 +41,17 @@ public sealed partial class MainWindow
 
     private void AddModelContextSubmenu(MenuFlyout menu)
     {
-        var context = new MenuFlyoutSubItem { Icon = FluentIconOf(ModelContextIcon) }.Localize(MenuFlyoutSubItem.TextProperty, "ModelContext");
-        var more = new MenuFlyoutItem { Icon = FluentIconOf(Icon.MoreHorizontal) }.Localize(MenuFlyoutItem.TextProperty, "MoreEllipsis");
-        more.Click += async (_, _) => await ShowModelContextPickerAsync();
-        context.Items.Add(more);
-        menu.Items.Add(context);
-        menu.Opening += (_, _) => { Refresh(); ChatMcpSelectionChanged += Refresh; };
-        menu.Closed += (_, _) => { ChatMcpSelectionChanged -= Refresh; ClearServers(); };
+        AddComposerContextMenu(menu, "ModelContext", ModelContextIcon, ShowModelContextPickerAsync, Choices);
 
-        void ClearServers()
+        IEnumerable<MenuFlyoutItem> Choices()
         {
-            while (context.Items.Count > 1) context.Items.RemoveAt(0);
-        }
-
-        void Refresh()
-        {
-            ClearServers();
             var chat = _conversation.Id;
             var profile = McpProfile;
             bool Current() => CanChangeConnection && !_closed && _page == "chat" && _conversation.Id == chat && McpProfile == profile;
-            if (!Current() || ActiveChatRoute is not { Target: ChatTarget.Gateway or ChatTarget.Direct }) return;
+            if (!Current() || ActiveChatRoute is not { Target: ChatTarget.Gateway or ChatTarget.Direct }) yield break;
             McpServer[] installed;
             try { installed = _mcpLibrary.Read(profile); }
-            catch (ClientFailure) { return; }
+            catch (ClientFailure) { yield break; }
             var enabled = SelectedChatMcp(chat).Select(entry => entry.Server.Remote.Endpoint)
                 .Concat(ConnectedChatPluginMcp().Select(item => item.Entry.Server.Remote.Endpoint)).ToHashSet(StringComparer.Ordinal);
             foreach (var server in installed)
@@ -77,9 +65,38 @@ public sealed partial class MainWindow
                     catch (ClientFailure error) { if (Current()) SetStatus(error.Message); }
                     catch (OperationCanceledException) { }
                 };
-                context.Items.Insert(context.Items.Count - 1, item);
+                yield return item;
             }
         }
+    }
+
+    private static void AddComposerContextMenu(MenuFlyout menu, string title, Icon icon, Func<Task> open,
+        Func<IEnumerable<MenuFlyoutItem>> choices, Func<bool>? available = null)
+    {
+        MenuFlyoutItem OpenItem(string label, Icon glyph)
+        {
+            var item = new MenuFlyoutItem { Icon = FluentIconOf(glyph) }.Localize(MenuFlyoutItem.TextProperty, label);
+            item.Click += async (_, _) => await open();
+            return item;
+        }
+
+        var index = menu.Items.Count;
+        menu.Items.Add(OpenItem(title, icon));
+        menu.Opening += (_, _) =>
+        {
+            var shortcuts = choices().ToArray();
+            if (shortcuts.Length == 0)
+            {
+                var direct = OpenItem(title, icon);
+                direct.Visibility = available?.Invoke() == false ? Visibility.Collapsed : Visibility.Visible;
+                menu.Items[index] = direct;
+                return;
+            }
+            var submenu = new MenuFlyoutSubItem { Icon = FluentIconOf(icon) }.Localize(MenuFlyoutSubItem.TextProperty, title);
+            foreach (var shortcut in shortcuts) submenu.Items.Add(shortcut);
+            submenu.Items.Add(OpenItem("MoreEllipsis", Icon.MoreHorizontal));
+            menu.Items[index] = submenu;
+        };
     }
 
     private async Task ShowModelContextPickerAsync()

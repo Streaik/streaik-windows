@@ -46,13 +46,15 @@ public partial class App : Application
             var providersOnly = Environment.GetCommandLineArgs().Contains("--providers-only", StringComparer.Ordinal);
             var chatParityOnly = Environment.GetCommandLineArgs().Contains("--chat-parity-only", StringComparer.Ordinal);
             var modelContextOnly = Environment.GetCommandLineArgs().Contains("--model-context-settings-only", StringComparer.Ordinal);
-            if (modelContextOnly) await window.CheckModelContextSettingsAsync();
+            var composerSkillsOnly = Environment.GetCommandLineArgs().Contains("--composer-skills-only", StringComparer.Ordinal);
+            if (composerSkillsOnly) await window.RunComposerSkillsSmokeAsync();
+            else if (modelContextOnly) await window.CheckModelContextSettingsAsync();
             else if (chatParityOnly) await window.RunChatParitySmokeAsync();
             else if (providersOnly) await window.RunProviderDetailsSmokeAsync();
             else if (speechOnly) await window.RunSpeechSmokeAsync();
             else await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
-            File.WriteAllText(result, modelContextOnly ? "Windows Model Context settings passed."
+            File.WriteAllText(result, composerSkillsOnly ? "Windows composer Skills passed." : modelContextOnly ? "Windows Model Context settings passed."
                 : chatParityOnly ? "Windows native tool badges and reply attachments passed."
                 : providersOnly ? "Windows provider details passed."
                 : speechOnly ? "Windows audio card UI, image prompts, and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
@@ -584,6 +586,15 @@ public sealed partial class MainWindow
         RefreshChatControls();
     }
 
+    internal async Task RunComposerSkillsSmokeAsync()
+    {
+        await WaitFor(() => _models.Count != 0 && !_connecting);
+        _appAgentChoices[AppAgentRole.Welcome] = new(false);
+        StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
+        SelectRoute(ChatTarget.Gateway, ChatProtocol.ApiChat);
+        await CheckComposerSkillsAsync();
+    }
+
     private async Task CheckComposerSkillsAsync()
     {
         var localId = _state.ReadSkills(_edition.Profile).Single().Id;
@@ -607,18 +618,55 @@ public sealed partial class MainWindow
             && _state.ReadChatSkillPreferences(_edition.Profile, gatewayScope).SelectedIds().Length == 0
             && _composerMeta.Visibility == Visibility.Collapsed, "Badge removal must persist and collapse the empty badge row.");
 
-        var (panel, _) = BuildChatSkillsSettings(_edition.Profile, ActiveChatRoute, _lifetime.Token);
-        var opened = ShowSettingsDialogAsync("Skills", panel, 550, 420);
-        var stacks = ((StackPanel)panel).Children.OfType<StackPanel>().ToArray();
-        var execution = stacks[0].Children.OfType<SettingsCard>().Single();
-        Check(Equals(execution.Header, "Execution") && string.IsNullOrEmpty(execution.Description?.ToString())
-            && execution.Content is ComboBox, "The Skills Execution row should have a label and dropdown only.");
-        await WaitFor(() => stacks[1].Children.OfType<ToggleSwitch>().Count() == 2);
-        foreach (var toggle in stacks[1].Children.OfType<ToggleSwitch>()) toggle.IsOn = true;
-        await WaitFor(() => _skillBadges.Count == 2);
-        Check(_skillBadges[(null, Edition.ProviderSkill)].Caption.Text == "Provider fixture", "Settings should update the badges immediately.");
+        var (executionCard, _) = BuildChatSkillExecution(ActiveChatRoute)!.Value;
+        var execution = ((StackPanel)((Border)executionCard).Child).Children.OfType<ComboBox>().Single();
+        Check(Equals(execution.Header, "Execution") && execution.SelectedIndex == (int)SkillExecution.Hosted,
+            "The relocated Execution selector must keep the saved setting.");
+        execution.SelectedIndex = (int)SkillExecution.Default;
+
+        var menu = (MenuFlyout)_attachmentMenu.Flyout;
+        await OpenPickerAsync(menu, _attachmentMenu);
+        Check(menu.Items[^2] is MenuFlyoutItem { Text: "Model Context" } && menu.Items[^1] is MenuFlyoutItem { Text: "Skills" },
+            "With no installed servers or skill favorites, both menu items should open their pickers directly.");
+        await ClosePickerAsync(menu);
+
+        var opened = ShowChatSkillsPickerAsync();
+        await WaitFor(() => _settingsDialog is { IsLoaded: true } dialog && VideoVisuals<ToggleSwitch>(dialog).Count() == 2);
+        var picker = _settingsDialog!;
+        var tabs = VideoVisuals<NavigationView>(picker).Single();
+        Check(SelectedFilter(tabs) == "all", "The Skills picker should open on All.");
+        var search = VideoVisuals<TextBox>(picker).Single();
+        search.Text = "Local fixture skill";
+        await WaitFor(() => VideoVisuals<ToggleSwitch>(picker).Count() == 1);
+        Check(AutomationProperties.GetName(VideoVisuals<ToggleSwitch>(picker).Single()) == "local-fixture", "Search must match skill descriptions.");
+        var favorite = VideoVisuals<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>(picker)
+            .Single(button => AutomationProperties.GetName(button).Contains("local-fixture", StringComparison.Ordinal));
+        ((IToggleProvider)new ToggleButtonAutomationPeer(favorite).GetPattern(PatternInterface.Toggle)).Toggle();
+        tabs.SelectedItem = tabs.MenuItems[1];
+        search.Text = "";
+        await WaitFor(() => VideoVisuals<ToggleSwitch>(picker).Count() == 1);
+        Check(Favorites.Skills.Contains(CatalogFavorites.SkillKey(localId)), "Favoriting in the picker must persist to the library.");
         _settingsDialog!.Hide();
         await opened.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await OpenPickerAsync(menu, _attachmentMenu);
+        var shortcuts = (MenuFlyoutSubItem)menu.Items[^1];
+        Check(shortcuts.Text == "Skills" && shortcuts.Items.OfType<MenuFlyoutItem>().Select(item => item.Text).SequenceEqual(new[] { "local-fixture", "More…" }),
+            "Favorites that can be enabled must appear above More.");
+        await ClosePickerAsync(menu);
+
+        opened = ShowChatSkillsPickerAsync();
+        await WaitFor(() => _settingsDialog is { IsLoaded: true } dialog && VideoVisuals<ToggleSwitch>(dialog).Count() == 2);
+        foreach (var toggle in VideoVisuals<ToggleSwitch>(_settingsDialog!).ToArray()) toggle.IsOn = true;
+        await WaitFor(() => _skillBadges.Count == 2);
+        Check(_skillBadges[(null, Edition.ProviderSkill)].Caption.Text == "Provider fixture"
+            && _state.ReadChatSkillPreferences(_edition.Profile, gatewayScope).Execution == SkillExecution.Default,
+            "The picker should update badges immediately without changing the execution preference.");
+        _settingsDialog!.Hide();
+        await opened.WaitAsync(TimeSpan.FromSeconds(10));
+        await OpenPickerAsync(menu, _attachmentMenu);
+        Check(menu.Items[^1] is MenuFlyoutItem { Text: "Skills" }, "An already-enabled favorite is not a quick action.");
+        await ClosePickerAsync(menu);
         foreach (var badge in _skillBadges.Values.ToArray()) Invoke(badge.Button);
         await WaitFor(() => _skillBadges.Count == 0);
     }
@@ -989,6 +1037,8 @@ public sealed partial class MainWindow
         Check(Equals(chatDialog.Title, L.Text("Settings")), "The chat dialog must use the Settings title.");
         Check(!chatTabs.MenuItems.OfType<NavigationViewItem>().Any(item => Equals(item.Content, L.Text("Attachments"))),
             "Attachment conversion should not be in Chat settings.");
+        Check(!chatTabs.MenuItems.OfType<NavigationViewItem>().Any(item => (item.Content as string)?.StartsWith(L.Text("Skills"), StringComparison.Ordinal) == true),
+            "Skills should not be a standalone Chat settings tab.");
         var toolsTab = chatTabs.MenuItems.OfType<NavigationViewItem>().Single(item => Equals(item.Content, L.Text("Tools")));
         if (toolsTab.Tag is not NavigationView { Content: ContentControl toolContent } toolTabs)
             throw new InvalidOperationException("Tools must have its own section navigation.");
@@ -996,14 +1046,22 @@ public sealed partial class MainWindow
         await WaitFor(() => toolTabs.IsLoaded);
         var toolSections = toolTabs.MenuItems.OfType<NavigationViewItem>().ToArray();
         Check(toolTabs.PaneDisplayMode == NavigationViewPaneDisplayMode.Left
-            && toolSections.Select(item => item.Content as string).SequenceEqual(new[] { L.Text("Hosted"), L.Text("Local") })
+            && toolSections.Select(item => item.Content as string).SequenceEqual(new[] { L.Text("Hosted"), L.Text("Local"), L.Text("Choice") })
             && Equals(toolTabs.SelectedItem, toolSections[0]) && toolContent.Content == toolSections[0].Tag,
-            "Tools must show Hosted first and Local second in a vertical list, with Hosted selected.");
+            "Tools must show Hosted, Local, and Choice in a vertical list, with Hosted selected.");
         if (!_agentMode && ActiveChatRoute?.Target is ChatTarget.Gateway or ChatTarget.Direct)
-            Check(toolContent.Content is ScrollViewer { Content: StackPanel hostedTools }
-                && hostedTools.Children.OfType<StackPanel>().SelectMany(card => card.Children.OfType<ToggleSwitch>())
-                    .Select(toggle => toggle.Header as string).SequenceEqual(new[] { L.Text("DateTimeTool"), L.Text("ToolSearch"), L.Text("ResourceSearch"), L.Text("SkillDiscovery") }),
-                "Hosted must contain the four configurable tools on model chat routes.");
+        {
+            var hosted = (ScrollViewer)toolContent.Content;
+            await WaitFor(() => VideoVisuals<ToggleSwitch>(hosted).Count() >= 6);
+            Check(VideoVisuals<ToggleSwitch>(hosted).Select(AutomationProperties.GetName).SequenceEqual(new[]
+                { L.Text("DateTimeTool"), L.Text("Wait"), L.Text("ToolSearch"), L.Text("ReadResources"), L.Text("ResourceSearch"), L.Text("SkillDiscovery") }),
+                "Hosted must preserve the configurable tools on model chat routes.");
+            var skillFields = ((StackPanel)hosted.Content).Children.OfType<Border>().Select(card => card.Child).OfType<StackPanel>()
+                .Single(fields => fields.Children.OfType<TextBlock>().Any(label => label.Text == L.Text("Skills")));
+            Check(skillFields.Children.OfType<ComboBox>().Single() is { SelectedIndex: (int)SkillExecution.Hosted } skillExecution
+                && Equals(skillExecution.Header, L.Text("Execution")) && !skillFields.Children.OfType<ToggleSwitch>().Any(),
+                "The Skills card in Tools → Hosted must contain only the saved Execution selector.");
+        }
         toolTabs.SelectedItem = toolSections[1];
         await WaitFor(() => toolContent.Content == toolSections[1].Tag);
         Check(toolContent.Content is ScrollViewer { Content: Grid localTools }
@@ -1186,7 +1244,7 @@ public sealed partial class MainWindow
         await ClosePickerAsync(flyout);
     }
 
-    private static async Task OpenPickerAsync(Flyout flyout, Button button)
+    private static async Task OpenPickerAsync(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase flyout, Button button)
     {
         var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnOpened(object? sender, object args) => opened.TrySetResult();
@@ -1199,7 +1257,7 @@ public sealed partial class MainWindow
         finally { flyout.Opened -= OnOpened; }
     }
 
-    private static async Task ClosePickerAsync(Flyout flyout)
+    private static async Task ClosePickerAsync(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase flyout)
     {
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnClosed(object? sender, object args) => closed.TrySetResult();

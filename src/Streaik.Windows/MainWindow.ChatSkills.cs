@@ -1,6 +1,5 @@
 using System.Net.Http;
 using System.Text.Json;
-using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -50,7 +49,8 @@ public sealed partial class MainWindow
 
     private async Task LoadComposerSkillNamesAsync(ComposerSkills skills)
     {
-        var ids = skills.Providers.Where(id => !skills.ProviderNames.ContainsKey(id) && skills.RequestedNames.Add(id)).ToArray();
+        var ids = skills.Providers.Concat(FavoriteProviderSkills(skills.Gateway.SkillGatewayScope))
+            .Where(id => !skills.ProviderNames.ContainsKey(id) && skills.RequestedNames.Add(id)).ToArray();
         if (ids.Length == 0) return;
         try
         {
@@ -65,6 +65,75 @@ public sealed partial class MainWindow
         }
     }
 
+    private IEnumerable<string> FavoriteProviderSkills(string scope)
+    {
+        foreach (var key in Favorites.Skills)
+        {
+            string?[]? fields;
+            try { fields = JsonSerializer.Deserialize<string?[]>(key); }
+            catch (JsonException) { continue; }
+            if (fields is [string id, string gatewayScope] && gatewayScope == scope && OpenAIShellSkills.TryCentralId(id, out _, out _))
+                yield return id;
+        }
+    }
+
+    private static bool CanPickChatSkills(AgentChatRoute? route) => route is { Target: ChatTarget.Gateway or ChatTarget.Direct };
+
+    private void AddSkillsSubmenu(MenuFlyout menu)
+    {
+        AddComposerContextMenu(menu, "Skills", SkillsIcon, ShowChatSkillsPickerAsync, Choices, () => CanPickChatSkills(ActiveChatRoute));
+
+        IEnumerable<MenuFlyoutItem> Choices()
+        {
+            var chat = _conversation.Id;
+            var route = ActiveChatRoute;
+            var skills = ComposerSkillsFor(route);
+            bool Current() => !_closed && _page == "chat" && CanChangeConnection && _conversation.Id == chat && route == ActiveChatRoute
+                && skills is not null && ReferenceEquals(skills, ComposerSkillsFor(route));
+            if (skills is null || !Current() || Favorites.Skills.Count == 0) yield break;
+            var local = ReadLocalFavorites(skills.Profile);
+            _ = LoadComposerSkillNamesAsync(skills);
+            var options = local.Select(skill => (Id: (Guid?)skill.Id, Remote: (string?)null, Name: skill.Current.Draft.Name))
+                .Concat(FavoriteProviderSkills(skills.Gateway.SkillGatewayScope).Where(id => !skills.Providers.Contains(id) && skills.ProviderNames.ContainsKey(id))
+                    .Select(id => (Id: (Guid?)null, Remote: (string?)id, Name: skills.ProviderNames[id])));
+            foreach (var (id, remote, name) in options.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var item = new MenuFlyoutItem { Text = name, Icon = FluentIconOf(SkillsIcon) };
+                item.Click += (_, _) =>
+                {
+                    if (!Current()) return;
+                    try
+                    {
+                        if (id is { } localId) skills.SetLocal(_state.ChangeSkills(skills.Profile, items => LocalSkills.SetEnabled(items, localId, true)));
+                        else if (remote is not null) SaveProviderSkill(skills, remote, true);
+                        RefreshComposerMetadata(ActiveChatRoute);
+                    }
+                    catch (Exception error) when (error is ClientFailure or IOException or UnauthorizedAccessException)
+                    { SetStatus(Problem(error)); }
+                };
+                yield return item;
+            }
+        }
+
+        LocalSkill[] ReadLocalFavorites(string profile)
+        {
+            try { return _state.ReadSkills(profile).Where(skill => !skill.Enabled && Favorites.Skills.Contains(CatalogFavorites.SkillKey(skill.Id))).ToArray(); }
+            catch (Exception error) when (error is ClientFailure or IOException or UnauthorizedAccessException) { return []; }
+        }
+    }
+
+    private ChatSkillPreferences SaveProviderSkill(ComposerSkills skills, string id, bool enabled)
+    {
+        var scope = skills.Gateway.SkillGatewayScope;
+        var value = _state.ReadChatSkillPreferences(skills.Profile, scope);
+        var selected = value.SelectedIds();
+        var next = value with { RemoteSkillIds = enabled ? selected.Append(id).Distinct(StringComparer.Ordinal).ToArray()
+            : selected.Where(item => item != id).ToArray() };
+        _state.SaveChatSkillPreferences(skills.Profile, scope, next);
+        skills.Providers = next.SelectedIds();
+        return next;
+    }
+
     private bool RemoveComposerSkill(Guid? local, string? provider)
     {
         if (ComposerSkillsFor(ActiveChatRoute) is not { } skills || _preferences.ToolChoice == ChatToolChoice.None) return false;
@@ -73,13 +142,7 @@ public sealed partial class MainWindow
             if (local is { } id)
                 skills.SetLocal(_state.ChangeSkills(skills.Profile, items => LocalSkills.SetEnabled(items, id, false)));
             else if (provider is not null)
-            {
-                var scope = skills.Gateway.SkillGatewayScope;
-                var preferences = _state.ReadChatSkillPreferences(skills.Profile, scope);
-                var ids = preferences.SelectedIds().Where(id => id != provider).ToArray();
-                _state.SaveChatSkillPreferences(skills.Profile, scope, preferences with { RemoteSkillIds = ids });
-                skills.Providers = ids;
-            }
+                SaveProviderSkill(skills, provider, false);
             else return false;
             return true;
         }
@@ -97,56 +160,86 @@ public sealed partial class MainWindow
         RefreshComposerMetadata(ActiveChatRoute);
     }
 
-    private (FrameworkElement Panel, Action Refresh) BuildChatSkillsSettings(string? profile, AgentChatRoute? route, CancellationToken token)
+    private (FrameworkElement Panel, Action Refresh)? BuildChatSkillExecution(AgentChatRoute? route)
     {
-        var panel = SettingsPanel(L.Ref("Skills"));
-        var supported = !_agentMode && route?.Target == ChatTarget.Gateway;
-        var gateway = supported ? _edition.Gateway : null;
+        if (ComposerSkillsFor(route) is not { } skills) return null;
+        var scope = skills.Gateway.SkillGatewayScope;
+        var ready = true;
+        SkillExecution execution;
+        try { execution = _state.ReadChatSkillPreferences(skills.Profile, scope).Execution; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { ready = false; execution = SkillExecution.Default; }
+        var selector = new ComboBox { Header = L.Text("Execution"), SelectedIndex = -1,
+            ItemsSource = new[] { L.Text("Default"), L.Text("Client"), L.Text("Hosted") } };
+        AutomationProperties.SetName(selector, L.Text("Execution"));
+        selector.SelectedIndex = (int)execution;
+        var restoring = false;
+        selector.SelectionChanged += (_, _) =>
+        {
+            if (restoring || !Current() || selector.SelectedIndex < 0) return;
+            try
+            {
+                var previous = _state.ReadChatSkillPreferences(skills.Profile, scope);
+                var next = (SkillExecution)selector.SelectedIndex;
+                _state.SaveChatSkillPreferences(skills.Profile, scope, previous with { Execution = next });
+                execution = next;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                SetStatus(Problem(error));
+                restoring = true;
+                selector.SelectedIndex = (int)execution;
+                restoring = false;
+            }
+        };
+        var panel = new StackPanel { Spacing = 8, Children = { SettingsHeading(L.Ref("Skills")), selector } };
+        Refresh();
+        return (SkillPickerCard(panel), Refresh);
+
+        bool Current() => ready && !_closed && CanChangeConnection && route == ActiveChatRoute && ReferenceEquals(skills, ComposerSkillsFor(route));
+        void Refresh() => selector.IsEnabled = Current();
+    }
+
+    private static Border SkillPickerCard(FrameworkElement content) => new()
+    {
+        Style = (Style)Application.Current.Resources["CatalogCardStyle"], Padding = new(12), Child = content
+    };
+
+    private async Task ShowChatSkillsPickerAsync()
+    {
+        var route = ActiveChatRoute;
+        if (!CanShowSettings || !CanChangeConnection || _page != "chat" || !CanPickChatSkills(route)) return;
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var (panel, refresh) = BuildChatSkillsPicker(_edition.Profile, route, lifetime.Token);
+        _refreshSettingsConnectionActions = refresh;
+        try { await ShowSettingsDialogAsync(L.Text("Skills"), panel, 660, 540); }
+        finally { lifetime.Cancel(); _refreshSettingsConnectionActions = null; }
+    }
+
+    private (FrameworkElement Panel, Action Refresh) BuildChatSkillsPicker(string? profile, AgentChatRoute? route, CancellationToken token)
+    {
+        var panel = new Grid { RowSpacing = 8 };
+        for (var index = 0; index < 4; index++) panel.RowDefinitions.Add(new() { Height = index == 3 ? new(1, GridUnitType.Star) : GridLength.Auto });
+        var chat = _conversation.Id;
+        var composer = ComposerSkillsFor(route);
+        var gateway = composer?.Gateway;
         var preferences = new ChatSkillPreferences();
         IReadOnlyList<LocalSkill> local = [];
         var central = new Dictionary<string, CentralSkill>(StringComparer.Ordinal);
         var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "Search6d7a3");
         search.Localize(AutomationProperties.NameProperty, "SearchSkills");
-        var controls = new StackPanel { Spacing = 8 };
-        var results = new StackPanel { Spacing = 4 };
-        var empty = BodyText("");
-        var progress = BodyText(L.Ref("LoadingSkills"));
+        var tabs = FilterTabs(L.Ref("SkillSources"), SkillSourceTabs.Take(2));
+        var results = new StackPanel { Spacing = 8 };
+        var scroll = SettingsScroll(results);
+        var empty = SkillsStatus();
+        var progress = SkillsStatus();
         var feedback = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = true };
         var retry = new Button {  Visibility = Visibility.Collapsed }.Localize(ContentControl.ContentProperty, "RetryProviderSkills");
-        ComboBox? execution = null;
         var initialized = false;
         var loading = false;
-        var restoring = false;
-        if (gateway is not null && profile is not null)
-        {
-            execution = new ComboBox { ItemsSource = new[] { "Default", "Client", "Hosted" }, SelectedIndex = 0 };
-            execution.Localize(AutomationProperties.NameProperty, "Execution");
-            var card = new SettingsCard {  Content = execution }.Localize(SettingsCard.HeaderProperty, "Execution");
-            card.SizeChanged += (_, args) => card.ContentAlignment = args.NewSize.Width < 340
-                ? ContentAlignment.Vertical : ContentAlignment.Right;
-            controls.Children.Add(card);
-            execution.SelectionChanged += (_, _) =>
-            {
-                if (restoring || !Current() || execution.SelectedIndex < 0) return;
-                if (!Save(preferences with { Execution = (SkillExecution)execution.SelectedIndex }))
-                {
-                    restoring = true;
-                    execution.SelectedIndex = (int)preferences.Execution;
-                    restoring = false;
-                }
-            };
-        }
-        else if (_chatPluginPreview is null) panel.Children.Add(BodyText(supported ? L.Text("ConnectToAGatewayToEnableSkills")
-            : L.Text("ChatSkillsAreAvailableOnlyOnGatewayChatRoutes")));
-        panel.Children.Add(controls);
-        panel.Children.Add(search);
-        panel.Children.Add(feedback);
-        panel.Children.Add(progress);
-        panel.Children.Add(retry);
-        panel.Children.Add(results);
-        panel.Children.Add(empty);
-        progress.Visibility = Visibility.Collapsed;
-        search.TextChanged += (_, _) => Render();
+        var status = new StackPanel { Spacing = 4, Children = { feedback, progress, retry, empty } };
+        Place(panel, search, 0); Place(panel, tabs, 1); Place(panel, status, 2); Place(panel, scroll, 3);
+        search.TextChanged += (_, _) => Filter();
+        tabs.SelectionChanged += (_, _) => Filter();
         retry.Click += async (_, _) => await LoadCentralAsync();
         panel.Loaded += (_, _) => { ChatPluginPreviewChanged += Render; Render(); };
         panel.Unloaded += (_, _) => ChatPluginPreviewChanged -= Render;
@@ -161,57 +254,44 @@ public sealed partial class MainWindow
                 try { preferences = _state.ReadChatSkillPreferences(profile, gateway.SkillGatewayScope); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 { Report("Windows could not read chat skill settings."); }
-                if (execution is not null) execution.SelectedIndex = (int)preferences.Execution;
             }
             initialized = true;
             Refresh();
             if (gateway is not null) await LoadCentralAsync();
             else Render();
         };
-        Refresh();
         return (panel, Refresh);
 
-        bool Current() => initialized && !token.IsCancellationRequested && !_closed && CanChangeConnection && supported
-            && profile is not null && gateway is not null && profile == _edition.Profile && ReferenceEquals(gateway, _edition.Gateway)
-            && route == ActiveChatRoute && !_agentMode;
+        bool Active() => !token.IsCancellationRequested && !_closed && _page == "chat" && chat == _conversation.Id
+            && profile == _edition.Profile && route == ActiveChatRoute;
+        bool Current() => initialized && Active() && CanChangeConnection && composer is not null && ReferenceEquals(composer, ComposerSkillsFor(route));
 
-        void Refresh()
+        void Refresh() => Render();
+        void Filter()
         {
-            var enabled = Current();
-            if (execution is not null) execution.IsEnabled = enabled;
-            foreach (var toggle in results.Children.OfType<ToggleSwitch>())
-                toggle.IsEnabled = toggle.Tag is Func<bool> allowed ? allowed() : enabled;
-        }
-
-        bool Save(ChatSkillPreferences next)
-        {
-            try { _state.SaveChatSkillPreferences(profile!, gateway!.SkillGatewayScope, next); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            { Report("Windows could not save chat skill settings."); return false; }
-            preferences = next;
-            UpdateProviderBadges();
-            return true;
+            Render();
+            scroll.ChangeView(null, 0, null, disableAnimation: true);
         }
 
         void Report(string message) { feedback.Message = message; feedback.IsOpen = true; }
 
         void UpdateProviderBadges()
         {
-            if (ComposerSkillsFor(ActiveChatRoute) is not { } skills || skills.Profile != profile || !ReferenceEquals(skills.Gateway, gateway)) return;
+            if (!Active() || composer is not { } skills || !ReferenceEquals(skills, ComposerSkillsFor(route))) return;
             skills.Providers = preferences.SelectedIds();
-            foreach (var id in skills.Providers)
+            foreach (var id in skills.Providers.Concat(FavoriteProviderSkills(skills.Gateway.SkillGatewayScope)))
                 if (central.TryGetValue(id, out var skill)) skills.ProviderNames[id] = skill.Name;
             RefreshComposerMetadata(ActiveChatRoute);
         }
 
         async Task LoadCentralAsync()
         {
-            if (gateway is null || loading || token.IsCancellationRequested) return;
+            if (gateway is null || loading || !Active()) return;
             loading = true;
             progress.Text = L.Text("LoadingProviderSkills");
             progress.Visibility = Visibility.Visible;
             retry.Visibility = Visibility.Collapsed;
-            if (feedback.Message == "Could not load provider skills.") feedback.IsOpen = false;
+            if (feedback.Message == L.Text("CouldNotLoadProviderSkills")) feedback.IsOpen = false;
             Render();
             try
             {
@@ -250,57 +330,74 @@ public sealed partial class MainWindow
 
         void Render()
         {
+            if (!Active()) return;
+            var favoritesOnly = SelectedFilter(tabs) == "favorites";
+            bool Show(string key) => !favoritesOnly || Favorites.Skills.Contains(key);
             var words = search.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             bool Matches(string text) => words.All(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
             results.Children.Clear();
-            if (_chatPluginPreview is { } preview && IsCurrent(preview))
+            if (!favoritesOnly && _chatPluginPreview is { } preview && IsCurrent(preview))
                 foreach (var (id, name, key, skill) in preview.ActiveSkills())
                     if (Matches($"{name}\n{skill.Name}\n{skill.Description}"))
                         Add($"{name} · {skill.Name}", skill.Description, true,
                             enabled => !enabled && ChangeChatPlugin(preview, selection => selection.DisableItem(id, ClientPluginItemKind.Skill, key)),
-                            () => CanChangeConnection && !token.IsCancellationRequested && IsCurrent(preview));
+                            allowed: () => CanChangeConnection && Active() && IsCurrent(preview));
             foreach (var skill in local.OrderBy(item => item.Current.Draft.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 var draft = skill.Current.Draft;
-                if (Matches($"{draft.Name}\n{draft.Description}\nlocal:{skill.Id}"))
-                    Add(draft.Name, $"Local · {draft.Description}", skill.Enabled, enabled =>
+                var key = CatalogFavorites.SkillKey(skill.Id);
+                if (Show(key) && Matches($"{draft.Name}\n{draft.Description}\nlocal:{skill.Id}"))
+                    Add(draft.Name, draft.Description, skill.Enabled, enabled =>
                     {
                         try { local = _state.ChangeSkills(profile!, items => LocalSkills.SetEnabled(items, skill.Id, enabled)); }
                         catch (Exception error) when (error is ClientFailure or IOException or UnauthorizedAccessException)
                         { Report("Windows could not update the local skill."); return false; }
                         UpdateComposerLocalSkills(profile!, local);
                         return true;
-                    });
+                    }, key);
             }
             var selected = preferences.SelectedIds().ToHashSet(StringComparer.Ordinal);
-            foreach (var item in central.Values.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
-                if (Matches($"{item.Name}\n{item.Description}\n{item.Id}"))
-                    Add(item.Name, $"{item.Id} · {item.Description}", selected.Contains(item.Id), enabled =>
-                        SetCentralEnabled(item.Id, enabled));
-            // Keep a way to turn off a previously selected skill while its catalog is unavailable.
-            if (!loading)
-                foreach (var missing in selected.Where(id => !central.ContainsKey(id) && Matches(id)))
-                    Add(missing, "This skill is not available in the current gateway catalog.", true, enabled =>
+            if (gateway is not null)
+            {
+                var scope = gateway.SkillGatewayScope;
+                foreach (var item in central.Values.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
+                {
+                    var key = CatalogFavorites.SkillKey(item.Id, scope);
+                    if (Show(key) && Matches($"{item.Name}\n{item.Description}\n{item.Id}"))
+                        Add(item.Name, item.Description, selected.Contains(item.Id), enabled => SetCentralEnabled(item.Id, enabled), key,
+                            ProviderDirectory.Find(item.Id.Split('/')[0]));
+                }
+                // Selected entries remain removable even when the gateway no longer lists them.
+                if (!loading)
+                    foreach (var missing in selected.Where(id => !central.ContainsKey(id) && Matches(id) && Show(CatalogFavorites.SkillKey(id, scope))))
+                        Add(missing, "This skill is not available in the current gateway catalog.", true, enabled =>
                     {
                         if (!SetCentralEnabled(missing, enabled)) return false;
+                        search.Focus(FocusState.Programmatic);
                         Render();
                         return true;
-                    });
-            empty.Visibility = results.Children.Count == 0 && !loading && retry.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-            empty.Text = words.Length == 0 ? L.Text("NoSkillsFound") : L.Text("NoMatchingSkills");
+                    }, CatalogFavorites.SkillKey(missing, scope));
+            }
+            SetStatusText(empty, results.Children.Count != 0 || !initialized || loading || retry.Visibility == Visibility.Visible ? null
+                : L.Text(words.Length != 0 ? "NoMatchingSkills" : favoritesOnly ? "NoFavoriteSkillsYet" : "NoSkillsFound"));
         }
 
-        bool SetCentralEnabled(string id, bool enabled) => Save(preferences with
+        bool SetCentralEnabled(string id, bool enabled)
         {
-            RemoteSkillIds = enabled ? [.. preferences.SelectedIds(), id] : preferences.SelectedIds().Where(value => value != id).ToArray()
-        });
+            try { preferences = SaveProviderSkill(composer!, id, enabled); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            { Report("Windows could not save chat skill settings."); return false; }
+            UpdateProviderBadges();
+            return true;
+        }
 
-        void Add(string name, string detail, bool enabled, Func<bool, bool> change, Func<bool>? allowed = null)
+        void Add(string name, string detail, bool enabled, Func<bool, bool> change, string? key = null,
+            ProviderProfile? provider = null, Func<bool>? allowed = null)
         {
             var toggle = LabelSwitch(name, enabled);
-            toggle.Tag = allowed;
             toggle.IsEnabled = allowed?.Invoke() ?? Current();
-            ToolTipService.SetToolTip(toggle, detail);
+            toggle.OnContent = toggle.OffContent = null;
+            toggle.VerticalAlignment = VerticalAlignment.Center;
             var rollback = false;
             toggle.Toggled += (_, _) =>
             {
@@ -310,7 +407,36 @@ public sealed partial class MainWindow
                 toggle.IsOn = !toggle.IsOn;
                 rollback = false;
             };
-            results.Children.Add(toggle);
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            var mark = new Grid { Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Center };
+            var fallback = FluentIconOf(SkillsIcon);
+            mark.Children.Add(fallback);
+            if (provider is not null)
+                mark.Children.Add(new ProviderLogo(provider, loaded => fallback.Visibility = loaded ? Visibility.Collapsed : Visibility.Visible, 20, 0));
+            row.Children.Add(mark);
+            var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { SettingsHeading(name) } };
+            if (!string.IsNullOrWhiteSpace(detail)) text.Children.Add(Caption(detail));
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+            if (key is not null)
+            {
+                var favorite = FavoriteButtons.CreateCardToggle(name, new(Favorites.Skills.Contains(key), value =>
+                {
+                    if (!Active()) return;
+                    SetFavorite(FavoriteKind.Skill, key, value);
+                    if (value) UpdateProviderBadges();
+                    else if (SelectedFilter(tabs) == "favorites") { search.Focus(FocusState.Programmatic); Render(); }
+                }));
+                Grid.SetColumn(favorite, 2);
+                row.Children.Add(favorite);
+            }
+            Grid.SetColumn(toggle, 3);
+            row.Children.Add(toggle);
+            results.Children.Add(SkillPickerCard(row));
         }
     }
 

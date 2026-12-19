@@ -27,6 +27,7 @@ public sealed partial class MainWindow
         var menu = BuildComposerAttachmentFlyout(() => LoadChatFilesAsync(PickChatFilesAsync),
             AddChatLinkAsync, () => _preferences.ChatFileUploadsEnabled);
         AddModelContextSubmenu(menu);
+        AddSkillsSubmenu(menu);
         _attachmentMenu.Flyout = menu;
         return _attachmentMenu;
     }

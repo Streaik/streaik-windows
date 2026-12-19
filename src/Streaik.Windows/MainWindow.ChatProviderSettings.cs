@@ -88,10 +88,13 @@ public sealed partial class MainWindow
     {
         var route = ActiveChatRoute;
         var hostedTools = new StackPanel { Spacing = 8 };
+        var hostedSection = new StackPanel { Spacing = 8, Children = { hostedTools } };
+        var skillExecution = BuildChatSkillExecution(route);
+        if (skillExecution is { } execution) hostedSection.Children.Add(execution.Panel);
         var tools = SectionNavigation(L.Text("ToolSections"), NavigationViewPaneDisplayMode.Left);
         tools.OpenPaneLength = 152;
         tools.IsPaneOpen = true;
-        AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedTools), FluentIconOf(Icon.Cloud));
+        AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedSection), FluentIconOf(Icon.Cloud));
         AddSection(tools, L.Text("Local"), SettingsScroll(CompactToolSwitches(localSwitches)), FluentIconOf(Icon.Desktop));
         AddSection(tools, L.Text("Choice"), SettingsScroll(choice), FluentIconOf(Icon.RadioButton));
         tools.Content = SectionContent(tools);
@@ -103,16 +106,14 @@ public sealed partial class MainWindow
             hostedCount = count;
             RefreshToolCounts();
         });
-        if (hostedTools.Children.Count == 0) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
+        if (hostedTools.Children.Count == 0 && skillExecution is null) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        var (skills, refreshSkills) = BuildChatSkillsSettings(profile, route, lifetime.Token);
-        sections.Add((L.Text("Skills"), skills, null));
         var plugins = BuildChatPluginSettings();
         if (plugins is { } pluginSettings) sections.Add((L.Text("Plugins"), pluginSettings.Panel, Icon.PlugConnected));
         var refresh = refreshTools;
-        refreshTools = () => { refresh(); refreshSkills(); if (plugins is { } settings) settings.Refresh(); };
+        refreshTools = () => { refresh(); if (skillExecution is { } fields) fields.Refresh(); if (plugins is { } settings) settings.Refresh(); };
         _refreshSettingsConnectionActions = refreshTools;
         if (RealtimeChatChoice() is { } liveModel && liveModel.SupportsGeminiLiveInteraction())
         {
@@ -245,12 +246,11 @@ public sealed partial class MainWindow
 
         Grid BuildSections()
         {
-            NavigationViewItem? contextTab = null, skillTab = null, pluginTab = null;
+            NavigationViewItem? contextTab = null, pluginTab = null;
             var grid = TopSections(L.Text("ChatSettingsSections"), sections.ToArray(), unscrolledPanel: tools, configureItem: (panel, item) =>
             {
                 if (panel == tools) toolTab = item;
                 else if (panel == context) contextTab = item;
-                else if (panel == skills) skillTab = item;
                 else if (panel == plugins?.Panel) pluginTab = item;
             });
             _refreshChatSettingsCounts = RefreshCounts;
@@ -263,16 +263,12 @@ public sealed partial class MainWindow
                 var active = ActiveChatRoute;
                 var mcpCount = active is { } current && _edition.Profile is not null
                     ? ChatMcpTurn.ConnectedServers(current.Target, current.Protocol, ProjectChatMcpOptions(current, ChatMcpOptions), SelectedChatMcp(_conversation.Id)).Length : 0;
-                var skillCount = _preferences.ToolChoice != ChatToolChoice.None && ComposerSkillsFor(active) is { } selected
-                    ? selected.Local.Length + selected.Providers.Count(selected.ProviderNames.ContainsKey) : 0;
                 if (_chatPluginPreview is { } preview && IsCurrent(preview))
                 {
-                    skillCount += preview.ActiveSkills().Count();
                     SetLabel(pluginTab, "Plugins", preview.Packages?.Count(plugin => preview.Selection.IsEnabled(plugin.Id)) ?? 0);
                 }
                 mcpCount += ConnectedChatPluginMcp().Count();
                 SetLabel(contextTab, "ModelContext", mcpCount);
-                SetLabel(skillTab, "Skills", skillCount);
             }
         }
 
