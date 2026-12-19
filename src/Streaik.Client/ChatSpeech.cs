@@ -20,16 +20,18 @@ public sealed record ChatSpeech(CatalogItem Model, SpeechSettings Settings)
         };
         var speed = Field(speech, "speed");
         var provider = RealtimeSpeechModels.Provider(model);
-        var realtime = provider is "smallestai" or "cartesia";
+        var realtime = IsRealtimeChatSpeech(provider);
         var settings = new SpeechSettings { Route = realtime ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech,
             Vercel = new(ReadString(speech, "voice"), ReadString(speech, "instructions"), speed.ValueKind == JsonValueKind.Number && speed.TryGetDouble(out var value) ? value : null,
                 realtime && type == "pcm" ? "wav" : type, ReadString(speech, "language")) };
         if (Field(format, "rate") is { ValueKind: JsonValueKind.Number } rate && rate.TryGetInt32(out var hz)
-            && type is "pcm" or "wav" && provider != "cartesia") settings.Providers[provider ?? "breadtts"] = new JsonObject { ["sample_rate"] = hz };
+            && type is "pcm" or "wav" && provider is not ("cartesia" or "mistral")) settings.Providers[provider ?? "breadtts"] = new JsonObject { ["sample_rate"] = hz };
         return new(model, settings);
 
         CatalogItem? Find(string id) => catalog.FirstOrDefault(row => row.Id == id &&
             (id is "breadtts/bread-1" or "breadtts/bread-premium-2" && row.Type is "speech" or "text-to-speech"
-                || RealtimeSpeechModels.Provider(row) is "smallestai" or "cartesia"));
+                || IsRealtimeChatSpeech(RealtimeSpeechModels.Provider(row))));
     }
+
+    private static bool IsRealtimeChatSpeech(string? provider) => provider is "smallestai" or "cartesia" or "deepgram" or "mistral";
 }

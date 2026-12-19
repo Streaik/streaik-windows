@@ -9,6 +9,38 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
+    private readonly SemaphoreSlim _realtimeElicitation = new(1);
+
+    private Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>> RealtimeElicitation(RealtimeRun run)
+    {
+        var session = run.Lifetime.Token;
+        var dispatcher = DispatcherQueue;
+        return async (form, token) =>
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(session, token);
+            var ct = linked.Token;
+            ct.ThrowIfCancellationRequested();
+            var answer = new TaskCompletionSource<ProviderInputAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!dispatcher.TryEnqueue(async () =>
+            {
+                try
+                {
+                    // Realtime providers can have concurrent tools; WinUI can show only one dialog at a time.
+                    await _realtimeElicitation.WaitAsync(ct);
+                    try
+                    {
+                        if (!CurrentRealtime(run) || run.Stopping) { answer.TrySetResult(new("cancel")); return; }
+                        answer.TrySetResult(await ShowProviderInputAsync(form, ct));
+                    }
+                    finally { _realtimeElicitation.Release(); }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { answer.TrySetCanceled(ct); }
+                catch (Exception error) { answer.TrySetException(error); }
+            })) throw new ClientFailure("The provider input dialog is unavailable.");
+            return await answer.Task.WaitAsync(ct).ConfigureAwait(false);
+        };
+    }
+
     private async Task<ProviderInputAnswer> ShowProviderInputAsync(ProviderInputForm form, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

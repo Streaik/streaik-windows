@@ -12,18 +12,20 @@ public static partial class RealtimeChatModels
 {
     private static readonly Regex CartesiaAgentId = new(@"^cartesia/agents/[A-Za-z0-9_-]{1,256}\z", RegexOptions.CultureInvariant);
     private static readonly Regex AtomsAgentId = new(@"^smallestai/[A-Za-z0-9_.-]{1,256}\z", RegexOptions.CultureInvariant);
+    private static readonly Regex OpperModelId = new(@"\Aopperai/[A-Za-z0-9_.-]+/[A-Za-z0-9_./:-]+\z", RegexOptions.CultureInvariant);
     private static readonly HashSet<string> NonAtomsModels = new(["smallestai/.", "smallestai/..", "smallestai/electron", "smallestai/pulse", "smallestai/pulse-2", "smallestai/pulse-pro",
         "smallestai/lightning_v3.1", "smallestai/lightning_v3.1_pro"], StringComparer.OrdinalIgnoreCase);
     public static bool SupportsAgentVoice(this CatalogItem model) => AgentVoiceProvider(model) is not null;
     internal static string? AgentVoiceProvider(CatalogItem model) => model.Type == "audio" && model.Tags.Contains("realtime")
-        ? CartesiaAgentId.IsMatch(model.Id) ? "cartesia" : AtomsAgentId.IsMatch(model.Id) && !NonAtomsModels.Contains(model.Id) ? "smallestai" : null
+        ? model.Id.Length <= 512 && OpperModelId.IsMatch(model.Id) ? "opperai" : CartesiaAgentId.IsMatch(model.Id) ? "cartesia"
+            : AtomsAgentId.IsMatch(model.Id) && !NonAtomsModels.Contains(model.Id) ? "smallestai" : null
         : null;
 }
 
 public sealed partial class StreaikApi
 {
     public async Task<AgentVoiceChat> ConnectAgentVoiceAsync(CatalogItem model, IEnumerable<LocalTool> tools, LocalToolContext context,
-        ToolOutputPreferences output, CancellationToken token)
+        ToolOutputPreferences output, CancellationToken token, string? instructions = null)
     {
         var provider = RealtimeChatModels.AgentVoiceProvider(model) ?? throw new ClientFailure("Choose a supported voice agent.");
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -32,12 +34,28 @@ public sealed partial class StreaikApi
         var connected = false;
         try
         {
-            object options = provider == "cartesia" ? new { expires_in = 60 } : new { };
-            var lease = await ReadRealtimeCredentialAsync("api/realtime/token/" + model.Id,
-                new { sessionConfig = new { providerOptions = new Dictionary<string, object> { [provider] = options } } },
-                new(ApiOperation.Chat, model, provider), startup.Token).ConfigureAwait(false);
-            await socket.ConnectAsync(AgentVoiceChat.ReadTarget(model, lease, DateTimeOffset.UtcNow), RealtimeSocketHttp, startup.Token).ConfigureAwait(false);
-            var available = tools.Where(tool => !tool.RequiresGatewayApproval).DistinctBy(tool => tool.Name).Take(32).ToDictionary(tool => tool.Name, StringComparer.Ordinal);
+            var available = tools.Where(tool => !tool.RequiresGatewayApproval && (provider != "opperai" ||
+                tool is { RequiresReview: false, Name.Length: > 0 and <= 64, Schema.ValueKind: JsonValueKind.Object }
+                && tool.Name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') && tool.Schema.GetRawText().Length <= 12_000))
+                .DistinctBy(tool => tool.Name).Take(32).ToDictionary(tool => tool.Name, StringComparer.Ordinal);
+            Uri target;
+            if (provider == "opperai")
+            {
+                var lease = await ReadRealtimeCredentialAsync("v1/realtime/client_secrets", AgentVoiceChat.OpperCredential(model, instructions, available.Values),
+                    new(ApiOperation.Chat, model, provider), startup.Token).ConfigureAwait(false);
+                var native = AgentVoiceChat.ReadOpperTarget(lease, DateTimeOffset.UtcNow);
+                foreach (var protocol in native.Subprotocols) socket.Options.AddSubProtocol(protocol);
+                target = native.Uri;
+            }
+            else
+            {
+                object options = provider == "cartesia" ? new { expires_in = 60 } : new { };
+                var lease = await ReadRealtimeCredentialAsync("api/realtime/token/" + model.Id,
+                    new { sessionConfig = new { providerOptions = new Dictionary<string, object> { [provider] = options } } },
+                    new(ApiOperation.Chat, model, provider), startup.Token).ConfigureAwait(false);
+                target = AgentVoiceChat.ReadTarget(model, lease, DateTimeOffset.UtcNow);
+            }
+            await socket.ConnectAsync(target, RealtimeSocketHttp, startup.Token).ConfigureAwait(false);
             var session = new AgentVoiceChat(socket, model, available, context, output, token);
             await session.StartAsync(startup.Token).ConfigureAwait(false);
             connected = true;
@@ -61,6 +79,7 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
     private readonly ToolOutputPreferences output;
     private readonly CancellationToken lifetime;
     private readonly bool cartesia;
+    private readonly bool opper;
     private readonly SemaphoreSlim sending = new(1);
     private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly byte[] receiveBuffer = new byte[16384];
@@ -69,6 +88,8 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
     private int userIndex, assistantIndex, stopping, toolCount, playback;
     private byte? carry;
     private bool audioActive;
+    private bool suppressAudio;
+    private int inputRate = InputRate;
 
     internal AgentVoiceChat(WebSocket socket, CatalogItem model, IReadOnlyDictionary<string, LocalTool> tools, LocalToolContext? context,
         ToolOutputPreferences output, CancellationToken lifetime)
@@ -80,12 +101,34 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
         this.output = output;
         this.lifetime = lifetime;
         cartesia = RealtimeChatModels.AgentVoiceProvider(model) == "cartesia";
+        opper = RealtimeChatModels.AgentVoiceProvider(model) == "opperai";
     }
 
     public bool SupportsVideo => false;
     public bool SupportsText => !cartesia;
     public OmnioAudio Audio { get; private set; } = new(InputRate);
     private bool Stopping => Volatile.Read(ref stopping) != 0;
+
+    internal static object OpperCredential(CatalogItem model, string? instructions, IEnumerable<LocalTool> tools)
+    {
+        var config = new Dictionary<string, object>
+        {
+            ["model"] = model.Id["opperai/".Length..], ["modalities"] = new[] { "audio" }, ["turn_detection"] = new { type = "server_vad" },
+            ["input_transcription"] = true, ["output_transcription"] = true,
+        };
+        if (!string.IsNullOrWhiteSpace(instructions)) config["instructions"] = instructions;
+        var declarations = tools.Select(tool => new { name = tool.Name, description = tool.Description, parameters = tool.Schema }).ToArray();
+        if (declarations.Length > 0) config["tools"] = declarations;
+        return new { session = new { model = model.Id }, providerOptions = new { opperai = new { ttl_seconds = 60, config } } };
+    }
+
+    internal static RealtimeSocketTarget ReadOpperTarget(JsonElement lease, DateTimeOffset now)
+    {
+        if (Field(lease, "expires_at") is not { ValueKind: JsonValueKind.Number } expiry || !expiry.TryGetInt64(out var seconds)
+            || seconds <= now.ToUnixTimeSeconds() || ReadString(lease, "value") is not { } ticket || !IsProtocolToken(ticket)) throw InvalidCredential();
+        // The ticket is a subprotocol on the fixed Opper endpoint; do not forward it to a lease URL.
+        return new(new("wss://api.opper.ai/v3/realtime"), [$"opper-ticket.{ticket}"]);
+    }
 
     internal static Uri ReadTarget(CatalogItem model, JsonElement credential, DateTimeOffset now)
     {
@@ -109,14 +152,22 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
     internal async Task StartAsync(CancellationToken token)
     {
         if (cartesia) await SendAsync(new { type = "session_create", audio = new { input_format = "pcm_16000", output_delivery = "speaking_pace" } }, token).ConfigureAwait(false);
+        if (opper) await SendAsync(new { type = "session.start", config = new { } }, token).ConfigureAwait(false);
         while (true)
         {
             using var packet = await ReceiveAsync(token).ConfigureAwait(false) ?? throw Disconnected();
             var root = packet.RootElement;
             var type = ReadString(root, "type");
-            if (type is "error" or "session.closed") throw Disconnected();
+            if (type is "error" or "session.closed" or "session.ended" or "session.terminating") throw Disconnected();
             if (cartesia && type == "session_ready") return;
-            if (!cartesia && type == "session.created")
+            if (opper && type == "session.started")
+            {
+                if (ReadString(root, "audio_format") != "pcm16") throw Disconnected();
+                inputRate = OpperRate(root, "input_sample_rate");
+                Audio = new(OpperRate(root, "output_sample_rate"));
+                return;
+            }
+            if (!cartesia && !opper && type == "session.created")
             {
                 if (Field(root, "sample_rate") is not { ValueKind: JsonValueKind.Number } rate || !rate.TryGetInt32(out var sampleRate)
                     || sampleRate is not (8000 or 16000 or 24000 or 44100)
@@ -131,7 +182,7 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
     public async Task<bool> SendPromptAsync(string text)
     {
         if (!SupportsText || Stopping || string.IsNullOrWhiteSpace(text) || text.Length > 16_000) return false;
-        await SendAsync(new { type = "input_text.send", text }, lifetime).ConfigureAwait(false);
+        await SendAsync(new { type = opper ? "text.input" : "input_text.send", text }, lifetime).ConfigureAwait(false);
         return true;
     }
 
@@ -139,10 +190,10 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
 
     public async Task CaptureMicrophoneAsync(IPcmAudioSource source, CancellationToken token)
     {
-        await using var capture = await source.StartAsync(InputRate, token).ConfigureAwait(false);
+        await using var capture = await source.StartAsync(inputRate, token).ConfigureAwait(false);
         using var stop = token.Register(capture.Stop);
         // AudioGraph can deliver small quanta; send up to 40 ms per WebSocket message.
-        var chunk = new byte[1280];
+        var chunk = new byte[inputRate / 25 * 2];
         var count = 0;
         await foreach (var frame in capture.ReadAsync(token).WithCancellation(token).ConfigureAwait(false))
         {
@@ -154,7 +205,7 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
                 frame.Slice(offset, take).CopyTo(chunk.AsMemory(count));
                 offset += take; count += take;
                 if (count != chunk.Length) continue;
-                await SendAsync(new { type = cartesia ? "audio_input" : "input_audio_buffer.append", audio = Convert.ToBase64String(chunk) }, lifetime).ConfigureAwait(false);
+                await SendAsync(new { type = cartesia ? "audio_input" : opper ? "audio.append" : "input_audio_buffer.append", audio = Convert.ToBase64String(chunk) }, lifetime).ConfigureAwait(false);
                 count = 0;
             }
         }
@@ -174,6 +225,11 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
                 }
                 var root = packet.RootElement;
                 var type = ReadString(root, "type");
+                if (opper)
+                {
+                    if (ReceiveOpper(root, type, updates)) return;
+                    continue;
+                }
                 if (type == "error")
                 {
                     if (!cartesia || Field(root, "fatal").ValueKind == JsonValueKind.True) throw Disconnected();
@@ -209,9 +265,37 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
         finally { ClearAudio(); closed.TrySetResult(); }
     }
 
-    private void Publish(IProgress<RealtimeChatUpdate> updates, Role role, string id, JsonElement root, bool final, bool append)
+    private bool ReceiveOpper(JsonElement root, string? type, IProgress<RealtimeChatUpdate> updates)
     {
-        var text = ReadString(root, "text");
+        switch (type)
+        {
+            case "error": throw Disconnected();
+            case "session.terminating" or "session.ended": return true;
+            case "speech.started": suppressAudio = true; ClearAudio(); break;
+            case "response.started": suppressAudio = false; break;
+            case "audio.delta" when !Stopping && !suppressAudio: ReceiveAudio(root); break;
+            case "transcript.partial" or "transcript.committed":
+                var id = ReadString(root, "item_id") ?? $"input-{userIndex}";
+                var final = type == "transcript.committed";
+                Publish(updates, Role.user, id, root, final, append: false, ReadString(root, "transcript"));
+                if (final && ReadString(root, "item_id") is null) userIndex++;
+                break;
+            case "text.delta": Publish(updates, Role.assistant, $"response-{assistantIndex}", root, final: false, append: true, ReadString(root, "delta")); break;
+            case "response.completed":
+                var key = $"response-{assistantIndex++}";
+                if (rows.TryGetValue((Role.assistant, key), out var row)) Publish(updates, Role.assistant, key, root, final: true, append: false, row.Text);
+                break;
+            case "tool.call" when !Stopping: ReceiveTool(root); break;
+        }
+        return false;
+    }
+
+    private static int OpperRate(JsonElement root, string name) => Field(root, name) is { ValueKind: JsonValueKind.Number } field
+        && field.TryGetInt32(out var rate) && rate is >= 8000 and <= 48000 ? rate : throw Disconnected();
+
+    private void Publish(IProgress<RealtimeChatUpdate> updates, Role role, string id, JsonElement root, bool final, bool append, string? providerText = null)
+    {
+        var text = providerText ?? ReadString(root, "text");
         if (id.Length > 256 || text is not { Length: <= TextLimit }) return;
         var key = (role, id);
         if (rows.TryGetValue(key, out var previous) && previous.Final) return;
@@ -223,7 +307,7 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
         if (string.IsNullOrWhiteSpace(value)) return;
         var message = PortableConversations.Message(role, [new TextUIPart { Text = value }], rowId, DateTimeOffset.UtcNow);
         message.Metadata!["model"] = model.Id;
-        message.Metadata["provider"] = cartesia ? "cartesia" : "smallestai";
+        message.Metadata["provider"] = opper ? "opperai" : cartesia ? "cartesia" : "smallestai";
         if (cartesia && final)
         {
             var native = new JsonObject();
@@ -263,9 +347,15 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
     {
         if (ReadString(root, "tool_call_id") is not { Length: > 0 and <= 256 } id || !calls.Add(id)) return;
         if (calls.Count > 4096 || Volatile.Read(ref toolCount) >= 32) throw Disconnected();
-        var parameters = Field(root, "parameters");
-        var args = parameters.ValueKind switch { JsonValueKind.String => parameters.GetString(), JsonValueKind.Object => parameters.GetRawText(), _ => "{}" };
-        _ = RunToolAsync(id, ReadString(root, "tool_name"), args, Field(root, "expects_response").ValueKind == JsonValueKind.True);
+        var parameters = Field(root, opper ? "tool_arguments" : "parameters");
+        var args = parameters.ValueKind switch
+        {
+            JsonValueKind.String => parameters.GetString(),
+            JsonValueKind.Object => parameters.GetRawText(),
+            JsonValueKind.Undefined or JsonValueKind.Null => "{}",
+            _ => opper ? null : "{}"
+        };
+        _ = RunToolAsync(id, ReadString(root, "tool_name"), args, opper || Field(root, "expects_response").ValueKind == JsonValueKind.True);
     }
 
     private async Task RunToolAsync(string id, string? name, string? args, bool reply)
@@ -283,6 +373,8 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
                 if (context is not null && name is not null && tools.TryGetValue(name, out var tool) && args is { Length: <= 65_536 })
                 {
                     using var document = JsonDocument.Parse(args);
+                    if (opper && (document.RootElement.ValueKind != JsonValueKind.Object || tool.RequiresGatewayApproval || tool.RequiresReview))
+                        throw new ClientFailure("The voice tool is unavailable.");
                     var result = await LocalPlugins.ExecuteAsync(tool, document.RootElement, context, budget.Token).ConfigureAwait(false);
                     if (result.Error is null && result.Output is { } payload)
                     {
@@ -294,7 +386,11 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
             }
             catch (Exception) { }
             if (reply && !Stopping)
-                await SendAsync(new { type = "client_tool_result", tool_call_id = id, result = value, is_error = isError }, lifetime).ConfigureAwait(false);
+            {
+                if (opper) await SendAsync(new { type = "tool.result", tool_call_id = id,
+                    tool_result = isError ? (object)new { isError = true, error = value } : JsonNode.Parse(value)! }, lifetime).ConfigureAwait(false);
+                else await SendAsync(new { type = "client_tool_result", tool_call_id = id, result = value, is_error = isError }, lifetime).ConfigureAwait(false);
+            }
         }
         catch (Exception error) when (error is OperationCanceledException or ClientFailure or ObjectDisposedException) { }
         finally { Interlocked.Decrement(ref toolCount); }
@@ -307,7 +403,7 @@ public sealed class AgentVoiceChat : IRealtimeChatSession
         grace.CancelAfter(TimeSpan.FromMilliseconds(1500));
         try
         {
-            if (cartesia)
+            if (cartesia || opper)
             {
                 await sending.WaitAsync(grace.Token).ConfigureAwait(false);
                 try { await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, grace.Token).ConfigureAwait(false); }

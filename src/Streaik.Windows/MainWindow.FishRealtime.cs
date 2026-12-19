@@ -12,7 +12,7 @@ public sealed partial class MainWindow
         var route = ModelChatRoute;
         var skills = choice == ChatToolChoice.None ? null : await CaptureChatSkillsAsync(route, profile, token);
         if (!CurrentRealtime(run)) return;
-        var mcp = choice == ChatToolChoice.None ? null : CaptureChatMcp(route, skills: skills);
+        var mcp = choice == ChatToolChoice.None ? null : CaptureChatMcp(route, skills: skills, elicit: RealtimeElicitation(run));
         var context = CaptureContext(ChatTarget.Gateway);
         if (mcp is not null) context = mcp.Apply(context);
         var instructions = string.Join("\n\n", new[] { context?.SystemText(), context?.UserText(), context?.McpResourceInstructions }

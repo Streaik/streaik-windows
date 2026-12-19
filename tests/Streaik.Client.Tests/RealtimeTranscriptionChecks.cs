@@ -27,7 +27,7 @@ internal static class RealtimeTranscriptionChecks
         var fileOnly = Model("openai/gpt-transcribe");
         Check(!fileOnly.SupportsRealtime() && Enum.GetValues<TranscriptionRoute>().All(route => route.SupportsFile(fileOnly)), "GPT Transcribe stays file-only");
         Check(!Model("openai/gpt-live-transcribe-latest").SupportsRealtime() && !Model("openai/gpt-realtime-2-transcribe").SupportsRealtime()
-            && !Model("google/gemini-3.1-flash-live-preview").SupportsRealtime() && !Model("deepgram/nova-3").SupportsRealtime()
+            && !Model("google/gemini-3.1-flash-live-preview").SupportsRealtime() && !Model("deepgram/nova-1").SupportsRealtime()
             && !(OpenAI with { Tags = [] }).SupportsRealtime() && !(OpenAI with { Type = "audio" }).SupportsRealtime(), "realtime gates on type, tag and supported protocol");
 
         await CredentialsAsync(token, validateForms);
@@ -402,7 +402,7 @@ internal static class RealtimeTranscriptionChecks
     private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
     { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request, cancellationToken); }
 
-    private sealed class AudioSource(byte[]? audio = null) : IPcmAudioSource, IPcmAudioCapture
+    internal sealed class AudioSource(byte[]? audio = null) : IPcmAudioSource, IPcmAudioCapture
     {
         private readonly Channel<ReadOnlyMemory<byte>> frames = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
         public int SampleRate { get; private set; }

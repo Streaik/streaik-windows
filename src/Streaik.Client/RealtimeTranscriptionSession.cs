@@ -32,6 +32,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly List<TranscriptSegment> voiceMakerSegments = [];
     private readonly GoogleLiveTranscriptionMeter? googleMeter = request.GooglePricing();
     private readonly BinaryNativeTranscript? native = request.Provider is "speechmatics" or "smallestai" or "cartesia" ? new(request) : null;
+    private readonly NovaDeepLTranscript? liveText = request.Provider is "deepgram" or "deepl" ? new(request) : null;
     private string? googleLanguage;
     private string? committedOpenAIItem;
     private string? completedOpenAIItem;
@@ -87,7 +88,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ConfigureAsync(CancellationToken token)
     {
-        if (IsOpenAI) return; // The ephemeral secret already binds the transcription session configuration.
+        if (IsOpenAI || liveText is not null) return; // These protocols are configured before the socket opens.
         if (native is not null)
         {
             if (request.Provider == "smallestai") return;
@@ -170,6 +171,8 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         var sent = 0;
         var lastHeartbeat = Environment.TickCount64;
         var chatAudio = chat && IsOpenAI ? new OpenAIChatAudio() : null;
+        var deepLChunk = request.Provider == "deepl" ? new byte[3200] : null;
+        var buffered = 0;
         ValueTask Send(ReadOnlyMemory<byte> frame) => SendFrameAsync(frame, token);
         ValueTask Commit() => SendAsync(new() { ["type"] = "input_audio_buffer.commit" }, token);
         await using (capture.ConfigureAwait(false))
@@ -188,6 +191,20 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                     lastHeartbeat = Environment.TickCount64;
                 }
                 if (chatAudio is not null) await chatAudio.PushAsync(frame, Send, Commit).ConfigureAwait(false);
+                else if (deepLChunk is not null)
+                {
+                    var remaining = frame;
+                    while (!remaining.IsEmpty)
+                    {
+                        var count = Math.Min(remaining.Length, deepLChunk.Length - buffered);
+                        remaining[..count].CopyTo(deepLChunk.AsMemory(buffered));
+                        remaining = remaining[count..];
+                        buffered += count;
+                        if (buffered != deepLChunk.Length) continue;
+                        await Send(deepLChunk).ConfigureAwait(false);
+                        buffered = 0;
+                    }
+                }
                 else await Send(frame).ConfigureAwait(false);
                 sent = Math.Min(OpenAIMinimumBytes, sent + frame.Length);
             }
@@ -199,6 +216,16 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         if (IsOpenAI && sent < OpenAIMinimumBytes)
             await SendFrameAsync(new byte[OpenAIMinimumBytes - sent], token).ConfigureAwait(false);
         Volatile.Write(ref ending, 1);
+        if (liveText is not null)
+        {
+            if (deepLChunk is not null)
+            {
+                if (buffered > 0) await Send(deepLChunk.AsMemory(0, buffered)).ConfigureAwait(false);
+                await SendAsync(new() { ["end_of_source_media"] = new JsonObject() }, token).ConfigureAwait(false);
+            }
+            else await SendAsync(new() { ["type"] = "CloseStream" }, token).ConfigureAwait(false);
+            return true;
+        }
         if (native is not null)
         {
             if (request.Provider == "cartesia" && !request.IsCartesiaAuto) await SendTextAsync("finalize", token).ConfigureAwait(false);
@@ -219,8 +246,9 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (request.Provider == "speechmatics") native.SendingFrame();
             return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         }
-        if (IsVoiceMaker) return socket.SendAsync(frame, WebSocketMessageType.Binary, true, token);
+        if (IsVoiceMaker || request.Provider == "deepgram") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         var audio = Convert.ToBase64String(frame.Span);
+        if (request.Provider == "deepl") return SendAsync(new() { ["source_media_chunk"] = new JsonObject { ["data"] = audio } }, token);
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
         {
             ["audio"] = new JsonObject { ["data"] = audio, ["mimeType"] = "audio/pcm;rate=16000" }
@@ -229,7 +257,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ReceiveAsync(IProgress<RealtimeTranscriptionUpdate>? preview, CancellationToken token, IProgress<string>? turns)
     {
-        var utterances = turns is null || native is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
+        var utterances = turns is null || native is not null || liveText is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
         while (true)
         {
             using var packet = await ReceivePacketAsync(token).ConfigureAwait(false);
@@ -244,6 +272,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             var type = ReadString(root, "type");
             if (IsFish && type == "error" && Field(root, "recoverable").ValueKind == JsonValueKind.True && ReadString(root, "error_type") != "server_restarting") continue;
             CheckError(root);
+            if (liveText is not null)
+            {
+                if (liveText.Receive(root, Ending, preview, turns)) return;
+                continue;
+            }
             if (native is not null)
             {
                 var terminal = request.Provider switch
@@ -360,7 +393,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         partial.Append(text);
     }
 
-    private Transcript Snapshot() => native?.Snapshot() ?? new(confirmed.ToString(), voiceMakerSegments.ToArray(), Language: googleLanguage);
+    private Transcript Snapshot() => liveText?.Snapshot() ?? native?.Snapshot() ?? new(confirmed.ToString(), voiceMakerSegments.ToArray(), Language: googleLanguage);
     private void Publish(IProgress<RealtimeTranscriptionUpdate>? preview) => preview?.Report(new(Snapshot(), partial.ToString().Trim()));
 
     private async ValueTask SendAsync(JsonObject json, CancellationToken token)

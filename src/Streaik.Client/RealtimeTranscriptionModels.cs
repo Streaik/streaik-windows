@@ -8,10 +8,11 @@ public static class RealtimeTranscriptionModels
 {
     private static readonly Regex OpenAI = new(@"^openai/(?:gpt-live-transcribe|gpt-realtime-whisper)(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?\z", RegexOptions.CultureInvariant);
     private static readonly Regex Cartesia = new(@"^cartesia/transcription/realtime/(?:(?:auto|manual)/ink-(?:2|preview)|manual/ink-whisper)\z", RegexOptions.CultureInvariant);
+    private static readonly Regex DeepL = new(@"\Adeepl/voice-realtime(?:/translate-to/[a-z]{2,3}(?:-[a-z0-9]{2,8})*)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
-    internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai" or "breadtts"
+    internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai" or "breadtts" or "deepgram" or "deepl"
         || Provider(model) == "cartesia" && model.Id.StartsWith("cartesia/transcription/realtime/auto/", StringComparison.Ordinal);
 
     internal static bool IsGoogleLive(string model) => model is "google/gemini-3.5-transcribe-live" or GoogleLiveTranscriptionMeter.Model;
@@ -24,6 +25,8 @@ public static class RealtimeTranscriptionModels
         var id when OpenAI.IsMatch(id) => "openai",
         "fishaudio/transcribe-stream-2" or "fishaudio/transcribe-stream-1" => "fishaudio",
         "breadtts/bread-stt-1" => "breadtts",
+        "deepgram/nova-2" or "deepgram/nova-3" => "deepgram",
+        var id when id.Length <= 96 && id.StartsWith("deepl/", StringComparison.Ordinal) && DeepL.IsMatch(id) => "deepl",
         "voicemaker/transcribe" => "voicemaker",
         "speechmatics/standard" or "speechmatics/enhanced" or "speechmatics/melia-1" or "speechmatics/oak-1" or "speechmatics/linden-1" => "speechmatics",
         "smallestai/pulse" or "smallestai/pulse-2" => "smallestai",
@@ -32,7 +35,7 @@ public static class RealtimeTranscriptionModels
     } : null;
 }
 
-internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string provider, string? language, string? region = null)
+internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string provider, string? language, string? region = null, bool chat = false)
 {
     private const string GoogleSocket = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
     private const string BreadSocket = "wss://api.breadtts.com/v1/audio/transcriptions/stream";
@@ -45,6 +48,8 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         _ => throw new ClientFailure("VoiceMaker live transcription requires en, yo, ig, ha, or pcm.")
     };
     internal string NativeModel => model.Id[(provider.Length + 1)..];
+    internal string? TranslationTarget => provider == "deepl" && NativeModel.StartsWith("voice-realtime/translate-to/", StringComparison.OrdinalIgnoreCase)
+        ? NativeModel.Split('/')[^1] : null;
     internal bool IsCartesiaAuto => provider == "cartesia" && NativeModel.StartsWith("transcription/realtime/auto/", StringComparison.Ordinal);
     internal string? Locale => Language?.ToLowerInvariant();
     internal string SpeechmaticsLocale => NativeModel is "melia-1" or "oak-1" ? "multi" : Locale ?? "en";
@@ -111,7 +116,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
     internal JsonObject Body()
     {
-        if (provider == "breadtts") return new();
+        if (provider is "breadtts" or "deepgram" or "deepl") return new();
         if (provider == "voicemaker") { _ = VoiceMakerLanguage; return new(); }
         if (provider == "smallestai" && NativeModel == "pulse-2" && Locale is not (null or "en"))
             throw new ClientFailure("Smallest AI Pulse 2 supports English only.");
@@ -159,6 +164,19 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "deepgram" && url == $"wss://api.deepgram.com/v1/listen?model={NativeModel}"
+            && token is { Length: > 0 and <= 4096 } && token.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
+        {
+            var query = "&encoding=linear16&sample_rate=16000&channels=1&interim_results=true&punctuate=true";
+            if (Language is { } lang) query += $"&language={Uri.EscapeDataString(lang)}";
+            if (chat) query += "&endpointing=500";
+            return new(new(url + query), ["bearer", token]);
+        }
+        if (provider == "deepl" && token is { Length: > 0 and <= 4096 } && token.All(c => c is >= '!' and <= '~')
+            && Uri.TryCreate(url, UriKind.Absolute, out var address) && address.Scheme == "wss" && address.IsDefaultPort
+            && address.IdnHost.EndsWith(".deepl.com", StringComparison.OrdinalIgnoreCase) && address.UserInfo.Length == 0 && address.Fragment.Length == 0
+            && !address.Query.TrimStart('?').Split('&').Any(pair => Uri.UnescapeDataString(pair.Split('=', 2)[0]) == "token"))
+            return new(new UriBuilder(address) { Query = address.Query.TrimStart('?') + (address.Query.Length == 0 ? "" : "&") + $"token={Uri.EscapeDataString(token)}" }.Uri, []);
         if (provider == "breadtts" && url == BreadSocket && token is { Length: > 3 } && token.StartsWith("rt_", StringComparison.Ordinal)
             && IsProtocolToken(token) && expiry.GetInt64() <= now.ToUnixTimeSeconds() + 65)
         {

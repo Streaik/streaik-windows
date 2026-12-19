@@ -9,12 +9,13 @@ public sealed partial class MainWindow
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(run.Lifetime.Token);
         var token = lifetime.Token;
         var profile = _edition.Profile ?? throw new ClientFailure("Connect a profile before starting a voice session.");
-        var cartesiaTools = run.Model.Id.StartsWith("cartesia/", StringComparison.Ordinal) && _preferences.ToolChoice != ChatToolChoice.None;
-        var skills = cartesiaTools ? await CaptureChatSkillsAsync(ModelChatRoute, profile, token) : null;
+        var toolEnabled = (run.Model.Id.StartsWith("cartesia/", StringComparison.Ordinal) || run.Model.Id.StartsWith("opperai/", StringComparison.Ordinal))
+            && _preferences.ToolChoice != ChatToolChoice.None;
+        var skills = toolEnabled ? await CaptureChatSkillsAsync(ModelChatRoute, profile, token) : null;
         if (!CurrentRealtime(run)) return;
-        var mcp = cartesiaTools ? CaptureChatMcp(ModelChatRoute, skills: skills) : null;
+        var mcp = toolEnabled ? CaptureChatMcp(ModelChatRoute, skills: skills, elicit: RealtimeElicitation(run)) : null;
         var context = new LocalToolContext(_models, _state, profile, run.Conversation.Id, (_, _) => Task.FromResult(false), _conversationLibrary);
-        await using var session = await run.Gateway.ConnectAgentVoiceAsync(run.Model, mcp?.Tools ?? [], context, _preferences.ToolOutput, token);
+        await using var session = await run.Gateway.ConnectAgentVoiceAsync(run.Model, mcp?.Tools ?? [], context, _preferences.ToolOutput, token, ActiveChatInstructions(run.Model));
         using var speaker = await WindowsOmnioSpeaker.StartAsync(session.Audio, token);
         if (!CurrentRealtime(run)) return;
         run.Session = session;

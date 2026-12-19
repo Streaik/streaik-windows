@@ -270,13 +270,14 @@ public sealed partial class MainWindow
             if (!await session.SendPromptAsync(text)) { run.Waiting = false; RefreshChatControls(); return; }
             if (!CurrentRealtime(run)) return;
             if (_prompt.Text.Trim() == text) _prompt.Text = "";
-            if (session is OmnioChat or AgentVoiceChat)
+            if (session is OmnioChat || session is AgentVoiceChat && !run.Model.Id.StartsWith("opperai/", StringComparison.Ordinal))
             {
                 // These providers publish the authoritative input transcript.
                 run.Waiting = false;
                 RefreshChatControls();
                 return;
             }
+            if (session is AgentVoiceChat) { run.Waiting = false; RefreshChatControls(); }
             var message = PortableConversations.Message(Role.user, [new TextUIPart { Text = text }], timestamp: DateTimeOffset.UtcNow);
             run.Conversation.Messages.Add(message);
             AppendUserTurn(message); PlaceComposer(); FollowTranscript();

@@ -93,6 +93,8 @@ internal static class AgentVoiceChecks
         Check(pcm.Count == 2 && clip.MediaType == "audio/wav" && BinaryPrimitives.ReadInt32LittleEndian(clip.Bytes.AsSpan(24)) == 24000
             && clip.Bytes.TakeLast(4).SequenceEqual(new byte[] { 1, 2, 3, 4 }), "Waves TTS streams late segments and saves full WAV");
 
+        await RealtimeProviderParityChecks.RunAsync(token);
+
         JsonElement Lease(string url, string value) => JsonSerializer.SerializeToElement(new { url, token = value, expiresAt });
     }
 

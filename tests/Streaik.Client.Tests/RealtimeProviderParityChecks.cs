@@ -1,0 +1,175 @@
+using System.Text.Json;
+using Streaik.Client;
+using static RealtimeTranscriptionChecks;
+
+internal static class RealtimeProviderParityChecks
+{
+    internal static async Task RunAsync(CancellationToken token)
+    {
+        await NovaAsync(token);
+        await DeepLAsync(token);
+        await MistralAsync(token);
+        await OpperAsync(token);
+    }
+
+    private static async Task NovaAsync(CancellationToken token)
+    {
+        var model = Catalog("deepgram/nova-3", "transcription");
+        Check(model.SupportsRealtime() && RealtimeTranscriptionModels.SupportsChatTurns(model) && !(model with { Tags = [] }).SupportsRealtime());
+        var config = new RealtimeTranscriptionRequest(model, "deepgram", "nl", chat: true);
+        var target = config.ReadTarget(Lease("wss://api.deepgram.com/v1/listen?model=nova-3"), DateTimeOffset.UtcNow);
+        Check(target.Uri.Query.Contains("&language=nl&endpointing=500") && target.Subprotocols.SequenceEqual(new[] { "bearer", "fixture" }));
+        Reject(() => config.ReadTarget(Lease("wss://api.deepgram.com/v1/listen?model=nova-2"), DateTimeOffset.UtcNow));
+
+        using var socket = new ScriptedSocket();
+        using var stop = new CancellationTokenSource();
+        var source = new AudioSource(new byte[8]);
+        socket.OnBinarySend = frame => { Check(frame.Length == 8); stop.Cancel(); };
+        socket.OnSend = packet =>
+        {
+            Check(packet.GetProperty("type").ValueEquals("CloseStream"));
+            socket.Push("""{"type":"Results","is_final":true,"start":0,"duration":0.4,"channel":{"alternatives":[{"transcript":"Final.","languages":["nl"]}]}}""");
+            socket.Push("""{"type":"Metadata","duration":0.5}""");
+        };
+        var result = await new RealtimeTranscriptionSession(socket, config).RunAsync(source, stop.Token, token, token);
+        Check(source.SampleRate == 16000 && source.Disposed && result.Text == "Final." && result.Language == "nl"
+            && result.Segments.Single().EndSecond == 0.4 && result.DurationInSeconds == 0.5);
+        var turns = new List<string>();
+        var receive = new NovaDeepLTranscript(config);
+        var final = Json("""{"type":"Results","is_final":true,"speech_final":true,"start":0,"duration":0.4,"channel":{"alternatives":[{"transcript":"Once."}]}}""");
+        receive.Receive(final, false, null, new ProgressSink<string>(turns.Add));
+        receive.Receive(final, false, null, new ProgressSink<string>(turns.Add));
+        Check(turns.SequenceEqual(new[] { "Once." }));
+    }
+
+    private static async Task DeepLAsync(CancellationToken token)
+    {
+        var model = Catalog("deepl/voice-realtime/translate-to/NL", "transcription");
+        Check(model.SupportsRealtime() && !Catalog(model.Id, "audio").SupportsRealtime());
+        var config = new RealtimeTranscriptionRequest(model, "deepl", null);
+        var target = config.ReadTarget(Lease("wss://voice.deepl.com/live?route=eu"), DateTimeOffset.UtcNow);
+        Check(target.Uri.Query == "?route=eu&token=fixture");
+        Reject(() => config.ReadTarget(Lease("wss://voice.deepl.com.example/live"), DateTimeOffset.UtcNow));
+        Reject(() => config.ReadTarget(Lease("wss://voice.deepl.com/live?%74oken=old"), DateTimeOffset.UtcNow));
+        using var socket = new ScriptedSocket();
+        using var stop = new CancellationTokenSource();
+        var sizes = new List<int>();
+        const string concluded = """{"target_transcript_update":{"language":"nl","concluded":[{"text":"Hallo.","start_time":100,"end_time":700}],"tentative":[]}}""";
+        socket.OnSend = packet =>
+        {
+            if (packet.TryGetProperty("source_media_chunk", out var chunk))
+            {
+                sizes.Add(chunk.GetProperty("data").GetBytesFromBase64().Length);
+                stop.Cancel();
+                return;
+            }
+            Check(packet.TryGetProperty("end_of_source_media", out _));
+            socket.Push("""{"target_transcript_update":{"language":"de","concluded":[{"text":"Wrong.","start_time":100,"end_time":700}],"tentative":[]}}""");
+            socket.Push(concluded);
+            socket.Push(concluded);
+            socket.Push("""{"end_of_stream":{}}""");
+        };
+        var result = await new RealtimeTranscriptionSession(socket, config).RunAsync(new AudioSource(new byte[3204]), stop.Token, token, token);
+        Check(sizes.SequenceEqual(new[] { 3200, 4 }) && result.Text == "Hallo." && result.Segments.Single().StartSecond == 0.1);
+    }
+
+    private static async Task MistralAsync(CancellationToken token)
+    {
+        const string id = "mistral/voxtral-mini-tts-3-0";
+        var model = Catalog(id, "speech");
+        Check(model.SupportsRealtimeSpeech() && SpeechRoute.Automatic.Resolve(model) == SpeechRoute.WebSocket
+            && !RealtimeTranscriptionModels.SupportsChatTurns(Catalog("mistral/voxtral-mini-transcribe-realtime-3-0", "transcription")));
+        var config = new RealtimeSpeechRequest(model, "Hello", new());
+        const string url = "wss://api.mistral.ai/v1/audio/speech/realtime?model=voxtral-mini-tts-3-0";
+        var now = DateTimeOffset.UtcNow;
+        Check(config.ReadTarget(Lease(url, "rt_fixture"), now).Subprotocols.SequenceEqual(new[] { "realtime", "rt_fixture" }));
+        Reject(() => config.ReadTarget(Lease(url, "rt_fixture"), now.AddMinutes(2)));
+        using var socket = new ScriptedSocket();
+        var audio = SpeechWire.PcmWave([1, 2, 3, 4], 22050);
+        socket.Push("""{"type":"session.created"}""");
+        socket.OnSend = packet =>
+        {
+            switch (packet.GetProperty("type").GetString())
+            {
+                case "session.update":
+                    Check(packet.GetProperty("session").GetProperty("voice").ValueEquals("voice_447"));
+                    socket.Push("""{"type":"session.updated","session":{"voice":"voice_447","streaming_mode":"responsive","response_format":"wav"}}""");
+                    break;
+                case "input_text.append": Check(packet.GetProperty("text").ValueEquals("Hello")); break;
+                case "input_text.end":
+                    foreach (var bytes in new[] { audio[..9], audio[9..45], audio[45..] })
+                        socket.Push(JsonSerializer.Serialize(new { type = "speech.audio.delta", audio_data = Convert.ToBase64String(bytes) }));
+                    socket.Push("""{"type":"speech.audio.done"}""");
+                    break;
+                default: Check(false); break;
+            }
+        };
+        var preview = new List<SpeechChunk>();
+        var result = await config.RunAsync(socket, preview.Add, token);
+        Check(preview.SelectMany(chunk => chunk.Bytes).SequenceEqual(new byte[] { 1, 2, 3, 4 }) && result.Bytes.SequenceEqual(audio));
+    }
+
+    private static async Task OpperAsync(CancellationToken token)
+    {
+        var model = Catalog("opperai/vendor/realtime", "audio");
+        Check(model.SupportsChat() && !Catalog(model.Id, "transcription").SupportsChat());
+        var now = DateTimeOffset.UtcNow;
+        var lease = JsonSerializer.SerializeToElement(new { value = "fixture", expires_at = now.AddSeconds(60).ToUnixTimeSeconds() });
+        var target = AgentVoiceChat.ReadOpperTarget(lease, now);
+        Check(target.Uri.AbsoluteUri == "wss://api.opper.ai/v3/realtime" && target.Subprotocols.Single() == "opper-ticket.fixture");
+        Reject(() => AgentVoiceChat.ReadOpperTarget(lease, now.AddMinutes(2)));
+        var calls = 0;
+        var tool = new LocalTool("lookup", "Fixture lookup", Json("""{"type":"object"}"""), (input, _, _) =>
+        {
+            Interlocked.Increment(ref calls);
+            return ValueTask.FromResult<object>(new { value = input.GetProperty("value").GetInt32() });
+        }) { ReturnsToolContent = true };
+        using var socket = new ScriptedSocket();
+        var replied = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        socket.OnSend = packet =>
+        {
+            switch (packet.GetProperty("type").GetString())
+            {
+                case "session.start":
+                    socket.Push("""{"type":"session.started","audio_format":"pcm16","input_sample_rate":16000,"output_sample_rate":24000}""");
+                    break;
+                case "text.input": Check(packet.GetProperty("text").ValueEquals("Hello")); break;
+                case "tool.result":
+                    if (packet.GetProperty("tool_call_id").ValueEquals("call-1"))
+                        replied.TrySetResult(packet.GetProperty("tool_result").Clone());
+                    break;
+                default: Check(false); break;
+            }
+        };
+        var context = new LocalToolContext([model], new LocalState(Path.GetTempPath()), "fixture", "chat", (_, _) => throw new InvalidOperationException("Unexpected approval"));
+        await using var chat = new AgentVoiceChat(socket, model, new Dictionary<string, LocalTool> { [tool.Name] = tool }, context, new(), token);
+        await chat.StartAsync(token);
+        Check(chat.Audio.SampleRate == 24000 && await chat.SendPromptAsync("Hello"));
+        const string invoke = """{"type":"tool.call","tool_call_id":"call-1","tool_name":"lookup","tool_arguments":{"value":2}}""";
+        socket.Push(invoke);
+        socket.Push(invoke);
+        socket.Push("""{"type":"audio.delta","audio":"/38="}""");
+        socket.Push("""{"type":"speech.started"}""");
+        socket.Push("""{"type":"audio.delta","audio":"/38="}""");
+        socket.Push("""{"type":"text.delta","delta":"Answer"}""");
+        socket.Push("""{"type":"response.completed"}""");
+        var updates = new List<RealtimeChatUpdate>();
+        var receive = chat.ReceiveTurnsAsync(new ProgressSink<RealtimeChatUpdate>(update =>
+        {
+            updates.Add(update);
+            var sample = new float[1]; chat.Audio.Render(sample); Check(sample[0] == 0);
+        }));
+        var result = await replied.Task.WaitAsync(token);
+        Check(result.TryGetProperty("value", out var value) && value.GetInt32() == 2);
+        socket.Push("""{"type":"session.ended"}""");
+        await receive;
+        Check(calls == 1 && updates.Count == 2 && updates[1].TurnComplete && updates[0].Message?.Id == updates[1].Message?.Id);
+    }
+
+    private static CatalogItem Catalog(string id, string type) => new(id, id, null, [id.Split('/')[0]], type) { Tags = ["realtime"] };
+    private static JsonElement Json(string value) { using var doc = JsonDocument.Parse(value); return doc.RootElement.Clone(); }
+    private static JsonElement Lease(string url, string token = "fixture") => JsonSerializer.SerializeToElement(new { url, token, expiresAt = DateTimeOffset.UtcNow.AddSeconds(60).ToUnixTimeSeconds() });
+    private static void Check(bool success) { if (!success) throw new InvalidOperationException("Realtime provider parity assertion failed."); }
+    private static void Reject(Func<RealtimeSocketTarget> read) { try { _ = read(); } catch (ClientFailure) { return; } Check(false); }
+    private sealed class ProgressSink<T>(Action<T> report) : IProgress<T> { public void Report(T value) => report(value); }
+}

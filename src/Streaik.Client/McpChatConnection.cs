@@ -76,10 +76,17 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
     {
         if (!session.Tools || !NamePattern.IsMatch(name) || input.ValueKind != JsonValueKind.Object) throw new ClientFailure("Invalid MCP tool call.");
         var parameters = new JsonObject { ["name"] = name, ["arguments"] = JsonNode.Parse(input.GetRawText()) };
+        var result = await SendWithFormsAsync(session, "tools/call", name, parameters, elicit, idleTimeout, ct);
+        return Project(result, "content", "structuredContent", "isError", "_meta");
+    }
+
+    private static async Task<JsonElement> SendWithFormsAsync(Session session, string method, string name, JsonObject parameters,
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit, TimeSpan? idleTimeout, CancellationToken ct)
+    {
         for (var round = 0; ; round++)
         {
-            var result = await session.SendAsync("tools/call", (JsonObject)parameters.DeepClone(), name, ct, idleTimeout);
-            if (String(result, "resultType", 32) != "input_required") return Project(result, "content", "structuredContent", "isError", "_meta");
+            var result = await session.SendAsync(method, (JsonObject)parameters.DeepClone(), name, ct, idleTimeout);
+            if (String(result, "resultType", 32) != "input_required") return result;
             if (elicit is null || !session.Stateless || round == 8 || result.GetRawText().Length > 256 * 1024 ||
                 Get(result, "inputRequests") is not { ValueKind: JsonValueKind.Object } requests)
                 throw new ClientFailure("The MCP server returned an unsupported form request.");
@@ -105,7 +112,8 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         }
     }
 
-    public Task<JsonElement> ReadAsync(string uri, string? cursor, int? limit, CancellationToken token) => RunAsync(TimeSpan.FromSeconds(45), async (session, ct) =>
+    public Task<JsonElement> ReadAsync(string uri, string? cursor, int? limit, CancellationToken token,
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null) => RunAsync(TimeSpan.FromSeconds(45), async (session, ct) =>
     {
         if (!session.Resources || !ResourceUri(uri)) throw new ClientFailure("Invalid MCP resource URI.");
         var parameters = new JsonObject { ["uri"] = uri };
@@ -116,12 +124,12 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
             if (limit is not null) meta["limit"] = limit.Value;
             parameters["_meta"] = meta;
         }
-        var result = await session.SendAsync("resources/read", parameters, uri, ct);
+        var result = await SendWithFormsAsync(session, "resources/read", uri, parameters, elicit, null, ct);
         var contents = Array(result, "contents").Select(entry => Project(entry, "uri", "mimeType", "text", "blob")).ToArray();
         var next = String(Get(result, "_meta"), "nextCursor", 4096) ?? Array(result, "contents")
             .Select(entry => String(Get(entry, "_meta"), "nextCursor", 4096)).FirstOrDefault(value => value is not null);
         return next is null ? JsonSerializer.SerializeToElement(new { contents }) : JsonSerializer.SerializeToElement(new { contents, nextCursor = next });
-    }, token);
+    }, token, elicit);
 
     private static JsonElement Project(JsonElement value, params string[] fields) => JsonSerializer.SerializeToElement(fields
         .Select(field => (field, value: Get(value, field))).Where(pair => pair.value.ValueKind != JsonValueKind.Undefined)
@@ -251,7 +259,7 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
                 token = linked!.Token;
             }
             using var response = await SendHttpAsync(method, parameters, name, id, token);
-            var body = await ReceiveAsync(response, id, token, allowLegacyForms: method == "tools/call",
+            var body = await ReceiveAsync(response, id, token, allowLegacyForms: method is "tools/call" or "resources/read",
                 onProgress: idle is null ? null : () => idle.CancelAfter(idleTimeout!.Value));
             token.ThrowIfCancellationRequested();
             return Result(body);

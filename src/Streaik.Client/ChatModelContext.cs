@@ -406,7 +406,8 @@ public sealed class ChatMcpTurn
                     if (count.ValueKind != JsonValueKind.Number || !count.TryGetInt32(out var n) || n is < 1 or > 1000) throw new ClientFailure("Invalid resource limit.");
                     limit = n;
                 }
-                return await entry.Connection.ReadAsync(uri!, cursor, limit, ct);
+                var config = ServerOptions(value, entry);
+                return await entry.Connection.ReadAsync(uri!, cursor, limit, ct, config.FormElicitation(value.FormElicitation) ? elicit : null);
             }) { ReturnsToolContent = true, ReplayScope = input => ResourceServer(input) is not null, Source = "MCP" });
 
         ChatMcpServer? ResourceServer(JsonElement input) => resourceServers.GetValueOrDefault(String(input, "serverId", 40) ?? "");

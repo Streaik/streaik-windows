@@ -32,7 +32,7 @@ public sealed partial class StreaikApi
         if (RealtimeTranscriptionModels.Provider(model) is not { } provider)
             throw new ClientFailure("Choose a compatible microphone transcription model.");
 
-        var request = new RealtimeTranscriptionRequest(model, provider, language, region);
+        var request = new RealtimeTranscriptionRequest(model, provider, language, region, chat: utterances is not null);
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stop);
         startup.CancelAfter(TimeSpan.FromSeconds(25));
         using var socket = new ClientWebSocket();

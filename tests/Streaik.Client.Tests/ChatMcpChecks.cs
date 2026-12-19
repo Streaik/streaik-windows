@@ -12,18 +12,25 @@ internal static partial class ChatMcpChecks
 
     private static async Task CheckClientFormsAsync(CancellationToken token)
     {
-        foreach (var enabled in new[] { false, true })
+        foreach (var resource in new[] { false, true })
+        foreach (var (global, serverOverride, cancel) in new (bool, bool?, bool)[]
         {
+            (false, null, false), (true, null, false), (true, false, false), (false, true, false), (true, null, true)
+        })
+        {
+            var enabled = serverOverride ?? global;
             var prompts = 0;
             var calls = 0;
             var server = new McpServer(Guid.NewGuid(), "Forms", new(Endpoint, []), null, [], []);
+            using var run = CancellationTokenSource.CreateLinkedTokenSource(token);
             using var http = new HttpClient(new Handler(async (request, ct) =>
             {
                 using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
                 var json = body.RootElement;
                 var parameters = json.GetProperty("params");
-                var result = json.GetProperty("method").GetString() == "server/discover"
-                    ? """{"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"forms","version":"1"}}}"""
+                var method = json.GetProperty("method").GetString();
+                var result = method == "server/discover"
+                    ? """{"capabilities":{"tools":{},"resources":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"forms","version":"1"}}}"""
                     : Call();
                 return Json($$"""{"jsonrpc":"2.0","id":{{json.GetProperty("id").GetInt32()}},"result":{{result}}}""");
 
@@ -32,33 +39,51 @@ internal static partial class ChatMcpChecks
                     var capabilities = parameters.GetProperty("_meta").GetProperty("io.modelcontextprotocol/clientCapabilities");
                     Check(capabilities.TryGetProperty("elicitation", out var forms) == enabled &&
                         (!enabled || forms.TryGetProperty("form", out _)), "only enabled Client calls advertise forms");
-                    Check(parameters.GetProperty("name").GetString() == "confirm" && parameters.GetProperty("arguments").GetProperty("id").GetInt32() == 7,
+                    Check(resource ? method == "resources/read" && parameters.GetProperty("uri").ValueEquals("fixture://report")
+                            && parameters.GetProperty("_meta").GetProperty("limit").GetInt32() == 7
+                        : method == "tools/call" && parameters.GetProperty("name").ValueEquals("report")
+                            && parameters.GetProperty("arguments").GetProperty("id").GetInt32() == 7,
                         "continuation keeps the same MCP operation");
                     if (++calls == 1) return """
-                        {"resultType":"input_required","requestState":"opaque","inputRequests":{"approval":{"method":"elicitation/create",
-                          "params":{"mode":"form","message":"Continue?","requestedSchema":{"type":"object","properties":{}}}}}}
+                        {"resultType":"input_required","requestState":"opaque","inputRequests":{"question":{"method":"elicitation/create",
+                          "params":{"mode":"form","message":"Provide report details","requestedSchema":{"type":"object","properties":{"format":{"type":"string"}}}}}}}
                         """;
                     Check(parameters.GetProperty("requestState").GetString() == "opaque" &&
-                        parameters.GetProperty("inputResponses").GetProperty("approval").GetProperty("action").GetString() == "decline",
+                        parameters.GetProperty("inputResponses").GetProperty("question").GetProperty("content").GetProperty("format").ValueEquals("text"),
                         "form reply returns only to the same MCP server with its opaque state");
-                    return """{"resultType":"complete","content":[{"type":"text","text":"Declined."}]}""";
+                    return resource ? """{"resultType":"complete","contents":[{"uri":"fixture://report","text":"Report"}],"_meta":{"nextCursor":"p2"}}"""
+                        : """{"resultType":"complete","content":[{"type":"text","text":"Report"}]}""";
                 }
             }));
             var connection = new McpChatConnection(http, server);
+            var discovery = new McpChatDiscovery(resource ? [] : [new("report", null, null,
+                JsonSerializer.SerializeToElement(new { type = "object" }), JsonSerializer.SerializeToElement(new { readOnlyHint = true }))],
+                [], [], resource, true);
+            var options = new ChatMcpSettings { FormElicitation = global, Servers = new() { [Endpoint] = new(Elicitation: serverOverride) }, ResourceRead = new(true) };
+            var projected = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, options,
+                [new(server, discovery, connection, _ => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()))], elicit: Prompt);
+            var tool = projected.Tools.Single();
+            var context = new LocalToolContext([Model], new LocalState(Path.GetTempPath()), "fixture", "voice-chat",
+                (_, _) => throw new InvalidOperationException("MCP elicitation must not request client approval."));
+            var input = resource ? JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://report", limit = 7 })
+                : JsonSerializer.SerializeToElement(new { id = 7 });
             try
             {
-                var result = await connection.CallAsync("confirm", JsonSerializer.SerializeToElement(new { id = 7 }), token, enabled ? Prompt : null);
-                Check(enabled && result.GetProperty("content")[0].GetProperty("text").GetString() == "Declined." &&
-                    !result.TryGetProperty("requestState", out _), "returns the completed MCP result, not private continuation data");
+                var result = (JsonElement)await tool.Run(input, context, run.Token);
+                Check(enabled && !cancel && result.GetProperty(resource ? "contents" : "content")[0].GetProperty("text").ValueEquals("Report") &&
+                    !result.TryGetProperty("requestState", out _) && (!resource || result.GetProperty("nextCursor").ValueEquals("p2")),
+                    "returns the completed MCP result, not private continuation data");
             }
             catch (ClientFailure) when (!enabled) { }
-            Check(calls == (enabled ? 2 : 1) && prompts == (enabled ? 1 : 0), "forms are prompted and resumed exactly once only when enabled");
+            catch (OperationCanceledException) when (cancel && run.IsCancellationRequested) { }
+            Check(calls == (enabled && !cancel ? 2 : 1) && prompts == (enabled ? 1 : 0), "forms are prompted and resumed only when enabled and not cancelled");
 
             Task<ProviderInputAnswer> Prompt(ProviderInputForm form, CancellationToken _)
             {
                 prompts++;
-                Check(form.Message == "Continue?", "MCP form is parsed by the existing form UI contract");
-                return Task.FromResult(new ProviderInputAnswer("decline"));
+                Check(form.Message == "Provide report details", "MCP form is parsed by the existing form UI contract");
+                if (cancel) run.Cancel();
+                return Task.FromResult(new ProviderInputAnswer("accept", new Dictionary<string, JsonElement> { ["format"] = JsonSerializer.SerializeToElement("text") }));
             }
         }
     }
