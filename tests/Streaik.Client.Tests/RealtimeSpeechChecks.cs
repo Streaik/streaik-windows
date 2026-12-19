@@ -177,6 +177,9 @@ internal static class RealtimeSpeechChecks
         Check(evomConfig.Credential["sessionConfig"]?["providerOptions"]?["evomlabs"]?["text_length"]?.GetValue<int>() == text.Length,
             "Evom Labs reserves precisely the characters sent to its WebSocket");
         Check(evomConfig.ReadTarget(evomLease.RootElement, now).Uri.Query == "?token=short_fixture", "Evom Labs uses only the leased stream token");
+        using var evomAccountLease = JsonDocument.Parse(JsonSerializer.Serialize(new { token = "vc_ak_live_never",
+            url = "wss://studio.evomlabs.com/ws/tts/stream", expiresAt = now.AddSeconds(60).ToUnixTimeSeconds() }));
+        await Fails(() => Task.FromResult(evomConfig.ReadTarget(evomAccountLease.RootElement, now)), "invalid or expired");
         using (var socket = new Socket())
         {
             var input = new List<JsonElement>();

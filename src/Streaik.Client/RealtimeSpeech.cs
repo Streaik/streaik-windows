@@ -220,7 +220,7 @@ internal sealed partial class RealtimeSpeechRequest
             return new(new(SmallestSocket + "?api_key=" + Uri.EscapeDataString(token)), []);
         if (Provider == "evomlabs" && url == EvomSocket && seconds <= now.ToUnixTimeSeconds() + 65
             && Regex.IsMatch(token, @"\A[A-Za-z0-9_.~\-]+\z", RegexOptions.CultureInvariant)
-            && !token.Contains("_sk_live_", StringComparison.OrdinalIgnoreCase))
+            && !token.Contains("_sk_live_", StringComparison.OrdinalIgnoreCase) && !token.Contains("_ak_live_", StringComparison.OrdinalIgnoreCase))
             return new(new(url + "?token=" + Uri.EscapeDataString(token)), []);
         if (Provider == "zeligate" && url == ZeliSocket && seconds <= now.ToUnixTimeSeconds() + 305
             && Regex.IsMatch(token, @"\Azsk_temp_[A-Za-z0-9_.-]+\z", RegexOptions.CultureInvariant))
