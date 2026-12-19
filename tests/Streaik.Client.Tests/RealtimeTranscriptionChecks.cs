@@ -37,6 +37,7 @@ internal static class RealtimeTranscriptionChecks
         await GoogleAsync(GoogleLive1, false, token);
         await MistralAsync(token);
         await VoiceMakerAsync(token);
+        await NativePcmAsync(token);
         await AbandonAsync(token);
     }
 
@@ -300,6 +301,88 @@ internal static class RealtimeTranscriptionChecks
         Check(interrupted.Disposed, "disconnect releases the microphone");
     }
 
+    private static async Task NativePcmAsync(CancellationToken token)
+    {
+        var linden = Model("speechmatics/linden-1");
+        var pulse = Model("smallestai/pulse-2");
+        var cartesia = Model("cartesia/transcription/realtime/manual/ink-whisper");
+        var auto = Model("cartesia/transcription/realtime/auto/ink-2");
+        Check(new[] { linden, pulse, cartesia, auto }.All(model => model.SupportsRealtime())
+            && !Model("smallestai/pulse-pro").SupportsRealtime() && !Model("cartesia/transcription/realtime/auto/ink-whisper").SupportsRealtime()
+            && RealtimeTranscriptionModels.SupportsChatTurns(auto) && !RealtimeTranscriptionModels.SupportsChatTurns(cartesia),
+            "native model type, tag and Cartesia auto turn gating");
+        var now = DateTimeOffset.UtcNow;
+        var expiry = now.ToUnixTimeSeconds() + 60;
+        var speechmatics = new RealtimeTranscriptionRequest(linden, "speechmatics", "nl", "eu");
+        var lease = JsonSerializer.SerializeToElement(new { url = "wss://eu.rt.speechmatics.com/v2/agent", token = "fixture.jwt", expiresAt = expiry });
+        Check(speechmatics.ReadTarget(lease, now).Uri.AbsoluteUri == "wss://eu.rt.speechmatics.com/v2/agent?jwt=fixture.jwt"
+            && speechmatics.Body()["sessionConfig"]?["providerOptions"]?["speechmatics"]?["region"]?.ToString() == "eu", "Speechmatics regional credential");
+        await Fails(() => Task.FromResult(speechmatics.ReadTarget(lease, now.AddMinutes(2))), "expired Speechmatics credential");
+        await Fails(() => Task.FromResult(new RealtimeTranscriptionRequest(pulse, "smallestai", "nl").Body()), "Pulse 2 rejects non-English before minting");
+        Check(Request(cartesia).Path.EndsWith(cartesia.Id, StringComparison.Ordinal), "Cartesia uses literal model path segments");
+
+        using var stop = new CancellationTokenSource();
+        using var socket = new ScriptedSocket();
+        var source = new AudioSource([1, 2]);
+        var preview = new List<RealtimeTranscriptionUpdate>();
+        socket.OnSend = frame =>
+        {
+            if (frame.GetProperty("message").ValueEquals("StartRecognition"))
+            {
+                Check(source.SampleRate == 0 && frame.GetProperty("turn_config").GetProperty("turn_detection_mode").ValueEquals("vad"), "Linden config precedes recording");
+                socket.Push("""{"message":"RecognitionStarted"}""", fragment: true);
+            }
+            else
+            {
+                Check(source.Disposed && frame.GetProperty("last_seq_no").GetInt32() == 1, "Speechmatics drains PCM before exact EOS sequence");
+                const string final = """{"message":"AddSegment","segment":{"transcript":"Final."},"metadata":{"start_time":0,"end_time":1.25}}""";
+                socket.Push(final); socket.Push(final);
+                socket.Push("""{"message":"EndOfTranscript"}""");
+            }
+        };
+        socket.OnBinarySend = bytes =>
+        {
+            Check(bytes.Span.SequenceEqual(new byte[] { 1, 2 }), "Speechmatics sends unwrapped PCM16");
+            socket.Push("""{"message":"AudioAdded","seq_no":1}""");
+            socket.Push("""{"message":"AddPartialSegment","segment":{"transcript":"Draft"},"metadata":{"start_time":0,"end_time":0.4}}""");
+        };
+        var result = await new RealtimeTranscriptionSession(socket, speechmatics).RunAsync(source, stop.Token, token, token,
+            new InlineProgress(value => { preview.Add(value); if (value.Partial == "Draft") stop.Cancel(); }));
+        Check(source.SampleRate == 16000 && result.Text == "Final." && result.Segments is [{ EndSecond: 1.25 }]
+            && preview[^1].Partial == "", "Speechmatics separates drafts, deduplicates finals and keeps timing");
+
+        using var waves = new ScriptedSocket();
+        using var wavesStop = new CancellationTokenSource();
+        var waveAudio = new AudioSource([3, 4]);
+        waves.OnBinarySend = _ => waves.Push("""{"type":"transcription","transcript":"Draft"}""");
+        waves.OnSend = frame =>
+        {
+            Check(frame.GetProperty("type").ValueEquals("close_stream") && waveAudio.Disposed, "Pulse drains capture before native close");
+            waves.Push("""{"type":"transcription","transcript":"Done","is_final":true,"is_last":true,"words":[{"start":0.1,"end":0.9}]}""");
+        };
+        var wave = await Session(waves, pulse).RunAsync(waveAudio, wavesStop.Token, token, token,
+            new InlineProgress(value => { if (value.Partial == "Draft") wavesStop.Cancel(); }));
+        Check(wave.Text == "Done" && wave.Segments is [{ StartSecond: 0.1, EndSecond: 0.9 }], "Pulse keeps provider word timing without drafts");
+
+        using var ink = new ScriptedSocket();
+        using var inkStop = new CancellationTokenSource();
+        var inkAudio = new AudioSource([5, 6]);
+        ink.Push("""{"type":"connected"}""");
+        ink.OnBinarySend = _ => ink.Push("""{"type":"transcript","text":"Draft"}""");
+        var writes = new List<string>();
+        ink.OnTextSend = frame =>
+        {
+            writes.Add(frame);
+            if (frame != "finalize") return;
+            ink.Push("""{"type":"transcript","text":" Exact","is_final":true}""");
+            ink.Push("""{"type":"transcript","text":", punctuation.","is_final":true}""");
+            ink.Push("""{"type":"flush_done"}""");
+        };
+        var written = await Session(ink, cartesia).RunAsync(inkAudio, inkStop.Token, token, token,
+            new InlineProgress(value => { if (value.Partial == "Draft") inkStop.Cancel(); }));
+        Check(written.Text == " Exact, punctuation." && writes.SequenceEqual(["finalize", "close"]), "Cartesia uses native text controls and retains exact final deltas");
+    }
+
     private static CatalogItem Model(string id) => new(id, id, null, [id.Split('/')[0]], "transcription") { Tags = ["realtime"] };
     private static RealtimeTranscriptionRequest Request(CatalogItem model, string? language = null) => new(model, model.Id.Split('/')[0], language);
     private static RealtimeTranscriptionSession Session(WebSocket socket, CatalogItem model) => new(socket, Request(model));
@@ -343,6 +426,7 @@ internal static class RealtimeTranscriptionChecks
         private readonly Channel<(ReadOnlyMemory<byte> Data, WebSocketMessageType Type, bool End)> incoming =
             Channel.CreateUnbounded<(ReadOnlyMemory<byte>, WebSocketMessageType, bool)>();
         public Action<JsonElement>? OnSend { get; set; }
+        public Action<string>? OnTextSend { get; set; }
         public Action<ReadOnlyMemory<byte>>? OnBinarySend { get; set; }
         private WebSocketCloseStatus? close;
         public override WebSocketCloseStatus? CloseStatus => close;
@@ -374,7 +458,8 @@ internal static class RealtimeTranscriptionChecks
                 binary(buffer);
                 return ValueTask.CompletedTask;
             }
-            Check(messageType == WebSocketMessageType.Text && endOfMessage, "client sends JSON text frames");
+            Check(messageType == WebSocketMessageType.Text && endOfMessage, "client sends complete text frames");
+            if (OnTextSend is { } text) { text(Encoding.UTF8.GetString(buffer.Span)); return ValueTask.CompletedTask; }
             using var document = JsonDocument.Parse(buffer);
             OnSend?.Invoke(document.RootElement);
             return ValueTask.CompletedTask;

@@ -145,6 +145,16 @@ public sealed partial class MainWindow
 
     private async Task InvokeComposerActionAsync()
     {
+        if (_realtimeChat is { Session: AgentVoiceChat agent } voiceRun)
+        {
+            if (voiceRun.Stopping) return;
+            voiceRun.Stopping = true;
+            voiceRun.Microphone?.Cancel();
+            RefreshChatControls();
+            await agent.StopAsync();
+            if (_realtimeChat == voiceRun) StopRealtimeChat();
+            return;
+        }
         if (_realtimeChat is { Session: OmnioChat omnio } run)
         {
             if (!run.Stopping) { run.Stopping = true; omnio.Stop(); RefreshChatControls(); }
@@ -181,6 +191,7 @@ public sealed partial class MainWindow
             if (model.SupportsFishRealtime()) { await RunFishRealtimeChatAsync(run); return; }
             if (model.SupportsGeminiLiveInteraction()) { await RunGeminiLiveInteractionAsync(run); return; }
             if (model.SupportsOpenAIRealtime()) { await RunOpenAIRealtimeChatAsync(run); return; }
+            if (model.SupportsAgentVoice()) { await RunAgentVoiceChatAsync(run); return; }
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
             if (!CurrentRealtime(run)) return;
             run.Session = session;
@@ -259,9 +270,9 @@ public sealed partial class MainWindow
             if (!await session.SendPromptAsync(text)) { run.Waiting = false; RefreshChatControls(); return; }
             if (!CurrentRealtime(run)) return;
             if (_prompt.Text.Trim() == text) _prompt.Text = "";
-            if (session is OmnioChat)
+            if (session is OmnioChat or AgentVoiceChat)
             {
-                // Omnio echoes accepted user_text as user_input. Store only the authoritative turn.
+                // These providers publish the authoritative input transcript.
                 run.Waiting = false;
                 RefreshChatControls();
                 return;

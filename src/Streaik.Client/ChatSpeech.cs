@@ -4,9 +4,9 @@ using static Streaik.Client.RealtimeTranscriptionRequest;
 
 namespace Streaik.Client;
 
-public sealed record BreadChatSpeech(CatalogItem Model, SpeechSettings Settings)
+public sealed record ChatSpeech(CatalogItem Model, SpeechSettings Settings)
 {
-    public static BreadChatSpeech? Choose(IEnumerable<CatalogItem> catalog, AppAgentDefinition? agent, AppAgentDefinition? fallback)
+    public static ChatSpeech? Choose(IEnumerable<CatalogItem> catalog, AppAgentDefinition? agent, AppAgentDefinition? fallback)
     {
         var speech = agent?.Extra?.GetValueOrDefault("speech") ?? default;
         var configured = ReadString(Field(speech, "model"), "id");
@@ -19,14 +19,17 @@ public sealed record BreadChatSpeech(CatalogItem Model, SpeechSettings Settings)
             "audio/pcm" or "audio/l16" => "pcm", var other => other
         };
         var speed = Field(speech, "speed");
-        var settings = new SpeechSettings { Route = SpeechRoute.ApiSpeech,
+        var provider = RealtimeSpeechModels.Provider(model);
+        var realtime = provider is "smallestai" or "cartesia";
+        var settings = new SpeechSettings { Route = realtime ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech,
             Vercel = new(ReadString(speech, "voice"), ReadString(speech, "instructions"), speed.ValueKind == JsonValueKind.Number && speed.TryGetDouble(out var value) ? value : null,
-                type, ReadString(speech, "language")) };
+                realtime && type == "pcm" ? "wav" : type, ReadString(speech, "language")) };
         if (Field(format, "rate") is { ValueKind: JsonValueKind.Number } rate && rate.TryGetInt32(out var hz)
-            && type is "pcm" or "wav") settings.Providers["breadtts"] = new JsonObject { ["sample_rate"] = hz };
+            && type is "pcm" or "wav" && provider != "cartesia") settings.Providers[provider ?? "breadtts"] = new JsonObject { ["sample_rate"] = hz };
         return new(model, settings);
 
-        CatalogItem? Find(string id) => id is "breadtts/bread-1" or "breadtts/bread-premium-2"
-            ? catalog.FirstOrDefault(row => row.Id == id && row.Type is "speech" or "text-to-speech") : null;
+        CatalogItem? Find(string id) => catalog.FirstOrDefault(row => row.Id == id &&
+            (id is "breadtts/bread-1" or "breadtts/bread-premium-2" && row.Type is "speech" or "text-to-speech"
+                || RealtimeSpeechModels.Provider(row) is "smallestai" or "cartesia"));
     }
 }

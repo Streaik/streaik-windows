@@ -58,7 +58,7 @@ public sealed partial class MainWindow
         ChatTarget.Gateway => _edition.Gateway, ChatTarget.Agents => _edition.Agents, _ => null
     };
     private IEnumerable<CatalogItem> GatewayChatModels => _models.Where(model => ChatOptionsForGateway(model)
-        || model.SupportsOmnio() || model.SupportsGeminiLiveInteraction() || model.SupportsOpenAIRealtime());
+        || model.SupportsOmnio() || model.SupportsGeminiLiveInteraction() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice());
     private IEnumerable<CatalogItem> ChatModels => ModelChatRoute.Target == ChatTarget.Direct ? _directModels : GatewayChatModels;
     private bool CanChooseMultipleModels => ModelChatRoute.Target == ChatTarget.Gateway && SelectorFor(AppAgentRole.SelectModel) is not null;
 
@@ -580,7 +580,7 @@ public sealed partial class MainWindow
         }
 
         if (voiceRun is not null && CurrentRealtime(voiceRun) && !string.IsNullOrWhiteSpace(replyToSpeak))
-            await PlayBreadReplyAsync(voiceRun, run?.Definition ?? (_agentMode ? SelectedAgentDefinition : ResolveAppAgent(AppAgentRole.Chat)?.Definition), replyToSpeak);
+            await PlayVoiceReplyAsync(voiceRun, run?.Definition ?? (_agentMode ? SelectedAgentDefinition : ResolveAppAgent(AppAgentRole.Chat)?.Definition), replyToSpeak);
 
         void RememberAnswer(CatalogItem model)
         {

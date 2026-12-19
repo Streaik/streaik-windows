@@ -30,13 +30,29 @@ public sealed record TranscriptionSettings
     public OpenAITranscriptionSettings OpenAI { get; init; } = new();
     public OpenAITranscriptionSettings BreadTTS { get; init; } = new();
     public string? VoiceMakerLanguage { get; init; }
+    public string? SpeechmaticsRegion { get; init; }
+    public string? SpeechmaticsLanguage { get; init; }
+    public string? SmallestPulseLanguage { get; init; }
+    public string? CartesiaWhisperLanguage { get; init; }
     public TranscriptionSplitPreferences Split { get; init; } = new();
+
+    public string? RealtimeLanguage(CatalogItem model) => model.Id switch
+    {
+        "smallestai/pulse-2" => "en", "smallestai/pulse" => SmallestPulseLanguage,
+        "cartesia/transcription/realtime/manual/ink-whisper" => CartesiaWhisperLanguage,
+        _ => RealtimeTranscriptionModels.Provider(model) switch
+        {
+            "speechmatics" => SpeechmaticsLanguage, "openai" => OpenAI.Language,
+            "breadtts" => BreadTTS.Language, "voicemaker" => VoiceMakerLanguage, _ => null
+        }
+    };
 
     internal TranscriptionSettings Normalized() => this with
     {
         Route = Enum.IsDefined(Route) ? Route : TranscriptionRoute.ApiTranscriptions,
         OpenAI = (OpenAI ?? new()).Normalized(),
         BreadTTS = (BreadTTS ?? new()).Normalized(),
+        SpeechmaticsRegion = SpeechmaticsRegion is "global" or "eu" or "us" or "au" ? SpeechmaticsRegion : null,
         Split = (Split ?? new()).Normalized()
     };
 }

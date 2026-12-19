@@ -27,6 +27,7 @@ public sealed record SpeechSettings
     {
         ["breadtts"] = [new("normalize", "Normalize"), new("chunk_silence_ms", "Pause (ms)", 0, 2000, 1), new("sample_rate", "Sample rate", 8000, 48000, 1)],
         ["deepgram"] = [new("sample_rate", "Sample rate", 8000, 48000, 1), new("bit_rate", "Bit rate", 8000, 320000, 1), new("mip_opt_out", "Opt out of model improvement")],
+        ["smallestai"] = [new("sample_rate", "Sample rate", 8000, 44100, 1)],
         ["elevenlabs"] = [new("stability", "Stability", 0, 1), new("similarity_boost", "Similarity boost", 0, 1), new("style", "Style", 0, 1), new("use_speaker_boost", "Speaker boost")]
     };
 

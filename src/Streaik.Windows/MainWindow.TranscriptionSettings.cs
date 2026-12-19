@@ -6,10 +6,14 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
+    private static bool HasRealtimeTranscriptionSettings(CatalogItem model) => model.SupportsRealtime() &&
+        (model.Id.StartsWith("speechmatics/", StringComparison.Ordinal) || model.Id is "smallestai/pulse" or "cartesia/transcription/realtime/manual/ink-whisper");
+
     private async Task ShowTranscriptionSettingsAsync()
     {
-        if (!CanShowSettings || !CanEditTranscriptions || TranscriptionChoice() is not { } model
-            || ChatDecisions.QualifiedProvider(model.Id) is not ("openai" or "breadtts" or "voicemaker")) return;
+        if (!CanShowSettings || !CanEditTranscriptions || TranscriptionChoice() is not { } model) return;
+        if (HasRealtimeTranscriptionSettings(model)) { await ShowLiveTranscriptionSettingsAsync(model); return; }
+        if (ChatDecisions.QualifiedProvider(model.Id) is not ("openai" or "breadtts" or "voicemaker")) return;
         var bread = model.Id.StartsWith("breadtts/", StringComparison.Ordinal);
         var voiceMaker = model.Id == "voicemaker/transcribe";
         var version = _transcriptionsPageVersion;
@@ -118,5 +122,37 @@ public sealed partial class MainWindow
         }
 
         static string? Optional(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+
+    private async Task ShowLiveTranscriptionSettingsAsync(CatalogItem model)
+    {
+        var version = _transcriptionsPageVersion;
+        var speechmatics = model.Id.StartsWith("speechmatics/", StringComparison.Ordinal);
+        var fields = new StackPanel { Spacing = 10 };
+        string[] regions = ["global", "eu", "us", "au"];
+        var region = new ComboBox { Header = "Region", ItemsSource = regions, SelectedIndex = Math.Max(0, Array.IndexOf(regions, _transcriptionSettings.SpeechmaticsRegion)) };
+        var language = new TextBox { Text = _transcriptionSettings.RealtimeLanguage(model) ?? "", MaxLength = 35 }.Localize(TextBox.HeaderProperty, "Language");
+        if (speechmatics) fields.Children.Add(region);
+        var multilingual = model.Id is "speechmatics/melia-1" or "speechmatics/oak-1";
+        if (!multilingual) fields.Children.Add(language);
+        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), fields, 380, 240, dialog =>
+        {
+            dialog.PrimaryButtonText = L.Text("Save");
+            dialog.CloseButtonText = L.Text("Cancel");
+            dialog.PrimaryButtonClick += (_, args) =>
+            {
+                if (!CurrentTranscriptionsPage(version) || !CanEditTranscriptions || TranscriptionChoice()?.Id != model.Id)
+                { args.Cancel = true; return; }
+                var locale = string.IsNullOrWhiteSpace(language.Text) ? null : language.Text.Trim();
+                _transcriptionSettings = speechmatics
+                    ? _transcriptionSettings with { SpeechmaticsRegion = region.SelectedItem as string,
+                        SpeechmaticsLanguage = multilingual ? _transcriptionSettings.SpeechmaticsLanguage : locale }
+                    : model.Id == "smallestai/pulse" ? _transcriptionSettings with { SmallestPulseLanguage = locale }
+                    : _transcriptionSettings with { CartesiaWhisperLanguage = locale };
+                _transcriptionError = null;
+                SaveTranscriptionSettings();
+                _refreshTranscriptionPage?.Invoke();
+            };
+        });
     }
 }

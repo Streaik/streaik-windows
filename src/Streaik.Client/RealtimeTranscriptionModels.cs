@@ -7,10 +7,12 @@ namespace Streaik.Client;
 public static class RealtimeTranscriptionModels
 {
     private static readonly Regex OpenAI = new(@"^openai/(?:gpt-live-transcribe|gpt-realtime-whisper)(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?\z", RegexOptions.CultureInvariant);
+    private static readonly Regex Cartesia = new(@"^cartesia/transcription/realtime/(?:(?:auto|manual)/ink-(?:2|preview)|manual/ink-whisper)\z", RegexOptions.CultureInvariant);
 
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
-    internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai" or "breadtts";
+    internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai" or "breadtts"
+        || Provider(model) == "cartesia" && model.Id.StartsWith("cartesia/transcription/realtime/auto/", StringComparison.Ordinal);
 
     internal static bool IsGoogleLive(string model) => model is "google/gemini-3.5-transcribe-live" or GoogleLiveTranscriptionMeter.Model;
 
@@ -23,11 +25,14 @@ public static class RealtimeTranscriptionModels
         "fishaudio/transcribe-stream-2" or "fishaudio/transcribe-stream-1" => "fishaudio",
         "breadtts/bread-stt-1" => "breadtts",
         "voicemaker/transcribe" => "voicemaker",
+        "speechmatics/standard" or "speechmatics/enhanced" or "speechmatics/melia-1" or "speechmatics/oak-1" or "speechmatics/linden-1" => "speechmatics",
+        "smallestai/pulse" or "smallestai/pulse-2" => "smallestai",
+        var id when Cartesia.IsMatch(id) => "cartesia",
         _ => null
     } : null;
 }
 
-internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string provider, string? language)
+internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string provider, string? language, string? region = null)
 {
     private const string GoogleSocket = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
     private const string BreadSocket = "wss://api.breadtts.com/v1/audio/transcriptions/stream";
@@ -40,6 +45,27 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         _ => throw new ClientFailure("VoiceMaker live transcription requires en, yo, ig, ha, or pcm.")
     };
     internal string NativeModel => model.Id[(provider.Length + 1)..];
+    internal bool IsCartesiaAuto => provider == "cartesia" && NativeModel.StartsWith("transcription/realtime/auto/", StringComparison.Ordinal);
+    internal string? Locale => Language?.ToLowerInvariant();
+    internal string SpeechmaticsLocale => NativeModel is "melia-1" or "oak-1" ? "multi" : Locale ?? "en";
+    private string SpeechmaticsRegion => region switch
+    {
+        null or "global" => "global", "eu" or "us" or "au" => region,
+        _ => throw new ClientFailure("Choose a supported Speechmatics region.")
+    };
+    internal JsonObject SpeechmaticsSetup()
+    {
+        if (NativeModel is not ("melia-1" or "oak-1") && !Regex.IsMatch(SpeechmaticsLocale, @"\A[a-z]{2,3}(?:-[a-z0-9]{2,8})*\z", RegexOptions.CultureInvariant))
+            throw new ClientFailure("Choose a Speechmatics language.");
+        var setup = new JsonObject
+        {
+            ["message"] = "StartRecognition",
+            ["audio_format"] = new JsonObject { ["type"] = "raw", ["encoding"] = "pcm_s16le", ["sample_rate"] = 16000 },
+            ["transcription_config"] = new JsonObject { ["model"] = NativeModel, ["language"] = SpeechmaticsLocale, ["enable_partials"] = true }
+        };
+        if (NativeModel == "linden-1") setup["turn_config"] = new JsonObject { ["turn_detection_mode"] = "vad" };
+        return setup;
+    }
     internal JsonObject FishConfig() => new()
     {
         ["type"] = "config",
@@ -49,7 +75,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     };
     internal GoogleLiveTranscriptionMeter? GooglePricing() => GoogleLiveTranscriptionMeter.Create(model);
     internal string Path => provider == "openai" ? "v1/realtime/client_secrets"
-        : $"api/realtime/token/{provider}/{Uri.EscapeDataString(model.Id[(provider.Length + 1)..])}";
+        : $"api/realtime/token/{provider}/{string.Join('/', NativeModel.Split('/').Select(Uri.EscapeDataString))}";
 
     internal JsonObject GoogleSetup() => new()
     {
@@ -87,6 +113,8 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     {
         if (provider == "breadtts") return new();
         if (provider == "voicemaker") { _ = VoiceMakerLanguage; return new(); }
+        if (provider == "smallestai" && NativeModel == "pulse-2" && Locale is not (null or "en"))
+            throw new ClientFailure("Smallest AI Pulse 2 supports English only.");
         if (provider == "openai")
         {
             var transcription = new JsonObject { ["model"] = model.Id };
@@ -105,8 +133,13 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
                 } }
             } };
         }
-        var options = provider == "google" ? new JsonObject { ["uses"] = 1, ["bidiGenerateContentSetup"] = GoogleSetup() }
-            : new JsonObject { ["ttl_seconds"] = 60 };
+        var options = provider switch
+        {
+            "google" => new JsonObject { ["uses"] = 1, ["bidiGenerateContentSetup"] = GoogleSetup() },
+            "speechmatics" => new JsonObject { ["ttl"] = 60, ["region"] = SpeechmaticsRegion },
+            "cartesia" => new JsonObject { ["expires_in"] = 60 },
+            _ => new JsonObject { ["ttl_seconds"] = 60 }
+        };
         return new() { ["sessionConfig"] = new JsonObject { ["providerOptions"] = new JsonObject { [provider] = options } } };
     }
 
@@ -136,6 +169,24 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         if (provider == "google" && url == GoogleSocket && token is { Length: > 0 and <= 4096 }
             && token.All(c => !char.IsWhiteSpace(c) && !char.IsControl(c)))
             return new(new($"{GoogleSocket}?access_token={Uri.EscapeDataString(token)}"), []);
+        if (token is { Length: > 0 and <= 8192 } && token.All(c => c is >= '!' and <= '~'))
+        {
+            var escaped = Uri.EscapeDataString(token);
+            if (provider == "speechmatics" && url == $"wss://{SpeechmaticsRegion}.rt.speechmatics.com/v2{(NativeModel == "linden-1" ? "/agent" : "")}")
+                return new(new($"{url}?jwt={escaped}"), []);
+            if (provider == "smallestai" && url == $"wss://api.smallest.ai/waves/v1/stt/live?model={NativeModel}"
+                && token.StartsWith("wat_", StringComparison.Ordinal) && token.Length > 4
+                && token.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
+                return new(new($"{url}&api_key={escaped}&language={Uri.EscapeDataString(Locale ?? "en")}&encoding=linear16&sample_rate=16000&word_timestamps=true"), []);
+            if (provider == "cartesia")
+            {
+                var ink = NativeModel.Split('/')[^1];
+                var expected = $"wss://api.cartesia.ai/stt/{(IsCartesiaAuto ? "turns/" : "")}websocket?cartesia_version=2026-08-14&model={ink}";
+                if (url == expected)
+                    return new(new($"{expected}&encoding=pcm_s16le&sample_rate=16000&access_token={escaped}" +
+                        (ink == "ink-whisper" && Locale is { } lang ? $"&language={Uri.EscapeDataString(lang)}" : "")), []);
+            }
+        }
         var mistral = $"wss://api.mistral.ai/v1/audio/transcriptions/realtime?model={Uri.EscapeDataString(model.Id[(provider.Length + 1)..])}";
         if (provider == "mistral" && url == mistral && token is { Length: > 3 } && token.StartsWith("rt_", StringComparison.Ordinal) && IsProtocolToken(token))
             return new(new(mistral), ["realtime", token]);

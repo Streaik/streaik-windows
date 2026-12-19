@@ -11,10 +11,13 @@ using Windows.Storage.Streams;
 namespace Streaik.Windows;
 
 // Transport receives and saves every chunk even if the decoder, dispatcher, or playback engine fails.
-internal sealed class SpeechLivePreview(MediaPlayerElement element) : IDisposable
+internal sealed class SpeechLivePreview(DispatcherQueue dispatcher, MediaPlayerElement? element = null) : IDisposable
 {
-    private readonly DispatcherQueue _dispatcher = element.DispatcherQueue;
+    public SpeechLivePreview(MediaPlayerElement element) : this(element.DispatcherQueue, element) { }
+
     private readonly Channel<(byte[] Bytes, TimeSpan Start, TimeSpan Duration)> _samples = Channel.CreateUnbounded<(byte[], TimeSpan, TimeSpan)>();
+    private readonly TaskCompletionSource<bool> _playback = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task<bool> Playback => _playback.Task;
     private SpeechPreviewDecoder? _decoder;
     private MediaStreamSource? _stream;
     private MediaSource? _source;
@@ -38,6 +41,7 @@ internal sealed class SpeechLivePreview(MediaPlayerElement element) : IDisposabl
     {
         _previewFinished = true;
         _samples.Writer.TryComplete();
+        if (!_starting) _playback.TrySetResult(false);
     }
 
     private void QueueSample(SpeechPreviewFormat format, byte[] bytes, int frames)
@@ -49,7 +53,7 @@ internal sealed class SpeechLivePreview(MediaPlayerElement element) : IDisposabl
         _samples.Writer.TryWrite((bytes, TimeSpan.FromTicks(start), TimeSpan.FromTicks(end - start)));
         if (_starting) return;
         _starting = true;
-        if (!_dispatcher.TryEnqueue(() => Start(format))) Complete();
+        if (!dispatcher.TryEnqueue(() => Start(format))) { Complete(); _playback.TrySetResult(false); }
     }
 
     private void Start(SpeechPreviewFormat format)
@@ -68,8 +72,7 @@ internal sealed class SpeechLivePreview(MediaPlayerElement element) : IDisposabl
             _player.MediaFailed += Failed;
             _player.MediaEnded += Ended;
             _player.Source = _source;
-            element.SetMediaPlayer(_player);
-            element.Visibility = Visibility.Visible;
+            if (element is not null) { element.SetMediaPlayer(_player); element.Visibility = Visibility.Visible; }
             _player.Play();
         }
         catch (Exception) { Dispose(); }
@@ -95,16 +98,17 @@ internal sealed class SpeechLivePreview(MediaPlayerElement element) : IDisposabl
             }
             finally { deferral.Complete(); }
         }
-        catch (Exception) { if (!_disposed) _dispatcher.TryEnqueue(Dispose); }
+        catch (Exception) { if (!_disposed) dispatcher.TryEnqueue(Dispose); }
     }
 
-    private void Failed(MediaPlayer sender, MediaPlayerFailedEventArgs args) => _dispatcher.TryEnqueue(Dispose);
-    private void Ended(MediaPlayer sender, object args) => _dispatcher.TryEnqueue(Dispose);
+    private void Failed(MediaPlayer sender, MediaPlayerFailedEventArgs args) { _playback.TrySetResult(false); dispatcher.TryEnqueue(Dispose); }
+    private void Ended(MediaPlayer sender, object args) { _playback.TrySetResult(true); dispatcher.TryEnqueue(Dispose); }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
+        _playback.TrySetResult(false);
         Complete();
         while (_samples.Reader.TryRead(out _)) { }
         // Only this preview manipulates its element, and replacement always disposes the old preview first.
@@ -121,14 +125,14 @@ internal sealed class SpeechLivePreview(MediaPlayerElement element) : IDisposabl
                 _player = null;
                 player.MediaFailed -= Failed;
                 player.MediaEnded -= Ended;
-                try { element.SetMediaPlayer(null); player.Source = null; }
+                try { element?.SetMediaPlayer(null); player.Source = null; }
                 finally { player.Dispose(); }
             }
         }
         catch (Exception) { /* Preview cleanup must not interrupt generation. */ }
         finally
         {
-            try { _source?.Dispose(); element.Visibility = Visibility.Collapsed; }
+            try { _source?.Dispose(); if (element is not null) element.Visibility = Visibility.Collapsed; }
             catch (Exception) { /* The page can be closing. */ }
             _source = null;
         }

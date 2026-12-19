@@ -13,8 +13,8 @@ public sealed partial class StreaikApi
     /// The optional listening callback is not marshalled to the UI thread.</summary>
     public async Task<Transcript> TranscribeRealtimeAsync(CatalogItem model, IPcmAudioSource source, CancellationToken stop,
         CancellationToken cancellationToken, IProgress<RealtimeTranscriptionUpdate>? preview = null, Action? onListening = null,
-        string? language = null) => await RunRealtimeTranscriptionAsync(model, source, stop, cancellationToken, preview, onListening,
-            language, utterances: null).ConfigureAwait(false);
+        string? language = null, string? region = null) => await RunRealtimeTranscriptionAsync(model, source, stop, cancellationToken, preview, onListening,
+            language, utterances: null, region).ConfigureAwait(false);
 
     public async Task ListenForChatTurnsAsync(ChatTranscriber transcriber, IPcmAudioSource source, IProgress<string> utterances,
         CancellationToken cancellationToken, Action? onListening = null)
@@ -26,13 +26,13 @@ public sealed partial class StreaikApi
 
     private async Task<Transcript> RunRealtimeTranscriptionAsync(CatalogItem model, IPcmAudioSource source, CancellationToken stop,
         CancellationToken cancellationToken, IProgress<RealtimeTranscriptionUpdate>? preview, Action? onListening, string? language,
-        IProgress<string>? utterances)
+        IProgress<string>? utterances, string? region = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (RealtimeTranscriptionModels.Provider(model) is not { } provider)
             throw new ClientFailure("Choose a compatible microphone transcription model.");
 
-        var request = new RealtimeTranscriptionRequest(model, provider, language);
+        var request = new RealtimeTranscriptionRequest(model, provider, language, region);
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stop);
         startup.CancelAfter(TimeSpan.FromSeconds(25));
         using var socket = new ClientWebSocket();

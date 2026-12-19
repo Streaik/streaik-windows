@@ -10,6 +10,7 @@ namespace Streaik.Client;
 public static class RealtimeSpeechModels
 {
     private static readonly Regex CartesiaModel = new(@"^cartesia/tts/sonic-3\.6/[A-Za-z0-9_-]+\z", RegexOptions.CultureInvariant);
+    private static readonly Regex SmallestModel = new(@"^smallestai/lightning_v3\.1(?:_pro)?(?:/[A-Za-z0-9_.-]{1,256})?\z", RegexOptions.CultureInvariant);
 
     public static bool SupportsRealtimeSpeech(this CatalogItem model) => Provider(model) is not null;
 
@@ -18,6 +19,7 @@ public static class RealtimeSpeechModels
         var id when RealtimeChatModels.IsOpenAIRealtime(id) => "openai",
         "deepgram/aura-2-asteria-en" => "deepgram",
         var id when CartesiaModel.IsMatch(id) => "cartesia",
+        var id when SmallestModel.IsMatch(id) => "smallestai",
         "voicemaker/tts" => "voicemaker",
         "fishaudio/s3-pro" or "fishaudio/s3-pro-free" or "fishaudio/s2.1-pro" or "fishaudio/s2-pro" or "fishaudio/drama-3" => "fishaudio",
         _ => null
@@ -29,6 +31,7 @@ internal sealed class RealtimeSpeechRequest
     private const int FrameLimit = 2 * 1024 * 1024;
     private const string DeepgramSocket = "wss://api.deepgram.com/v1/speak?model=aura-2-asteria-en";
     private const string CartesiaSocket = "wss://api.cartesia.ai/tts/websocket?cartesia_version=2026-08-14";
+    private const string SmallestSocket = "wss://api.smallest.ai/waves/v1/tts/live";
     private readonly string _text;
     private readonly SpeechOptions _options;
     private readonly bool? _optOut;
@@ -38,10 +41,14 @@ internal sealed class RealtimeSpeechRequest
     private readonly JsonObject? _fishConfig;
     private readonly OpenAIRealtimeSpeech? _openAI;
     private readonly string? _voiceMakerQuery;
+    private readonly JsonObject? _smallestConfig;
 
     internal string Provider { get; }
     internal string Path { get; }
-    internal JsonObject Credential => _openAI?.Credential() ?? new();
+    internal JsonObject Credential => _openAI?.Credential() ?? (_smallestConfig is null ? new() : new()
+    {
+        ["sessionConfig"] = new JsonObject { ["providerOptions"] = new JsonObject { ["smallestai"] = new JsonObject { ["ttl_seconds"] = 60 } } }
+    });
 
     internal RealtimeSpeechRequest(CatalogItem model, string text, SpeechSettings settings)
     {
@@ -66,6 +73,27 @@ internal sealed class RealtimeSpeechRequest
         if (_options.Instructions is not null) throw Unsupported("Instructions");
 
         var providerOptions = settings.Providers.GetValueOrDefault(Provider);
+        if (Provider == "smallestai")
+        {
+            var parts = model.Id.Split('/');
+            _voice = parts.Length == 3 ? parts[2] : _options.Voice ?? "";
+            if (!Regex.IsMatch(_voice, @"\A[A-Za-z0-9_.-]{1,256}\z", RegexOptions.CultureInvariant)) throw Unsupported("Speech without a Smallest AI voice");
+            if (_options.Speed is < .5 or > 2) throw Unsupported("The selected speed");
+            if (_options.Language is { } locale && !Regex.IsMatch(locale, @"\A(?:auto|[a-z]{2})\z", RegexOptions.CultureInvariant))
+                throw Unsupported("The selected language");
+            if (providerOptions?["sample_rate"] is JsonValue rate)
+            {
+                if (!rate.TryGetValue<double>(out var value) || value is not (8000 or 16000 or 24000 or 44100)) throw Unsupported("The selected sample rate");
+                _rate = (int)value;
+            }
+            _smallestConfig = new JsonObject
+            {
+                ["model"] = parts[1], ["voice_id"] = _voice, ["context_id"] = _context, ["sample_rate"] = _rate,
+                ["output_format"] = "pcm", ["speed"] = _options.Speed ?? 1, ["max_buffer_delay_ms"] = 200, ["complete_backoff_ms"] = 0
+            };
+            if (_options.Language is not null) _smallestConfig["language"] = _options.Language;
+            return;
+        }
         if (Provider == "voicemaker")
         {
             if (text.Length > 5000) throw Unsupported("Text over 5,000 characters");
@@ -159,6 +187,8 @@ internal sealed class RealtimeSpeechRequest
         }
         if (Provider == "cartesia" && url == CartesiaSocket)
             return new(new(CartesiaSocket + "&access_token=" + Uri.EscapeDataString(token)), []);
+        if (Provider == "smallestai" && url == SmallestSocket && Regex.IsMatch(token, @"\Awat_[A-Za-z0-9_.-]+\z", RegexOptions.CultureInvariant))
+            return new(new(SmallestSocket + "?api_key=" + Uri.EscapeDataString(token)), []);
         throw InvalidCredential();
     }
 
@@ -180,12 +210,22 @@ internal sealed class RealtimeSpeechRequest
             var part = _text[start..end];
             yield return _fishConfig is not null ? new() { ["event"] = "text", ["text"] = part }
                 : _voiceMakerQuery is not null ? new() { ["type"] = "Text", ["text"] = part }
-                : Provider == "deepgram" ? new() { ["type"] = "Speak", ["text"] = part } : CartesiaInput(part, true);
+                : Provider == "deepgram" ? new() { ["type"] = "Speak", ["text"] = part }
+                : _smallestConfig is not null ? SmallestInput(part) : CartesiaInput(part, true);
             start = end;
         }
         yield return _fishConfig is not null ? new() { ["event"] = "stop" }
             : _voiceMakerQuery is not null ? new() { ["type"] = "CloseStream" }
-            : Provider == "deepgram" ? new() { ["type"] = "Flush" } : CartesiaInput("", false);
+            : Provider == "deepgram" ? new() { ["type"] = "Flush" }
+            : _smallestConfig is not null ? new() { ["context_id"] = _context, ["voice_id"] = _voice, ["continue"] = false } : CartesiaInput("", false);
+
+        JsonObject SmallestInput(string value)
+        {
+            var payload = (JsonObject)_smallestConfig!.DeepClone();
+            payload["text"] = value;
+            payload["continue"] = true;
+            return payload;
+        }
     }
 
     private JsonObject CartesiaInput(string transcript, bool more)
@@ -201,11 +241,13 @@ internal sealed class RealtimeSpeechRequest
         return body;
     }
 
-    internal async Task<SpeechAudio> RunAsync(WebSocket socket, Action<SpeechChunk>? preview, CancellationToken token)
+    internal async Task<SpeechAudio> RunAsync(WebSocket socket, Action<SpeechChunk>? preview, CancellationToken token, TimeSpan? wavesQuietPeriod = null)
     {
         if (_voiceMakerQuery is null) await SendInputAsync().ConfigureAwait(false);
         bool ready = false;
         int? chunkIndex = null;
+        var pendingWaves = new HashSet<string>();
+        var wavesCompleted = false;
 
         using var pcm = new MemoryStream();
         using var frame = new MemoryStream();
@@ -213,8 +255,17 @@ internal sealed class RealtimeSpeechRequest
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            var packet = await socket.ReceiveAsync(buffer.AsMemory(), token).ConfigureAwait(false);
-            if (packet.MessageType == WebSocketMessageType.Close) throw new ClientFailure("The speech WebSocket closed before completion.");
+            var wavesDraining = wavesCompleted && pendingWaves.Count == 0 && pcm.Length > 0 && frame.Length == 0;
+            using var drain = wavesDraining ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
+            drain?.CancelAfter(wavesQuietPeriod ?? TimeSpan.FromSeconds(5));
+            ValueWebSocketReceiveResult packet;
+            try { packet = await socket.ReceiveAsync(buffer.AsMemory(), drain?.Token ?? token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (drain?.IsCancellationRequested == true && !token.IsCancellationRequested) { break; }
+            if (packet.MessageType == WebSocketMessageType.Close)
+            {
+                if (wavesDraining && socket.CloseStatus == WebSocketCloseStatus.NormalClosure) break;
+                throw new ClientFailure("The speech WebSocket closed before completion.");
+            }
             if (frame.Length + packet.Count > FrameLimit) throw InvalidAudio();
             frame.Write(buffer, 0, packet.Count);
             if (!packet.EndOfMessage) continue;
@@ -253,6 +304,23 @@ internal sealed class RealtimeSpeechRequest
                     throw new ClientFailure("The provider reported a WebSocket speech error. Check the selected model and settings.");
                 if (_openAI is not null && await _openAI.OnEventAsync(type, data, SendAsync, Append).ConfigureAwait(false)) break;
                 if (Provider == "deepgram" && type == "Flushed") break;
+                if (_smallestConfig is not null && (Field(data, "context_id").ValueKind == JsonValueKind.Undefined || ReadString(data, "context_id") == _context))
+                {
+                    var key = Field(data, "request_id") is { ValueKind: JsonValueKind.Number } index ? index.GetRawText() : ReadString(data, "request_id") ?? "segment";
+                    if (ReadString(data, "status") == "chunk")
+                    {
+                        if (key.Length > 256 || pendingWaves.Count >= 1024) throw InvalidAudio();
+                        pendingWaves.Add(key);
+                        if (Field(Field(data, "data"), "audio") is not { ValueKind: JsonValueKind.String } encoded
+                            || !encoded.TryGetBytesFromBase64(out var bytes) || bytes.Length == 0 || bytes.Length % 2 != 0) throw InvalidAudio();
+                        Append(bytes);
+                    }
+                    else if (ReadString(data, "status") == "complete")
+                    {
+                        pendingWaves.Remove(key);
+                        wavesCompleted = true;
+                    }
+                }
                 if (_voiceMakerQuery is not null)
                 {
                     if (type == "session.begin")

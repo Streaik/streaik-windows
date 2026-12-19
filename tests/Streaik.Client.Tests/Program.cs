@@ -47,6 +47,7 @@ if (args is ["--speech"])
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     await SpeechChecks.RunAsync(timeout.Token);
     await RealtimeSpeechChecks.RunAsync(timeout.Token);
+    await AgentVoiceChecks.RunAsync(timeout.Token);
     Console.WriteLine("Speech checks passed.");
     return;
 }
@@ -301,6 +302,7 @@ await ImageChecks.RunAsync(token);
 await VideoChecks.RunAsync(token);
 await SpeechChecks.RunAsync(token);
 await RealtimeSpeechChecks.RunAsync(token);
+await AgentVoiceChecks.RunAsync(token);
 await TranscriptionChecks.RunAsync(token);
 await TranscriptionSplitChecks.RunAsync(token);
 await RealtimeTranscriptionChecks.RunAsync(token);

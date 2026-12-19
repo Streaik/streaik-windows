@@ -129,8 +129,8 @@ public sealed partial class MainWindow
             if (model.SupportsRealtime())
             {
                 var progress = new Progress<RealtimeTranscriptionUpdate>(update => RenderPreview(JoinTranscript(update)));
-                var language = model.Id.StartsWith("openai/", StringComparison.Ordinal) ? settings.OpenAI.Language : null;
-                transcript = await gateway.TranscribeRealtimeAsync(model, microphone, stop.Token, cancel.Token, progress, language: language);
+                transcript = await gateway.TranscribeRealtimeAsync(model, microphone, stop.Token, cancel.Token, progress,
+                    language: settings.RealtimeLanguage(model), region: settings.SpeechmaticsRegion);
             }
             else
             {

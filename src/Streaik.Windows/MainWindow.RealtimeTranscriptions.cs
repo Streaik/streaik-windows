@@ -31,19 +31,14 @@ public sealed partial class MainWindow
             _realtimePreview = JoinTranscript(update);
             _refreshTranscriptionPage?.Invoke();
         });
-        var language = ChatDecisions.QualifiedProvider(model.Id) switch
-        {
-            "openai" => _transcriptionSettings.OpenAI.Language,
-            "breadtts" => _transcriptionSettings.BreadTTS.Language,
-            "voicemaker" => _transcriptionSettings.VoiceMakerLanguage,
-            _ => null
-        };
+        var language = _transcriptionSettings.RealtimeLanguage(model);
 
         try
         {
             showPreview();
             _refreshTranscriptionPage?.Invoke();
-            var result = await gateway.TranscribeRealtimeAsync(model, microphone, stop.Token, run.Token, preview, language: language);
+            var result = await gateway.TranscribeRealtimeAsync(model, microphone, stop.Token, run.Token, preview,
+                language: language, region: _transcriptionSettings.SpeechmaticsRegion);
             _realtimeMicrophone = null;
             receiving = false;
             if (!Current()) return;
