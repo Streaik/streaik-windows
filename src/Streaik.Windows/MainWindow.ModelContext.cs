@@ -70,13 +70,13 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void AddComposerContextMenu(MenuFlyout menu, string title, Icon icon, Func<Task> open,
+    private static void AddComposerContextMenu(MenuFlyout menu, string title, Icon? icon, Func<Task>? open,
         Func<IEnumerable<MenuFlyoutItem>> choices, Func<bool>? available = null)
     {
-        MenuFlyoutItem OpenItem(string label, Icon glyph)
+        MenuFlyoutItem OpenItem(string label, Icon? glyph)
         {
-            var item = new MenuFlyoutItem { Icon = FluentIconOf(glyph) }.Localize(MenuFlyoutItem.TextProperty, label);
-            item.Click += async (_, _) => await open();
+            var item = new MenuFlyoutItem { Icon = glyph is { } mark ? FluentIconOf(mark) : null }.Localize(MenuFlyoutItem.TextProperty, label);
+            if (open is not null) item.Click += async (_, _) => await open();
             return item;
         }
 
@@ -88,13 +88,13 @@ public sealed partial class MainWindow
             if (shortcuts.Length == 0)
             {
                 var direct = OpenItem(title, icon);
-                direct.Visibility = available?.Invoke() == false ? Visibility.Collapsed : Visibility.Visible;
+                direct.Visibility = open is null || available?.Invoke() == false ? Visibility.Collapsed : Visibility.Visible;
                 menu.Items[index] = direct;
                 return;
             }
-            var submenu = new MenuFlyoutSubItem { Icon = FluentIconOf(icon) }.Localize(MenuFlyoutSubItem.TextProperty, title);
+            var submenu = new MenuFlyoutSubItem { Icon = icon is { } mark ? FluentIconOf(mark) : null }.Localize(MenuFlyoutSubItem.TextProperty, title);
             foreach (var shortcut in shortcuts) submenu.Items.Add(shortcut);
-            submenu.Items.Add(OpenItem("MoreEllipsis", Icon.MoreHorizontal));
+            if (open is not null) submenu.Items.Add(OpenItem("MoreEllipsis", Icon.MoreHorizontal));
             menu.Items[index] = submenu;
         };
     }

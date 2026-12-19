@@ -168,6 +168,12 @@ public sealed partial class MainWindow
             if (!Active() || owner != profile || owner != _edition.Profile || _connecting)
                 throw new ClientFailure(L.Text("PluginLibraryChanged"));
             var result = await PluginLibraryAsync(owner, change, token);
+            if (_chatPluginPreview is { } preview && preview.Scope.Profile == owner)
+            {
+                _chatPluginPreview = null;
+                preview.Request?.Cancel();
+                if (_page == "chat") NotifyChatPluginPreviewChanged();
+            }
             if (Active() && profile == owner) { items = result; Render(); }
         }
 

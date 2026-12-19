@@ -54,7 +54,7 @@ public partial class App : Application
             else if (speechOnly) await window.RunSpeechSmokeAsync();
             else await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
-            File.WriteAllText(result, composerSkillsOnly ? "Windows composer Skills passed." : modelContextOnly ? "Windows Model Context settings passed."
+            File.WriteAllText(result, composerSkillsOnly ? "Windows composer Skills and Plugins passed." : modelContextOnly ? "Windows Model Context settings passed."
                 : chatParityOnly ? "Windows native tool badges and reply attachments passed."
                 : providersOnly ? "Windows provider details passed."
                 : speechOnly ? "Windows audio card UI, image prompts, and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
@@ -238,6 +238,8 @@ internal sealed class Edition : IEditionSession
             if (path == "/gateway/api/chat")
             {
                 fixture.ApprovalRequests.Add(body.Clone());
+                if (body.GetRawText().Contains("Composer plugin fixture", StringComparison.Ordinal))
+                    return Response("data: {\"type\":\"text-delta\",\"id\":\"reply\",\"delta\":\"Plugin fixture complete\"}\n\ndata: {\"type\":\"finish\"}\n\n", "text/event-stream");
                 if (body.GetRawText().Contains("approval-from-gateway", StringComparison.Ordinal))
                     return Response("data: {\"type\":\"text-delta\",\"id\":\"reply\",\"delta\":\"Review complete\"}\n\ndata: {\"type\":\"finish\"}\n\n", "text/event-stream");
                 return Response("""
@@ -353,6 +355,7 @@ public sealed partial class MainWindow
         await CheckModelContextSettingsAsync();
         await CheckModelPickerAsync();
         await CheckComposerSkillsAsync();
+        await CheckComposerPluginsAsync();
         await CheckContextPreferencesAsync();
         _preferences.LocalPlugins.Add("local-charts");
         RefreshChatControls();
@@ -626,7 +629,8 @@ public sealed partial class MainWindow
 
         var menu = (MenuFlyout)_attachmentMenu.Flyout;
         await OpenPickerAsync(menu, _attachmentMenu);
-        Check(menu.Items[^2] is MenuFlyoutItem { Text: "Model Context" } && menu.Items[^1] is MenuFlyoutItem { Text: "Skills" },
+        Check(menu.Items[^3] is MenuFlyoutItem { Text: "Model Context" } && menu.Items[^2] is MenuFlyoutItem { Text: "Skills" }
+            && menu.Items[^1].Visibility == Visibility.Collapsed,
             "With no installed servers or skill favorites, both menu items should open their pickers directly.");
         await ClosePickerAsync(menu);
 
@@ -650,7 +654,7 @@ public sealed partial class MainWindow
         await opened.WaitAsync(TimeSpan.FromSeconds(10));
 
         await OpenPickerAsync(menu, _attachmentMenu);
-        var shortcuts = (MenuFlyoutSubItem)menu.Items[^1];
+        var shortcuts = (MenuFlyoutSubItem)menu.Items[^2];
         Check(shortcuts.Text == "Skills" && shortcuts.Items.OfType<MenuFlyoutItem>().Select(item => item.Text).SequenceEqual(new[] { "local-fixture", "More…" }),
             "Favorites that can be enabled must appear above More.");
         await ClosePickerAsync(menu);
@@ -665,10 +669,67 @@ public sealed partial class MainWindow
         _settingsDialog!.Hide();
         await opened.WaitAsync(TimeSpan.FromSeconds(10));
         await OpenPickerAsync(menu, _attachmentMenu);
-        Check(menu.Items[^1] is MenuFlyoutItem { Text: "Skills" }, "An already-enabled favorite is not a quick action.");
+        Check(menu.Items[^2] is MenuFlyoutItem { Text: "Skills" }, "An already-enabled favorite is not a quick action.");
         await ClosePickerAsync(menu);
         foreach (var badge in _skillBadges.Values.ToArray()) Invoke(badge.Button);
         await WaitFor(() => _skillBadges.Count == 0);
+    }
+
+    private async Task CheckComposerPluginsAsync()
+    {
+        var profile = _edition.Profile!;
+        const string name = "plugin-smoke";
+        var package = AgentPluginPackage.Load(new(Guid.NewGuid(), [AgentPluginPackage.WriteManifest(new(name)),
+            new("skills/plugin-fixture/SKILL.md", Encoding.UTF8.GetBytes("---\nname: plugin-fixture\ndescription: Check the package.\n---\nRead the fixture."))], []));
+        await PluginLibraryAsync(profile, items => [.. items, package], _lifetime.Token);
+        _chatPluginPreview?.Request?.Cancel();
+        _chatPluginPreview = null;
+        RefreshComposerMetadata(ActiveChatRoute);
+        await WaitFor(() => _chatPluginPreview is { Catalog: not null });
+        var menu = (MenuFlyout)_attachmentMenu.Flyout;
+        await OpenPickerAsync(menu, _attachmentMenu);
+        var submenu = (MenuFlyoutSubItem)menu.Items[^1];
+        Check(submenu is { Text: "Plugins", Visibility: Visibility.Visible, Icon: null } && submenu.Items.Count == 1 &&
+            submenu.Items[0] is MenuFlyoutItem { Text: name, Icon: null }, "The plugin submenu offers an icon-free shortcut for the disabled plugin.");
+        await ClosePickerAsync(menu);
+        var id = ChatPluginCatalog.InstalledId(package);
+        Check(SetInstalledChatPlugin(_chatPluginPreview!, package, true), "The composer must enable the installed package.");
+        await WaitFor(() => _agentPluginBadges.ContainsKey((id, "plugin:plugin-smoke/plugin-fixture")));
+        await OpenPickerAsync(menu, _attachmentMenu);
+        Check(menu.Items[^1].Visibility == Visibility.Collapsed, "Enabling the last plugin hides the composer submenu.");
+        await ClosePickerAsync(menu);
+
+        var clientRequest = await SendPluginTurnAsync();
+        Check(clientRequest.Contains("plugin:plugin-smoke/plugin-fixture", StringComparison.Ordinal) &&
+            !clientRequest.Contains("application/zip", StringComparison.Ordinal), "Default client execution includes the plugin's skill without uploading the archive.");
+
+        var (card, _) = BuildChatPluginExecution(ActiveChatRoute)!.Value;
+        var fields = (StackPanel)((Border)card).Child;
+        var execution = fields.Children.OfType<ComboBox>().Single();
+        Check(fields.Children.OfType<TextBlock>().Single().Text == "Plugins" && execution.SelectedIndex == (int)ChatPluginExecution.Default,
+            "The Hosted tool card has a Plugins title and uses Default execution.");
+        execution.SelectedIndex = (int)ChatPluginExecution.Hosted;
+        await WaitFor(() => !_agentPluginBadges.ContainsKey((id, "plugin:plugin-smoke/plugin-fixture")));
+        Check(_state.ReadChatPluginPreferences(profile).IsEnabled(package.Data.Id), "Changing execution must not clear the selection.");
+        var request = await SendPluginTurnAsync();
+        Check(request.Contains("\"name\":\"plugins\"", StringComparison.Ordinal) && request.Contains("application/zip", StringComparison.Ordinal),
+            "A regular Hosted chat sends the selected plugin archive to the gateway.");
+        Invoke(_agentPluginBadges[(id, null)]);
+        await WaitFor(() => !_agentPluginBadges.ContainsKey((id, null)));
+        Check(!_state.ReadChatPluginPreferences(profile).IsEnabled(package.Data.Id), "Removing a plugin badge persists the deselection.");
+        await OpenPickerAsync(menu, _attachmentMenu);
+        Check(menu.Items[^1] is MenuFlyoutSubItem { Visibility: Visibility.Visible }, "Removing a plugin makes its shortcut available again.");
+        await ClosePickerAsync(menu);
+
+        async Task<string> SendPluginTurnAsync()
+        {
+            var before = _edition.ApprovalRequests.Count;
+            _prompt.Text = "Composer plugin fixture";
+            await WaitFor(() => _send.IsEnabled);
+            await SendAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Check(_edition.ApprovalRequests.Count == before + 1, "Expected one request for the fixture turn.");
+            return _edition.ApprovalRequests.Last().GetRawText();
+        }
     }
 
     private async Task CheckAgentDialogAsync()
@@ -1039,6 +1100,8 @@ public sealed partial class MainWindow
             "Attachment conversion should not be in Chat settings.");
         Check(!chatTabs.MenuItems.OfType<NavigationViewItem>().Any(item => (item.Content as string)?.StartsWith(L.Text("Skills"), StringComparison.Ordinal) == true),
             "Skills should not be a standalone Chat settings tab.");
+        Check(!chatTabs.MenuItems.OfType<NavigationViewItem>().Any(item => Equals(item.Content, L.Text("Plugins"))),
+            "Plugins should not be a standalone Chat settings tab.");
         var toolsTab = chatTabs.MenuItems.OfType<NavigationViewItem>().Single(item => Equals(item.Content, L.Text("Tools")));
         if (toolsTab.Tag is not NavigationView { Content: ContentControl toolContent } toolTabs)
             throw new InvalidOperationException("Tools must have its own section navigation.");
@@ -1061,6 +1124,13 @@ public sealed partial class MainWindow
             Check(skillFields.Children.OfType<ComboBox>().Single() is { SelectedIndex: (int)SkillExecution.Hosted } skillExecution
                 && Equals(skillExecution.Header, L.Text("Execution")) && !skillFields.Children.OfType<ToggleSwitch>().Any(),
                 "The Skills card in Tools → Hosted must contain only the saved Execution selector.");
+            if (ActiveChatRoute?.Target == ChatTarget.Gateway)
+            {
+                var pluginFields = ((StackPanel)hosted.Content).Children.OfType<Border>().Select(card => card.Child).OfType<StackPanel>()
+                    .Single(fields => fields.Children.OfType<TextBlock>().Any(label => label.Text == L.Text("Plugins")));
+                Check(pluginFields.Children.OfType<ComboBox>().Single() is { SelectedIndex: (int)ChatPluginExecution.Default },
+                    "Tools → Hosted keeps standalone plugin execution at Default.");
+            }
         }
         toolTabs.SelectedItem = toolSections[1];
         await WaitFor(() => toolContent.Content == toolSections[1].Tag);

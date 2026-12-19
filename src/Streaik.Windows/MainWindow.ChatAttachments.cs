@@ -28,6 +28,7 @@ public sealed partial class MainWindow
             AddChatLinkAsync, () => _preferences.ChatFileUploadsEnabled);
         AddModelContextSubmenu(menu);
         AddSkillsSubmenu(menu);
+        AddPluginsSubmenu(menu);
         _attachmentMenu.Flyout = menu;
         return _attachmentMenu;
     }

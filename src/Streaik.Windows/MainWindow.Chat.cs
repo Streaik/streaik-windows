@@ -450,13 +450,10 @@ public sealed partial class MainWindow
             run = await ResolveChatRunAsync(route, modelChoices, agentChoices, profile, history, decisions,
                 _preferences.ToolChoice != ChatToolChoice.None && (tools.Count > 0 || skills is not null || CaptureChatMcp(route)?.HasTools == true), SetChatProgress, token.Token);
             if (!CanChatOn(run.Route.Target)) throw new ClientFailure("The selected chat route is unavailable.");
-            IReadOnlyList<ChatMcpServer>? pluginServers = null;
-            var hostedPlugins = _preferences.ToolChoice == ChatToolChoice.None ? null : AgentPluginArchives.ForChat(run.Definition, run.Route.Target, hosted: true);
-            if (_agentMode && _preferences.ToolChoice != ChatToolChoice.None)
+            var plugins = _preferences.ToolChoice != ChatToolChoice.None ? await CaptureChatPluginsAsync(run, profile, token.Token) : default;
+            if (_preferences.ToolChoice != ChatToolChoice.None && (_agentMode || plugins.Skills is { Count: > 0 }))
             {
-                var clientPlugins = await CaptureClientPluginsAsync(run, profile, token.Token);
-                skills = await CaptureChatSkillsAsync(run.Route, profile, token.Token, clientPlugins.Skills, run.Definition);
-                pluginServers = clientPlugins.Servers;
+                skills = await CaptureChatSkillsAsync(run.Route, profile, token.Token, plugins.Skills, run.Definition);
             }
             ChatAttachments.ValidateForRoute(run.Route.Protocol, history);
             token.Token.ThrowIfCancellationRequested();
@@ -472,8 +469,8 @@ public sealed partial class MainWindow
             displayedMessages = conversation.Messages.Count;
             PlaceComposer();
             FollowTranscript();
-            var mcp = _activeMcpTurn = CaptureChatMcp(run.Route, run.Clock, skills, pluginServers: pluginServers,
-                hostedPlugins: hostedPlugins is { Count: > 0 }, definition: run.Definition, elicit: ElicitProviderAsync);
+            var mcp = _activeMcpTurn = CaptureChatMcp(run.Route, run.Clock, skills, pluginServers: plugins.Servers,
+                hostedPlugins: plugins.Hosted is { Count: > 0 }, definition: run.Definition, elicit: ElicitProviderAsync);
             // Gateway and direct turns obtain local tools from the same projection as Configuration.
             if (run.Route.Target is ChatTarget.Gateway or ChatTarget.Direct) tools = Array.Empty<LocalTool>();
             if (run.Route.Target == ChatTarget.Agents && run.Clock is { Enabled: true, Hosted: false })
@@ -512,7 +509,7 @@ public sealed partial class MainWindow
                 await foreach (var _ in ChatApi(run.Route.Target)!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                     assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
                     run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity, reasoning: reasoning, approveTool: ReviewToolAsync,
-                    skills: skills, modelContext: mcp, toolPolicy: _preferences.ToolPolicy, hostedPlugins: hostedPlugins,
+                    skills: skills, modelContext: mcp, toolPolicy: _preferences.ToolPolicy, hostedPlugins: plugins.Hosted,
                     elicitProvider: ElicitProviderAsync, onRetryWait: status =>
                     {
                         if (!_closed && !token.IsCancellationRequested) SetChatProgress(status switch

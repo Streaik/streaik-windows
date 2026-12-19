@@ -30,7 +30,8 @@ public sealed partial class ChatSkillTurn
     private readonly Dictionary<string, CentralSkill> _central;
     private readonly Dictionary<string, SkillDraft> _archives = new(StringComparer.Ordinal);
     private readonly StreaikApi? _gateway;
-    private readonly bool _hosted;
+    private readonly Dictionary<string, SkillDraft>? _hostedLocal;
+    private readonly string[] _hostedCentral;
 
     public string? CatalogText { get; }
     internal IReadOnlyList<LocalTool> ClientTools { get; }
@@ -42,22 +43,26 @@ public sealed partial class ChatSkillTurn
     {
         var library = local.ToArray();
         var bundles = library.Where(skill => includeConfigured && skill.Enabled).ToDictionary(skill => $"local:{skill.Id}", skill => skill.Current.Draft, StringComparer.Ordinal);
-        if (packaged is not null && execution == SkillExecution.Client)
-            foreach (var (id, skill) in packaged) bundles.TryAdd(id, skill);
         var central = selectedCentral.Where(skill => OpenAIShellSkills.TryCentralId(skill.Id, out _, out _)).DistinctBy(skill => skill.Id)
             .ToDictionary(skill => skill.Id, StringComparer.Ordinal);
-        return !discover && bundles.Count == 0 && central.Count == 0 ? null : new(execution, bundles, central, gateway, discover ? library : null, rank);
+        return !discover && bundles.Count == 0 && central.Count == 0 && packaged is not { Count: > 0 }
+            ? null : new(execution, bundles, central, gateway, discover ? library : null, rank, packaged);
     }
 
     private ChatSkillTurn(SkillExecution execution, Dictionary<string, SkillDraft> local, Dictionary<string, CentralSkill> central, StreaikApi? gateway,
-        LocalSkill[]? library, SkillDiscoveryRanker? rank)
+        LocalSkill[]? library, SkillDiscoveryRanker? rank, IReadOnlyDictionary<string, SkillDraft>? packaged)
     {
-        _local = local;
-        _central = central;
+        var hosted = execution == SkillExecution.Hosted;
+        _local = hosted ? new(StringComparer.Ordinal) : local;
+        _central = hosted ? new(StringComparer.Ordinal) : central;
+        // Packaged skills come from Client plugins, independently of the standalone Skills execution setting.
+        if (packaged is not null)
+            foreach (var (id, skill) in packaged) _local.TryAdd(id, skill);
         _gateway = gateway;
-        _hosted = execution == SkillExecution.Hosted;
-        HostedProviders = _hosted ? central.Keys.Select(id => id[..id.IndexOf('/')]).Distinct(StringComparer.Ordinal).ToArray() : [];
-        ClientTools = _hosted || local.Count == 0 && central.Count == 0 ? [] :
+        _hostedLocal = hosted ? local : null;
+        _hostedCentral = hosted ? central.Keys.ToArray() : [];
+        HostedProviders = _hostedCentral.Select(id => id[..id.IndexOf('/')]).Distinct(StringComparer.Ordinal).ToArray();
+        ClientTools = _local.Count == 0 && _central.Count == 0 ? [] :
         [
             Tool(Activate, "Loads the body instructions for an enabled agent skill. Use this when one of the available skills matches the current task. After activation, use read_skill_resource to load referenced bundled files by relative path.",
                 "Exact skill ID from the system context or search_skills."),
@@ -65,23 +70,23 @@ public sealed partial class ChatSkillTurn
                 "Exact enabled skill ID that owns the resource. Reuse the skill_id passed to activate_skill.",
                 "Relative path within the skill directory, for example references/REFERENCE.md or scripts/run.py.")
         ];
-        if (!_hosted && ClientTools.Count > 0)
+        if (ClientTools.Count > 0)
         {
-            var summaries = local.Select(pair => new Summary(pair.Value.Name, pair.Key, pair.Value.Description))
-                .Concat(central.Values.Select(skill => new Summary(skill.Name, skill.Id, skill.Description)));
+            var summaries = _local.Select(pair => new Summary(pair.Value.Name, pair.Key, pair.Value.Description))
+                .Concat(_central.Values.Select(skill => new Summary(skill.Name, skill.Id, skill.Description)));
             CatalogText = JsonSerializer.Serialize(new { skills = summaries.Select(skill => new { name = skill.Name, skill_id = skill.Id, description = skill.Description }) }, CatalogJson);
         }
         if (library is not null) ClientTools = [.. ClientTools, .. DiscoverTools(library, rank)];
     }
 
-    internal bool UsesGateway(StreaikApi gateway) => !_hosted && _local.Count == 0 && _central.Count == 0 || ReferenceEquals(gateway, _gateway);
+    internal bool UsesGateway(StreaikApi gateway) => _hostedLocal is null && _local.Count == 0 && _central.Count == 0 || ReferenceEquals(gateway, _gateway);
 
     internal async Task<JsonArray?> PrepareHostedAsync(CancellationToken ct)
     {
-        if (!_hosted) return null;
+        if (_hostedLocal is null) return null;
         var list = new JsonArray();
-        foreach (var skill in _local.Values) list.Add(await OpenAIShellSkills.InlineLocalAsync(skill, ct));
-        foreach (var id in _central.Keys) list.Add(OpenAIShellSkills.Reference(id));
+        foreach (var skill in _hostedLocal.Values) list.Add(await OpenAIShellSkills.InlineLocalAsync(skill, ct));
+        foreach (var id in _hostedCentral) list.Add(OpenAIShellSkills.Reference(id));
         ct.ThrowIfCancellationRequested();
         return list;
     }

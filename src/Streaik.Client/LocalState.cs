@@ -176,6 +176,15 @@ public sealed class LocalState(string editionDirectory)
         Write(ChatSkillPreferencesPath(profile, gatewayScope), value with { RemoteSkillIds = value.SelectedIds() });
     private string ChatSkillPreferencesPath(string profile, string gatewayScope) =>
         Path.Combine(editionDirectory, "chat-skills", Key(profile), Key(gatewayScope) + ".json");
+
+    public ChatPluginPreferences ReadChatPluginPreferences(string profile)
+    {
+        var value = Read<ChatPluginPreferences>(ChatPluginPreferencesPath(profile)) ?? new();
+        return Enum.IsDefined(value.Execution) ? value : value with { Execution = ChatPluginExecution.Default };
+    }
+    public void SaveChatPluginPreferences(string profile, ChatPluginPreferences value) =>
+        Write(ChatPluginPreferencesPath(profile), value with { EnabledIds = value.EnabledIds?.Distinct().ToArray() });
+    private string ChatPluginPreferencesPath(string profile) => Path.Combine(editionDirectory, "chat-plugins", Key(profile) + ".json");
     public ImageLibrary ImageLibrary(string profile) => new(Path.Combine(editionDirectory, "images", Key(profile)));
     public DocumentLibrary Documents(string profile) => new(Path.Combine(editionDirectory, "files", Key(profile)));
     public Dictionary<string, AppAgentChoice> ReadAgentChoices(string profile) => Read<Dictionary<string, AppAgentChoice>>(AgentChoicesPath(profile)) ?? [];

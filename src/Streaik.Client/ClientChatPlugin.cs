@@ -19,25 +19,28 @@ public sealed record ClientChatPlugin(string Id, string Name, IReadOnlyDictionar
         {
             token.ThrowIfCancellationRequested();
             var package = await AgentPluginArchives.UnpackAsync(entry, token).ConfigureAwait(false);
-            var name = package.Manifest.Name;
-            if (!names.Add(name)) continue;
-            var id = ArchiveId(AgentFields.Text(entry!["data"]));
-            var skills = AgentPluginArchives.PackagedSkills(package).ToDictionary(StringComparer.Ordinal);
-            var servers = new Dictionary<string, McpServer>(StringComparer.Ordinal);
-            foreach (var remote in package.Servers)
-            {
-                // A portable declaration cannot start a program or inherit account credentials.
-                var config = remote.Configuration;
-                if (remote.Transport != "streamable-http" || config.ValueKind != JsonValueKind.Object ||
-                    !config.TryGetProperty("url", out var url) || url.ValueKind != JsonValueKind.String ||
-                    !Uri.TryCreate(url.GetString(), UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps || endpoint.IsLoopback) continue;
-                // Keep the existing wire identity for tool names and resource references.
-                var serverId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"plugin\n{name}/{remote.Name}\n{endpoint.AbsoluteUri}")).AsSpan(0, 16));
-                servers.Add(remote.Name, new(serverId, remote.Name, new(endpoint.AbsoluteUri, []), null, [], [], UseAppAccount: false));
-            }
-            plugins.Add(new(id, name, skills, servers));
+            if (names.Add(package.Manifest.Name)) plugins.Add(Project(package, ArchiveId(AgentFields.Text(entry!["data"]))));
         }
         return [.. plugins];
+    }
+
+    internal static ClientChatPlugin Project(AgentPluginPackage package, string id)
+    {
+        var name = package.Manifest.Name;
+        var skills = AgentPluginArchives.PackagedSkills(package).ToDictionary(StringComparer.Ordinal);
+        var servers = new Dictionary<string, McpServer>(StringComparer.Ordinal);
+        foreach (var remote in package.Servers)
+        {
+            // A portable declaration cannot start a program or inherit account credentials.
+            var config = remote.Configuration;
+            if (remote.Transport != "streamable-http" || config.ValueKind != JsonValueKind.Object ||
+                !config.TryGetProperty("url", out var url) || url.ValueKind != JsonValueKind.String ||
+                !Uri.TryCreate(url.GetString(), UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps || endpoint.IsLoopback) continue;
+            // Keep the existing wire identity for tool names and resource references.
+            var serverId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"plugin\n{name}/{remote.Name}\n{endpoint.AbsoluteUri}")).AsSpan(0, 16));
+            servers.Add(remote.Name, new(serverId, remote.Name, new(endpoint.AbsoluteUri, []), null, [], [], UseAppAccount: false));
+        }
+        return new(id, name, skills, servers);
     }
 
     private static string ArchiveId(string data) => Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(data.AsSpan())));

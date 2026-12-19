@@ -91,6 +91,8 @@ public sealed partial class MainWindow
         var hostedSection = new StackPanel { Spacing = 8, Children = { hostedTools } };
         var skillExecution = BuildChatSkillExecution(route);
         if (skillExecution is { } execution) hostedSection.Children.Add(execution.Panel);
+        var pluginExecution = BuildChatPluginExecution(route);
+        if (pluginExecution is { } pluginFields) hostedSection.Children.Add(pluginFields.Panel);
         var tools = SectionNavigation(L.Text("ToolSections"), NavigationViewPaneDisplayMode.Left);
         tools.OpenPaneLength = 152;
         tools.IsPaneOpen = true;
@@ -106,14 +108,12 @@ public sealed partial class MainWindow
             hostedCount = count;
             RefreshToolCounts();
         });
-        if (hostedTools.Children.Count == 0 && skillExecution is null) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
+        if (hostedTools.Children.Count == 0 && skillExecution is null && pluginExecution is null) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        var plugins = BuildChatPluginSettings();
-        if (plugins is { } pluginSettings) sections.Add((L.Text("Plugins"), pluginSettings.Panel, Icon.PlugConnected));
         var refresh = refreshTools;
-        refreshTools = () => { refresh(); if (skillExecution is { } fields) fields.Refresh(); if (plugins is { } settings) settings.Refresh(); };
+        refreshTools = () => { refresh(); if (skillExecution is { } fields) fields.Refresh(); if (pluginExecution is { } settings) settings.Refresh(); };
         _refreshSettingsConnectionActions = refreshTools;
         if (RealtimeChatChoice() is { } liveModel && liveModel.SupportsGeminiLiveInteraction())
         {
@@ -246,12 +246,11 @@ public sealed partial class MainWindow
 
         Grid BuildSections()
         {
-            NavigationViewItem? contextTab = null, pluginTab = null;
+            NavigationViewItem? contextTab = null;
             var grid = TopSections(L.Text("ChatSettingsSections"), sections.ToArray(), unscrolledPanel: tools, configureItem: (panel, item) =>
             {
                 if (panel == tools) toolTab = item;
                 else if (panel == context) contextTab = item;
-                else if (panel == plugins?.Panel) pluginTab = item;
             });
             _refreshChatSettingsCounts = RefreshCounts;
             RefreshCounts();
@@ -263,10 +262,6 @@ public sealed partial class MainWindow
                 var active = ActiveChatRoute;
                 var mcpCount = active is { } current && _edition.Profile is not null
                     ? ChatMcpTurn.ConnectedServers(current.Target, current.Protocol, ProjectChatMcpOptions(current, ChatMcpOptions), SelectedChatMcp(_conversation.Id)).Length : 0;
-                if (_chatPluginPreview is { } preview && IsCurrent(preview))
-                {
-                    SetLabel(pluginTab, "Plugins", preview.Packages?.Count(plugin => preview.Selection.IsEnabled(plugin.Id)) ?? 0);
-                }
                 mcpCount += ConnectedChatPluginMcp().Count();
                 SetLabel(contextTab, "ModelContext", mcpCount);
             }

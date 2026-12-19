@@ -190,6 +190,49 @@ internal static class AgentPluginPackageChecks
         Check(!selection.IsPartial(client.Id) && selection.Skills(client).Any() && selection.Servers(client).Any() &&
             JsonNode.DeepEquals(hosted, AgentPluginArchives.ForChat(agent, ChatTarget.Gateway, hosted: true)),
             "Re-enabling a plugin must restore its full client contents without changing hosted archives.");
+        var local = await ChatPluginCatalog.ReadAsync(null, ChatTarget.Gateway, [package], token);
+        var selected = new ChatPluginPreferences(EnabledIds: [package.Data.Id]);
+        var hostedSelection = selected with { Execution = ChatPluginExecution.Hosted };
+        Check(local.ClientPlugins(ChatTarget.Gateway, new()).Length == 0 &&
+            local.ClientPlugins(ChatTarget.Gateway, selected).Single().Id == ChatPluginCatalog.InstalledId(package) &&
+            local.ClientPlugins(ChatTarget.Gateway, hostedSelection).Length == 0 &&
+            (await local.HostedPluginsAsync(ChatTarget.Gateway, hostedSelection, token)).Count == 1,
+            "Installed plugins are opt-in, default to Client, and use an archive only when Hosted is selected.");
+        var localDirect = await ChatPluginCatalog.ReadAsync(null, ChatTarget.Direct, [package], token);
+        Check(localDirect.ClientPlugins(ChatTarget.Direct, hostedSelection).Length == 1 &&
+            (await localDirect.HostedPluginsAsync(ChatTarget.Direct, hostedSelection, token)).Count == 0,
+            "Direct always uses Client execution for installed plugins.");
+        foreach (var execution in new[] { SkillExecution.Default, SkillExecution.Hosted })
+        {
+            var packaged = local.ClientPlugins(ChatTarget.Gateway, selected).Single().Skills;
+            var skills = ChatSkillTurn.Create(execution, [], [], null, packaged: packaged);
+            Check(skills?.CatalogText?.Contains("plugin:weekly.digest/report", StringComparison.Ordinal) == true &&
+                (await skills.PrepareHostedAsync(token)) is null or { Count: 0 },
+                "A Client plugin's bundled skills must stay client-side regardless of standalone Skills execution.");
+        }
+        foreach (var execution in new[] { "client", "server" })
+        {
+            var definition = agent with { Extra = new() { ["tools"] = JsonSerializer.SerializeToElement(new JsonArray(new JsonObject
+                { ["type"] = "plugins", ["execution"] = execution, ["plugins"] = new JsonArray(archive.DeepClone()) })) } };
+            foreach (var target in new[] { ChatTarget.Gateway, ChatTarget.Direct })
+            {
+                var catalog = await ChatPluginCatalog.ReadAsync(definition, target, [package], token);
+                foreach (var preference in new[] { selected, hostedSelection })
+                {
+                    var clientPackages = catalog.ClientPlugins(target, preference);
+                    var hostedPackages = await catalog.HostedPluginsAsync(target, preference, token);
+                    var hostedByAgent = target == ChatTarget.Gateway && execution == "server";
+                    Check(catalog.Installed.Length == 0 && clientPackages.Length == (hostedByAgent ? 0 : 1) &&
+                        hostedPackages.Count == (hostedByAgent ? 1 : 0), "The agent owns the first turn and the execution mode for a same-name plugin.");
+                    if (!hostedByAgent)
+                    {
+                        var disabled = new ClientChatPluginSelection();
+                        disabled.SetEnabled(clientPackages.Single().Id, false);
+                        Check(!clientPackages.SelectMany(disabled.Skills).Any(), "Turning off an attachment must not activate its installed duplicate.");
+                    }
+                }
+            }
+        }
         using var http = new HttpClient();
         var remoteServer = client.Servers["remote"];
         var pluginEntry = new ChatMcpServer(remoteServer, null, new(http, remoteServer),

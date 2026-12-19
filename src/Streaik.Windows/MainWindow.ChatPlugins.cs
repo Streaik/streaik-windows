@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
 using Icon = FluentIcons.Common.Icon;
@@ -8,18 +10,25 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private sealed record ChatPluginScope(string Profile, string Chat, string Agent);
-    private sealed class ChatPluginPreview(ChatPluginScope scope, AgentChatRoute route, AppAgentDefinition definition, ClientChatPluginSelection selection)
+    private sealed record ChatPluginScope(string Profile, string Chat, string? Agent);
+    private sealed class ChatPluginPreview(ChatPluginScope scope, AgentChatRoute route, AppAgentDefinition? definition, ClientChatPluginSelection selection)
     {
         public ChatPluginScope Scope { get; } = scope;
         public AgentChatRoute Route { get; } = route;
-        public AppAgentDefinition Definition { get; } = definition;
+        public AppAgentDefinition? Definition { get; } = definition;
         public ClientChatPluginSelection Selection { get; } = selection;
+        public ChatPluginCatalog? Catalog { get; set; }
+        public ChatPluginPreferences Preferences { get; private set; } = new();
         public ClientChatPlugin[]? Packages { get; set; }
         public Dictionary<Guid, ChatMcpServer> Entries { get; } = [];
         public HashSet<Guid> ClientIds { get; set; } = [];
         public CancellationTokenSource? Request { get; set; }
-        public string? Error { get; set; }
+
+        public void SetPreferences(ChatPluginPreferences preferences)
+        {
+            Preferences = preferences;
+            Packages = Catalog?.ClientPlugins(Route.Target, preferences);
+        }
 
         public IEnumerable<(string PluginId, string Name, McpServer Server)> ActiveServers() => (Packages ?? [])
             .SelectMany(plugin => Selection.Servers(plugin).Select(item => (plugin.Id, item.Key, item.Value)));
@@ -32,15 +41,18 @@ public sealed partial class MainWindow
     private ChatPluginPreview? _chatPluginPreview;
     private event Action? ChatPluginPreviewChanged;
 
-    private ChatPluginScope? CurrentChatPluginScope() => !_closed && !_connecting && _agentMode && _edition.Profile is { } profile &&
-        _selectedAgentKey is { } agent ? new(profile, _conversation.Id, agent) : null;
+    private ChatPluginScope? CurrentChatPluginScope() => !_closed && !_connecting && _edition.Profile is { } profile &&
+        (!_agentMode || _selectedAgentKey is not null) ? new(profile, _conversation.Id, _agentMode ? _selectedAgentKey : null) : null;
+
+    private AppAgentDefinition? CurrentPluginAgent => _agentMode ? SelectedAgentDefinition : null;
 
     private void RefreshChatPluginPreview(AgentChatRoute? route)
     {
         var target = route?.Target;
         var scope = CurrentChatPluginScope();
-        var definition = scope is null ? null : SelectedAgentDefinition;
-        if (_preferences.ToolChoice == ChatToolChoice.None || target is not (ChatTarget.Gateway or ChatTarget.Direct) || definition is null)
+        var definition = CurrentPluginAgent;
+        if (_preferences.ToolChoice == ChatToolChoice.None || target is not (ChatTarget.Gateway or ChatTarget.Direct) ||
+            _agentMode && definition is null || RealtimeChatChoice() is not null)
             scope = null;
         if (_chatPluginPreview is { } previous)
         {
@@ -52,13 +64,20 @@ public sealed partial class MainWindow
             _chatPluginPreview = null;
             previous.Request?.Cancel();
         }
-        if (scope is null || !AgentPluginArchives.HasClientArchives(definition, target!.Value)) return;
-        var preview = _chatPluginPreview = new(scope, route!.Value, definition!, _chatPluginSelections.GetValueOrDefault(scope) ?? new());
+        if (scope is null || route is null) return;
+        var preview = _chatPluginPreview = new(scope, route.Value, definition, _chatPluginSelections.GetValueOrDefault(scope) ?? new());
         _ = LoadChatPluginPreviewAsync(preview);
     }
 
     private bool IsCurrent(ChatPluginPreview preview) => ReferenceEquals(preview, _chatPluginPreview) && _preferences.ToolChoice != ChatToolChoice.None &&
-        preview.Scope == CurrentChatPluginScope() && preview.Route == ActiveChatRoute && ReferenceEquals(preview.Definition, SelectedAgentDefinition);
+        preview.Scope == CurrentChatPluginScope() && preview.Route == ActiveChatRoute && ReferenceEquals(preview.Definition, CurrentPluginAgent);
+
+    private async Task<ChatPluginCatalog> ReadChatPluginCatalogAsync(string profile, AppAgentDefinition? definition, ChatTarget target,
+        bool includeInstalled, CancellationToken token)
+    {
+        var installed = includeInstalled ? await PluginLibraryAsync(profile, null, token) : [];
+        return await Task.Run(() => ChatPluginCatalog.ReadAsync(definition, target, installed, token), token);
+    }
 
     private async Task LoadChatPluginPreviewAsync(ChatPluginPreview preview)
     {
@@ -67,17 +86,17 @@ public sealed partial class MainWindow
         bool Current() => !token.IsCancellationRequested && IsCurrent(preview);
         try
         {
-            var packages = await Task.Run(() => ClientChatPlugin.ReadAsync(preview.Definition, preview.Route.Target, token), token);
+            var catalog = await ReadChatPluginCatalogAsync(preview.Scope.Profile, preview.Definition, preview.Route.Target, true, token);
             if (!Current()) return;
+            var preferences = _state.ReadChatPluginPreferences(preview.Scope.Profile);
             preview.Request = null;
-            preview.Packages = packages;
+            preview.Catalog = catalog;
+            preview.SetPreferences(preferences);
             NotifyChatPluginPreviewChanged();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is ClientFailure or IOException or JsonException or UnauthorizedAccessException)
-        {
-            if (Current()) { preview.Error = error.Message; NotifyChatPluginPreviewChanged(); }
-        }
+        { if (Current()) SetStatus(Problem(error)); }
         finally { if (ReferenceEquals(preview.Request, request)) preview.Request = null; }
     }
 
@@ -103,7 +122,7 @@ public sealed partial class MainWindow
         {
             using var request = preview.Request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             var token = request.Token;
-            var includeResources = ResourceReadSettings.ForAgent(preview.Definition).Allows("client");
+            var includeResources = ChatResourceRead.Allows("client");
             try
             {
                 foreach (var entry in discover)
@@ -165,8 +184,11 @@ public sealed partial class MainWindow
         if (_chatPluginPreview is { } preview && IsCurrent(preview))
         {
             foreach (var plugin in preview.Packages ?? [])
-                if (preview.Selection.IsEnabled(plugin.Id) && !preview.Selection.IsPartial(plugin.Id))
+                if (preview.Selection.IsEnabled(plugin.Id))
                     items[(plugin.Id, null)] = (plugin.Name, Icon.PlugConnected);
+            if (preview.Catalog is { } catalog && preview.Preferences.UseHosted(preview.Route.Target))
+                foreach (var plugin in catalog.Selected(preview.Preferences))
+                    items[(ChatPluginCatalog.InstalledId(plugin), null)] = (plugin.Manifest.Name, Icon.PlugConnected);
             foreach (var (id, name, key, skill) in preview.ActiveSkills())
                 items[(id, key)] = ($"{name} · {skill.Name}", SkillsIcon);
         }
@@ -188,60 +210,109 @@ public sealed partial class MainWindow
         return items.Count != 0;
     }
 
-    private bool RemoveAgentPluginBadge((string Plugin, string? Skill) key) => _chatPluginPreview is { } preview &&
-        ChangeChatPlugin(preview, selection => key.Skill is { } skill
-            ? selection.DisableItem(key.Plugin, ClientPluginItemKind.Skill, skill) : selection.SetEnabled(key.Plugin, false));
-
-    private (StackPanel Panel, Action Refresh)? BuildChatPluginSettings()
+    private bool RemoveAgentPluginBadge((string Plugin, string? Skill) key)
     {
-        if (_chatPluginPreview is not { } preview || !IsCurrent(preview)) return null;
-        var panel = new StackPanel { Spacing = 8 };
-        panel.Loaded += (_, _) => { ChatPluginPreviewChanged += Draw; Draw(); };
-        panel.Unloaded += (_, _) => ChatPluginPreviewChanged -= Draw;
-        Draw();
-        return (panel, () =>
-        {
-            foreach (var toggle in panel.Children.OfType<ToggleSwitch>()) toggle.IsEnabled = CanChangeConnection && IsCurrent(preview);
-        });
+        if (_chatPluginPreview is not { } preview) return false;
+        if (key.Skill is { } skill) return ChangeChatPlugin(preview, selection => selection.DisableItem(key.Plugin, ClientPluginItemKind.Skill, skill));
+        return preview.Catalog?.Installed.FirstOrDefault(plugin => ChatPluginCatalog.InstalledId(plugin) == key.Plugin) is { } installed
+            ? SetInstalledChatPlugin(preview, installed, false)
+            : ChangeChatPlugin(preview, selection => selection.SetEnabled(key.Plugin, false));
+    }
 
-        void Draw()
+    private bool SetInstalledChatPlugin(ChatPluginPreview preview, AgentPluginPackage plugin, bool enabled)
+    {
+        if (!CanChangeConnection || !IsCurrent(preview)) return false;
+        var ids = preview.Preferences.EnabledIds ?? [];
+        var next = preview.Preferences with { EnabledIds = enabled ? ids.Append(plugin.Data.Id).Distinct().ToArray() : ids.Where(id => id != plugin.Data.Id).ToArray() };
+        try { _state.SaveChatPluginPreferences(preview.Scope.Profile, next); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SetStatus(Problem(error)); return false; }
+        preview.Selection.SetEnabled(ChatPluginCatalog.InstalledId(plugin), true);
+        preview.SetPreferences(next);
+        NotifyChatPluginPreviewChanged();
+        return true;
+    }
+
+    private void AddPluginsSubmenu(MenuFlyout menu)
+    {
+        AddComposerContextMenu(menu, "Plugins", null, null, Choices);
+
+        IEnumerable<MenuFlyoutItem> Choices()
         {
-            panel.Children.Clear();
-            if (!IsCurrent(preview)) return;
-            if (preview.Error is { } error) { panel.Children.Add(Caption(error)); return; }
-            if (preview.Packages is null) { panel.Children.Add(Caption(L.Text("AgentPluginsLoading"))); return; }
-            foreach (var plugin in preview.Packages)
+            if (!CanChangeConnection || _chatPluginPreview is not { Catalog: { } catalog } preview || !IsCurrent(preview)) yield break;
+            var choices = new List<(string Name, Action Enable)>();
+            foreach (var plugin in catalog.ClientAttachments)
+                if (!preview.Selection.IsEnabled(plugin.Id))
+                    choices.Add((plugin.Name, () => ChangeChatPlugin(preview, selection => selection.SetEnabled(plugin.Id, true))));
+            foreach (var plugin in catalog.Installed)
+                if (!preview.Preferences.IsEnabled(plugin.Data.Id))
+                    choices.Add((plugin.Manifest.Name, () => SetInstalledChatPlugin(preview, plugin, true)));
+            foreach (var (name, enable) in choices.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
             {
-                var enabled = preview.Selection.IsEnabled(plugin.Id);
-                var toggle = LabelSwitch(plugin.Name, enabled);
-                toggle.IsEnabled = CanChangeConnection;
-                if (preview.Selection.IsPartial(plugin.Id)) toggle.Header = L.Text("PluginPartiallyActive");
-                toggle.Toggled += (_, _) =>
-                {
-                    if (toggle.IsOn != enabled) ChangeChatPlugin(preview, selection => selection.SetEnabled(plugin.Id, toggle.IsOn));
-                };
-                panel.Children.Add(toggle);
+                var item = new MenuFlyoutItem { Text = name };
+                item.Click += (_, _) => enable();
+                yield return item;
             }
         }
     }
 
-    private async Task<(IReadOnlyDictionary<string, SkillDraft> Skills, IReadOnlyList<ChatMcpServer> Servers)> CaptureClientPluginsAsync(
+    private (FrameworkElement Panel, Action Refresh)? BuildChatPluginExecution(AgentChatRoute? route)
+    {
+        if (route is not { Target: ChatTarget.Gateway } || _edition.Profile is not { } profile || RealtimeChatChoice() is not null) return null;
+        ChatPluginPreferences preferences;
+        try { preferences = _state.ReadChatPluginPreferences(profile); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+        var selector = new ComboBox { Header = L.Text("Execution"), SelectedIndex = -1,
+            ItemsSource = new[] { L.Text("Default"), L.Text("Client"), L.Text("Hosted") } };
+        AutomationProperties.SetName(selector, L.Text("Execution"));
+        selector.SelectedIndex = (int)preferences.Execution;
+        var restoring = false;
+        selector.SelectionChanged += (_, _) =>
+        {
+            if (restoring || !Current() || selector.SelectedIndex < 0) return;
+            try
+            {
+                var next = _state.ReadChatPluginPreferences(profile) with { Execution = (ChatPluginExecution)selector.SelectedIndex };
+                _state.SaveChatPluginPreferences(profile, next);
+                preferences = next;
+                if (_chatPluginPreview is { Catalog: not null } preview && IsCurrent(preview)) preview.SetPreferences(next);
+                NotifyChatPluginPreviewChanged();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                SetStatus(Problem(error));
+                restoring = true;
+                selector.SelectedIndex = (int)preferences.Execution;
+                restoring = false;
+            }
+        };
+        Refresh();
+        return (HostedChatExecutionCard("Plugins", selector), Refresh);
+
+        bool Current() => !_closed && CanChangeConnection && route == ActiveChatRoute && profile == _edition.Profile;
+        void Refresh() => selector.IsEnabled = Current();
+    }
+
+    private async Task<(IReadOnlyDictionary<string, SkillDraft> Skills, IReadOnlyList<ChatMcpServer> Servers, JsonArray? Hosted)> CaptureChatPluginsAsync(
         ChatRun run, string profile, CancellationToken token)
     {
         Dictionary<string, SkillDraft> skills = new(StringComparer.Ordinal);
         List<ChatMcpServer> servers = [];
-        if (run.AgentKey is not { } agent || !AgentPluginArchives.HasClientArchives(run.Definition, run.Route.Target)) return (skills, servers);
-        var scope = new ChatPluginScope(profile, _conversation.Id, agent);
+        if (run.Route.Target is not (ChatTarget.Gateway or ChatTarget.Direct)) return (skills, servers, null);
+        var scope = new ChatPluginScope(profile, _conversation.Id, run.AgentKey);
         var selection = _chatPluginSelections.GetValueOrDefault(scope) ?? new();
+        var preferences = _state.ReadChatPluginPreferences(profile);
+        var hasInstalledSelection = preferences.EnabledIds is { Length: > 0 };
+        if (run.Definition is null && !hasInstalledSelection) return (skills, servers, null);
         SetChatProgress(L.Text("AgentPluginsLoading"));
-        var packages = _chatPluginPreview is { Packages: { } loaded } preview && preview.Scope == scope && preview.Route.Target == run.Route.Target &&
+        var catalog = _chatPluginPreview is { Catalog: { } loaded } preview && preview.Scope == scope && preview.Route.Target == run.Route.Target &&
             ReferenceEquals(preview.Definition, run.Definition) ? loaded
-            : await Task.Run(() => ClientChatPlugin.ReadAsync(run.Definition, run.Route.Target, token), token);
+            : await ReadChatPluginCatalogAsync(profile, run.Definition, run.Route.Target, hasInstalledSelection, token);
+        var packages = catalog.ClientPlugins(run.Route.Target, preferences);
         foreach (var plugin in packages)
             foreach (var (id, skill) in selection.Skills(plugin)) skills.TryAdd(id, skill);
         var pending = packages.SelectMany(plugin => selection.Servers(plugin).Select(item => item.Value)).ToArray();
         if (pending.Length > ClientChatPlugin.EndpointLimit) throw new ClientFailure("A turn supports at most 32 plugin MCP endpoints.");
-        var includeResources = ResourceReadSettings.ForAgent(run.Definition).Allows("client");
+        var includeResources = (run.Definition is null ? ChatMcpOptions.ResourceRead : ResourceReadSettings.ForAgent(run.Definition)).Allows("client");
         foreach (var server in pending)
         {
             var entry = DescribeChatPluginMcp(server);
@@ -251,6 +322,7 @@ public sealed partial class MainWindow
             else servers.Add(entry);
         }
         token.ThrowIfCancellationRequested();
-        return (skills, servers);
+        var hosted = await Task.Run(() => catalog.HostedPluginsAsync(run.Route.Target, preferences, token), token);
+        return (skills, servers, hosted);
     }
 }

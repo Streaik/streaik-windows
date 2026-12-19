@@ -191,9 +191,8 @@ public sealed partial class MainWindow
                 restoring = false;
             }
         };
-        var panel = new StackPanel { Spacing = 8, Children = { SettingsHeading(L.Ref("Skills")), selector } };
         Refresh();
-        return (SkillPickerCard(panel), Refresh);
+        return (HostedChatExecutionCard("Skills", selector), Refresh);
 
         bool Current() => ready && !_closed && CanChangeConnection && route == ActiveChatRoute && ReferenceEquals(skills, ComposerSkillsFor(route));
         void Refresh() => selector.IsEnabled = Current();

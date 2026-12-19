@@ -391,7 +391,7 @@ public sealed partial class MainWindow
         var context = new StackPanel { Spacing = 8 };
         var configuration = new StackPanel { Spacing = 8 };
         var showContext = connected.Length != 0 || active.Target == ChatTarget.Gateway && InstalledMcpAvailable() ||
-            _chatPluginPreview is { } preview && (preview.Packages is null || preview.Packages.Any(plugin => plugin.Servers.Count > 0));
+            _chatPluginPreview is { } preview && (preview.ActiveServers().Any() || _agentMode && preview.Packages is null);
         if (showContext) sections.Insert(1, (L.Text("ModelContext"), context, null));
         sections.Add((L.Text("Configuration"), configuration, null));
         var enabledHostedCount = 0;
@@ -680,9 +680,7 @@ public sealed partial class MainWindow
             var header = new Grid { ColumnSpacing = 12 };
             header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            var title = BodyText(label);
-            title.VerticalAlignment = VerticalAlignment.Center;
-            header.Children.Add(title);
+            header.Children.Add(HostedChatToolTitle(label));
 
             var toggle = Toggle(label, enabled, change);
             toggle.IsEnabled &= canToggle;
@@ -694,10 +692,7 @@ public sealed partial class MainWindow
             var row = new Grid { ColumnSpacing = 12, Visibility = Visibility.Collapsed };
             for (var column = 0; column < 3; column++) row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             var card = new StackPanel { Spacing = 8, Children = { header, row } };
-            search.Children.Add(new Border
-            {
-                Style = (Style)Application.Current.Resources["CatalogCardStyle"], Padding = new(12), Child = card
-            });
+            search.Children.Add(HostedChatToolCard(card));
             return row;
         }
 
@@ -726,4 +721,17 @@ public sealed partial class MainWindow
             return choice;
         }
     }
+
+    private static TextBlock HostedChatToolTitle(string label)
+    {
+        var title = BodyText(label);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        return title;
+    }
+
+    private static Border HostedChatToolCard(FrameworkElement child) => new()
+    { Style = (Style)Application.Current.Resources["CatalogCardStyle"], Padding = new(12), Child = child };
+
+    private static Border HostedChatExecutionCard(string title, ComboBox selector) =>
+        HostedChatToolCard(new StackPanel { Spacing = 8, Children = { HostedChatToolTitle(L.Text(title)), selector } });
 }
