@@ -1,4 +1,5 @@
 using System.Text.Json;
+using FluentIcons.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -26,26 +27,41 @@ public sealed partial class MainWindow
         ItemsRepeater? repeater = null;
         await WaitFor(() => (repeater = VideoVisuals<ItemsRepeater>(PageHost).SingleOrDefault(view => view.ItemsSource is IEnumerable<CatalogCardData>)) is not null);
         var overviewCards = repeater!;
-        CheckProviderCounts(ProviderDirectory.All.Count, 0);
+        (string Key, string Label, Icon Icon)[] categories =
+        [
+            ("model_provider", "Model builder", Icon.BrainCircuit), ("gateway_router", "Gateway", Icon.ArrowRouting),
+            ("inference_compute", "Inference & compute", Icon.Desktop), ("media_voice", "Media & voice", Icon.Mic),
+            ("search_data", "Search & data", Icon.Search), ("app_tools", "Apps & tools", Icon.Toolbox)
+        ];
+        var overviewItems = overviewTabs.MenuItems.OfType<NavigationViewItem>().ToArray();
+        CheckProviderCounts(ProviderDirectory.All, 0);
+        Check(overviewItems.Skip(2).Select(item => ((string)item.Tag, ((FluentIcon)item.Icon).Icon))
+            .SequenceEqual(categories.Select(category => (category.Key, category.Icon))), "Provider categories must have a fixed order and distinct icons.");
+        var modelBuilders = overviewItems[2];
         providerSearch.Text = "OpenAI";
         country.SelectedItem = country.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "US"));
         region.SelectedItem = region.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "World"));
-        var matching = ProviderDirectory.Search("OpenAI").Count(provider => provider.Country == "US" && provider.Regions?.Contains("World") == true);
+        var matching = ProviderDirectory.Search("OpenAI").Where(provider => provider.Country == "US" && provider.Regions?.Contains("World") == true).ToArray();
         CheckProviderCounts(matching, 0);
 
-        var allCards = overviewCards.ItemsSource;
+        overviewTabs.SelectedItem = modelBuilders;
+        await WaitFor(() => ((IEnumerable<CatalogCardData>)overviewCards.ItemsSource).Select(card => card.Id)
+            .SequenceEqual(matching.Where(provider => provider.Category == "model_provider").Select(provider => provider.Id)));
+        var categoryCards = overviewCards.ItemsSource;
         _models = catalog.Where(model => ReplyIdentity.ProviderId(ChatTarget.Gateway, model) == "openai").ToArray();
         Check(_models.Count > 1, "The discovery fixture needs more than one model from the same provider.");
         _refreshProviderAvailability?.Invoke();
         CheckProviderCounts(matching, 1);
-        Check(overviewTabs.SelectedItem is NavigationViewItem { Tag: "all" } && ReferenceEquals(allCards, overviewCards.ItemsSource),
-            "Discovery must update the inactive tab count without replacing the All grid.");
+        Check(ReferenceEquals(overviewTabs.SelectedItem, modelBuilders) && ReferenceEquals(categoryCards, overviewCards.ItemsSource),
+            "Discovery must update the inactive Enabled count without replacing the selected category grid.");
         overviewTabs.SelectedItem = overviewTabs.MenuItems[1];
         await WaitFor(() => ((IEnumerable<CatalogCardData>)overviewCards.ItemsSource).Select(card => card.Id).SequenceEqual(new[] { "openai" }));
+        overviewTabs.SelectedItem = modelBuilders;
         providerSearch.Text = "provider-not-in-directory-fixture";
         await WaitFor(() => Equals(((NavigationViewItem)overviewTabs.MenuItems[0]).Content, "All (0)"));
-        CheckProviderCounts(0, 0);
-        overviewTabs.SelectedItem = overviewTabs.MenuItems[0];
+        CheckProviderCounts([], 0);
+        Check(ReferenceEquals(overviewTabs.SelectedItem, modelBuilders) && !((IEnumerable<CatalogCardData>)overviewCards.ItemsSource).Any(),
+            "An empty category must stay selected and show no cards.");
         providerSearch.Text = "OpenAI";
         _models = [];
         _refreshProviderAvailability?.Invoke();
@@ -53,12 +69,16 @@ public sealed partial class MainWindow
         Button? opener = null;
         await WaitFor(() => (opener = VideoVisuals<Button>(PageHost).FirstOrDefault(button => AutomationProperties.GetName(button) == "Details: OpenAI")) is not null);
         var openAiCard = VideoVisuals<CatalogCard>(overviewCards).Single(card => card.DataContext is CatalogCardData { Id: "openai" });
+        Check(VideoVisuals<FluentIcon>(openAiCard).Any(icon => icon.Icon == ((FluentIcon)modelBuilders.Icon).Icon),
+            "The card badge icon must match its category tab.");
         var docs = VideoVisuals<HyperlinkButton>(openAiCard).Single(link => AutomationProperties.GetName(link) == "Docs");
         L.Use("nl");
         _refreshProviderAvailability?.Invoke();
         Check(Equals(((NavigationViewItem)overviewTabs.MenuItems[1]).Content, "Ingeschakeld (0)")
+            && AutomationProperties.GetName(modelBuilders) == $"Modelontwikkelaar ({matching.Count(provider => provider.Category == "model_provider"):N0})"
+            && VideoVisuals<TextBlock>(openAiCard).Any(text => text.Text == "Modelontwikkelaar")
             && AutomationProperties.GetName(docs) == "Documentatie" && Equals(ToolTipService.GetToolTip(docs), "Documentatie"),
-            "Enabled count and provider link labels should honor the UI language.");
+            "The tabs, category badge and links should honor the UI language.");
         L.Use(UiLanguage.English);
         _refreshProviderAvailability?.Invoke();
         Invoke(opener!);
@@ -72,8 +92,10 @@ public sealed partial class MainWindow
             && VideoVisuals<TextBlock>(body).Any(text => text.Text == L.Text("LoadingModels")),
             "Provider details did not open on General while loading.");
         Check(overview.Children[0] is RichTextBlock generalBadges && Badges(generalBadges)
-                .Select(badge => ((TextBlock)badge.Child).Text)
+                .Select(badge => badge.Child is StackPanel row ? row.Children.OfType<TextBlock>().Single().Text : ((TextBlock)badge.Child).Text)
                 .SequenceEqual(new[] { "United States", L.Text("ProviderModelBuilder"), L.Text("ProviderRegionWorld") })
+            && Badges(generalBadges).ElementAt(1).Child is StackPanel categoryBadge
+            && categoryBadge.Children.OfType<FluentIcon>().Single().Icon == ((FluentIcon)modelBuilders.Icon).Icon
             && overview.Children[1] is TextBlock description && description.Text == ProviderDirectory.Find("openai")!.Description
             && overview.Children[2] is StackPanel links && links.Children.OfType<HyperlinkButton>().Any(link =>
                 link.NavigateUri?.Scheme == Uri.UriSchemeHttps && AutomationProperties.GetName(link) == "Docs"
@@ -154,13 +176,15 @@ public sealed partial class MainWindow
         _settingsDialog.Hide();
         await WaitFor(() => _settingsDialog is null);
 
-        void CheckProviderCounts(int all, int enabled)
+        await WaitFor(() => VideoVisuals<Button>(overviewTabs).Any(button => button.Name == "TopNavOverflowButton" && button.ActualWidth > 0 && button.Visibility == Visibility.Visible));
+
+        void CheckProviderCounts(IReadOnlyList<ProviderProfile> matches, int enabled)
         {
-            string[] expected = [$"All ({all:N0})", $"Enabled ({enabled:N0})"];
-            var items = overviewTabs.MenuItems.OfType<NavigationViewItem>().ToArray();
-            Check(items.Select(item => item.Content as string).SequenceEqual(expected)
-                && items.Select(AutomationProperties.GetName).SequenceEqual(expected),
-                $"Expected provider tabs {string.Join(", ", expected)}, got {string.Join(", ", items.Select(item => item.Content))}.");
+            string[] expected = [$"All ({matches.Count:N0})", $"Enabled ({enabled:N0})",
+                .. categories.Select(category => $"{category.Label} ({matches.Count(provider => provider.Category == category.Key):N0})")];
+            Check(overviewItems.Select(item => item.Content as string).SequenceEqual(expected)
+                && overviewItems.Select(AutomationProperties.GetName).SequenceEqual(expected),
+                $"Expected provider tabs {string.Join(", ", expected)}, got {string.Join(", ", overviewItems.Select(item => item.Content))}.");
         }
 
         CatalogCardData[] VisibleModels() => ((IEnumerable<CatalogCardData>)cards.ItemsSource).ToArray();

@@ -12,7 +12,7 @@ public sealed partial class MainWindow
 {
     private Action? _refreshProviderDetails;
 
-    private async Task ShowProviderDetailsAsync(ProviderProfile provider, string? country, string? kind, IReadOnlyList<string> regions,
+    private async Task ShowProviderDetailsAsync(ProviderProfile provider, string? country, ProviderCategoryPresentation? category, IReadOnlyList<string> regions,
         IReadOnlyList<CatalogCardLink> links)
     {
         const string generalKey = "general";
@@ -21,9 +21,11 @@ public sealed partial class MainWindow
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
 
         var general = new StackPanel { Spacing = 10 };
-        var badges = new[] { country, kind }.Concat(regions).Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
-        if (badges.Length > 0)
-            general.Children.Add(CatalogCard.BadgeRow(badges.Select(value => CatalogCard.TextBadge(value!))));
+        var badges = new List<Border>();
+        if (!string.IsNullOrWhiteSpace(country)) badges.Add(CatalogCard.TextBadge(country));
+        if (category is not null) badges.Add(CatalogCard.CategoryBadge(category));
+        badges.AddRange(regions.Where(region => !string.IsNullOrWhiteSpace(region)).Select(CatalogCard.TextBadge));
+        if (badges.Count > 0) general.Children.Add(CatalogCard.BadgeRow(badges));
         if (!string.IsNullOrWhiteSpace(provider.Description))
         {
             var text = BodyText(provider.Description);

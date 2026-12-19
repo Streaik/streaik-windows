@@ -11,7 +11,20 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private static readonly (string Key, string Label)[] ProviderTabs = [("all", "All"), ("available", "EnabledProvidersTab")];
+    private static readonly ProviderCategoryPresentation[] ProviderCategories =
+    [
+        new("model_provider", "ProviderModelBuilder", Icon.BrainCircuit),
+        new("gateway_router", "Gateway", Icon.ArrowRouting),
+        new("inference_compute", "ProviderInferenceCompute", Icon.Desktop),
+        new("media_voice", "ProviderMediaVoice", Icon.Mic),
+        new("search_data", "ProviderSearchData", Icon.Search),
+        new("app_tools", "ProviderAppsTools", Icon.Toolbox)
+    ];
+    private static readonly (string Key, string Label, Icon Icon)[] ProviderTabs =
+    [
+        ("all", "All", Icon.Apps), ("available", "EnabledProvidersTab", Icon.Checkmark),
+        .. ProviderCategories.Select(category => (category.Key, category.LabelKey, category.Icon))
+    ];
     private static readonly (string Key, string Label, Icon Icon)[] ProviderLinkKinds =
     [
         ("homepage", "ProviderLinkWebsite", Icon.Globe), ("docs", "ProviderLinkDocs", Icon.BookOpen),
@@ -41,14 +54,14 @@ public sealed partial class MainWindow
         var summary = BodyText("");
         summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
-        var scroll = CatalogScroll(heading.Text, providers ? CatalogCard.MeasureProviderItemHeight() : CatalogCard.MeasureModelItemHeight(), out var cards);
+        var scroll = CatalogScroll(heading.Text, providers ? CatalogCard.MeasureProviderItemHeight(ProviderCategories[0]) : CatalogCard.MeasureModelItemHeight(), out var cards);
         var results = new Grid { RowSpacing = 8 };
         results.RowDefinitions.Add(new() { Height = GridLength.Auto });
         results.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         Place(results, summary, 0);
         Place(results, scroll, 1);
         var capabilities = providers ? [] : ModelCapabilities.Tabs(catalog).ToArray();
-        var tabs = providers ? FilterTabs(L.Ref("ProviderAvailability"), ProviderTabs)
+        var tabs = providers ? BuildProviderTabs()
             : FilterTabs(L.Ref("ModelCapabilities"), capabilities.Select(option => (option.Key, CatalogModelLabelKey(option.Label))));
         if (providers) _refreshProviderAvailability = () => Update(resetScroll: false, availabilityChanged: true);
         Place(page, heading, 0);
@@ -77,20 +90,21 @@ public sealed partial class MainWindow
                     (country is null || string.Equals(provider.Country, country, StringComparison.OrdinalIgnoreCase))
                     && (region is null || provider.Regions?.Contains(region, StringComparer.OrdinalIgnoreCase) == true)).ToArray();
                 var enabled = matches.Where(provider => available.Contains(provider.Id)).ToArray();
+                var byCategory = matches.ToLookup(provider => provider.Category);
                 for (var i = 0; i < ProviderTabs.Length; i++)
                 {
-                    var (key, label) = ProviderTabs[i];
-                    var count = key == "all" ? matches.Length : enabled.Length;
+                    var (key, label, _) = ProviderTabs[i];
+                    var count = key switch { "all" => matches.Length, "available" => enabled.Length, _ => byCategory[key].Count() };
                     var item = (NavigationViewItem)tabs.MenuItems[i];
                     var title = $"{L.Text(label)} ({count:N0})";
                     if (Equals(item.Content, title)) continue;
                     item.Content = title;
                     AutomationProperties.SetName(item, title);
+                    ToolTipService.SetToolTip(item, title);
                 }
-                // Discovery updates the inactive count without replacing the All grid or disturbing its scroll position.
-                if (availabilityChanged && selected == "all") return;
-                var visible = selected == "available" ? enabled : matches;
-                cards.ItemsSource = visible.Select(ProviderCard).ToArray();
+                var visible = selected switch { "all" => matches, "available" => enabled, _ => byCategory[selected].ToArray() };
+                // Discovery changes Enabled, not the directory or its category grids.
+                if (!availabilityChanged || selected == "available") cards.ItemsSource = visible.Select(ProviderCard).ToArray();
                 summary.Text = visible.Length > 0 ? "" : selected == "available" && _connecting ? L.Text("LoadingModels")
                     : selected == "available" && available.Count == 0 && query.Length == 0 && country is null && region is null ? L.Text("NoProvidersHaveAvailableModels")
                     : L.Text("NoProvidersMatchTheseFilters");
@@ -120,6 +134,14 @@ public sealed partial class MainWindow
         }
     }
 
+    private static NavigationView BuildProviderTabs()
+    {
+        var tabs = SectionNavigation("").Localize(AutomationProperties.NameProperty, "ProviderAvailability");
+        foreach (var (key, label, icon) in ProviderTabs) AddSection(tabs, L.Text(label), key, FluentIconOf(icon));
+        tabs.SelectedItem = tabs.MenuItems[0];
+        return tabs;
+    }
+
     private ScrollViewer CatalogScroll(string name, double minItemHeight, out ItemsRepeater cards, string template = "CatalogCardTemplate", int columns = 3)
     {
         cards = new ItemsRepeater
@@ -144,22 +166,15 @@ public sealed partial class MainWindow
     private CatalogCardData ProviderCard(ProviderProfile provider)
     {
         var country = CountryName(provider.Country);
-        // Match the labels in the web Providers view, including categories with no badge.
-        var categoryKey = provider.Category switch
-        {
-            "model_provider" => "ProviderModelBuilder", "gateway_router" => "Gateway",
-            "inference_compute" => "ProviderInferenceCompute", "media_voice" => "ProviderMediaVoice",
-            "search_data" => "ProviderSearchData", "app_tools" => "ProviderAppsTools", _ => null
-        };
-        var kind = categoryKey is null ? null : L.Text(categoryKey);
+        var category = Array.Find(ProviderCategories, entry => entry.Key == provider.Category);
         var regions = (provider.Regions ?? []).Select(ProviderRegionName).ToArray();
         var links = new List<CatalogCardLink>();
         foreach (var (key, label, icon) in ProviderLinkKinds)
             if (provider.PublicLink(key) is { } uri)
                 links.Add(new(uri, icon, label));
-        return new(provider.Name, provider.Id, country, provider.Description, kind, string.Join(" · ", regions), provider,
-            async () => await ShowProviderDetailsAsync(provider, country, kind, regions, links),
-            IconOnlyDetails: true, ProviderLinks: links);
+        return new(provider.Name, provider.Id, country, provider.Description, null, string.Join(" · ", regions), provider,
+            async () => await ShowProviderDetailsAsync(provider, country, category, regions, links),
+            IconOnlyDetails: true, ProviderLinks: links, ProviderCategory: category);
     }
 
     private CatalogCardData ModelCard(CatalogItem model, bool readOnly = false)

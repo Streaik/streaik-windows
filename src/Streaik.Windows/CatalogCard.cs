@@ -15,11 +15,13 @@ internal sealed record CatalogCardData(string Title, string Id, string? Subtitle
     string? Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
     Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
     Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<CatalogCardLink>? ProviderLinks = null, bool ReadOnly = false,
-    ModelTokenPrices? ModelPrices = null, CardFavorite? Favorite = null, PluginCardMetadata? Plugin = null);
+    ModelTokenPrices? ModelPrices = null, CardFavorite? Favorite = null, PluginCardMetadata? Plugin = null,
+    ProviderCategoryPresentation? ProviderCategory = null);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 internal sealed record ModelTokenPrices(decimal? InputPerMillion, decimal? OutputPerMillion);
 internal sealed record CatalogCardLink(Uri Uri, Icon Icon, string LabelKey);
+internal sealed record ProviderCategoryPresentation(string Key, string LabelKey, Icon Icon);
 internal sealed record PluginCardMetadata(int SkillCount, int ModelContextCount, IReadOnlyList<CatalogCardLink> Links);
 
 // The repeater creates only cards near the viewport and rebinds their data context on reuse.
@@ -60,12 +62,12 @@ public sealed class CatalogCard : Grid
             Plugin: new(int.MaxValue, int.MaxValue, [])));
     }
 
-    internal static double MeasureProviderItemHeight()
+    internal static double MeasureProviderItemHeight(ProviderCategoryPresentation category)
     {
         // Reserve a wrapped title, country, ID, all three description lines, a badge, and the details action.
         static void NoAction() { }
-        return MeasureItemHeight(new("Ag\nAg", "provider-id", "Country", "Ag\nAg\nAg", "Provider", "Region", null,
-            NoAction, IconOnlyDetails: true, ProviderLinks: []));
+        return MeasureItemHeight(new("Ag\nAg", "provider-id", "Country", "Ag\nAg\nAg", null, "Region", null,
+            NoAction, IconOnlyDetails: true, ProviderLinks: [], ProviderCategory: category));
     }
 
     private static double MeasureItemHeight(CatalogCardData item)
@@ -139,9 +141,8 @@ public sealed class CatalogCard : Grid
         }
         layout.Children.Add(header);
 
-        var kind = item.Kind is { Length: > 0 } label
-            ? TextBadge(label)
-            : null;
+        var kind = item.ProviderCategory is { } category ? CategoryBadge(category, 176)
+            : item.Kind is { Length: > 0 } label ? TextBadge(label) : null;
         if (kind?.Child is TextBlock badge) badge.MaxWidth = isProvider ? 176 : 120;
         var body = new StackPanel { Spacing = 6 };
         if (isModel)
@@ -231,6 +232,19 @@ public sealed class CatalogCard : Grid
     {
         Style = ResourceStyle("CatalogBadgeStyle"), Child = Text(label, "CaptionTextBlockStyle", 1)
     };
+
+    internal static Border CategoryBadge(ProviderCategoryPresentation category, double maxLabelWidth = double.PositiveInfinity)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        var icon = new FluentIcons.WinUI.FluentIcon { Icon = category.Icon, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
+        content.Children.Add(icon);
+        var label = Text("", "CaptionTextBlockStyle", 1).Localize(TextBlock.TextProperty, category.LabelKey);
+        label.MaxWidth = maxLabelWidth;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        content.Children.Add(label);
+        return new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = content };
+    }
 
     // Inline containers let badges keep their natural widths and wrap within the modal.
     internal static RichTextBlock BadgeRow(IEnumerable<Border> badges)
