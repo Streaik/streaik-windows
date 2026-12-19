@@ -105,10 +105,11 @@ public sealed partial class MainWindow
             var query = search.Text.Trim();
             var visible = items.Where(item => item.Matches(query)).OrderBy(item => item.Manifest.Name, StringComparer.Ordinal)
                 .Select(item => new CatalogCardData(item.Manifest.Name, "", item.Manifest.Version, item.Manifest.Description,
-                    null, L.Text("PluginComponentCounts", item.Skills.Count, item.Servers.Count), null,
+                    null, "", null,
                     async () => { if (Ready() && CanShowSettings) await ShowPluginDetailsAsync(item); }, IconOnlyDetails: true,
                     Edit: async () => await OpenEditorAsync(item),
-                    Delete: async () => await DeleteAsync(item), ExportZip: async () => await RunTransferAsync((_, token) => ExportPluginAsync(item, token))))
+                    Delete: async () => await DeleteAsync(item), ExportZip: async () => await RunTransferAsync((_, token) => ExportPluginAsync(item, token)),
+                    Plugin: new(item.Skills.Count, item.Servers.Count, PluginCardLinks(item.Manifest))))
                 .ToArray();
             cards.ItemsSource = visible;
             search.Visibility = items.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -250,6 +251,21 @@ public sealed partial class MainWindow
     private void InitializePluginPicker(object picker) => WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
 
     private static bool PluginUiError(Exception error) => error is ClientFailure or IOException or UnauthorizedAccessException or COMException;
+
+    private static IReadOnlyList<CatalogCardLink> PluginCardLinks(AgentPluginManifest manifest)
+    {
+        var links = new List<CatalogCardLink>(2);
+        Add(manifest.Homepage, Icon.Globe, "PluginHomepage");
+        Add(manifest.Repository, Icon.Link, "PluginRepository");
+        return links;
+
+        void Add(string? value, Icon icon, string label)
+        {
+            if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme is "https" or "http")
+                && uri.Host.Length > 0 && uri.UserInfo.Length == 0)
+                links.Add(new(uri, icon, label));
+        }
+    }
 
     private static StackPanel ProtocolActions(string websiteLabel, string specificationLabel, string website, params UIElement[] buttons)
     {

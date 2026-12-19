@@ -153,7 +153,7 @@ public sealed partial class MainWindow
         };
         var kind = categoryKey is null ? null : L.Text(categoryKey);
         var regions = (provider.Regions ?? []).Select(ProviderRegionName).ToArray();
-        var links = new List<ProviderCardLink>();
+        var links = new List<CatalogCardLink>();
         foreach (var (key, label, icon) in ProviderLinkKinds)
             if (provider.PublicLink(key) is { } uri)
                 links.Add(new(uri, icon, label));

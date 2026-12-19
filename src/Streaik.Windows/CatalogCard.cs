@@ -14,12 +14,13 @@ namespace Streaik.Windows;
 internal sealed record CatalogCardData(string Title, string Id, string? Subtitle, string? Description,
     string? Kind, string Hint, ProviderProfile? Brand, Action ShowDetails, Action? StartChat = null, bool IconOnlyDetails = false,
     Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
-    Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<ProviderCardLink>? ProviderLinks = null, bool ReadOnly = false,
-    ModelTokenPrices? ModelPrices = null, CardFavorite? Favorite = null);
+    Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<CatalogCardLink>? ProviderLinks = null, bool ReadOnly = false,
+    ModelTokenPrices? ModelPrices = null, CardFavorite? Favorite = null, PluginCardMetadata? Plugin = null);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 internal sealed record ModelTokenPrices(decimal? InputPerMillion, decimal? OutputPerMillion);
-internal sealed record ProviderCardLink(Uri Uri, Icon Icon, string LabelKey);
+internal sealed record CatalogCardLink(Uri Uri, Icon Icon, string LabelKey);
+internal sealed record PluginCardMetadata(int SkillCount, int ModelContextCount, IReadOnlyList<CatalogCardLink> Links);
 
 // The repeater creates only cards near the viewport and rebinds their data context on reuse.
 public sealed class CatalogCard : Grid
@@ -53,8 +54,10 @@ public sealed class CatalogCard : Grid
     internal static double MeasurePluginItemHeight()
     {
         static void NoAction() { }
-        return MeasureItemHeight(new("Ag\nAg", "", "1.0.0", "Ag\nAg\nAg", null, "Skills: 0 · MCP servers: 0", null,
-            NoAction, IconOnlyDetails: true, Edit: NoAction, Delete: NoAction, ExportZip: NoAction));
+        // Reserve room when the two localized badges wrap at the minimum card width.
+        return MeasureItemHeight(new("Ag\nAg", "", "1.0.0", "Ag\nAg\nAg", null, "", null,
+            NoAction, IconOnlyDetails: true, Edit: NoAction, Delete: NoAction, ExportZip: NoAction,
+            Plugin: new(int.MaxValue, int.MaxValue, [])));
     }
 
     internal static double MeasureProviderItemHeight()
@@ -120,6 +123,20 @@ public sealed class CatalogCard : Grid
             Grid.SetColumn(options, 2);
             header.Children.Add(options);
         }
+        if (item.Plugin is { } plugin)
+        {
+            header.RowSpacing = 6;
+            header.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            header.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            var badges = BadgeRow(new[]
+            {
+                PluginCountBadge(Icon.BookOpen, plugin.SkillCount == 1 ? "PluginSkillCount" : "PluginSkillsCount", plugin.SkillCount),
+                PluginCountBadge(MainWindow.ModelContextIcon, "PluginModelContextCount", plugin.ModelContextCount)
+            });
+            Grid.SetRow(badges, 1);
+            Grid.SetColumnSpan(badges, header.ColumnDefinitions.Count);
+            header.Children.Add(badges);
+        }
         layout.Children.Add(header);
 
         var kind = item.Kind is { Length: > 0 } label
@@ -176,14 +193,14 @@ public sealed class CatalogCard : Grid
             return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = layout };
         }
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = isProvider ? 2 : 8 };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = isProvider ? 2 : item.Plugin is not null ? 4 : 8 };
         var details = isModel || item.IconOnlyDetails
             ? MainWindow.IconButton(L.Ref("Details", item.Title), Icon.Info, (_, _) => item.ShowDetails())
             : ActionButton(L.Text("Detailsdc3de"), item.Title, item.ShowDetails);
         if (isProvider) details.Width = 32;
         actions.Children.Add(details);
         if (item.ProviderLinks is { } providerLinks)
-            foreach (var link in providerLinks) actions.Children.Add(ProviderLinkButton(link));
+            foreach (var link in providerLinks) actions.Children.Add(ExternalLinkButton(link));
         if (item.StartChat is { } start) actions.Children.Add(MainWindow.IconButton(L.Ref("StartChat", item.Title), Icon.Chat, (_, _) => start()));
         if (item.LaunchControl is { } createLaunchControl) actions.Children.Add(createLaunchControl());
         if (isModel) actions.Children.Add(CopyModelIdButton(item.Id));
@@ -191,6 +208,12 @@ public sealed class CatalogCard : Grid
         if (item.ExportZip is { } export) actions.Children.Add(MainWindow.IconButton(L.Ref("DownloadPluginZip", item.Title), Icon.ArrowDownload, (_, _) => export()));
         if (item.Delete is { } delete) actions.Children.Add(MainWindow.IconButton(L.Ref("Delete", item.Title), Icon.Delete, (_, _) => delete()));
         if (item.Favorite is { } favorite) actions.Children.Add(FavoriteButtons.CreateCardToggle(item.Title, favorite));
+        if (item.Plugin is { } pluginFooter)
+        {
+            // Fit all four actions and both optional links on the 280 px card.
+            foreach (var button in actions.Children.OfType<Button>()) button.Width = 36;
+            foreach (var link in pluginFooter.Links) actions.Children.Add(ExternalLinkButton(link));
+        }
         Grid.SetRow(actions, layout.RowDefinitions.Count - 1);
         layout.Children.Add(actions);
         return new Border { Style = ResourceStyle("CatalogCardStyle"), Child = layout };
@@ -243,7 +266,7 @@ public sealed class CatalogCard : Grid
         return footer;
     }
 
-    internal static HyperlinkButton ProviderLinkButton(ProviderCardLink link)
+    internal static HyperlinkButton ExternalLinkButton(CatalogCardLink link)
     {
         var button = new HyperlinkButton
         {
@@ -255,6 +278,12 @@ public sealed class CatalogCard : Grid
 
     private static Border TokenBadge(Icon icon, string label, int count)
         => IconBadge(icon, $"{count:N0}", $"{label}: {count:N0} tokens");
+
+    private static Border PluginCountBadge(Icon icon, string key, int count)
+    {
+        var label = L.Text(key, count);
+        return IconBadge(icon, label, label);
+    }
 
     private static Border PriceBadge(Icon icon, string label, decimal price)
     {

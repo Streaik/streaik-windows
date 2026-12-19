@@ -1704,6 +1704,9 @@
   <data name="AgentNoMatchingPlugins" xml:space="preserve"><value>Geen overeenkomende plugins.</value></data>
   <data name="AgentPluginMcpUnavailable" xml:space="preserve"><value>Verbinden met plugin-MCP-server {0} is mislukt.</value></data>
   <data name="PluginComponentCounts" xml:space="preserve"><value>Skills: {0} · MCP-servers: {1}</value></data>
+  <data name="PluginSkillCount" xml:space="preserve"><value>{0:N0} skill</value></data>
+  <data name="PluginSkillsCount" xml:space="preserve"><value>{0:N0} skills</value></data>
+  <data name="PluginModelContextCount" xml:space="preserve"><value>{0:N0} Model Context</value></data>
   <data name="LoadingPlugins" xml:space="preserve"><value>Plugins laden…</value></data>
   <data name="WorkingOnPlugins" xml:space="preserve"><value>Bezig…</value></data>
   <data name="NoMatchingPlugins" xml:space="preserve"><value>Geen overeenkomende plugins.</value></data>

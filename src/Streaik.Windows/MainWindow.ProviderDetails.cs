@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     private Action? _refreshProviderDetails;
 
     private async Task ShowProviderDetailsAsync(ProviderProfile provider, string? country, string? kind, IReadOnlyList<string> regions,
-        IReadOnlyList<ProviderCardLink> links)
+        IReadOnlyList<CatalogCardLink> links)
     {
         const string generalKey = "general";
         var status = BodyText("");
@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         if (links.Count > 0)
         {
             var linkRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-            foreach (var link in links) linkRow.Children.Add(CatalogCard.ProviderLinkButton(link));
+            foreach (var link in links) linkRow.Children.Add(CatalogCard.ExternalLinkButton(link));
             general.Children.Add(linkRow);
         }
         general.Children.Add(status);
