@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         if (!CanEditImageDraft || !CanShowSettings) return;
         var profile = _edition.Profile;
         var route = _imagePreferences.Route;
-        var models = ImageModelChoices().Select(model => model.Id).ToArray();
+        var models = ImageModelChoices();
         var edit = new ImageSettingsEdit(_imagePreferences.Settings, _imageMask, _imageMarkup);
         var body = new Grid();
         body.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
@@ -83,7 +83,8 @@ public sealed partial class MainWindow
             {
                 AddVercelImageFields(general, draft);
                 // Provider forms cover all matching candidates. Native routes use OpenAI in General.
-                var openAI = models.Where(model => ImageRoutes.Provider(model) == "openai").ToArray();
+                var openAI = models.Where(model => ImageRoutes.Provider(model.Id) == "openai" && ProviderDirectory.Form(model, "image", "/" + route.Path()) is not null)
+                    .Select(model => model.Id).ToArray();
                 if (openAI.Length > 0)
                 {
                     var panel = new StackPanel { Spacing = 10 };
@@ -91,7 +92,21 @@ public sealed partial class MainWindow
                     tabs.Add(("OpenAI", panel));
                 }
             }
-            else AddOpenAIImageFields(general, draft, route, models, Report);
+            else AddOpenAIImageFields(general, draft, route, models.Select(model => model.Id).ToArray(), Report,
+                showOptions: models.Any(model => ImageRoutes.Provider(model.Id) == "openai" && ProviderDirectory.Form(model, "image", "/" + route.Path()) is not null));
+
+            foreach (var form in models.Select(model => ProviderDirectory.Form(model, "image", "/" + route.Path()))
+                .OfType<ProviderFormDefinition>().Where(form => form.Provider != "openai").DistinctBy(form => form.Provider))
+            {
+                ProviderSchemaEditor? editor = null;
+                editor = new(form.Schema, draft.Settings.ByProvider?.GetValueOrDefault(form.Provider) ?? new(), () =>
+                {
+                    var configs = new Dictionary<string, System.Text.Json.Nodes.JsonObject>(draft.Settings.ByProvider ?? [], StringComparer.Ordinal)
+                    { [form.Provider] = editor!.Draft };
+                    draft.Settings = draft.Settings with { ByProvider = configs };
+                });
+                tabs.Add((ModelPickerPresentation.ProviderLabel(form.Provider), editor.View));
+            }
 
             if (route != ImageRoute.Generations || draft.Mask is not null)
                 general.Children.Add(ImageFileField(L.Text("EditMask"), () => draft.Mask, next => draft.Mask = next, Report,
@@ -119,7 +134,7 @@ public sealed partial class MainWindow
         panel.Children.Add(ImageNumberField(draft, L.Text("Seed"), value.Seed, int.MinValue, int.MaxValue, seed => Set(s => s with { Seed = seed })));
     }
 
-    private void AddOpenAIImageFields(StackPanel panel, ImageSettingsEdit draft, ImageRoute route, string[] models, Action<string> report)
+    private void AddOpenAIImageFields(StackPanel panel, ImageSettingsEdit draft, ImageRoute route, string[] models, Action<string> report, bool showOptions = true)
     {
         var value = draft.Settings.OpenAI;
         if (route != ImageRoute.ApiImages)
@@ -131,6 +146,7 @@ public sealed partial class MainWindow
             panel.Children.Add(ImageNumberField(draft, L.Text("NumberOfImages"), native.Count, 1, ImageRoutes.NativeLimit, count => SetNative(s => s with { Count = count ?? 1 }), required: true));
         }
 
+        if (!showOptions) return;
         void Set(Func<OpenAIImageSettings, OpenAIImageSettings> change) => draft.Settings = draft.Settings with { OpenAI = change(draft.Settings.OpenAI) };
         void Choice(string label, string? initial, string[] choices, Func<OpenAIImageSettings, string?, OpenAIImageSettings> change) =>
             panel.Children.Add(ImageChoiceField(draft, label, initial, choices, next => Set(s => change(s, next))));

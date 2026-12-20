@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         }
         foreach (var badge in active)
         {
-            var provider = ChatProviderForms.Find(badge.Provider)?.Label ?? ProviderDirectory.Find(badge.Provider)?.Name ?? badge.Provider;
+            var provider = ProviderDirectory.Find(badge.Provider)?.Name ?? badge.Provider;
             // Native labels come from provider data, not from the required UI resources.
             var tool = L.TryText(badge.Label) ?? badge.NativeType ?? badge.Label ?? L.Text("Tool");
             var label = tool.StartsWith(provider + " ", StringComparison.OrdinalIgnoreCase) ? provider + tool[provider.Length..] : $"{provider} {tool}";
@@ -115,7 +115,8 @@ public sealed partial class MainWindow
         var refresh = refreshTools;
         refreshTools = () => { refresh(); if (skillExecution is { } fields) fields.Refresh(); if (pluginExecution is { } settings) settings.Refresh(); };
         _refreshSettingsConnectionActions = refreshTools;
-        if (RealtimeChatChoice() is { } liveModel && liveModel.SupportsGeminiLiveInteraction())
+        if (RealtimeChatChoice() is { } liveModel && liveModel.SupportsGeminiLiveInteraction() &&
+            ProviderDirectory.Form(liveModel, "audio", "google-interactions") is not null)
         {
             var (fields, read) = GoogleSpeechFields(_preferences.GoogleLiveSpeech);
             sections.Add((ModelPickerPresentation.ProviderLabel("google"), fields, null));
@@ -136,8 +137,8 @@ public sealed partial class MainWindow
             finally { lifetime.Cancel(); }
             return;
         }
-        if (model is null || profile is null || ChatProviderSettings.ProviderId(model.Id) is not { } provider
-            || ChatProviderForms.Find(provider) is not { } registration)
+        if (model is null || profile is null || route is not { } formRoute || ChatProviderSettings.ProviderId(model.Id) is not { } provider
+            || ChatProviderForms.Find(model, "/" + formRoute.Protocol.Path()) is not { } registration)
         {
             await ShowWithoutProviderAsync();
             return;
@@ -155,13 +156,6 @@ public sealed partial class MainWindow
         var panel = new StackPanel { Spacing = 10 };
         var reset = new Button().Localize(ContentControl.ContentProperty, "Defaults");
         var feedback = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
-        if (route is { } selectedRoute && !ChatProviderSettings.Supports(provider, selectedRoute.Protocol))
-        {
-            var paths = Enum.GetValues<ChatProtocol>().Where(protocol => ChatProviderSettings.Supports(provider, protocol))
-                .Select(protocol => "/" + protocol.Path());
-            panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational,
-                 Message = "Supported routes: " + string.Join(", ", paths) }.Localize(InfoBar.TitleProperty, "TheseSettingsAreSavedButNotUsedOnThisRoute"));
-        }
         panel.Children.Add(feedback);
         panel.Children.Add(host);
         panel.Children.Add(reset);

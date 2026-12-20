@@ -16,7 +16,11 @@ public sealed partial class MainWindow
         var route = _speechSettings.Route;
         var native = route == SpeechRoute.AudioSpeech;
         var choices = SpeechChoices();
-        var providers = choices.Select(model => ChatDecisions.QualifiedProvider(model.Id)).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        var forms = choices.Select(model =>
+        {
+            var resolved = route.Resolve(model);
+            return ProviderDirectory.Form(model, "speech", resolved == SpeechRoute.WebSocket ? "websocket" : "/" + resolved.Path());
+        }).OfType<ProviderFormDefinition>().DistinctBy(form => form.Provider).ToArray();
         var draft = _speechSettings.Normalized();
         var inputs = new List<Func<string?>>();
         var body = new Grid { RowSpacing = 8 };
@@ -55,41 +59,61 @@ public sealed partial class MainWindow
         {
             inputs.Clear();
             var tabs = new List<(string, FrameworkElement)> { ("General", Form(native, general: true)) };
-            foreach (var provider in providers)
+            foreach (var form in forms)
             {
+                var provider = form.Provider;
                 if (provider == "openai" && !native) tabs.Add(("OpenAI", Form(compatible: true, general: false)));
                 else if (provider == "google") tabs.Add((ModelPickerPresentation.ProviderLabel(provider), GoogleForm()));
                 else if (SpeechSettings.ProviderFields.TryGetValue(provider, out var fields))
                 {
                     var panel = new StackPanel { Spacing = 10 };
-                    var options = draft.Providers.GetValueOrDefault(provider);
+                    var container = SpeechSettings.FieldContainer(provider);
+                    var document = draft.Providers.GetValueOrDefault(provider);
+                    var options = container is null ? document : document?[container] as JsonObject;
                     foreach (var field in fields)
                     {
+                        if (!form.Schema.TryGetProperty("properties", out var properties)) continue;
+                        if (container is not null && (!properties.TryGetProperty(container, out var branch) || !branch.TryGetProperty("properties", out properties))) continue;
+                        if (!properties.TryGetProperty(field.Key, out _)) continue;
                         var value = options?[field.Key] as JsonValue;
                         if (field.Choices is { } choices)
                         {
-                            var choice = Choice(field.Label, choices, value?.TryGetValue<string>(out var selected) == true ? selected : null);
+                            var choice = Choice(field.Label, choices, value?.TryGetValue<string>(out var selected) == true ? selected
+                                : provider == "mayaresearch" && field.Key == "sample_rate" ? value?.ToJsonString() : null);
                             panel.Children.Add(choice);
-                            inputs.Add(() => { Set(choice.SelectedIndex > 0 ? JsonValue.Create(choice.SelectedItem as string) : null); return null; });
+                            var startingIndex = choice.SelectedIndex;
+                            inputs.Add(() => { if (choice.SelectedIndex != startingIndex) Set(choice.SelectedIndex > 0 ? JsonValue.Create(choice.SelectedItem as string) : null); return null; });
                         }
                         else if (field.Min is { } min && field.Max is { } max)
-                            AddNumber(panel, field.Label, value?.TryGetValue<double>(out var n) == true ? n : null, min, max,
+                            AddNumber(panel, field.Label, value?.TryGetValue<double>(out var n) == true ? n : value?.TryGetValue<int>(out var i) == true ? i : null, min, max,
                                 number => Set(number is { } next ? JsonValue.Create(next) : null), whole: field.Step == 1);
                         else
                         {
                             bool? initial = value?.TryGetValue<bool>(out var flag) == true ? flag : null;
                             var choice = Choice(field.Label, ["On", "Off"], initial is null ? null : initial.Value ? "On" : "Off");
                             panel.Children.Add(choice);
-                            inputs.Add(() => { Set(choice.SelectedIndex == 0 ? null : JsonValue.Create(choice.SelectedIndex == 1)); return null; });
+                            var startingIndex = choice.SelectedIndex;
+                            inputs.Add(() => { if (choice.SelectedIndex != startingIndex) Set(choice.SelectedIndex == 0 ? null : JsonValue.Create(choice.SelectedIndex == 1)); return null; });
                         }
                         void Set(JsonValue? next)
                         {
                             if (!draft.Providers.TryGetValue(provider, out var targetOptions)) draft.Providers[provider] = targetOptions = new();
+                            if (container is not null)
+                            {
+                                if (targetOptions[container] is not JsonObject nested) targetOptions[container] = nested = new JsonObject();
+                                targetOptions = nested;
+                            }
                             if (next is null) targetOptions.Remove(field.Key);
                             else targetOptions[field.Key] = next;
                         }
                     }
                     tabs.Add((ModelPickerPresentation.ProviderLabel(provider), panel));
+                }
+                else if (!(provider == "openai" && native))
+                {
+                    ProviderSchemaEditor? editor = null;
+                    editor = new(form.Schema, draft.Providers.GetValueOrDefault(provider) ?? new(), () => draft.Providers[provider] = editor!.Draft);
+                    tabs.Add((ModelPickerPresentation.ProviderLabel(provider), editor.View));
                 }
             }
             host.Content = TopSections(L.Text("SpeechSettingsSections"), tabs.ToArray());
@@ -203,8 +227,10 @@ public sealed partial class MainWindow
         TextBox NumberField(string label, double? initial, double min, double max, Action<double?> set, bool whole = false, string placeholder = "Default")
         {
             var field = new TextBox { Header = label, Text = initial?.ToString(CultureInfo.CurrentCulture) ?? "", PlaceholderText = placeholder };
+            var startingText = field.Text;
             inputs.Add(() =>
             {
+                if (field.Text == startingText) return null;
                 if (string.IsNullOrWhiteSpace(field.Text)) { set(null); return null; }
                 if (!double.TryParse(field.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var number) || !double.IsFinite(number)
                     || number < min || number > max || whole && Math.Truncate(number) != number)

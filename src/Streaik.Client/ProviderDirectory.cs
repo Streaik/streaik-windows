@@ -34,7 +34,7 @@ public sealed record ProviderProfile(string Id, string Name, string? Description
 /// <summary>Read-only directory data. Never grants access to or configures a provider.</summary>
 public static class ProviderDirectory
 {
-    private sealed record Snapshot(string SourceManifestSha256, ProviderProfile[] Providers);
+    private sealed record Snapshot(string SourceManifestSha256, ProviderProfile[] Providers, ProviderFormDefinition[] Forms);
 
     private static readonly Lazy<Snapshot> Bundled = new(() =>
     {
@@ -53,10 +53,39 @@ public static class ProviderDirectory
     public static string SourceManifestSha256 => Bundled.Value.SourceManifestSha256;
     public static ProviderProfile? Find(string id) => Index.Value.GetValueOrDefault(id);
 
+    public static ProviderFormDefinition? Form(string provider, string type, string route, string? model = null, IReadOnlyList<string>? tags = null)
+    {
+        if (route.Length == 0 || model is not null && !model.StartsWith(provider + "/", StringComparison.Ordinal)) return null;
+        ProviderFormDefinition? winner = null;
+        var ambiguous = false;
+        foreach (var form in Bundled.Value.Forms)
+        {
+            if (form.Provider != provider || form.Type != type || !form.Routes.Contains(route, StringComparer.Ordinal) ||
+                form.Tag is not null && tags?.Contains(form.Tag, StringComparer.Ordinal) != true ||
+                (form.Models is not null || form.ModelPrefixes is not null) && (model is null ||
+                    form.Models?.Contains(model, StringComparer.Ordinal) != true &&
+                    form.ModelPrefixes?.Any(prefix => model.StartsWith(prefix, StringComparison.Ordinal)) != true)) continue;
+            if (winner is null || form.Priority > winner.Priority) { winner = form; ambiguous = false; }
+            else if (form.Priority == winner.Priority) ambiguous = true;
+        }
+        if (ambiguous) throw new InvalidDataException($"Ambiguous provider form for {provider}/{type}/{route}.");
+        return winner;
+    }
+
+    public static ProviderFormDefinition? Form(CatalogItem model, string type, string route) =>
+        ChatProviderSettings.ProviderId(model.Id) is { } provider ? Form(provider, type, route, model.Id, model.Tags) : null;
+
     public static IReadOnlyList<ProviderProfile> Search(string query)
     {
         var term = query.Trim();
         return term.Length == 0 ? All : All.Where(provider => provider.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
             || provider.Id.Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
     }
+}
+
+public sealed record ProviderFormDefinition(string Id, string Provider, string Type, IReadOnlyList<string> Routes, int Priority, JsonElement Schema)
+{
+    public IReadOnlyList<string>? Models { get; init; }
+    public IReadOnlyList<string>? ModelPrefixes { get; init; }
+    public string? Tag { get; init; }
 }

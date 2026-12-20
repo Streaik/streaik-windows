@@ -12,6 +12,8 @@ public sealed record ImagePreferences
 
 public sealed record ImageSettings
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, System.Text.Json.Nodes.JsonObject>? ByProvider { get; init; }
     public VercelImageSettings Vercel { get; init; } = new();
     public NativeImageSettings Native { get; init; } = new();
     public OpenAIImageSettings OpenAI { get; init; } = new();

@@ -25,6 +25,8 @@ public static class TranscriptionRoutes
 
 public sealed record TranscriptionSettings
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonObject>? ByProvider { get; init; }
     public TranscriptionRoute Route { get; init; }
     public string? Model { get; init; }
     public OpenAITranscriptionSettings OpenAI { get; init; } = new();

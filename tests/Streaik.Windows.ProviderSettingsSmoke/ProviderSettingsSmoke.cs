@@ -21,14 +21,22 @@ public partial class App : Application
         try
         {
             var model = new CatalogItem("openai/fixture", "Fixture", null, ["openai"], "language");
-            var registration = ChatProviderForms.Find(ChatProviderSettings.ProviderId(model.Id)!);
-            Check(registration?.Label == "OpenAI" && ChatProviderForms.Find("unregistered") is null, "Provider registration lookup failed.");
+            var registration = ChatProviderForms.Find(model, "/api/chat");
+            Check(registration?.Label == "OpenAI" && ChatProviderForms.Find(model, "/v1/messages") is null, "Provider registration lookup failed.");
+            var genericModel = new CatalogItem("zerog/fixture", "Generic fixture", null, ["zerog"], "language");
+            var generic = ChatProviderForms.Find(genericModel, "/api/chat")!.Create(new(genericModel,
+                JsonNode.Parse("""{"future":{"values":[0,false,null]}}""")!.AsObject(), () => { }, default));
+            var toggle = ((StackPanel)generic.View).Children.OfType<ComboBox>().Single();
+            toggle.SelectedIndex = 2;
+            Check(generic is ProviderSchemaEditor && (bool?)generic.Draft["verify_tee"] == false
+                && generic.Draft["future"]?["values"]?.ToJsonString() == "[0,false,null]", "Generic schema edit lost the native draft.");
+            ProviderFormSchemas.AssertOutput("zerog", "language", genericModel.Id, generic.Draft, "/api/chat");
             var changes = 0;
             var options = JsonNode.Parse("""{"future":{"preserve":true}}""")!.AsObject();
             var form = registration!.Create(new(model, options, () => changes++, default,
                 new(_ => Task.FromResult<IReadOnlyList<LocalSkill>>([]), null, null)));
             var cards = (StackPanel)form.View;
-            string[] headers = ["Reasoning", "Web search", "Image generation", "Tool search", "Programmatic tool calling", "Code interpreter",
+            string[] headers = [L.Text("Reasoning"), "Web search", "Image generation", "Clock", "Tool search", L.Text("VideoRead"), "Programmatic tool calling", "Code interpreter",
                 "Shell", "Apply Patch", "Multi-agent", "File search", "Prompt caching", "Context management", "Moderation",
                 "Agent", "Environment", "Other"];
             Check(cards.Children.Select(card => card is SettingsExpander e ? e.Header : ((SettingsCard)card).Header).SequenceEqual(headers),
@@ -94,7 +102,7 @@ public partial class App : Application
                 && (string?)Tool("shell")["allowed_callers"]?[1] == "programmatic" && Tool("apply_patch").Count == 1, "Execution tool edits did not reach their native fields.");
             Check((string?)form.Draft["agent"]?["text"]?["format"]?["schema"]?["type"] == "object"
                 && (string?)form.Draft["environment"]?["network"]?["blocked_domains"]?[0] == "blocked.example", "Managed native fields or schema validation failed.");
-            ProviderFormSchemas.AssertOutput("openai", "language", model.Id, form.Draft);
+            ProviderFormSchemas.AssertOutput("openai", "language", model.Id, form.Draft, "/api/chat");
             if (formsOnly)
             {
                 await CheckAnthropicAsync(root, scroll, formsOnly);
@@ -140,7 +148,7 @@ public partial class App : Application
     private static async Task CheckAnthropicAsync(Grid root, ScrollViewer scroll, bool formsOnly = false)
     {
         var model = new CatalogItem("anthropic/fixture", "Claude", null, ["anthropic"], "language");
-        var registration = ChatProviderForms.Find("Anthropic");
+        var registration = ChatProviderForms.Find(model, "/v1/messages");
         Check(registration?.Label == "Anthropic", "Anthropic provider registration failed.");
         var changes = 0;
         IChatProviderForm Create(JsonObject options) => registration!.Create(new(model, options, () => changes++, default));
@@ -198,7 +206,7 @@ public partial class App : Application
             "The edited effort or API version was not recorded.");
         Check((string?)form.Draft["container"]?["id"] == "container_fixture" && (string?)form.Draft["container"]?["skills"]?[0]?["version"] == "latest",
             "Editing the container did not preserve its ID and write native skills.");
-        ProviderFormSchemas.AssertOutput("anthropic", "language", model.Id, form.Draft);
+        ProviderFormSchemas.AssertOutput("anthropic", "language", model.Id, form.Draft, "/api/chat");
         if (formsOnly) return;
 
         Field<TextBox>("output_config", "Output format").Text = "{\"type\":\"json_schema\",\"schema\":{\"type\":\"object\"}}";

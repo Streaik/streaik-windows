@@ -41,9 +41,12 @@ internal static class ChatWire
             chat.ProviderMetadata[provider.Provider] = provider.Options;
             return chat;
         }
-        if (!direct && protocol is not (ChatProtocol.Responses or ChatProtocol.Messages) && !OpenAIManagedChat.Configured(provider)) return payload;
-
         var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
+        if (provider.Provider == "ditfa" || !direct && provider.Provider == "speko")
+        {
+            body[provider.Provider] = JsonNode.Parse(provider.Options.GetRawText());
+            return body;
+        }
         var messages = protocol == ChatProtocol.Messages;
         var owned = messages ? OwnedMessagesFields : OwnedResponsesFields;
         foreach (var property in provider.Options.EnumerateObject())

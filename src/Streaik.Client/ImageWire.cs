@@ -34,6 +34,10 @@ internal static class ImageWire
         var body = new Dictionary<string, object> { ["model"] = model, ["prompt"] = draft.Prompt.Trim(), ["n"] = count };
         var options = route != ImageRoute.ApiImages || provider == "openai"
             ? OpenAIFields(model, settings.OpenAI, edit) : new Dictionary<string, object>();
+        if (settings.ByProvider?.GetValueOrDefault(provider) is { } configuration)
+            foreach (var (name, value) in configuration)
+                if (!new[] { "model", "prompt", "n", "size", "files", "images", "mask", "markup", "stream" }.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    options[name] = value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : value!;
 
         // Capture the exact scalar options sent, using the Vercel envelope for native routes too.
         Add(body, "size", route == ImageRoute.ApiImages ? settings.Vercel.Size : settings.Native.Size);

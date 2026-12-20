@@ -169,8 +169,8 @@ internal static class SpeechChecks
         Check(transcript is not null && transcript.Speakers.SequenceEqual(["Joe", "Jane"]) && transcript.FirstTurn == " First "
             && GoogleSpeechTranscript.Parse("[1,2,3]") is null, "identify native transcript without changing turn text");
         var settings = new SpeechSettings { GoogleSpeakers = [new(" Joe ", "Puck"), new("Jane", "Kore")],
-            Providers = new() { ["google"] = new() { ["temperature"] = 1 } }, Native = new(Instructions: "Read with energy.") }.Normalized();
-        Check(!settings.Providers.ContainsKey("google"), "discard old Google temperature settings");
+            Providers = new() { ["google"] = new() { ["generation_config"] = new JsonObject { ["temperature"] = 1, ["future"] = new JsonArray(false, 0, null) } } },
+            Native = new(Instructions: "Read with energy.") }.Normalized();
         var batch = StreaikApi.SpeechBody(id, "google", text, settings);
         var stream = StreaikApi.SpeechBody(id, "google", text, settings with { Route = SpeechRoute.ApiStream });
         var native = StreaikApi.SpeechBody(id, "google", text, settings with { Route = SpeechRoute.AudioSpeech });
@@ -178,7 +178,10 @@ internal static class SpeechChecks
         Check((string?)native["generation_config"]?["speech_config"]?["speakers"]?[0]?["speaker"] == "Joe" &&
             (string?)batch["providerOptions"]?["google"]?["generation_config"]?["speech_config"]?["speakers"]?[1]?["voice"] == "Kore"
             && !native.ContainsKey("instructions"), "speaker names and voices serialize in Google's provider-native shape");
-        Check(!StreaikApi.SpeechBody(id, "google", "Plain speech", settings).ContainsKey("providerOptions"), "speaker settings do not affect plain speech");
+        Check(JsonNode.DeepEquals(native["generation_config"]?["future"], settings.Providers["google"]["generation_config"]?["future"]),
+            "native dialogue preserves unrelated generation options");
+        var plainOptions = StreaikApi.SpeechBody(id, "google", "Plain speech", settings)["providerOptions"]?["google"]?["generation_config"];
+        Check(plainOptions?["speech_config"] is null && (int?)plainOptions?["temperature"] == 1, "speaker settings do not affect plain speech");
         var customized = settings with { GoogleSpeech = new(" voice_custom ", " nl-NL ") };
         foreach (var route in new[] { SpeechRoute.ApiSpeech, SpeechRoute.ApiStream, SpeechRoute.AudioSpeech })
         {

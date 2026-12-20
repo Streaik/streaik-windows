@@ -35,7 +35,7 @@ internal sealed partial class RealtimeSpeechRequest
         double? speed = _options.Speed;
         if (options?["speed"] is { } rawSpeed)
         {
-            if (rawSpeed is not JsonValue json || !json.TryGetValue<double>(out var value)) throw Unsupported("Speed");
+            if (rawSpeed is not JsonValue json || !TryProviderNumber(json, out var value)) throw Unsupported("Speed");
             speed = value;
         }
         if (speed is { } pace && (!double.IsFinite(pace) || pace is < 0.5 or > 1.5)) throw Unsupported("Speed");
@@ -89,6 +89,14 @@ internal sealed partial class RealtimeSpeechRequest
 
     private static bool IsInteger(JsonElement data, string name, int expected)
         => Field(data, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out var number) && number == expected;
+
+    private static bool TryProviderNumber(JsonValue value, out double result)
+    {
+        if (value.TryGetValue(out result)) return true;
+        if (!value.TryGetValue<int>(out var integer)) return false;
+        result = integer;
+        return true;
+    }
 
     private static string? ProviderText(JsonObject? options, string name) => options?[name] is not { } entry ? null
         : entry is JsonValue value && value.TryGetValue<string>(out var text) ? text : throw Unsupported(name);

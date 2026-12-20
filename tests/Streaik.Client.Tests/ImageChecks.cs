@@ -82,7 +82,7 @@ internal static class ImageChecks
                 {
                     n = body.GetProperty("n"), size = body.GetProperty("size"),
                     quality = body.GetProperty("quality"), style = body.GetProperty("style")
-                }, request.RequestUri!.AbsolutePath);
+                }, "/" + ImageRoute.Generations.Path());
             return NativeResponse();
         }, token);
 

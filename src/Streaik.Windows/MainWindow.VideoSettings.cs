@@ -100,7 +100,20 @@ public sealed partial class MainWindow
             frames.Children.Add(Caption("Use image files to guide the start or end of the video. Frames and composer attachments share a 10 MB limit."));
             frames.Children.Add(FrameField(L.Text("FirstFrame"), () => first, () => last, file => first = file));
             frames.Children.Add(FrameField(L.Text("LastFrame"), () => last, () => first, file => last = file));
-            host.Content = TopSections(L.Text("VideoSettingsSections"), [("General", general), ("Frames", frames)]);
+            var sections = new List<(string, FrameworkElement)> { ("General", general), ("Frames", frames) };
+            foreach (var form in VideoModelChoices().Select(model => ProviderDirectory.Form(model, "video", "/api/videos"))
+                .OfType<ProviderFormDefinition>().DistinctBy(form => form.Provider))
+            {
+                ProviderSchemaEditor? editor = null;
+                editor = new(form.Schema, draft.ByProvider.GetValueOrDefault(form.Provider) ?? new(), () =>
+                {
+                    var options = new Dictionary<string, System.Text.Json.Nodes.JsonObject>(draft.ByProvider, StringComparer.Ordinal)
+                    { [form.Provider] = editor!.Draft };
+                    draft = draft with { ByProvider = options };
+                });
+                sections.Add((ModelPickerPresentation.ProviderLabel(form.Provider), editor.View));
+            }
+            host.Content = TopSections(L.Text("VideoSettingsSections"), sections.ToArray());
 
             void AddFormat(string label, string? initial, IReadOnlyList<string> choices, Action<string?> set, Func<string, string?> parse, string error)
             {

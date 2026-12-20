@@ -35,7 +35,7 @@ public static class ChatProviderSettings
 
     public static IReadOnlyDictionary<string, JsonObject>? AgentOptions(AppAgentDefinition? agent, string modelId, bool direct = false)
     {
-        if (ProviderId(modelId) is not { } provider || !direct && !Adapters.ContainsKey(provider)) return null;
+        if (ProviderId(modelId) is not { } provider) return null;
         var model = agent?.ConfiguredModels.FirstOrDefault(model => model.Id == modelId && model.Type is null or "language");
         return model?.Extra?.GetValueOrDefault("providerMetadata") is { ValueKind: JsonValueKind.Object } options
             ? new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase) { [provider] = JsonNode.Parse(options.GetRawText())!.AsObject() } : null;
@@ -67,7 +67,8 @@ public static class ChatProviderSettings
         if (target is not (ChatTarget.Gateway or ChatTarget.Direct)) return default;
         if (!Adapters.TryGetValue(provider, out var adapter))
         {
-            if (target != ChatTarget.Direct) return default;
+            if (target == ChatTarget.Gateway && protocol is not (ChatProtocol.ApiChat or ChatProtocol.ChatCompletions)
+                && provider is not ("ditfa" or "speko")) return default;
             if (onTool is not null && saved?["tools"] is JsonArray passthrough)
                 for (var i = 0; i < passthrough.Count; i++) onTool(i);
             return (saved, null);

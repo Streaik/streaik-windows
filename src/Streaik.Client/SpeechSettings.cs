@@ -52,35 +52,32 @@ public sealed record SpeechSettings
     public SpeechSettings Normalized()
     {
         var providers = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
-        foreach (var (provider, fields) in ProviderFields)
-        {
-            if (Providers?.GetValueOrDefault(provider) is not { } input) continue;
-            var options = new JsonObject();
-            foreach (var field in fields)
-            {
-                if (input[field.Key] is not JsonValue value) continue;
-                if (field.Choices is { } choices)
-                {
-                    if (value.TryGetValue<string>(out var choice) && choices.Contains(choice)) options[field.Key] = choice;
-                }
-                else if (field.Min is { } min && field.Max is { } max && TryNumber(value, out var n) && n >= min && n <= max
-                    && (field.Step != 1 || n == Math.Truncate(n))) options[field.Key] = n;
-                else if (field.Min is null && value.TryGetValue<bool>(out var flag)) options[field.Key] = flag;
-            }
-            if (options.Count > 0) providers[provider] = options;
-        }
+        foreach (var (provider, input) in Providers ?? [])
+            if (input is not null) providers[provider] = NativeOptions(provider, input);
         var speakers = (GoogleSpeakers ?? []).Take(2).Where(row => row?.Speaker is { } speaker && !string.IsNullOrWhiteSpace(speaker)
             && GoogleSpeechTranscript.Voices.Contains(row.Voice)).Select(row => row with { Speaker = row.Speaker.Trim()[..Math.Min(row.Speaker.Trim().Length, 128)] }).ToArray();
         return this with { Route = Enum.IsDefined(Route) ? Route : SpeechRoute.Automatic,
             Vercel = (Vercel ?? new()).Normalize(false), Native = (Native ?? new()).Normalize(true), Providers = providers,
             GoogleSpeech = GoogleSpeech?.Normalized(), GoogleSpeakers = speakers };
 
-        static bool TryNumber(JsonValue value, out double number)
+    }
+
+    public static string? FieldContainer(string provider) => provider is "elevenlabs" or "zeligate" ? "voice_settings" : null;
+
+    private static JsonObject NativeOptions(string provider, JsonObject input)
+    {
+        var options = (JsonObject)input.DeepClone();
+        var container = FieldContainer(provider);
+        if (container is not null && (!options.ContainsKey(container) || options[container] is JsonObject))
         {
-            if (value.TryGetValue(out number)) return true;
-            if (value.TryGetValue<int>(out var whole)) { number = whole; return true; }
-            return false;
+            var nested = options[container] as JsonObject ?? new();
+            foreach (var field in ProviderFields[provider])
+                if (!nested.ContainsKey(field.Key) && options.Remove(field.Key, out var stored)) nested[field.Key] = stored;
+            if (nested.Count > 0 && nested.Parent is null) options[container] = nested;
         }
+        if (provider == "mayaresearch" && options["sample_rate"] is JsonValue value && value.TryGetValue<string>(out var hz)
+            && hz is "8000" or "16000" or "24000" && int.TryParse(hz, out var rate)) options["sample_rate"] = rate;
+        return options;
     }
 
     internal SpeechOptions ForProvider(string provider)
@@ -96,14 +93,7 @@ public sealed record SpeechSettings
 
     internal JsonObject? Extensions(string provider)
     {
-        if (Providers.GetValueOrDefault(provider)?.DeepClone() is not JsonObject preferences) return null;
-        if (provider == "mayaresearch" && preferences["sample_rate"] is JsonValue value && value.TryGetValue<string>(out var hz)
-            && int.TryParse(hz, out var rate)) preferences["sample_rate"] = rate;
-        return provider switch
-        {
-            "elevenlabs" or "zeligate" => new() { ["voice_settings"] = preferences },
-            _ => preferences
-        };
+        return Providers.GetValueOrDefault(provider) is { Count: > 0 } preferences ? NativeOptions(provider, preferences) : null;
     }
 }
 

@@ -3,9 +3,24 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using Streaik.Client;
 
 internal static class ProviderFormSchemas
 {
+    internal static void AssertSelection()
+    {
+        var catalog = Environment.GetEnvironmentVariable("STREAIK_CATALOG_DIR") ?? "../streaik-catalog";
+        using var fixtures = JsonDocument.Parse(File.ReadAllText(Path.Combine(catalog, "metadata", "tools", "fixtures", "form-schemas.json")));
+        foreach (var row in fixtures.RootElement.GetProperty("selection").EnumerateArray())
+        {
+            var context = row.GetProperty("context");
+            string? Get(string name) => context.TryGetProperty(name, out var value) ? value.GetString() : null;
+            var tags = context.TryGetProperty("tags", out var array) ? JsonSerializer.Deserialize<string[]>(array) : null;
+            var actual = ProviderDirectory.Form(Get("provider")!, Get("type")!, Get("route")!, Get("model"), tags)?.Id;
+            if (actual != row.GetProperty("schema").GetString()) throw new InvalidOperationException($"Form selection differs for {context}: {actual}");
+        }
+    }
+
     internal static void AssertOutput(string provider, string type, string model, object output, string? route = null, string[]? tags = null)
     {
         var catalog = Environment.GetEnvironmentVariable("STREAIK_CATALOG_DIR") ?? "../streaik-catalog";

@@ -7,15 +7,21 @@ namespace Streaik.Windows;
 public sealed partial class MainWindow
 {
     private static bool HasRealtimeTranscriptionSettings(CatalogItem model) => model.SupportsRealtime() &&
+        ProviderDirectory.Form(model, "transcription", "websocket") is not null &&
         (model.Id.StartsWith("speechmatics/", StringComparison.Ordinal) || model.Id is "smallestai/pulse" or "cartesia/transcription/realtime/manual/ink-whisper");
 
     private async Task ShowTranscriptionSettingsAsync()
     {
         if (!CanShowSettings || !CanEditTranscriptions || TranscriptionChoice() is not { } model) return;
         if (HasRealtimeTranscriptionSettings(model)) { await ShowLiveTranscriptionSettingsAsync(model); return; }
+        if (ProviderDirectory.Form(model, "transcription", "/" + _transcriptionSettings.Route.Path()) is not { } definition) return;
         if (ChatDecisions.QualifiedProvider(model.Id) is "khayaai" or "navana" && _transcriptionSettings.Route.SupportsFile(model))
         { await ShowHttpTranscriptionSettingsAsync(model); return; }
-        if (ChatDecisions.QualifiedProvider(model.Id) is not ("openai" or "breadtts" or "voicemaker")) return;
+        if (definition.Provider is not ("openai" or "breadtts" or "voicemaker"))
+        {
+            await ShowSchemaTranscriptionSettingsAsync(model, definition);
+            return;
+        }
         var bread = model.Id.StartsWith("breadtts/", StringComparison.Ordinal);
         var voiceMaker = model.Id == "voicemaker/transcribe";
         var version = _transcriptionsPageVersion;
@@ -124,6 +130,29 @@ public sealed partial class MainWindow
         }
 
         static string? Optional(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+
+    private async Task ShowSchemaTranscriptionSettingsAsync(CatalogItem model, ProviderFormDefinition definition)
+    {
+        var version = _transcriptionsPageVersion;
+        var route = _transcriptionSettings.Route;
+        var editor = new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.ByProvider?.GetValueOrDefault(definition.Provider) ?? new(), () => { });
+        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), SettingsScroll(editor.View), 460, 420, dialog =>
+        {
+            dialog.PrimaryButtonText = L.Text("Save");
+            dialog.CloseButtonText = L.Text("Cancel");
+            dialog.PrimaryButtonClick += (_, args) =>
+            {
+                if (!CurrentTranscriptionsPage(version) || !CanEditTranscriptions || _transcriptionSettings.Route != route || TranscriptionChoice()?.Id != model.Id)
+                { args.Cancel = true; return; }
+                var configs = new Dictionary<string, System.Text.Json.Nodes.JsonObject>(_transcriptionSettings.ByProvider ?? [], StringComparer.Ordinal)
+                { [definition.Provider] = editor.Draft };
+                _transcriptionSettings = _transcriptionSettings with { ByProvider = configs };
+                _transcriptionError = null;
+                SaveTranscriptionSettings();
+                _refreshTranscriptionPage?.Invoke();
+            };
+        });
     }
 
     private async Task ShowHttpTranscriptionSettingsAsync(CatalogItem model)

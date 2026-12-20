@@ -30,13 +30,14 @@ public sealed partial class MainWindow
                 .Select(item => (item.Data, item.Catalog, Provider: ModelPickerPresentation.ProviderId(item.Catalog)))
                 .Where(item => item.Provider is not null).GroupBy(item => item.Provider!, StringComparer.OrdinalIgnoreCase))
             {
-                var registration = ChatProviderForms.Find(group.Key);
+                var transport = _data["transport"] is JsonValue value && value.TryGetValue<string>(out var path) && !string.IsNullOrEmpty(path)
+                    ? "/" + path.TrimStart('/') : "/api/chat";
                 var models = group.Select(item => new ProviderModel(item.Data, item.Catalog,
-                        item.Catalog.Type == "language" ? registration : null))
+                        item.Catalog.Type is null or "language" or "decision" ? ChatProviderForms.Find(item.Catalog, transport) : null))
                     .Where(model => model.Registration is not null || model.Options is { Count: > 0 }).ToArray();
                 if (models.Length == 0) continue;
 
-                var label = registration?.Label ?? ModelPickerPresentation.ProviderLabel(group.Key);
+                var label = ModelPickerPresentation.ProviderLabel(group.Key);
                 FrameworkElement view = models.Length == 1 ? SettingsScroll(BuildProviderModel(models[0])) : BuildProviderTabs(label, models);
                 AddSection(_tabs, label, view);
                 var tab = (NavigationViewItem)_tabs.MenuItems[^1];
@@ -54,7 +55,8 @@ public sealed partial class MainWindow
             var content = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Stretch };
             tabs.Content = content;
-            AddSection(tabs, L.Text("All"), -1);
+            if (models[0].Registration is { } first && models.All(model => model.Registration?.Id == first.Id))
+                AddSection(tabs, L.Text("All"), -1);
             for (var index = 0; index < models.Length; index++)
             {
                 var catalog = models[index].Catalog;

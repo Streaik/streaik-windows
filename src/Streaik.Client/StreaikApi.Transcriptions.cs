@@ -39,6 +39,9 @@ public sealed partial class StreaikApi
             if (settings.NavanaDiagnostics is { } aux) options["aux"] = aux;
             if (settings.NavanaParseNumber is { } parse) options["parse_number"] = parse;
         }
+        if (settings.ByProvider?.GetValueOrDefault(provider) is { } configuration)
+            foreach (var (name, value) in configuration)
+                if (!new[] { "model", "file", "audio" }.Contains(name, StringComparer.OrdinalIgnoreCase)) options[name] = value?.DeepClone();
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, route.Path()));
         string? format = null;
         if (route == TranscriptionRoute.AudioTranscriptions)

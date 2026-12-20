@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "c545d95c2e2a3fec3a67f356b853e556e9deaeafbf0d1a62e8a5cb6bee554e69",
+  "sourceManifestSha256": "c62ce81f21ed96d10e4eea566e3c144cf9e4f8a05587353b536fb1f61b7173c6",
   "providers": [
     {
       "id": "openai",
@@ -1655,6 +1655,35 @@
         "docs": "https://www.botverse.dev/docs",
         "pricing": "https://www.botverse.dev/pricing",
         "termsOfService": "https://www.botverse.dev/tos.html"
+      }
+    },
+    {
+      "id": "botnoi",
+      "name": "Botnoi",
+      "description": "Thailand's AI media platform for text-to-speech, speech-to-text, voicebot calls, and developer APIs.",
+      "category": "media_voice",
+      "country": "TH",
+      "homepageOrigin": "https://voice.botnoi.ai",
+      "urls": {
+        "homepage": "https://voice.botnoi.ai/",
+        "docs": "https://voice.botnoi.ai/developer/api",
+        "pricing": "https://voice.botnoi.ai/pricing",
+        "termsOfService": "https://voice.botnoi.ai/terms",
+        "privacyPolicy": "https://voice.botnoi.ai/privacy",
+        "console": "https://voice.botnoi.ai/developer/api"
+      },
+      "apiBaseUrl": "https://api-voice.botnoi.ai",
+      "endpoints": {
+        "speech": [
+          "/openapi/v1/generate_audio",
+          "/openapi/v1/generate_audio_v2",
+          "/openapi/v1/generate_audio_v4"
+        ],
+        "transcription": [
+          "/api/genai/gensub_json",
+          "/api/genai/gensub_upload",
+          "/api/genai/ws/asr"
+        ]
       }
     },
     {
@@ -7554,6 +7583,20 @@
       }
     },
     {
+      "id": "evomlabs",
+      "name": "EvomLabs",
+      "description": "Voice AI platform for text-to-speech, speech-to-text, realtime streaming, and voice cloning.",
+      "category": "media_voice",
+      "country": "VN",
+      "homepageOrigin": "https://evomlabs.com",
+      "urls": {
+        "homepage": "https://evomlabs.com/",
+        "docs": "https://studio.evomlabs.com/docs",
+        "pricing": "https://evomlabs.com/en/pricing",
+        "console": "https://studio.evomlabs.com/"
+      }
+    },
+    {
       "id": "aibramha",
       "name": "AIBramha",
       "description": "AIBramha: Access 125+ AI models including GPT-4, Claude, Gemini, DALL-E in one platform. India's most comprehensive AI assistant.",
@@ -7864,6 +7907,21 @@
         "pricing": "https://quiver.ai/pricing",
         "termsOfService": "https://quiver.ai/legal/terms",
         "privacyPolicy": "https://quiver.ai/legal/privacy"
+      }
+    },
+    {
+      "id": "navana",
+      "name": "Navana",
+      "description": "Bodhi speech platform for Indian-language speech-to-text and text-to-speech APIs with streaming and non-streaming modes.",
+      "category": "media_voice",
+      "country": "IN",
+      "homepageOrigin": "https://navana.ai",
+      "urls": {
+        "homepage": "https://navana.ai/",
+        "docs": "https://docs.navana.ai/",
+        "termsOfService": "https://navana.ai/terms",
+        "privacyPolicy": "https://navana.ai/privacy-policy",
+        "console": "https://platform.navana.ai/"
       }
     },
     {
@@ -8393,6 +8451,20 @@
         "pricing": "https://www.valyu.ai/pricing",
         "termsOfService": "https://www.valyu.ai/valyu-platform-service-agreement",
         "privacyPolicy": "https://www.valyu.ai/privacy-policy"
+      }
+    },
+    {
+      "id": "lunoassist",
+      "name": "LunoAssist",
+      "description": "Hosted API and runtime for AI agents with sessions, tools, memory, and SSE streaming.",
+      "category": "app_tools",
+      "homepageOrigin": "https://lunoassist.com",
+      "urls": {
+        "homepage": "https://lunoassist.com/",
+        "docs": "https://developer.lunoassist.com/",
+        "pricing": "https://iqtholding.solutions/applications/luno-assistant",
+        "termsOfService": "https://iqtholding.solutions/terms-of-service",
+        "privacyPolicy": "https://iqtholding.solutions/privacy-policy"
       }
     },
     {
@@ -13667,23 +13739,5396 @@
         "pricing": "https://myvoicemaker.ai/pricing",
         "termsOfService": "https://myvoicemaker.ai/terms-of-use",
         "privacyPolicy": "https://myvoicemaker.ai/privacy-policy"
+      }
+    },
+    {
+      "id": "grunden",
+      "name": "Grunden",
+      "description": "Grunden provides a zero-retention AI assistant and an OpenAI-compatible API on Grunden-operated GPU clusters in Sweden and the Nordics.",
+      "category": "inference_compute",
+      "country": "SE",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://grunden.ai",
+      "urls": {
+        "homepage": "https://grunden.ai/",
+        "docs": "https://grunden.ai/docs",
+        "pricing": "https://grunden.ai/pricing/",
+        "termsOfService": "https://grunden.ai/terms/",
+        "privacyPolicy": "https://grunden.ai/privacy/",
+        "console": "https://core.grunden.ai/"
+      }
+    },
+    {
+      "id": "helmcode",
+      "name": "Helmcode",
+      "description": "Managed private AI inference on EU infrastructure through an OpenAI-compatible API.",
+      "category": "inference_compute",
+      "country": "ES",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://helmcode.com",
+      "urls": {
+        "homepage": "https://helmcode.com/",
+        "docs": "https://helmcode.com/docs",
+        "pricing": "https://helmcode.com/pricing",
+        "termsOfService": "https://helmcode.com/terms",
+        "privacyPolicy": "https://helmcode.com/privacy",
+        "console": "https://cloud.helmcode.com/"
       },
-      "apiBaseUrl": "https://api.myvoicemaker.ai/dev/v1",
+      "apiBaseUrl": "https://api.helmcode.com",
       "endpoints": {
         "language": [
-          "/dev/v1/explain"
+          "/v1/chat/completions",
+          "/v1/responses"
+        ],
+        "embedding": [
+          "/v1/embeddings"
+        ],
+        "reranking": [
+          "/v1/rerank"
         ],
         "speech": [
-          "/dev/v1/tts/generate",
-          "/dev/v1/tts/stream"
+          "/v1/audio/speech"
         ],
         "transcription": [
-          "/dev/v1/transcribe",
-          "/dev/v1/transcribe/stream"
-        ],
-        "video": [
-          "/dev/v1/animate/generate"
+          "/v1/audio/transcriptions"
         ]
+      }
+    },
+    {
+      "id": "flexai",
+      "name": "FlexAI",
+      "description": "Open-model inference infrastructure with an OpenAI-compatible API, dynamic model discovery, and token-based billing.",
+      "category": "inference_compute",
+      "country": "US",
+      "regions": [
+        "World",
+        "Europe"
+      ],
+      "homepageOrigin": "https://flex.ai",
+      "urls": {
+        "homepage": "https://flex.ai/",
+        "docs": "https://docs.flex.ai/inference-api",
+        "pricing": "https://flex.ai/pricing",
+        "termsOfService": "https://flex.ai/terms-of-service",
+        "privacyPolicy": "https://flex.ai/privacy-policy",
+        "console": "https://platform.flex.ai/dashboard"
+      },
+      "apiBaseUrl": "https://api.flex.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/completions"
+        ],
+        "embedding": [
+          "/v1/embeddings"
+        ],
+        "reranking": [
+          "/v1/rerank"
+        ]
+      }
+    },
+    {
+      "id": "vakyamai",
+      "name": "VakyamAI",
+      "description": "Expressive, low-latency Indian language text-to-speech API powered by Raaga V1.",
+      "category": "media_voice",
+      "country": "IN",
+      "homepageOrigin": "https://vakyam.ai",
+      "urls": {
+        "homepage": "https://vakyam.ai/",
+        "docs": "https://docs.vakyam.ai/",
+        "pricing": "https://vakyam.ai/pricing",
+        "termsOfService": "https://vakyam.ai/terms",
+        "privacyPolicy": "https://vakyam.ai/privacy",
+        "console": "https://dashboard.vakyam.ai/"
+      }
+    },
+    {
+      "id": "hamsa",
+      "name": "Hamsa",
+      "description": "Arabic-first voice AI APIs for speech-to-text, text-to-speech, and voice agents.",
+      "category": "media_voice",
+      "country": "AE",
+      "regions": [
+        "Asia",
+        "Europe"
+      ],
+      "homepageOrigin": "https://tryhamsa.com",
+      "urls": {
+        "homepage": "https://tryhamsa.com/",
+        "docs": "https://docs.tryhamsa.com/",
+        "pricing": "https://tryhamsa.com/pricing",
+        "console": "https://agents.tryhamsa.com/"
+      }
+    },
+    {
+      "id": "shunyalabs",
+      "name": "ShunyaLabs",
+      "description": "Multilingual speech recognition, text-to-speech, and voice-agent APIs with cloud and self-hosted deployment options.",
+      "category": "media_voice",
+      "country": "IN",
+      "homepageOrigin": "https://www.shunyalabs.ai",
+      "urls": {
+        "homepage": "https://www.shunyalabs.ai/",
+        "docs": "https://www.shunyalabs.ai/docs",
+        "pricing": "https://www.shunyalabs.ai/pricing",
+        "termsOfService": "https://www.shunyalabs.ai/terms-conditions",
+        "privacyPolicy": "https://www.shunyalabs.ai/privacy-policy"
+      }
+    },
+    {
+      "id": "trelis",
+      "name": "Trelis",
+      "description": "Hosted speech and agent-security APIs for transcription, speaker separation, text-to-speech, and pre-execution tool-call guard checks.",
+      "category": "media_voice",
+      "country": "IE",
+      "homepageOrigin": "https://trelis.com",
+      "urls": {
+        "homepage": "https://trelis.com/",
+        "docs": "https://api.trelis.com/docs",
+        "pricing": "https://trelis.com/api/",
+        "termsOfService": "https://trelis.com/terms-of-service/",
+        "privacyPolicy": "https://trelis.com/privacy-policy/",
+        "console": "https://console.trelis.com/"
+      }
+    },
+    {
+      "id": "voicely",
+      "name": "Voicely",
+      "description": "Browser-based and API text-to-speech platform for creators and developers, focused on Urdu, Hindi, English, and multilingual speech output.",
+      "category": "media_voice",
+      "country": "PK",
+      "homepageOrigin": "https://tryvoicely.com",
+      "urls": {
+        "homepage": "https://tryvoicely.com/",
+        "docs": "https://tryvoicely.com/developers/api",
+        "pricing": "https://tryvoicely.com/pricing",
+        "termsOfService": "https://tryvoicely.com/terms",
+        "privacyPolicy": "https://tryvoicely.com/privacy",
+        "console": "https://tryvoicely.com/api-access"
+      }
+    },
+    {
+      "id": "hasabai",
+      "name": "HasabAI",
+      "description": "African language AI platform for speech-to-text, translation, text-to-speech, and conversational AI.",
+      "category": "media_voice",
+      "country": "ET",
+      "homepageOrigin": "https://www.hasab.ai",
+      "urls": {
+        "homepage": "https://www.hasab.ai/",
+        "docs": "https://developer.hasab.ai/",
+        "termsOfService": "https://www.hasab.ai/terms",
+        "privacyPolicy": "https://www.hasab.ai/privacy",
+        "console": "https://hasab.ai/dashboard"
+      }
+    },
+    {
+      "id": "hoppouai",
+      "name": "HoppouAI",
+      "description": "OpenAI-compatible text-to-speech and speech-to-text APIs with streaming, voice cloning, and WebSocket support.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://hoppou.ai",
+      "urls": {
+        "homepage": "https://hoppou.ai/",
+        "docs": "https://hoppou.ai/api-docs",
+        "console": "https://hoppou.ai/api-portal"
+      }
+    },
+    {
+      "id": "everlit",
+      "name": "Everlit",
+      "description": "Audio publishing and text-to-speech platform with MCP and REST APIs for narrated articles, podcasts, and social video.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://everlit.audio",
+      "urls": {
+        "homepage": "https://everlit.audio/",
+        "docs": "https://everlit.audio/docs/tts-api",
+        "pricing": "https://everlit.audio/api#pricing",
+        "termsOfService": "https://everlit.audio/legal/tos",
+        "privacyPolicy": "https://everlit.audio/legal/privacy",
+        "console": "https://studio.everlit.audio/"
+      },
+      "apiBaseUrl": "https://api.everlit.audio",
+      "endpoints": {
+        "speech": [
+          "/v1/speech",
+          "/v1/audio/speech"
+        ]
+      }
+    },
+    {
+      "id": "tabbly",
+      "name": "Tabbly",
+      "description": "Voice AI platform and text-to-speech API for multilingual, real-time conversational audio.",
+      "category": "media_voice",
+      "country": "IN",
+      "regions": [
+        "Asia",
+        "Americas"
+      ],
+      "homepageOrigin": "https://www.tabbly.io",
+      "urls": {
+        "homepage": "https://www.tabbly.io/",
+        "docs": "https://tts.tabbly.io/docs",
+        "pricing": "https://www.tabbly.io/pricing",
+        "termsOfService": "https://www.tabbly.io/terms",
+        "privacyPolicy": "https://www.tabbly.io/privacy"
+      }
+    },
+    {
+      "id": "ditfa",
+      "name": "Ditfa",
+      "description": "OpenAI-compatible model gateway and AI workspace by Ditfa.",
+      "category": "gateway_router",
+      "country": "OM",
+      "homepageOrigin": "https://ditfa.com",
+      "urls": {
+        "homepage": "https://ditfa.com/",
+        "docs": "https://ditfa.com/docs/api",
+        "pricing": "https://ditfa.com/models",
+        "termsOfService": "https://ditfa.com/terms",
+        "privacyPolicy": "https://ditfa.com/privacy",
+        "console": "https://platform.ditfa.com/"
+      },
+      "apiBaseUrl": "https://gateway.ditfa.com",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ],
+        "speech": [
+          "/v1/audio/speech"
+        ],
+        "transcription": [
+          "/v1/audio/transcriptions"
+        ]
+      }
+    },
+    {
+      "id": "zeligate",
+      "name": "Zeligate",
+      "description": "Enterprise AI hiring co-worker platform with audit trails and Australian-first data sovereignty.",
+      "category": "app_tools",
+      "country": "AU",
+      "regions": [
+        "Oceania",
+        "Americas",
+        "Europe"
+      ],
+      "homepageOrigin": "https://www.zeligate.ai",
+      "urls": {
+        "homepage": "https://www.zeligate.ai/",
+        "docs": "https://voice.zeligate.com/",
+        "pricing": "https://www.zeligate.ai/pricing",
+        "termsOfService": "https://www.zeligate.ai/terms",
+        "privacyPolicy": "https://www.zeligate.ai/privacy"
+      }
+    },
+    {
+      "id": "khayaai",
+      "name": "KhayaAI",
+      "description": "Machine translation, text-to-speech, and speech recognition APIs for African languages.",
+      "category": "model_provider",
+      "country": "GH",
+      "homepageOrigin": "https://www.khaya.ai",
+      "urls": {
+        "homepage": "https://www.khaya.ai/",
+        "docs": "https://docs.khaya.ai/",
+        "pricing": "https://www.khaya.ai/pricing",
+        "termsOfService": "https://www.khaya.ai/terms-and-conditions",
+        "privacyPolicy": "https://www.khaya.ai/privacy-policy",
+        "console": "https://app.khaya.ai/"
+      }
+    },
+    {
+      "id": "intron",
+      "name": "Intron",
+      "description": "Intron provides speech-to-text and text-to-speech APIs optimized for African languages, accents, and code-switching.",
+      "category": "media_voice",
+      "country": "NG",
+      "homepageOrigin": "https://www.intron.io",
+      "urls": {
+        "homepage": "https://www.intron.io/",
+        "docs": "https://docs.voice.intron.io/docs/index/introduction",
+        "termsOfService": "https://www.intron.io/wp-content/uploads/2023/12/Intron-Transcribe-App.pdf",
+        "privacyPolicy": "https://www.intron.io/wp-content/uploads/2024/05/Revised-Introns-Privacy-Policy.pdf",
+        "console": "https://voice.intron.io/"
+      }
+    },
+    {
+      "id": "mayaresearch",
+      "name": "MayaResearch",
+      "description": "Streaming text-to-speech API for Indian languages with low-latency HTTP and WebSocket synthesis.",
+      "category": "media_voice",
+      "country": "IN",
+      "regions": [
+        "Asia",
+        "Americas"
+      ],
+      "homepageOrigin": "https://www.mayaresearch.ai",
+      "urls": {
+        "homepage": "https://www.mayaresearch.ai/",
+        "docs": "https://docs.mayaresearch.ai/",
+        "termsOfService": "https://www.mayaresearch.ai/terms",
+        "console": "https://www.mayaresearch.ai/studio/developers"
+      }
+    },
+    {
+      "id": "mihuai",
+      "name": "MihuAI",
+      "description": "AI contact center platform for voice and messaging agents, with APIs for calls, campaigns, contacts, webhooks, and analytics.",
+      "category": "app_tools",
+      "country": "US",
+      "regions": [
+        "Europe",
+        "Asia"
+      ],
+      "homepageOrigin": "https://mihu.ai",
+      "urls": {
+        "homepage": "https://mihu.ai/",
+        "docs": "https://developers.mihu.ai/introduction",
+        "termsOfService": "https://mihu.ai/terms",
+        "privacyPolicy": "https://mihu.ai/privacy",
+        "console": "https://app.mihu.ai/"
+      }
+    },
+    {
+      "id": "speko",
+      "name": "Speko",
+      "description": "Complete voice AI platform and router for speech-to-text, text-to-speech, language models, and phone agents.",
+      "category": "gateway_router",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://speko.com",
+      "urls": {
+        "homepage": "https://speko.com/",
+        "docs": "https://docs.speko.ai/",
+        "pricing": "https://speko.com/pricing",
+        "termsOfService": "https://speko.com/terms-of-service",
+        "privacyPolicy": "https://speko.com/privacy-policy",
+        "console": "https://platform.speko.ai/"
+      }
+    },
+    {
+      "id": "aderra",
+      "name": "Aderra",
+      "description": "Aderra is a private AI gateway with OpenAI- and Anthropic-compatible APIs for chat, images, video, and speech.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://aderra.ai",
+      "urls": {
+        "homepage": "https://aderra.ai/",
+        "docs": "https://aderra.ai/docs/api/",
+        "pricing": "https://aderra.ai/docs/api/pricing/",
+        "termsOfService": "https://aderra.ai/terms",
+        "privacyPolicy": "https://aderra.ai/privacy",
+        "console": "https://aderra.ai/developers"
+      }
+    },
+    {
+      "id": "readspeaker",
+      "name": "ReadSpeaker",
+      "description": "Text-to-speech API and voice technology platform with 90 languages and 300 voices for cloud, on-premise, and embedded deployments.",
+      "category": "media_voice",
+      "country": "SE",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://www.readspeaker.com",
+      "urls": {
+        "homepage": "https://www.readspeaker.com/",
+        "docs": "https://www.readspeaker.com/products/speechcloud-api/",
+        "pricing": "https://www.readspeaker.com/pricing/",
+        "privacyPolicy": "https://www.readspeaker.com/privacy/"
+      }
+    },
+    {
+      "id": "neuronai",
+      "name": "NeuronAI",
+      "description": "Uzbek voice and language AI platform with text-to-speech, speech-to-text, OpenAI-compatible chat completions, embeddings, and reranking.",
+      "category": "media_voice",
+      "country": "UZ",
+      "homepageOrigin": "https://neuronai.uz",
+      "urls": {
+        "homepage": "https://neuronai.uz/",
+        "docs": "https://docs.neuronai.uz/api/reference/",
+        "pricing": "https://neuronai.uz/uz/pricing/",
+        "termsOfService": "https://neuronai.uz/uz/terms/",
+        "privacyPolicy": "https://neuronai.uz/uz/privacy-policy/",
+        "console": "https://my.neuronai.uz/"
+      }
+    },
+    {
+      "id": "t0",
+      "name": "T0",
+      "description": "Hosted, sandboxed AI coding-agent sessions over a REST API with persistent Linux workspaces and model access included.",
+      "category": "app_tools",
+      "homepageOrigin": "https://t0.sikasio.com",
+      "urls": {
+        "homepage": "https://t0.sikasio.com/",
+        "docs": "https://t0.sikasio.com/docs",
+        "pricing": "https://t0.sikasio.com/pricing",
+        "termsOfService": "https://t0.sikasio.com/terms",
+        "privacyPolicy": "https://t0.sikasio.com/privacy",
+        "console": "https://t0.sikasio.com/dashboard"
+      }
+    },
+    {
+      "id": "everruns",
+      "name": "Everruns",
+      "description": "Open-source framework and durable runtime for building, running, and self-hosting AI agents in Rust.",
+      "category": "app_tools",
+      "country": "UA",
+      "homepageOrigin": "https://everruns.com",
+      "urls": {
+        "homepage": "https://everruns.com/",
+        "docs": "https://everruns.com/docs/",
+        "termsOfService": "https://everruns.com/terms/",
+        "privacyPolicy": "https://everruns.com/privacy/",
+        "console": "https://app.everruns.com/"
+      }
+    },
+    {
+      "id": "cadenya",
+      "name": "Cadenya",
+      "description": "Cadenya is the agent runtime that layers tools, agents, and objectives so you can test safely and improve quickly.",
+      "category": "app_tools",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://cadenya.com",
+      "urls": {
+        "homepage": "https://cadenya.com/",
+        "docs": "https://cadenya.com/docs",
+        "pricing": "https://cadenya.com/pricing",
+        "termsOfService": "https://cadenya.com/legal/subscription",
+        "privacyPolicy": "https://cadenya.com/legal/privacy",
+        "console": "https://app.cadenya.com/"
+      }
+    },
+    {
+      "id": "amp",
+      "name": "Amp",
+      "description": "Amp is a coding agent and development environment built for the frontier.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://ampcode.com",
+      "urls": {
+        "homepage": "https://ampcode.com/",
+        "docs": "https://ampcode.com/docs",
+        "pricing": "https://ampcode.com/pricing",
+        "termsOfService": "https://ampcode.com/terms",
+        "privacyPolicy": "https://ampcode.com/privacy-policy"
+      }
+    },
+    {
+      "id": "omob",
+      "name": "OMOB",
+      "description": "Managed agent platform for long-horizon autonomous workflows with sessions, tools, identity, and organization-level billing.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://omob.app",
+      "urls": {
+        "homepage": "https://omob.app/",
+        "docs": "https://omob.app/docs",
+        "pricing": "https://omob.app/pricing",
+        "termsOfService": "https://omob.app/terms",
+        "privacyPolicy": "https://omob.app/privacy",
+        "console": "https://omob.app/studio"
+      }
+    },
+    {
+      "id": "rush",
+      "name": "Rush",
+      "description": "Cloud platform for defining, running, and governing AI agent sessions, each in its own isolated computer with full run records.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://getrush.ai",
+      "urls": {
+        "homepage": "https://getrush.ai/",
+        "docs": "https://getrush.ai/docs",
+        "pricing": "https://getrush.ai/pricing",
+        "termsOfService": "https://getrush.ai/legal/terms",
+        "privacyPolicy": "https://getrush.ai/legal/privacy",
+        "console": "https://cloud.getrush.ai/"
+      }
+    },
+    {
+      "id": "plungeai",
+      "name": "PlungeAI",
+      "description": "OpenAI-compatible model gateway with one API key for multi-provider language and embedding access plus execution planes for tools, agents, workflows, MCP, discovery, and traces.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://www.plungeai.com",
+      "urls": {
+        "homepage": "https://www.plungeai.com/",
+        "docs": "https://www.plungeai.com/docs",
+        "pricing": "https://www.plungeai.com/pricing",
+        "termsOfService": "https://www.plungeai.com/terms",
+        "privacyPolicy": "https://www.plungeai.com/privacy",
+        "console": "https://dashboard.plungeai.com/"
+      },
+      "apiBaseUrl": "https://api.plungeai.com",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/messages",
+          "/v1/completions"
+        ],
+        "embedding": [
+          "/v1/embeddings"
+        ]
+      }
+    },
+    {
+      "id": "agrouter",
+      "name": "AGRouter",
+      "description": "Gateway router with one endpoint for OpenAI- and Anthropic-compatible model access plus cross-provider failover.",
+      "category": "gateway_router",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://agrouter.ai",
+      "urls": {
+        "homepage": "https://agrouter.ai/",
+        "docs": "https://agrouter.ai/docs",
+        "pricing": "https://agrouter.ai/pricing",
+        "termsOfService": "https://agrouter.ai/terms",
+        "privacyPolicy": "https://agrouter.ai/privacy",
+        "console": "https://agrouter.ai/console"
+      }
+    },
+    {
+      "id": "aria",
+      "name": "Aria",
+      "description": "OpenAI-compatible model gateway with smart routing, plus hosted agent runtime and Linux workspaces.",
+      "category": "gateway_router",
+      "country": "US",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://entelic.io",
+      "urls": {
+        "homepage": "https://entelic.io/",
+        "docs": "https://entelic.io/model-api",
+        "pricing": "https://entelic.io/pricing",
+        "termsOfService": "https://entelic.io/terms",
+        "privacyPolicy": "https://entelic.io/privacy",
+        "console": "https://entelic.io/dashboard"
+      },
+      "apiBaseUrl": "https://api.entelic.io",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/messages"
+        ]
+      }
+    },
+    {
+      "id": "musher",
+      "name": "Musher",
+      "description": "Musher runs full-stack applications and agents as one system, including deployments and inference gateways.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://musher.dev",
+      "urls": {
+        "homepage": "https://musher.dev/",
+        "docs": "https://docs.musher.dev/",
+        "pricing": "https://musher.dev/pricing",
+        "termsOfService": "https://musher.dev/terms",
+        "privacyPolicy": "https://musher.dev/privacy",
+        "console": "https://console.musher.dev/"
+      }
+    },
+    {
+      "id": "mobilerun",
+      "name": "mobilerun",
+      "description": "Cloud Android and iOS phones for AI agents, with device automation, phone numbers, inboxes, and API-driven task execution.",
+      "category": "app_tools",
+      "country": "DE",
+      "homepageOrigin": "https://mobilerun.ai",
+      "urls": {
+        "homepage": "https://mobilerun.ai/",
+        "docs": "https://docs.mobilerun.ai/",
+        "pricing": "https://mobilerun.ai/pricing",
+        "termsOfService": "https://mobilerun.ai/terms",
+        "privacyPolicy": "https://mobilerun.ai/privacy",
+        "console": "https://cloud.mobilerun.ai/"
+      }
+    }
+  ],
+  "forms": [
+    {
+      "id": "forms/aderra/image.json",
+      "provider": "aderra",
+      "type": "image",
+      "routes": [
+        "/api/images",
+        "/v1/images/generations",
+        "/v1/images/edits"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Aderra image settings",
+        "type": "object",
+        "properties": {
+          "maxPriceMicro": {
+            "title": "Price cap",
+            "type": "string",
+            "pattern": "^[0-9]{1,18}$"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/aderra/language.json",
+      "provider": "aderra",
+      "type": "language",
+      "routes": [
+        "/api/chat"
+      ],
+      "models": [
+        "aderra/aderra-music"
+      ],
+      "modelPrefixes": [
+        "aderra/aderra-music-",
+        "aderra/lyria-3.",
+        "aderra/lyria-3-",
+        "aderra/ace-step-"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Aderra music settings",
+        "type": "object",
+        "properties": {
+          "style": {
+            "title": "Style",
+            "type": "string"
+          },
+          "lyrics": {
+            "title": "Lyrics",
+            "type": "string"
+          },
+          "instrumental": {
+            "title": "Instrumental",
+            "type": "boolean"
+          },
+          "duration": {
+            "title": "Duration",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 240
+          },
+          "extras": {
+            "title": "Extras",
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/aderra/video.json",
+      "provider": "aderra",
+      "type": "video",
+      "routes": [
+        "/api/videos"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Aderra video",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "title": "Mode",
+            "enum": [
+              "text",
+              "image",
+              "reference",
+              "edit",
+              "extend",
+              "swap",
+              "motion",
+              "lipsync",
+              "upscale"
+            ]
+          },
+          "resolution": {
+            "title": "Resolution",
+            "type": "string"
+          },
+          "source_video_ref": {
+            "title": "Source",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/anthropic/language.json",
+      "provider": "anthropic",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/messages"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Anthropic Messages settings",
+        "type": "object",
+        "properties": {
+          "anthropic-version": {
+            "title": "API version",
+            "enum": [
+              "2026-10-21",
+              "2023-06-01"
+            ]
+          },
+          "anthropic-beta": {
+            "title": "API betas",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/strings"
+              }
+            ]
+          },
+          "max_tokens": {
+            "title": "Maximum output tokens",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "cache_control": {
+            "$ref": "#/definitions/cache"
+          },
+          "thinking": {
+            "title": "Thinking",
+            "type": "object",
+            "properties": {
+              "type": {
+                "title": "Mode",
+                "enum": [
+                  "adaptive",
+                  "enabled",
+                  "disabled"
+                ]
+              },
+              "display": {
+                "title": "Display",
+                "enum": [
+                  "summarized",
+                  "omitted",
+                  "updates"
+                ]
+              },
+              "block_binding": {
+                "type": "object",
+                "properties": {
+                  "prefix_mismatch_behavior": {
+                    "title": "Prefix mismatch",
+                    "enum": [
+                      "error",
+                      "drop_block"
+                    ]
+                  }
+                }
+              }
+            },
+            "if": {
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "const": "enabled"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "budget_tokens"
+              ],
+              "properties": {
+                "budget_tokens": {
+                  "title": "Thinking budget",
+                  "type": "integer",
+                  "minimum": 1024
+                }
+              }
+            }
+          },
+          "output_config": {
+            "title": "Output",
+            "type": "object",
+            "properties": {
+              "effort": {
+                "title": "Effort",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              "format": {
+                "title": "Output format",
+                "type": "object"
+              },
+              "task_budget": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "tokens"
+                  },
+                  "total": {
+                    "title": "Task budget",
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          },
+          "compaction": {
+            "title": "Compaction",
+            "type": "object",
+            "properties": {
+              "instructions": {
+                "title": "Compaction instructions",
+                "type": "string"
+              }
+            }
+          },
+          "context_management": {
+            "title": "Context management",
+            "type": "object",
+            "properties": {
+              "edits": {
+                "title": "Context edits",
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/contextEdit"
+                }
+              }
+            }
+          },
+          "container": {
+            "title": "Container",
+            "type": "object",
+            "properties": {
+              "id": {
+                "title": "Container ID",
+                "type": "string"
+              },
+              "skills": {
+                "title": "Skills",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "skill_id": {
+                      "title": "Skill ID",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "budget": {
+            "title": "Budget",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "limit"
+              },
+              "max_list_cost": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "title": "Maximum list cost in cents",
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "currency": {
+                    "const": "USD"
+                  }
+                }
+              }
+            }
+          },
+          "speed": {
+            "title": "Speed",
+            "enum": [
+              "standard",
+              "fast"
+            ]
+          },
+          "service_tier": {
+            "title": "Service tier",
+            "enum": [
+              "auto",
+              "standard_only"
+            ]
+          },
+          "inference_geo": {
+            "title": "Inference geography",
+            "enum": [
+              "global",
+              "us"
+            ]
+          },
+          "tools": {
+            "title": "Tools",
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/tool"
+            }
+          }
+        },
+        "definitions": {
+          "strings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cache": {
+            "title": "Cache control",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ephemeral"
+              },
+              "ttl": {
+                "title": "Cache duration",
+                "enum": [
+                  "5m",
+                  "1h"
+                ]
+              }
+            }
+          },
+          "count": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "contextEdit": {
+            "type": "object",
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "clear_tool_uses_20250919"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "trigger": {
+                      "$ref": "#/definitions/count"
+                    },
+                    "keep": {
+                      "$ref": "#/definitions/count"
+                    },
+                    "clear_at_least": {
+                      "$ref": "#/definitions/count"
+                    },
+                    "clear_tool_inputs": {
+                      "title": "Clear tool inputs",
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/definitions/strings"
+                        }
+                      ]
+                    },
+                    "exclude_tools": {
+                      "$ref": "#/definitions/strings"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "clear_thinking_20251015"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "keep": {
+                      "anyOf": [
+                        {
+                          "const": "all"
+                        },
+                        {
+                          "$ref": "#/definitions/count"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "compact_20260112"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "trigger": {
+                      "$ref": "#/definitions/count"
+                    },
+                    "pause_after_compaction": {
+                      "title": "Pause after compaction",
+                      "type": "boolean"
+                    },
+                    "instructions": {
+                      "title": "Compaction instructions",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "tool": {
+            "type": "object",
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "pattern": "^(web_search|web_fetch|code_execution|text_editor|memory|tool_search_tool_bm25|tool_search_tool_regex)_[0-9]{8}$"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "allowed_callers": {
+                      "$ref": "#/definitions/strings"
+                    },
+                    "defer_loading": {
+                      "title": "Deferred loading",
+                      "type": "boolean"
+                    },
+                    "strict": {
+                      "title": "Strict validation",
+                      "type": "boolean"
+                    },
+                    "cache_control": {
+                      "$ref": "#/definitions/cache"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "pattern": "^(web_search|web_fetch)_[0-9]{8}$"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "max_uses": {
+                      "title": "Maximum uses",
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "max_content_tokens": {
+                      "title": "Maximum content tokens",
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "response_inclusion": {
+                      "title": "Response inclusion",
+                      "const": "excluded"
+                    },
+                    "allowed_domains": {
+                      "$ref": "#/definitions/strings"
+                    },
+                    "blocked_domains": {
+                      "$ref": "#/definitions/strings"
+                    },
+                    "use_cache": {
+                      "title": "Use cache",
+                      "type": "boolean"
+                    },
+                    "citations": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "title": "Citations",
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "user_location": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "approximate"
+                        },
+                        "city": {
+                          "title": "City",
+                          "type": "string"
+                        },
+                        "region": {
+                          "title": "Region",
+                          "type": "string"
+                        },
+                        "country": {
+                          "title": "Country",
+                          "type": "string"
+                        },
+                        "timezone": {
+                          "title": "Time zone",
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "advisor_20260301"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "model": {
+                      "title": "Advisor model",
+                      "type": "string"
+                    },
+                    "max_uses": {
+                      "title": "Maximum uses",
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "max_tokens": {
+                      "title": "Advisor maximum tokens",
+                      "type": "integer",
+                      "minimum": 1024
+                    },
+                    "caching": {
+                      "$ref": "#/definitions/cache"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "pattern": "^(memory|text_editor)_[0-9]{8}$"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "input_examples": {
+                      "title": "Input examples",
+                      "type": "array"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "text_editor_20250728"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "max_characters": {
+                      "title": "Maximum characters",
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/assemblyai/transcription/model/universal-3-6-pro.json",
+      "provider": "assemblyai",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "assemblyai/universal-3-6-pro"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "AssemblyAI Universal 3.6 Pro real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language_codes": {
+            "title": "Language",
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/breadtts/speech.json",
+      "provider": "breadtts",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech",
+        "websocket"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "BreadTTS speech settings",
+        "type": "object",
+        "properties": {
+          "normalize": {
+            "title": "Normalize",
+            "type": "boolean"
+          },
+          "sample_rate": {
+            "title": "Sample rate",
+            "type": "integer",
+            "minimum": 8000,
+            "maximum": 48000
+          },
+          "chunk_silence_ms": {
+            "title": "Pause (ms)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          },
+          "pronunciations": {
+            "title": "Pronunciations",
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "word",
+                "respelling"
+              ],
+              "properties": {
+                "word": {
+                  "title": "Word",
+                  "type": "string"
+                },
+                "respelling": {
+                  "title": "Respelling",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/breadtts/transcription.json",
+      "provider": "breadtts",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "BreadTTS transcription settings",
+        "type": "object",
+        "properties": {
+          "vocabulary": {
+            "title": "Vocabulary",
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/breadtts/transcription/tag/realtime.json",
+      "provider": "breadtts",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "BreadTTS real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/cartesia/transcription/model/transcription/realtime/manual/ink-whisper.json",
+      "provider": "cartesia",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "cartesia/transcription/realtime/manual/ink-whisper"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Cartesia Whisper transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/cerebras/language.json",
+      "provider": "cerebras",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Cerebras chat",
+        "type": "object",
+        "properties": {
+          "reasoning_effort": {
+            "title": "Reasoning effort",
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "parallel_tool_calls": {
+            "title": "Parallel tool calls",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/deepgram/speech.json",
+      "provider": "deepgram",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Deepgram speech settings",
+        "type": "object",
+        "properties": {
+          "sample_rate": {
+            "title": "Sample rate",
+            "type": "integer",
+            "minimum": 8000,
+            "maximum": 48000
+          },
+          "bit_rate": {
+            "title": "Bit rate",
+            "type": "integer",
+            "minimum": 8000,
+            "maximum": 320000
+          },
+          "mip_opt_out": {
+            "title": "Opt out of model improvement",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/deepgram/speech/route/websocket.json",
+      "provider": "deepgram",
+      "type": "speech",
+      "routes": [
+        "websocket"
+      ],
+      "priority": 1,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Deepgram realtime speech settings",
+        "type": "object",
+        "properties": {
+          "sample_rate": {
+            "title": "Sample rate",
+            "enum": [
+              8000,
+              16000,
+              24000,
+              32000,
+              48000
+            ]
+          },
+          "mip_opt_out": {
+            "title": "Opt out of model improvement",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/deepgram/transcription.json",
+      "provider": "deepgram",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Deepgram file transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "keywords": {
+            "title": "Keywords",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "keyterm": {
+            "title": "Keyterm",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "detect_language": {
+            "title": "Detect language",
+            "type": "boolean"
+          },
+          "smart_format": {
+            "title": "Smart formatting",
+            "type": "boolean"
+          },
+          "punctuate": {
+            "title": "Punctuation",
+            "type": "boolean"
+          },
+          "diarize": {
+            "title": "Identify speakers",
+            "type": "boolean"
+          },
+          "utterances": {
+            "title": "Utterances",
+            "type": "boolean"
+          },
+          "numerals": {
+            "title": "Numerals",
+            "type": "boolean"
+          },
+          "profanity_filter": {
+            "title": "Profanity filter",
+            "type": "boolean"
+          },
+          "mip_opt_out": {
+            "title": "Opt out of model improvement",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/deepgram/transcription/tag/realtime.json",
+      "provider": "deepgram",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Deepgram real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/ditfa/language.json",
+      "provider": "ditfa",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Ditfa chat",
+        "type": "object",
+        "properties": {
+          "allow_paid": {
+            "title": "Paid fallback",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/elevenlabs/speech.json",
+      "provider": "elevenlabs",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "ElevenLabs speech settings",
+        "type": "object",
+        "properties": {
+          "voice_settings": {
+            "title": "Voice settings",
+            "type": "object",
+            "properties": {
+              "stability": {
+                "title": "Stability",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "similarity_boost": {
+                "title": "Similarity boost",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "style": {
+                "title": "Style",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "use_speaker_boost": {
+                "title": "Speaker boost",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/elevenlabs/transcription/tag/realtime.json",
+      "provider": "elevenlabs",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "ElevenLabs real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language_code": {
+            "title": "Language",
+            "type": "string",
+            "pattern": "^[a-z]{2}$"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/evomlabs/speech.json",
+      "provider": "evomlabs",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech",
+        "websocket"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "EvomLabs speech settings",
+        "type": "object",
+        "properties": {
+          "cfg_value": {
+            "title": "CFG value",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "dit_steps": {
+            "title": "DIT steps",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 64
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/fishaudio/transcription/model/transcribe-stream-2.json",
+      "provider": "fishaudio",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "fishaudio/transcribe-stream-2"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Fish Audio real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language_hints": {
+            "title": "Language",
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/gladia/transcription.json",
+      "provider": "gladia",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Gladia file transcription settings",
+        "type": "object",
+        "properties": {
+          "language_config": {
+            "type": "object",
+            "properties": {
+              "languages": {
+                "title": "Languages",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "code_switching": {
+                "title": "Code switching",
+                "type": "boolean"
+              }
+            }
+          },
+          "diarization": {
+            "title": "Identify speakers",
+            "type": "boolean"
+          },
+          "custom_vocabulary": {
+            "title": "Custom vocabulary",
+            "type": "boolean"
+          },
+          "custom_vocabulary_config": {
+            "type": "object",
+            "properties": {
+              "vocabulary": {
+                "title": "Vocabulary",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "detect_entities": {
+            "title": "Detect entities",
+            "type": "boolean"
+          },
+          "sentiment_analysis": {
+            "title": "Sentiment analysis",
+            "type": "boolean"
+          },
+          "summarization": {
+            "title": "Summarization",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/gladia/transcription/tag/realtime.json",
+      "provider": "gladia",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Gladia real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language_config": {
+            "type": "object",
+            "properties": {
+              "languages": {
+                "title": "Language",
+                "type": "array",
+                "maxItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/google/audio.json",
+      "provider": "google",
+      "type": "audio",
+      "routes": [
+        "google",
+        "google-interactions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Google real-time voice settings",
+        "type": "object",
+        "properties": {
+          "generation_config": {
+            "type": "object",
+            "properties": {
+              "speech_config": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "properties": {
+                    "voice": {
+                      "title": "Voice",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "language": {
+                      "title": "Language",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 35
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "uses": {
+            "title": "Token uses",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "expireTime": {
+            "title": "Token expiry (RFC 3339)",
+            "type": "string",
+            "maxLength": 64
+          },
+          "newSessionExpireTime": {
+            "title": "New session expiry (RFC 3339)",
+            "type": "string",
+            "maxLength": 64
+          },
+          "bidiGenerateContentSetup": {
+            "type": "object",
+            "properties": {
+              "generationConfig": {
+                "type": "object",
+                "properties": {
+                  "speechConfig": {
+                    "type": "object",
+                    "properties": {
+                      "languageCode": {
+                        "title": "Language",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 35
+                      },
+                      "voiceConfig": {
+                        "type": "object",
+                        "properties": {
+                          "voice": {
+                            "title": "Voice",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "prebuiltVoiceConfig": {
+                            "type": "object",
+                            "properties": {
+                              "voiceName": {
+                                "title": "Voice",
+                                "enum": [
+                                  "Achernar",
+                                  "Aoede",
+                                  "Charon",
+                                  "Fenrir",
+                                  "Kore",
+                                  "Leda",
+                                  "Orus",
+                                  "Puck",
+                                  "Zephyr"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "inputAudioTranscription": {
+                "title": "Transcribe input audio",
+                "type": "object"
+              },
+              "outputAudioTranscription": {
+                "title": "Transcribe output audio",
+                "type": "object"
+              },
+              "realtimeInputConfig": {
+                "type": "object",
+                "properties": {
+                  "automaticActivityDetection": {
+                    "title": "Automatic activity detection",
+                    "type": "object",
+                    "properties": {
+                      "disabled": {
+                        "title": "Disable activity detection",
+                        "type": "boolean"
+                      },
+                      "startOfSpeechSensitivity": {
+                        "title": "Start sensitivity",
+                        "enum": [
+                          "START_SENSITIVITY_HIGH",
+                          "START_SENSITIVITY_LOW"
+                        ]
+                      },
+                      "endOfSpeechSensitivity": {
+                        "title": "End sensitivity",
+                        "enum": [
+                          "END_SENSITIVITY_HIGH",
+                          "END_SENSITIVITY_LOW"
+                        ]
+                      },
+                      "prefixPaddingMs": {
+                        "title": "Prefix padding in ms",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "silenceDurationMs": {
+                        "title": "Silence duration in ms",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      }
+                    }
+                  }
+                }
+              },
+              "contextWindowCompression": {
+                "title": "Context window compression",
+                "type": "object",
+                "properties": {
+                  "triggerTokens": {
+                    "title": "Compression trigger tokens",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2000000
+                  },
+                  "slidingWindow": {
+                    "type": "object",
+                    "properties": {
+                      "targetTokens": {
+                        "title": "Sliding window target tokens",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2000000
+                      }
+                    }
+                  }
+                }
+              },
+              "tools": {
+                "title": "Tools",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "googleSearch": {
+                      "title": "Google Search",
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/google/language.json",
+      "provider": "google",
+      "type": "language",
+      "routes": [
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Google chat",
+        "type": "object",
+        "properties": {
+          "generation_config": {
+            "title": "Thinking",
+            "type": "object",
+            "properties": {
+              "thinking_level": {
+                "title": "Thinking level",
+                "enum": [
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ]
+              },
+              "thinking_summaries": {
+                "title": "Thinking summaries",
+                "enum": [
+                  "auto",
+                  "none"
+                ]
+              }
+            }
+          },
+          "tools": {
+            "title": "Tools",
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/tool"
+            }
+          },
+          "response_format": {
+            "title": "Response format",
+            "anyOf": [
+              {
+                "$ref": "#/definitions/responseFormat"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/responseFormat"
+                }
+              }
+            ]
+          },
+          "service_tier": {
+            "title": "Service tier",
+            "enum": [
+              "flex",
+              "standard",
+              "priority"
+            ]
+          },
+          "agent_config": {
+            "title": "Agent configuration",
+            "type": "object"
+          }
+        },
+        "definitions": {
+          "tool": {
+            "type": "object",
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "google_search"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "search_types": {
+                      "title": "Search types",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "google_maps"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "enable_widget": {
+                      "title": "Enable Maps widget",
+                      "type": "boolean"
+                    },
+                    "latitude": {
+                      "title": "Latitude",
+                      "type": "number",
+                      "minimum": -90,
+                      "maximum": 90
+                    },
+                    "longitude": {
+                      "title": "Longitude",
+                      "type": "number",
+                      "minimum": -180,
+                      "maximum": 180
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "file_search"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "file_search_store_names": {
+                      "title": "File search store names",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "top_k": {
+                      "title": "Maximum search results",
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "metadata_filter": {
+                      "title": "Metadata filter",
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "tool_search"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "execution": {
+                      "title": "Tool search execution",
+                      "enum": [
+                        "hosted",
+                        "client"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "responseFormat": {
+            "type": "object",
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "text"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mime_type": {
+                      "title": "Text format",
+                      "enum": [
+                        "text/plain",
+                        "application/json"
+                      ]
+                    },
+                    "schema": {
+                      "title": "JSON schema",
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "image"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mime_type": {
+                      "title": "Image MIME type",
+                      "enum": [
+                        "image/jpeg",
+                        "image/png"
+                      ]
+                    },
+                    "aspect_ratio": {
+                      "title": "Aspect ratio",
+                      "enum": [
+                        "1:1",
+                        "2:3",
+                        "3:2",
+                        "3:4",
+                        "4:3",
+                        "4:5",
+                        "5:4",
+                        "9:16",
+                        "16:9",
+                        "21:9",
+                        "1:8",
+                        "8:1",
+                        "1:4",
+                        "4:1"
+                      ]
+                    },
+                    "image_size": {
+                      "title": "Image size",
+                      "enum": [
+                        "512",
+                        "1K",
+                        "2K",
+                        "4K",
+                        "8K"
+                      ]
+                    },
+                    "background": {
+                      "title": "Background",
+                      "enum": [
+                        "auto",
+                        "transparent",
+                        "opaque"
+                      ]
+                    }
+                  },
+                  "if": {
+                    "required": [
+                      "background"
+                    ],
+                    "properties": {
+                      "background": {
+                        "const": "transparent"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "mime_type": {
+                        "const": "image/png"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "video"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "aspect_ratio": {
+                      "title": "Aspect ratio",
+                      "enum": [
+                        "16:9",
+                        "9:16"
+                      ]
+                    },
+                    "duration": {
+                      "title": "Duration",
+                      "type": "string"
+                    },
+                    "resolution": {
+                      "title": "Resolution",
+                      "enum": [
+                        "360p",
+                        "720p",
+                        "1080p",
+                        "4k"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "audio"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mime_type": {
+                      "title": "Audio MIME type",
+                      "enum": [
+                        "audio/mp3",
+                        "audio/ogg_opus",
+                        "audio/l16",
+                        "audio/wav",
+                        "audio/alaw",
+                        "audio/mulaw"
+                      ]
+                    },
+                    "sample_rate": {
+                      "title": "Sample rate",
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "bit_rate": {
+                      "title": "Bit rate",
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/google/speech.json",
+      "provider": "google",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Google speech settings",
+        "type": "object",
+        "properties": {
+          "generation_config": {
+            "type": "object",
+            "properties": {
+              "speech_config": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "maxItems": 1,
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/definitions/singleSpeaker"
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "speakers"
+                    ],
+                    "properties": {
+                      "speakers": {
+                        "$ref": "#/definitions/speakers"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "definitions": {
+          "speakers": {
+            "title": "Speakers",
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "object",
+              "required": [
+                "speaker",
+                "voice"
+              ],
+              "properties": {
+                "speaker": {
+                  "title": "Speaker",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "voice": {
+                  "title": "Voice",
+                  "enum": [
+                    "Zephyr",
+                    "Puck",
+                    "Charon",
+                    "Kore",
+                    "Fenrir",
+                    "Leda",
+                    "Orus",
+                    "Aoede",
+                    "Callirrhoe",
+                    "Autonoe",
+                    "Enceladus",
+                    "Iapetus",
+                    "Umbriel",
+                    "Algieba",
+                    "Despina",
+                    "Erinome",
+                    "Algenib",
+                    "Rasalgethi",
+                    "Laomedeia",
+                    "Achernar",
+                    "Alnilam",
+                    "Schedar",
+                    "Gacrux",
+                    "Pulcherrima",
+                    "Achird",
+                    "Zubenelgenubi",
+                    "Vindemiatrix",
+                    "Sadachbia",
+                    "Sadaltager",
+                    "Sulafat"
+                  ]
+                }
+              }
+            }
+          },
+          "singleSpeaker": {
+            "type": "object",
+            "minProperties": 1,
+            "properties": {
+              "voice": {
+                "title": "Voice",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "language": {
+                "title": "Language",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 35
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/google/transcription.json",
+      "provider": "google",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Google file transcription settings",
+        "type": "object",
+        "properties": {
+          "generation_config": {
+            "type": "object",
+            "properties": {
+              "temperature": {
+                "title": "Temperature",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2
+              },
+              "max_output_tokens": {
+                "title": "Maximum output tokens",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65536
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/google/transcription/tag/realtime.json",
+      "provider": "google",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Google real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "inputAudioTranscription": {
+            "title": "Input transcription",
+            "type": "object",
+            "properties": {
+              "languageCodes": {
+                "title": "Language codes",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "customVocabulary": {
+                "title": "Custom vocabulary",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "mode": {
+                "title": "Transcription mode",
+                "enum": [
+                  "VERBATIM",
+                  "SMART"
+                ]
+              },
+              "sourceText": {
+                "title": "Source text",
+                "type": "string",
+                "maxLength": 65536
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/imagerouter/image.json",
+      "provider": "imagerouter",
+      "type": "image",
+      "routes": [
+        "/api/images",
+        "/v1/images/generations",
+        "/v1/images/edits"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "ImageRouter image settings",
+        "type": "object",
+        "properties": {
+          "output_format": {
+            "title": "Output format",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp",
+              "gif",
+              "svg"
+            ]
+          },
+          "quality": {
+            "title": "Quality",
+            "enum": [
+              "auto",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "background": {
+            "title": "Background",
+            "enum": [
+              "auto",
+              "transparent",
+              "opaque"
+            ]
+          },
+          "output_compression": {
+            "title": "Output compression",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/khayaai/speech.json",
+      "provider": "khayaai",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "KhayaAI speech settings",
+        "type": "object",
+        "properties": {
+          "stream": {
+            "title": "Stream",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/khayaai/transcription.json",
+      "provider": "khayaai",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "KhayaAI transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "timestamps": {
+            "title": "Timestamps",
+            "enum": [
+              "word",
+              "segment"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/mayaresearch/speech.json",
+      "provider": "mayaresearch",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Maya Research speech settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "enum": [
+              "hi",
+              "te",
+              "bn",
+              "gu",
+              "kn",
+              "ml",
+              "mr",
+              "or",
+              "pa",
+              "ta",
+              "en"
+            ]
+          },
+          "sample_rate": {
+            "title": "Sample rate",
+            "enum": [
+              8000,
+              16000,
+              24000
+            ]
+          },
+          "encoding": {
+            "title": "Encoding",
+            "enum": [
+              "pcm_s16le",
+              "mulaw"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/mistral/transcription/tag/realtime.json",
+      "provider": "mistral",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Mistral real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "pattern": "^[a-z]{2}$"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/navana/speech.json",
+      "provider": "navana",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Navana speech settings",
+        "type": "object",
+        "properties": {
+          "lang": {
+            "title": "Language",
+            "enum": [
+              "bn",
+              "en",
+              "gu",
+              "hi",
+              "kn",
+              "ml",
+              "mr",
+              "or",
+              "ta",
+              "te"
+            ]
+          },
+          "output_format": {
+            "title": "Encoding",
+            "enum": [
+              "8000:pcm16",
+              "16000:pcm16",
+              "24000:pcm16",
+              "8000:float32",
+              "16000:float32",
+              "24000:float32"
+            ]
+          },
+          "num_step": {
+            "title": "Steps",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "romanized": {
+            "title": "Romanized",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/navana/transcription.json",
+      "provider": "navana",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Navana transcription settings",
+        "type": "object",
+        "properties": {
+          "aux": {
+            "title": "Diagnostics",
+            "type": "boolean"
+          },
+          "parse_number": {
+            "title": "Parse numbers",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/audio.json",
+      "provider": "openai",
+      "type": "audio",
+      "routes": [
+        "realtime"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI GPT Realtime voice settings",
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "title": "Instructions",
+            "type": "string"
+          },
+          "output_modalities": {
+            "title": "Output modalities",
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "enum": [
+                "audio",
+                "text"
+              ]
+            }
+          },
+          "reasoning": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "effort": {
+                "title": "Reasoning effort",
+                "enum": [
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              }
+            }
+          },
+          "truncation": {
+            "title": "Truncation",
+            "enum": [
+              "auto",
+              "disabled"
+            ]
+          },
+          "tracing": {
+            "title": "Tracing",
+            "enum": [
+              "auto",
+              null
+            ]
+          },
+          "max_output_tokens": {
+            "title": "Maximum output tokens",
+            "anyOf": [
+              {
+                "const": "inf"
+              },
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              }
+            ]
+          },
+          "audio": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "object",
+                "properties": {
+                  "format": {
+                    "$ref": "#/definitions/audioFormat"
+                  },
+                  "noise_reduction": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "type": {
+                        "title": "Noise reduction",
+                        "enum": [
+                          "near_field",
+                          "far_field"
+                        ]
+                      }
+                    }
+                  },
+                  "transcription": {
+                    "title": "Input transcription",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "model": {
+                        "title": "Transcription model",
+                        "type": "string"
+                      },
+                      "language": {
+                        "title": "Transcription language",
+                        "type": "string"
+                      },
+                      "prompt": {
+                        "title": "Transcription prompt",
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "turn_detection": {
+                    "title": "Turn detection",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "type": {
+                        "title": "Turn detection type",
+                        "enum": [
+                          "semantic_vad",
+                          "server_vad"
+                        ]
+                      },
+                      "create_response": {
+                        "title": "Create response automatically",
+                        "type": "boolean"
+                      },
+                      "interrupt_response": {
+                        "title": "Interrupt response",
+                        "type": "boolean"
+                      },
+                      "eagerness": {
+                        "title": "Semantic VAD eagerness",
+                        "enum": [
+                          "auto",
+                          "low",
+                          "medium",
+                          "high"
+                        ]
+                      },
+                      "threshold": {
+                        "title": "VAD threshold",
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "prefix_padding_ms": {
+                        "title": "Prefix padding in ms",
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "silence_duration_ms": {
+                        "title": "Silence duration in ms",
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "idle_timeout_ms": {
+                        "title": "Idle timeout in ms",
+                        "type": "integer",
+                        "minimum": 5000,
+                        "maximum": 30000
+                      }
+                    }
+                  }
+                }
+              },
+              "output": {
+                "type": "object",
+                "properties": {
+                  "format": {
+                    "$ref": "#/definitions/audioFormat"
+                  },
+                  "voice": {
+                    "title": "Voice",
+                    "type": "string"
+                  },
+                  "speed": {
+                    "title": "Speed",
+                    "type": "number",
+                    "minimum": 0.25,
+                    "maximum": 4
+                  }
+                }
+              }
+            }
+          }
+        },
+        "definitions": {
+          "audioFormat": {
+            "title": "Audio format",
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "audio/pcm",
+                  "audio/pcma",
+                  "audio/pcmu"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/audio/route/live.json",
+      "provider": "openai",
+      "type": "audio",
+      "routes": [
+        "live"
+      ],
+      "priority": 1,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI GPT Live voice settings",
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "title": "Instructions",
+            "type": "string"
+          },
+          "audio": {
+            "type": "object",
+            "properties": {
+              "output": {
+                "type": "object",
+                "properties": {
+                  "voice": {
+                    "title": "Voice",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "title": "Custom voice ID",
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "delegation": {
+            "title": "Delegation",
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "responses",
+                  "client"
+                ]
+              },
+              "acknowledgement_delay_ms": {
+                "title": "Acknowledgement delay in ms",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3600000
+              },
+              "responses": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "title": "Responses model",
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_.-]+$"
+                  },
+                  "instructions": {
+                    "title": "Backend instructions",
+                    "type": "string"
+                  },
+                  "max_output_tokens": {
+                    "title": "Backend maximum output tokens",
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 1000000
+                  },
+                  "parallel_tool_calls": {
+                    "title": "Parallel backend tool calls",
+                    "type": "boolean"
+                  },
+                  "tool_choice": {
+                    "title": "Backend tool choice",
+                    "enum": [
+                      "auto",
+                      "none",
+                      "required"
+                    ]
+                  },
+                  "reasoning": {
+                    "type": "object",
+                    "properties": {
+                      "effort": {
+                        "title": "Backend reasoning effort",
+                        "enum": [
+                          "none",
+                          "minimal",
+                          "low",
+                          "medium",
+                          "high",
+                          "xhigh"
+                        ]
+                      }
+                    }
+                  },
+                  "text": {
+                    "type": "object",
+                    "properties": {
+                      "verbosity": {
+                        "title": "Backend verbosity",
+                        "enum": [
+                          "low",
+                          "medium",
+                          "high"
+                        ]
+                      }
+                    }
+                  },
+                  "tools": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "if": {
+                        "required": [
+                          "type"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "file_search"
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "vector_store_ids": {
+                            "title": "Vector store IDs",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/image.json",
+      "provider": "openai",
+      "type": "image",
+      "routes": [
+        "/api/images",
+        "/v1/images/generations",
+        "/v1/images/edits"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI image settings",
+        "type": "object",
+        "properties": {
+          "size": {
+            "title": "Image size",
+            "type": "string",
+            "pattern": "^(auto|[1-9][0-9]{0,4}x[1-9][0-9]{0,4})$"
+          },
+          "n": {
+            "title": "Number of images",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "output_format": {
+            "title": "Output format",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp",
+              "gif",
+              "svg"
+            ]
+          },
+          "quality": {
+            "title": "Quality",
+            "enum": [
+              "auto",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "background": {
+            "title": "Background",
+            "enum": [
+              "auto",
+              "transparent",
+              "opaque"
+            ]
+          },
+          "moderation": {
+            "title": "Moderation",
+            "enum": [
+              "auto",
+              "low"
+            ]
+          },
+          "complexity": {
+            "title": "Complexity",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "input_fidelity": {
+            "title": "Input fidelity",
+            "enum": [
+              "low",
+              "high"
+            ]
+          },
+          "output_compression": {
+            "title": "Output compression",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "frame_count": {
+            "title": "Frame count",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 16
+          },
+          "frame_duration_ms": {
+            "title": "Frame duration in ms",
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 2147483647
+          },
+          "svg": {
+            "title": "SVG",
+            "type": "object",
+            "properties": {
+              "model": {
+                "title": "SVG model",
+                "type": "string"
+              },
+              "reasoning": {
+                "type": "object",
+                "properties": {
+                  "effort": {
+                    "title": "Reasoning effort",
+                    "enum": [
+                      "none",
+                      "minimal",
+                      "low",
+                      "medium",
+                      "high",
+                      "xhigh",
+                      "max"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/image/model/dall-e-3.json",
+      "provider": "openai",
+      "type": "image",
+      "routes": [
+        "/api/images",
+        "/v1/images/generations",
+        "/v1/images/edits"
+      ],
+      "models": [
+        "openai/dall-e-3"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI DALL·E 3 image settings",
+        "type": "object",
+        "properties": {
+          "size": {
+            "title": "Image size",
+            "type": "string",
+            "pattern": "^(auto|[1-9][0-9]{0,4}x[1-9][0-9]{0,4})$"
+          },
+          "n": {
+            "title": "Number of images",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "quality": {
+            "title": "Quality",
+            "enum": [
+              "standard",
+              "hd"
+            ]
+          },
+          "style": {
+            "title": "Style",
+            "enum": [
+              "vivid",
+              "natural"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/language.json",
+      "provider": "openai",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI Responses settings",
+        "type": "object",
+        "properties": {
+          "service_tier": {
+            "$ref": "#/definitions/serviceTier"
+          },
+          "parallel_tool_calls": {
+            "title": "Parallel tool calls",
+            "type": "boolean"
+          },
+          "include": {
+            "title": "Response includes",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reasoning": {
+            "$ref": "#/definitions/reasoning"
+          },
+          "text": {
+            "$ref": "#/definitions/text"
+          },
+          "prompt_cache_options": {
+            "title": "Prompt caching",
+            "type": "object",
+            "properties": {
+              "mode": {
+                "title": "Cache mode",
+                "enum": [
+                  "implicit",
+                  "explicit"
+                ]
+              },
+              "ttl": {
+                "title": "Cache lifetime",
+                "enum": [
+                  "30m",
+                  "12h"
+                ]
+              }
+            }
+          },
+          "moderation": {
+            "title": "Moderation",
+            "type": "object",
+            "properties": {
+              "model": {
+                "title": "Moderation model",
+                "type": "string"
+              },
+              "policy": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "$ref": "#/definitions/moderationPolicy"
+                  },
+                  "output": {
+                    "$ref": "#/definitions/moderationPolicy"
+                  }
+                }
+              }
+            }
+          },
+          "multi_agent": {
+            "$ref": "#/definitions/multiAgent"
+          },
+          "context_management": {
+            "title": "Context management",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "if": {
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "compaction"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "compact_threshold": {
+                    "title": "Compaction threshold",
+                    "type": "integer",
+                    "minimum": 1000
+                  }
+                }
+              }
+            }
+          },
+          "tools": {
+            "title": "Tools",
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/tool"
+            }
+          },
+          "agent": {
+            "title": "Managed agent",
+            "type": "object",
+            "properties": {
+              "model": {
+                "title": "Session agent model",
+                "type": "string"
+              },
+              "instructions": {
+                "title": "Session instructions",
+                "type": "string"
+              },
+              "reasoning": {
+                "$ref": "#/definitions/reasoning"
+              },
+              "service_tier": {
+                "$ref": "#/definitions/serviceTier"
+              },
+              "text": {
+                "type": "object",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/text"
+                  }
+                ],
+                "properties": {
+                  "format": {
+                    "title": "Response format",
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "text",
+                          "json_schema"
+                        ]
+                      },
+                      "schema": {
+                        "title": "JSON schema",
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              },
+              "multi_agent": {
+                "$ref": "#/definitions/multiAgent"
+              },
+              "tools": {
+                "title": "Session tools",
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/sessionTool"
+                }
+              }
+            }
+          },
+          "environment": {
+            "title": "Managed environment",
+            "type": "object",
+            "properties": {
+              "type": {
+                "title": "Environment type",
+                "enum": [
+                  "none",
+                  "openai_hosted"
+                ]
+              },
+              "environment_template_id": {
+                "title": "Environment template ID",
+                "type": "string"
+              },
+              "container_size": {
+                "title": "Container size",
+                "enum": [
+                  "small",
+                  "medium",
+                  "large"
+                ]
+              },
+              "desktop": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "title": "Enable desktop",
+                    "type": "boolean"
+                  }
+                }
+              },
+              "network": {
+                "type": "object",
+                "properties": {
+                  "access": {
+                    "title": "Network access",
+                    "enum": [
+                      "enabled",
+                      "disabled",
+                      "restricted"
+                    ]
+                  },
+                  "allowed_domains": {
+                    "$ref": "#/definitions/strings"
+                  },
+                  "blocked_domains": {
+                    "$ref": "#/definitions/strings"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "definitions": {
+          "strings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effort": {
+            "title": "Reasoning effort",
+            "enum": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "serviceTier": {
+            "title": "Service tier",
+            "enum": [
+              "auto",
+              "default",
+              "flex",
+              "scale",
+              "priority",
+              "fast",
+              "ultrafast"
+            ]
+          },
+          "text": {
+            "title": "Text",
+            "type": "object",
+            "properties": {
+              "verbosity": {
+                "title": "Text verbosity",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              }
+            }
+          },
+          "reasoning": {
+            "title": "Reasoning",
+            "type": "object",
+            "properties": {
+              "effort": {
+                "$ref": "#/definitions/effort"
+              },
+              "summary": {
+                "title": "Reasoning summary",
+                "enum": [
+                  "auto",
+                  "concise",
+                  "detailed"
+                ]
+              },
+              "context": {
+                "title": "Reasoning context",
+                "enum": [
+                  "auto",
+                  "current_turn",
+                  "all_turns"
+                ]
+              },
+              "mode": {
+                "title": "Reasoning mode",
+                "enum": [
+                  "standard",
+                  "pro"
+                ]
+              },
+              "experimental": {
+                "type": "object",
+                "properties": {
+                  "persistent": {
+                    "title": "Persistent",
+                    "type": "object",
+                    "required": [
+                      "deadline"
+                    ],
+                    "properties": {
+                      "deadline": {
+                        "const": "24h"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "not": {
+              "required": [
+                "effort",
+                "experimental"
+              ],
+              "properties": {
+                "effort": {},
+                "experimental": {
+                  "required": [
+                    "persistent"
+                  ],
+                  "properties": {
+                    "persistent": {}
+                  }
+                }
+              }
+            }
+          },
+          "moderationPolicy": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "title": "Moderation mode",
+                "enum": [
+                  "score",
+                  "block"
+                ]
+              }
+            }
+          },
+          "multiAgent": {
+            "title": "Multi-agent",
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "title": "Enable subagents",
+                "type": "boolean"
+              },
+              "max_concurrent_subagents": {
+                "title": "Maximum subagents",
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "location": {
+            "type": "object",
+            "properties": {
+              "country": {
+                "title": "Country",
+                "type": "string"
+              },
+              "region": {
+                "title": "Region",
+                "type": "string"
+              },
+              "city": {
+                "title": "City",
+                "type": "string"
+              },
+              "timezone": {
+                "title": "Time zone",
+                "type": "string"
+              }
+            }
+          },
+          "containerOptions": {
+            "type": "object",
+            "properties": {
+              "memory_limit": {
+                "title": "Container memory limit",
+                "enum": [
+                  "1g",
+                  "4g",
+                  "16g",
+                  "64g"
+                ]
+              },
+              "network_policy": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "title": "Network policy",
+                    "enum": [
+                      "disabled",
+                      "allowlist"
+                    ]
+                  },
+                  "allowed_domains": {
+                    "$ref": "#/definitions/strings"
+                  }
+                }
+              }
+            }
+          },
+          "sessionTool": {
+            "type": "object",
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "computer_use"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "include_screenshots": {
+                      "title": "Include screenshots",
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "programmatic_tool_calling"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "enabled": {
+                      "title": "Enable programmatic execution",
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "web_search"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "mode": {
+                      "title": "Web search mode",
+                      "enum": [
+                        "disabled",
+                        "cached",
+                        "live"
+                      ]
+                    },
+                    "context_size": {
+                      "title": "Search context size",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                      ]
+                    },
+                    "allowed_domains": {
+                      "$ref": "#/definitions/strings"
+                    },
+                    "location": {
+                      "$ref": "#/definitions/location"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "tool": {
+            "type": "object",
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "clock"
+                    }
+                  }
+                },
+                "then": {
+                  "title": "Clock"
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "web_search"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "search_context_size": {
+                      "title": "Search context size",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                      ]
+                    },
+                    "return_token_budget": {
+                      "title": "Return token budget",
+                      "const": "unlimited"
+                    },
+                    "external_web_access": {
+                      "title": "External web access",
+                      "type": "boolean"
+                    },
+                    "search_content_types": {
+                      "title": "Search content types",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "filters": {
+                      "type": "object",
+                      "properties": {
+                        "allowed_domains": {
+                          "$ref": "#/definitions/strings"
+                        }
+                      }
+                    },
+                    "user_location": {
+                      "$ref": "#/definitions/location"
+                    },
+                    "image_settings": {
+                      "type": "object",
+                      "properties": {
+                        "max_results": {
+                          "title": "Maximum image results",
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "caption": {
+                          "title": "Include image captions",
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "image_generation"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "model": {
+                      "title": "Image model",
+                      "type": "string"
+                    },
+                    "action": {
+                      "title": "Image action",
+                      "enum": [
+                        "auto",
+                        "generate",
+                        "edit"
+                      ]
+                    },
+                    "quality": {
+                      "title": "Image quality",
+                      "enum": [
+                        "auto",
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                      ]
+                    },
+                    "moderation": {
+                      "title": "Image moderation",
+                      "enum": [
+                        "auto",
+                        "low"
+                      ]
+                    },
+                    "background": {
+                      "title": "Image background",
+                      "enum": [
+                        "auto",
+                        "transparent",
+                        "opaque"
+                      ]
+                    },
+                    "size": {
+                      "title": "Image size",
+                      "type": "string"
+                    },
+                    "output_format": {
+                      "title": "Image output format",
+                      "enum": [
+                        "png",
+                        "jpeg",
+                        "webp",
+                        "gif",
+                        "svg"
+                      ]
+                    },
+                    "output_compression": {
+                      "title": "Image output compression",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "partial_images": {
+                      "title": "Partial images",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "complexity": {
+                      "title": "Image complexity",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                      ]
+                    },
+                    "frame_count": {
+                      "title": "Frame count",
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "frame_duration_ms": {
+                      "title": "Frame duration in ms",
+                      "type": "integer",
+                      "minimum": 20
+                    },
+                    "svg": {
+                      "type": "object",
+                      "properties": {
+                        "model": {
+                          "title": "SVG model",
+                          "type": "string"
+                        },
+                        "reasoning": {
+                          "type": "object",
+                          "properties": {
+                            "effort": {
+                              "$ref": "#/definitions/effort"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "file_search"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "vector_store_ids": {
+                      "$ref": "#/definitions/strings"
+                    },
+                    "max_num_results": {
+                      "title": "Maximum file results",
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "code_interpreter"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "container": {
+                      "title": "Container",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/containerOptions"
+                        }
+                      ]
+                    },
+                    "allowed_callers": {
+                      "$ref": "#/definitions/strings"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "shell"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "allowed_callers": {
+                      "$ref": "#/definitions/strings"
+                    },
+                    "environment": {
+                      "type": "object",
+                      "allOf": [
+                        {
+                          "$ref": "#/definitions/containerOptions"
+                        }
+                      ],
+                      "properties": {
+                        "type": {
+                          "title": "Shell environment",
+                          "enum": [
+                            "container_auto",
+                            "container_reference",
+                            "local"
+                          ]
+                        },
+                        "container_id": {
+                          "title": "Container ID",
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "tool_search"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "execution": {
+                      "title": "Tool search execution",
+                      "enum": [
+                        "hosted",
+                        "client"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "video_read"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "execution": {
+                      "title": "Video read execution",
+                      "enum": [
+                        "server",
+                        "client"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/speech.json",
+      "provider": "openai",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI speech settings",
+        "type": "object",
+        "properties": {
+          "voice": {
+            "title": "Voice",
+            "type": "string",
+            "maxLength": 200
+          },
+          "instructions": {
+            "title": "Instructions",
+            "type": "string",
+            "maxLength": 4096
+          },
+          "speed": {
+            "title": "Speed",
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 4
+          },
+          "response_format": {
+            "title": "Response format",
+            "enum": [
+              "mp3",
+              "wav",
+              "opus",
+              "aac",
+              "flac",
+              "pcm"
+            ]
+          },
+          "stream_format": {
+            "title": "Stream format",
+            "enum": [
+              "audio",
+              "sse"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/speech/route/websocket.json",
+      "provider": "openai",
+      "type": "speech",
+      "routes": [
+        "websocket"
+      ],
+      "priority": 1,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI real-time speech settings",
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "title": "Instructions",
+            "type": "string",
+            "maxLength": 4096
+          },
+          "audio": {
+            "type": "object",
+            "properties": {
+              "output": {
+                "type": "object",
+                "properties": {
+                  "voice": {
+                    "title": "Voice",
+                    "enum": [
+                      "alloy",
+                      "ash",
+                      "ballad",
+                      "coral",
+                      "echo",
+                      "sage",
+                      "shimmer",
+                      "verse",
+                      "marin",
+                      "cedar"
+                    ]
+                  },
+                  "speed": {
+                    "title": "Speed",
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 1.5
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/transcription.json",
+      "provider": "openai",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI file transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "maxLength": 35
+          },
+          "prompt": {
+            "title": "Transcription prompt",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "response_format": {
+            "title": "Response format",
+            "enum": [
+              "json",
+              "text"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/transcription/model/gpt-4o-transcribe-diarize.json",
+      "provider": "openai",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "models": [
+        "openai/gpt-4o-transcribe-diarize"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI diarized file transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "maxLength": 35
+          },
+          "response_format": {
+            "title": "Response format",
+            "enum": [
+              "diarized_json",
+              "json",
+              "text"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/transcription/model/whisper-1.json",
+      "provider": "openai",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "models": [
+        "openai/whisper-1"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI Whisper file transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "maxLength": 35
+          },
+          "prompt": {
+            "title": "Transcription prompt",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "response_format": {
+            "title": "Response format",
+            "enum": [
+              "verbose_json",
+              "json",
+              "text",
+              "srt",
+              "vtt"
+            ]
+          },
+          "timestamp_granularities[]": {
+            "title": "Timestamp granularities",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "segment",
+                "word"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/transcription/tag/realtime.json",
+      "provider": "openai",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "audio": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "object",
+                "properties": {
+                  "transcription": {
+                    "type": "object",
+                    "properties": {
+                      "language": {
+                        "title": "Language",
+                        "type": "string",
+                        "maxLength": 35
+                      },
+                      "languages": {
+                        "title": "Language",
+                        "type": "array",
+                        "maxItems": 1,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 35
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openrouter/image.json",
+      "provider": "openrouter",
+      "type": "image",
+      "routes": [
+        "/api/images",
+        "/v1/images/generations",
+        "/v1/images/edits"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenRouter image settings",
+        "type": "object",
+        "properties": {
+          "output_format": {
+            "title": "Output format",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp",
+              "gif",
+              "svg"
+            ]
+          },
+          "quality": {
+            "title": "Quality",
+            "enum": [
+              "auto",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "background": {
+            "title": "Background",
+            "enum": [
+              "auto",
+              "transparent",
+              "opaque"
+            ]
+          },
+          "output_compression": {
+            "title": "Output compression",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/palabraai/speech/model/tts.json",
+      "provider": "palabraai",
+      "type": "speech",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "palabraai/tts"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "PalabraAI real-time speech settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "pattern": "^(ar(-egyptian|-gulf|-levantine|-maghrebi)?|zh|cs|da|nl|en(-us|-gb)?|fi|fr(-ca|-eu)?|de|el|he|hi|hu|id|it|ja|ko|pl|pt(-eu|-la)?|ro|ru|sk|es(-eu|-la)?|sv|tr|uk|vi)$"
+          },
+          "voice_options": {
+            "type": "object",
+            "properties": {
+              "voice_id": {
+                "title": "Voice",
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/palabraai/transcription/tag/realtime.json",
+      "provider": "palabraai",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "PalabraAI real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "enum": [
+              "auto",
+              "ar",
+              "de",
+              "en",
+              "es",
+              "fr",
+              "hi",
+              "it",
+              "ja",
+              "ko",
+              "nl",
+              "pt",
+              "ru",
+              "zh"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/sandai/video.json",
+      "provider": "sandai",
+      "type": "video",
+      "routes": [
+        "/api/videos"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "SandAI video",
+        "type": "object",
+        "properties": {
+          "enhancePrompt": {
+            "title": "Enhance prompt",
+            "type": "boolean"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer",
+            "minimum": -1,
+            "maximum": 4294967295
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/smallestai/speech.json",
+      "provider": "smallestai",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech",
+        "websocket"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "SmallestAI speech settings",
+        "type": "object",
+        "properties": {
+          "sample_rate": {
+            "title": "Sample rate",
+            "type": "integer",
+            "minimum": 8000,
+            "maximum": 44100
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/smallestai/transcription/model/pulse.json",
+      "provider": "smallestai",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "smallestai/pulse"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "SmallestAI Pulse transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/soniox/transcription/tag/realtime.json",
+      "provider": "soniox",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Soniox real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language_hints": {
+            "title": "Language",
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z]{2}$"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/spacexsi/audio.json",
+      "provider": "spacexsi",
+      "type": "audio",
+      "routes": [
+        "spacexsi"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "SpaceXSI Grok voice settings",
+        "type": "object",
+        "properties": {
+          "expires_after": {
+            "type": "object",
+            "properties": {
+              "seconds": {
+                "title": "Token lifetime in seconds",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3600
+              }
+            }
+          },
+          "session": {
+            "type": "object",
+            "properties": {
+              "voice": {
+                "title": "Voice",
+                "enum": [
+                  "eve",
+                  "ara",
+                  "rex",
+                  "sal",
+                  "leo"
+                ]
+              },
+              "instructions": {
+                "title": "Instructions",
+                "type": "string",
+                "maxLength": 16000
+              },
+              "turn_detection": {
+                "title": "Turn detection",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "server_vad"
+                  },
+                  "idle_timeout_ms": {
+                    "title": "Idle timeout in ms",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 600000
+                  }
+                }
+              },
+              "audio": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "$ref": "#/definitions/channel"
+                  },
+                  "output": {
+                    "$ref": "#/definitions/channel"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "definitions": {
+          "channel": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "title": "Audio format",
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "audio/pcm",
+                      "audio/pcma",
+                      "audio/pcmu"
+                    ]
+                  }
+                },
+                "if": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "audio/pcm"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "rate": {
+                      "title": "PCM sample rate",
+                      "enum": [
+                        8000,
+                        16000,
+                        22050,
+                        24000,
+                        32000,
+                        44100,
+                        48000
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/speechmatics/transcription/tag/realtime.json",
+      "provider": "speechmatics",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Speechmatics real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "region": {
+            "title": "Region",
+            "enum": [
+              "global",
+              "eu",
+              "us",
+              "au"
+            ]
+          },
+          "transcription_config": {
+            "type": "object",
+            "properties": {
+              "language": {
+                "title": "Language",
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/speko/language.json",
+      "provider": "speko",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Speko chat",
+        "type": "object",
+        "properties": {
+          "intent": {
+            "title": "Routing",
+            "type": "object",
+            "properties": {
+              "language": {
+                "title": "Language",
+                "type": "string",
+                "pattern": "^[a-z]{2}(-[A-Z]{2})?$"
+              },
+              "region": {
+                "title": "Region",
+                "enum": [
+                  "global",
+                  "us-east4",
+                  "europe-west3",
+                  "asia-southeast1"
+                ]
+              },
+              "optimizeFor": {
+                "title": "Optimize",
+                "enum": [
+                  "balanced",
+                  "accuracy",
+                  "latency",
+                  "cost"
+                ]
+              }
+            },
+            "required": [
+              "language"
+            ]
+          },
+          "reasoningEffort": {
+            "title": "Effort",
+            "enum": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ]
+          },
+          "maxToolHops": {
+            "title": "Tool hops",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "constraints": {
+            "title": "Constraints",
+            "type": "object",
+            "properties": {
+              "allowedProviders": {
+                "type": "object",
+                "properties": {
+                  "llm": {
+                    "title": "Providers",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/speko/speech.json",
+      "provider": "speko",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Speko speech settings",
+        "type": "object",
+        "properties": {
+          "intent": {
+            "title": "Routing",
+            "type": "object",
+            "properties": {
+              "language": {
+                "title": "Language",
+                "type": "string",
+                "maxLength": 35
+              },
+              "region": {
+                "title": "Region",
+                "enum": [
+                  "global",
+                  "us-east4",
+                  "europe-west3",
+                  "asia-southeast1"
+                ]
+              },
+              "optimizeFor": {
+                "title": "Optimize",
+                "enum": [
+                  "balanced",
+                  "accuracy",
+                  "latency",
+                  "cost"
+                ]
+              }
+            }
+          },
+          "workload": {
+            "title": "Workload",
+            "enum": [
+              "conversation",
+              "transcription",
+              "narration"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/speko/transcription.json",
+      "provider": "speko",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Speko transcription settings",
+        "type": "object",
+        "properties": {
+          "intent": {
+            "title": "Routing",
+            "type": "object",
+            "properties": {
+              "language": {
+                "title": "Language",
+                "type": "string"
+              },
+              "region": {
+                "title": "Region",
+                "enum": [
+                  "global",
+                  "us-east4",
+                  "europe-west3",
+                  "asia-southeast1"
+                ]
+              },
+              "optimizeFor": {
+                "title": "Optimize",
+                "enum": [
+                  "balanced",
+                  "accuracy",
+                  "latency",
+                  "cost"
+                ]
+              }
+            }
+          },
+          "sttOptions": {
+            "title": "Transcription",
+            "type": "object",
+            "properties": {
+              "diarization": {
+                "title": "Speakers",
+                "type": "boolean"
+              },
+              "smartFormat": {
+                "title": "Formatting",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/together/language.json",
+      "provider": "together",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Together AI chat",
+        "type": "object",
+        "properties": {
+          "reasoning_effort": {
+            "title": "Reasoning effort",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicemaker/language.json",
+      "provider": "voicemaker",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VoiceMaker text settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "enum": [
+              "en",
+              "yo",
+              "ig",
+              "ha",
+              "pcm"
+            ]
+          },
+          "max_words": {
+            "title": "Words",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicemaker/language/model/translate.json",
+      "provider": "voicemaker",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions"
+      ],
+      "models": [
+        "voicemaker/translate"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VoiceMaker translation settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "enum": [
+              "en",
+              "yo",
+              "ig",
+              "ha",
+              "pcm"
+            ]
+          },
+          "target_language": {
+            "title": "Target",
+            "type": "string",
+            "enum": [
+              "en",
+              "yo",
+              "ig",
+              "ha",
+              "pcm"
+            ]
+          },
+          "max_words": {
+            "title": "Words",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicemaker/transcription.json",
+      "provider": "voicemaker",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "models": [
+        "voicemaker/transcribe"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VoiceMaker file transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "enum": [
+              "auto",
+              "en",
+              "yo",
+              "ig",
+              "ha",
+              "pcm"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicemaker/transcription/tag/realtime.json",
+      "provider": "voicemaker",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VoiceMaker real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "enum": [
+              "en",
+              "yo",
+              "ig",
+              "ha",
+              "pcm"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicemaker/video.json",
+      "provider": "voicemaker",
+      "type": "video",
+      "routes": [
+        "/api/videos"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VoiceMaker video settings",
+        "type": "object",
+        "properties": {
+          "image_url": {
+            "title": "Portrait URL",
+            "type": "string"
+          },
+          "audio_url": {
+            "title": "Audio URL",
+            "type": "string"
+          },
+          "output_format": {
+            "title": "Format",
+            "type": "string",
+            "enum": [
+              "mp4",
+              "webm"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/zeligate/speech.json",
+      "provider": "zeligate",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech",
+        "websocket"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Zeligate speech settings",
+        "type": "object",
+        "properties": {
+          "voice_settings": {
+            "title": "Voice settings",
+            "type": "object",
+            "properties": {
+              "stability": {
+                "title": "Stability",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "style": {
+                "title": "Style",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/zerog/language.json",
+      "provider": "zerog",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "ZeroG chat",
+        "type": "object",
+        "properties": {
+          "verify_tee": {
+            "title": "Verify TEE",
+            "type": "boolean"
+          },
+          "chat_template_kwargs": {
+            "title": "Chat template",
+            "type": "object",
+            "properties": {
+              "enable_thinking": {
+                "title": "Enable thinking",
+                "type": "boolean"
+              }
+            }
+          }
+        }
       }
     }
   ]

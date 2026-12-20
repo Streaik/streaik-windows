@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import formTools from '../../streaik-catalog/metadata/tools/form-schemas.cjs';
 
 // Only used to refresh the checked-in snapshot. Windows builds need neither Node nor a sibling repo.
 const source = new URL('../../streaik-catalog/metadata/', import.meta.url);
@@ -67,7 +68,8 @@ const providers = verified('providers/index.json').map(({ id, file }) => {
     apiBaseUrl: base, endpoints: grouped, tokenPricing: pricing };
 });
 
-const snapshot = JSON.stringify({ sourceManifestSha256: sha256(manifest), providers }, null, 2) + '\n';
+const forms = formTools.registeredForms(verified('form-registrations.json'), [...files.keys()].filter(file => file.startsWith('forms/')), verified);
+const snapshot = JSON.stringify({ sourceManifestSha256: sha256(manifest), providers, forms }, null, 2) + '\n';
 if (process.argv.includes('--check')) {
   if (snapshot !== readFileSync(output, 'utf8').replace(/\r\n/g, '\n')) throw new Error('The Windows provider directory is out of date.');
 } else {

@@ -22,6 +22,7 @@ if (args is ["--verify-exchange", var inputPath, var outputPath, var newOutputPa
 
 if (args is ["--provider-forms"])
 {
+    ProviderFormSchemas.AssertSelection();
     using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
     await ChatProviderChecks.RunAsync(validateForms: true);
     await ImageChecks.RunAsync(timeout.Token, validateForms: true);

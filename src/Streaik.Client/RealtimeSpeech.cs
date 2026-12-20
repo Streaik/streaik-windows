@@ -110,7 +110,7 @@ internal sealed partial class RealtimeSpeechRequest
                 throw Unsupported("The selected language");
             if (providerOptions?["sample_rate"] is JsonValue rate)
             {
-                if (!rate.TryGetValue<double>(out var value) || value is not (8000 or 16000 or 24000 or 44100)) throw Unsupported("The selected sample rate");
+                if (!TryProviderNumber(rate, out var value) || value is not (8000 or 16000 or 24000 or 44100)) throw Unsupported("The selected sample rate");
                 _rate = (int)value;
             }
             _smallestConfig = new JsonObject
@@ -135,7 +135,7 @@ internal sealed partial class RealtimeSpeechRequest
             var speed = _options.Speed;
             if (providerOptions?["speed"] is { } nativeSpeed)
             {
-                if (nativeSpeed is not JsonValue json || !json.TryGetValue<double>(out var value)) throw Unsupported("The selected speed");
+                if (nativeSpeed is not JsonValue json || !TryProviderNumber(json, out var value)) throw Unsupported("The selected speed");
                 speed = value;
             }
             if (speed is { } pace && (!double.IsFinite(pace) || pace is < .5 or > 2)) throw Unsupported("The selected speed");
@@ -154,7 +154,7 @@ internal sealed partial class RealtimeSpeechRequest
             _fishConfig = providerOptions?.DeepClone() as JsonObject ?? new();
             if (_fishConfig["sample_rate"] is JsonValue rate)
             {
-                if (!rate.TryGetValue<double>(out var value) || value is not (8000 or 16000 or 24000 or 32000 or 44100))
+                if (!TryProviderNumber(rate, out var value) || value is not (8000 or 16000 or 24000 or 32000 or 44100))
                     throw Unsupported("The selected sample rate");
                 _rate = (int)value;
             }
@@ -179,7 +179,7 @@ internal sealed partial class RealtimeSpeechRequest
             if (_options.Speed is < .7 or > 1.5) throw Unsupported("The selected speed");
             if (providerOptions?["sample_rate"] is JsonValue rate)
             {
-                if (!rate.TryGetValue<double>(out var value) || value is not (8000 or 16000 or 24000 or 32000 or 48000))
+                if (!TryProviderNumber(rate, out var value) || value is not (8000 or 16000 or 24000 or 32000 or 48000))
                     throw Unsupported("The selected sample rate");
                 _rate = (int)value;
             }

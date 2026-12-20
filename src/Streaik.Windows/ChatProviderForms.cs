@@ -17,15 +17,17 @@ internal sealed record ChatProviderFormContext(CatalogItem Model, JsonObject Opt
 internal sealed record ChatProviderSkillCatalog(Func<CancellationToken, Task<IReadOnlyList<LocalSkill>>> Local,
     Func<string?, CancellationToken, Task<CentralSkillPage>>? List, Func<CentralSkill, CancellationToken, Task<JsonObject>>? Prepare);
 
-internal sealed record ChatProviderFormRegistration(string Label, Func<ChatProviderFormContext, IChatProviderForm> Create);
+internal sealed record ChatProviderFormRegistration(string Id, string Label, Func<ChatProviderFormContext, IChatProviderForm> Create);
 
 internal static class ChatProviderForms
 {
-    private static readonly Dictionary<string, ChatProviderFormRegistration> Forms = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, Func<ChatProviderFormContext, IChatProviderForm>> Overrides = new(StringComparer.Ordinal)
     {
-        ["openai"] = new("OpenAI", context => new OpenAIChatSettingsForm(context)),
-        ["anthropic"] = new("Anthropic", context => new AnthropicChatSettingsForm(context))
+        ["forms/openai/language.json"] = context => new OpenAIChatSettingsForm(context),
+        ["forms/anthropic/language.json"] = context => new AnthropicChatSettingsForm(context)
     };
 
-    public static ChatProviderFormRegistration? Find(string provider) => Forms.GetValueOrDefault(provider);
+    public static ChatProviderFormRegistration? Find(CatalogItem model, string route) => ProviderDirectory.Form(model, "language", route) is { } form
+        ? new(form.Id, ProviderDirectory.Find(form.Provider)?.Name ?? form.Provider, Overrides.GetValueOrDefault(form.Id)
+            ?? (context => new ProviderSchemaEditor(form.Schema, context.Options, context.Changed))) : null;
 }

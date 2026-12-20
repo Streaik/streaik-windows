@@ -25,9 +25,16 @@ public sealed partial class StreaikApi
             return music;
         }
         var transcript = GoogleSpeechTranscript.Parse(text);
-        var extensions = transcript?.Options(provider, settings.GoogleSpeakers) ?? settings.Extensions(provider);
-        if (transcript is null && provider == "google" && settings.GoogleSpeech?.SpeechConfig(options.Voice) is { } speech)
-            extensions = new() { ["generation_config"] = new JsonObject { ["speech_config"] = speech } };
+        var extensions = settings.Extensions(provider);
+        var transcriptOptions = transcript?.Options(provider, settings.GoogleSpeakers);
+        var speech = transcript is not null ? transcriptOptions?["generation_config"]?["speech_config"]?.DeepClone()
+            : provider == "google" ? settings.GoogleSpeech?.SpeechConfig(options.Voice) : null;
+        if (speech is not null)
+        {
+            extensions ??= new();
+            if (extensions["generation_config"] is not JsonObject generation) extensions["generation_config"] = generation = new JsonObject();
+            generation["speech_config"] = speech;
+        }
         var body = new JsonObject { ["model"] = model };
         if (transcript is null && options.Voice is { } voice) body["voice"] = voice;
         if (transcript is null && options.Instructions is { } instructions) body["instructions"] = instructions;
