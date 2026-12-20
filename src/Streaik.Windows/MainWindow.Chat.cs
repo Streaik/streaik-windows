@@ -196,23 +196,37 @@ public sealed partial class MainWindow
 
     private ComboBox BuildReasoningPicker()
     {
-        var levels = Enum.GetValues<ChatReasoningLevel>();
-        _reasoning = new ComboBox { Name = "ComposerReasoning", MinWidth = 104, VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed };
-        foreach (var level in levels)
-            _reasoning.Items.Add(new ComboBoxItem().Localize(ContentControl.ContentProperty,
-                level == ChatReasoningLevel.Default ? "Default" : $"Reasoning{level}"));
-        _reasoning.SelectedIndex = Array.IndexOf(levels, _preferences.Reasoning);
-        _reasoning.Localize(AutomationProperties.NameProperty, "ReasoningLevel");
-        _reasoning.Localize(ToolTipService.ToolTipProperty, "ReasoningLevel");
-        _reasoning.SelectionChanged += (_, _) =>
-        {
-            if (_reasoning.SelectedIndex < 0 || !CanEditChatAttachments) return;
-            _preferences.Reasoning = levels[_reasoning.SelectedIndex];
-            SavePreferences();
-        };
-        return _reasoning;
+        var picker = ChatEffortPicker();
+        picker.Name = "ComposerReasoning";
+        picker.MinWidth = 104;
+        picker.VerticalAlignment = VerticalAlignment.Center;
+        picker.Visibility = Visibility.Collapsed;
+        picker.Localize(AutomationProperties.NameProperty, "ReasoningLevel");
+        picker.Localize(ToolTipService.ToolTipProperty, "ReasoningLevel");
+        return _reasoning = picker;
     }
+
+    private ComboBox ChatEffortPicker()
+    {
+        var picker = new ComboBox();
+        foreach (var level in Enum.GetValues<ChatReasoningLevel>())
+            picker.Items.Add(new ComboBoxItem { Tag = level }.Localize(ContentControl.ContentProperty,
+                level == ChatReasoningLevel.Default ? "Default" : $"Reasoning{level}"));
+        SyncChatEffort(picker);
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (!CanEditChatAttachments || picker.SelectedItem is not ComboBoxItem { Tag: ChatReasoningLevel level }
+                || _preferences.Reasoning == level) return;
+            _preferences.Reasoning = level;
+            SavePreferences();
+            SyncChatEffort(_reasoning);
+            _refreshSettingsConnectionActions?.Invoke();
+        };
+        return picker;
+    }
+
+    private void SyncChatEffort(ComboBox picker) => picker.SelectedItem = picker.Items.OfType<ComboBoxItem>()
+        .FirstOrDefault(item => Equals(item.Tag, _preferences.Reasoning));
 
     private void RefreshChatControls()
     {

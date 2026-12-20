@@ -296,6 +296,9 @@ public sealed partial class MainWindow
         Check(badges.All(badge => badge.Button.IsEnabled) && _contextBadgeScroll.Visibility == Visibility.Visible
             && badges.Select(badge => badge.Caption.Text).SequenceEqual(new[] { "OpenAI Shell", "OpenAI web_search", "OpenAI image_generation", "OpenAI code_interpreter" }),
             "Show translated tools and fall back to raw native types for missing resources.");
+        Check(badges.All(badge => badge.Button.Content is StackPanel content && content.Children[0] is Grid mark &&
+            mark.Children[0] is IconElement && mark.Children[1] is ProviderLogo),
+            "Native tool badges should use the provider logo with the wrench as a fallback.");
         Invoke(badges[0].Button);
         await WaitFor(() => _nativeToolBadges.Count == 3);
         var saved = _state.ReadChatProviderSettings(_edition.Profile)["openai"];
@@ -345,7 +348,7 @@ public sealed partial class MainWindow
         {
             StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
             SelectRoute(ChatTarget.Gateway, ChatProtocol.ApiChat);
-            if (chatSettingsOnly) await CheckChatSettingsAsync();
+            if (chatSettingsOnly) { await CheckChatSettingsAsync(); await CheckChatConfigurationSaveAsync(); }
             else await CheckContextPreferencesAsync();
             return;
         }
@@ -1096,6 +1099,19 @@ public sealed partial class MainWindow
         if (_settingsDialog is not { Content: Grid chatBody } chatDialog || chatBody.Children[0] is not NavigationView chatTabs)
             throw new InvalidOperationException("Chat settings must show its settings tabs.");
         Check(Equals(chatDialog.Title, L.Text("Settings")), "The chat dialog must use the Settings title.");
+        Check(chatTabs.MenuItems[0] is NavigationViewItem general && Equals(general.Content, L.Text("General")) &&
+            Equals(chatTabs.SelectedItem, general), "Chat settings must open on General.");
+        var chatContent = (ContentControl)chatBody.Children[1];
+        await WaitFor(() => VideoVisuals<ComboBox>(chatContent).Count() >= 2);
+        var structure = VideoVisuals<ComboBox>(chatContent).Single(picker => Equals(picker.Header, L.Text("ChatStructure")));
+        var effort = VideoVisuals<ComboBox>(chatContent).Single(picker => Equals(picker.Header, L.Text("ChatEffort")));
+        Check(structure.Items.Count == 1 && structure.SelectedItem is ComboBoxItem { Content: var value } && Equals(value, L.Text("Default")) &&
+            !VideoVisuals<Slider>(chatContent).Any(), "General must show only Default structure and no delay.");
+        var previous = effort.SelectedIndex;
+        effort.SelectedIndex = (int)ChatReasoningLevel.High;
+        Check(_preferences.Reasoning == ChatReasoningLevel.High && _reasoning.SelectedIndex == effort.SelectedIndex,
+            "Changing Effort in General must also update the composer.");
+        effort.SelectedIndex = previous;
         Check(!chatTabs.MenuItems.OfType<NavigationViewItem>().Any(item => Equals(item.Content, L.Text("Attachments"))),
             "Attachment conversion should not be in Chat settings.");
         Check(!chatTabs.MenuItems.OfType<NavigationViewItem>().Any(item => (item.Content as string)?.StartsWith(L.Text("Skills"), StringComparison.Ordinal) == true),
@@ -1139,6 +1155,54 @@ public sealed partial class MainWindow
             "Local must have one switch per local plugin.");
         chatDialog.Hide();
         await chatSettings.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private async Task CheckChatConfigurationSaveAsync()
+    {
+        var skills = ComposerSkillsFor(ActiveChatRoute) ?? throw new InvalidOperationException("Chat skills required.");
+        _state.SaveChatSkillPreferences(skills.Profile, skills.Gateway.SkillGatewayScope, new());
+        skills.Providers = [];
+        var local = _state.ChangeSkills(skills.Profile, items => LocalSkills.SaveVersion(items,
+            new("review-fixture", "Review a summary.", "Check the summary.", "", "", "", [])));
+        var disabled = local.Select(skill => skill with { Enabled = false }).ToArray();
+        skills.SetLocal(disabled);
+        var dialogTask = ShowChatSettingsAsync();
+        if (_settingsDialog is not { Content: Grid body } dialog || body.Children[1] is not ContentControl { Content: ScrollViewer { Content: StackPanel general } })
+            throw new InvalidOperationException("Chat settings General tab required.");
+        var card = general.Children.OfType<Border>().Single(element => element.Name == "ChatConfigurationSave");
+        Check(card.Visibility == Visibility.Collapsed, "Save must be absent without selected context.");
+        var first = _state.ChangeSkills(skills.Profile, _ => [disabled[0] with { Enabled = true }, disabled[1]]);
+        UpdateComposerLocalSkills(skills.Profile, first);
+        await WaitFor(() => VideoVisuals<ComboBox>(card).Any());
+        var kind = VideoVisuals<ComboBox>(card).Single();
+        Check(card.Visibility == Visibility.Visible && kind.Items.Count == 1 && kind.SelectedItem is ComboBoxItem { Content: var text } &&
+              Equals(text, L.Text("Agent")), "One standalone item can be saved only as an Agent.");
+        var name = VideoVisuals<TextBox>(card).Single();
+        var save = VideoVisuals<Button>(card).Single(button => Equals(button.Content, L.Text("Save")));
+        await WaitFor(() => name.IsLoaded && name.IsEnabled);
+        name.Text = "Fixture Chat Agent";
+        await WaitFor(() => save.IsEnabled);
+        Invoke(save);
+        await WaitFor(() => name.Text.Length == 0);
+        var definition = _state.ReadAgentLibrary(skills.Profile).Local.Values.Single(item => item.Name == "Fixture Chat Agent");
+        Check(definition.ConfiguredModels.Any() && ChatConfigurationSave.Tools(definition, "skills").Single().GetProperty("skills").GetArrayLength() == 1,
+            "Saving an Agent must persist the current models and skill bundle.");
+        name.Text = " fixture chat agent ";
+        await WaitFor(() => save.IsEnabled);
+        Invoke(save);
+        await WaitFor(() => VideoVisuals<TextBlock>(card).Any(label => label.Text == L.Text("ChatSaveDuplicateAgent")));
+        var both = _state.ChangeSkills(skills.Profile, items => items.Select(skill => skill with { Enabled = true }).ToArray());
+        UpdateComposerLocalSkills(skills.Profile, both);
+        Check(kind.Items.Count == 2, "Two standalone skills enable Save as Plugin.");
+        kind.SelectedIndex = 0;
+        name.Text = "fixture-chat-plugin";
+        await WaitFor(() => save.IsEnabled);
+        Invoke(save);
+        await WaitFor(() => name.Text.Length == 0);
+        Check(_state.ReadAgentPlugins(skills.Profile).Single(item => item.Manifest.Name == "fixture-chat-plugin").Skills.Count == 2,
+            "Saving a Plugin must persist both skill bundles in the local plugin library.");
+        dialog.Hide();
+        await dialogTask.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private static Button? DialogButton(DependencyObject root, string name)

@@ -1979,6 +1979,16 @@
   <data name="PluginNoLongerAvailable" xml:space="preserve"><value>This plugin is no longer in the library.</value></data>
   <data name="PluginLibraryChanged" xml:space="preserve"><value>The connection changed. Reopen the plugin library before saving.</value></data>
   <data name="PluginImported" xml:space="preserve"><value>Imported {0}.</value></data>
+  <data name="ChatArtificialIntelligence" xml:space="preserve"><value>Artificial Intelligence</value></data>
+  <data name="ChatStructure" xml:space="preserve"><value>Structure</value></data>
+  <data name="ChatEffort" xml:space="preserve"><value>Effort</value></data>
+  <data name="ChatSaveAs" xml:space="preserve"><value>Save as</value></data>
+  <data name="ChatSaveName" xml:space="preserve"><value>Name…</value></data>
+  <data name="ChatSaveSaved" xml:space="preserve"><value>Saved {0}.</value></data>
+  <data name="ChatSaveOmitted" xml:space="preserve"><value>Some settings could not be included.</value></data>
+  <data name="ChatSaveSessionOnly" xml:space="preserve"><value>Saved for this session only.</value></data>
+  <data name="ChatSaveDuplicatePlugin" xml:space="preserve"><value>A plugin with this name is already installed.</value></data>
+  <data name="ChatSaveDuplicateAgent" xml:space="preserve"><value>An agent with this name already exists.</value></data>
   <data name="DeletePlugin" xml:space="preserve"><value>Delete plugin</value></data>
   <data name="DeletePluginConfirm" xml:space="preserve"><value>Delete {0} from this library?</value></data>
   <data name="CreatePlugin" xml:space="preserve"><value>Create plugin</value></data>

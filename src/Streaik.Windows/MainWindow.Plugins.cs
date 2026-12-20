@@ -168,12 +168,7 @@ public sealed partial class MainWindow
             if (!Active() || owner != profile || owner != _edition.Profile || _connecting)
                 throw new ClientFailure(L.Text("PluginLibraryChanged"));
             var result = await PluginLibraryAsync(owner, change, token);
-            if (_chatPluginPreview is { } preview && preview.Scope.Profile == owner)
-            {
-                _chatPluginPreview = null;
-                preview.Request?.Cancel();
-                if (_page == "chat") NotifyChatPluginPreviewChanged();
-            }
+            InvalidateChatPluginLibrary(owner);
             if (Active() && profile == owner) { items = result; Render(); }
         }
 
@@ -219,6 +214,14 @@ public sealed partial class MainWindow
             if (Active() && owner == profile && !token.IsCancellationRequested)
             { message = L.Text("PluginImported", imported.Manifest.Name); search.Text = ""; }
         }
+    }
+
+    private void InvalidateChatPluginLibrary(string? profile)
+    {
+        if (_chatPluginPreview is not { } preview || preview.Scope.Profile != profile) return;
+        _chatPluginPreview = null;
+        preview.Request?.Cancel();
+        if (!_closed && _page == "chat") NotifyChatPluginPreviewChanged();
     }
 
     private async Task<AgentPluginPackage[]> PluginLibraryAsync(string? profile,

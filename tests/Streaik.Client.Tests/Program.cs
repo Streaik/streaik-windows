@@ -75,6 +75,7 @@ await OpenAIRealtimeChatChecks.RunAsync(token);
 await OmnioChatChecks.RunAsync(token);
 await GeminiLiveInteractionChecks.RunAsync(token);
 await AgentPluginPackageChecks.RunAsync(token);
+await ChatConfigurationSaveChecks.RunAsync(token);
 await DocumentLibraryChecks.RunAsync(token);
 await ChatParityChecks.RunAsync(token);
 var model = new CatalogItem("echo/test", "Fixture", null, ["echo"], "language");

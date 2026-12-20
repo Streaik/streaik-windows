@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
 using Icon = FluentIcons.Common.Icon;
@@ -53,13 +54,22 @@ public sealed partial class MainWindow
         }
         foreach (var badge in active)
         {
-            var provider = ProviderDirectory.Find(badge.Provider)?.Name ?? badge.Provider;
+            var brand = ProviderDirectory.Find(badge.Provider);
+            var provider = brand?.Name ?? badge.Provider;
             // Native labels come from provider data, not from the required UI resources.
             var tool = L.TryText(badge.Label) ?? badge.NativeType ?? badge.Label ?? L.Text("Tool");
             var label = tool.StartsWith(provider + " ", StringComparison.OrdinalIgnoreCase) ? provider + tool[provider.Length..] : $"{provider} {tool}";
             if (!_nativeToolBadges.TryGetValue(badge, out var view))
             {
-                view = ContextBadge(label, Icon.Wrench, () => RemoveNativeToolBadge(badge));
+                Grid? mark = null;
+                if (brand is not null)
+                {
+                    var fallback = MetaIcon(Icon.Wrench);
+                    var logo = new ProviderLogo(brand, visible => fallback.Visibility = visible ? Visibility.Collapsed : Visibility.Visible, 14, 0);
+                    AutomationProperties.SetAccessibilityView(logo, AccessibilityView.Raw);
+                    mark = new Grid { Children = { fallback, logo } };
+                }
+                view = ContextBadge(label, Icon.Wrench, () => RemoveNativeToolBadge(badge), mark);
                 _nativeToolBadges.Add(badge, view);
                 _contextBadges.Children.Add(view.Button);
             }
@@ -112,8 +122,16 @@ public sealed partial class MainWindow
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var general = BuildGeneralChatSettings(lifetime.Token);
+        sections.Insert(0, (L.Text("General"), general.Panel, null));
         var refresh = refreshTools;
-        refreshTools = () => { refresh(); if (skillExecution is { } fields) fields.Refresh(); if (pluginExecution is { } settings) settings.Refresh(); };
+        refreshTools = () =>
+        {
+            refresh();
+            general.Refresh();
+            if (skillExecution is { } fields) fields.Refresh();
+            if (pluginExecution is { } settings) settings.Refresh();
+        };
         _refreshSettingsConnectionActions = refreshTools;
         if (RealtimeChatChoice() is { } liveModel && liveModel.SupportsGeminiLiveInteraction() &&
             ProviderDirectory.Form(liveModel, "audio", "google-interactions") is not null)
@@ -252,6 +270,7 @@ public sealed partial class MainWindow
 
             void RefreshCounts()
             {
+                general.Refresh();
                 RefreshToolCounts();
                 var active = ActiveChatRoute;
                 var mcpCount = active is { } current && _edition.Profile is not null

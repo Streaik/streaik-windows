@@ -13,7 +13,7 @@ public static class ChatProviderSettings
 
     private static readonly Dictionary<string, Adapter> Adapters = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["openai"] = new([ChatProtocol.ApiChat, ChatProtocol.Responses], OpenAIChatOptions.Persistent,
+        ["openai"] = new([ChatProtocol.ApiChat, ChatProtocol.Responses], options => OpenAIChatOptions.Persistent(options),
             OpenAIChatOptions.ForChat, (_, body) => OpenAIChatOptions.Headers(body)),
         ["anthropic"] = new([ChatProtocol.ApiChat, ChatProtocol.Messages], options => (JsonObject)options.DeepClone(),
             AnthropicChatOptions.ForChat, AnthropicChatOptions.Headers, ApplyWhenUnset: true)
@@ -148,7 +148,7 @@ internal static class OpenAIChatOptions
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
     private static bool? Flag(JsonNode? node) => node is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : null;
 
-    public static JsonObject Persistent(JsonObject source)
+    public static JsonObject Persistent(JsonObject source, bool keepInlineShellSkills = false)
     {
         var options = (JsonObject)source.DeepClone();
         if (options["tools"] is JsonArray tools)
@@ -156,7 +156,7 @@ internal static class OpenAIChatOptions
                 if (Container(tool) is { } container)
                 {
                     FilterSecrets(container, persist: true);
-                    if (Text(tool["type"]) == "shell")
+                    if (!keepInlineShellSkills && Text(tool["type"]) == "shell")
                         Filter(container, "skills", skill => skill is not JsonObject entry || Text(entry["type"]) != "inline");
                 }
         return options;

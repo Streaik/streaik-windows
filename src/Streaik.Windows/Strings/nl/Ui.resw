@@ -1713,6 +1713,16 @@
   <data name="PluginNoLongerAvailable" xml:space="preserve"><value>Deze plugin staat niet meer in de bibliotheek.</value></data>
   <data name="PluginLibraryChanged" xml:space="preserve"><value>De verbinding is gewijzigd. Open de pluginbibliotheek opnieuw voordat je opslaat.</value></data>
   <data name="PluginImported" xml:space="preserve"><value>{0} geïmporteerd.</value></data>
+  <data name="ChatArtificialIntelligence" xml:space="preserve"><value>Kunstmatige intelligentie</value></data>
+  <data name="ChatStructure" xml:space="preserve"><value>Structuur</value></data>
+  <data name="ChatEffort" xml:space="preserve"><value>Inspanning</value></data>
+  <data name="ChatSaveAs" xml:space="preserve"><value>Opslaan als</value></data>
+  <data name="ChatSaveName" xml:space="preserve"><value>Naam…</value></data>
+  <data name="ChatSaveSaved" xml:space="preserve"><value>{0} opgeslagen.</value></data>
+  <data name="ChatSaveOmitted" xml:space="preserve"><value>Sommige instellingen konden niet worden opgenomen.</value></data>
+  <data name="ChatSaveSessionOnly" xml:space="preserve"><value>Alleen opgeslagen voor deze sessie.</value></data>
+  <data name="ChatSaveDuplicatePlugin" xml:space="preserve"><value>Er is al een plugin met deze naam geïnstalleerd.</value></data>
+  <data name="ChatSaveDuplicateAgent" xml:space="preserve"><value>Er bestaat al een agent met deze naam.</value></data>
   <data name="DeletePlugin" xml:space="preserve"><value>Plugin verwijderen</value></data>
   <data name="DeletePluginConfirm" xml:space="preserve"><value>{0} uit deze bibliotheek verwijderen?</value></data>
   <data name="CreatePlugin" xml:space="preserve"><value>Plugin maken</value></data>
