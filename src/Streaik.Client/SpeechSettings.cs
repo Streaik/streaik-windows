@@ -17,7 +17,7 @@ public sealed record SpeechOptions(string? Voice = null, string? Instructions = 
     internal static string? Limit(string? value, int max) => value?.Trim() is { Length: > 0 } text ? text[..Math.Min(text.Length, max)] : null;
 }
 
-public sealed record SpeechProviderField(string Key, string Label, double? Min = null, double? Max = null, double Step = .01);
+public sealed record SpeechProviderField(string Key, string Label, double? Min = null, double? Max = null, double Step = .01, string[]? Choices = null);
 
 public sealed record SpeechSettings
 {
@@ -30,7 +30,13 @@ public sealed record SpeechSettings
         ["smallestai"] = [new("sample_rate", "Sample rate", 8000, 44100, 1)],
         ["elevenlabs"] = [new("stability", "Stability", 0, 1), new("similarity_boost", "Similarity boost", 0, 1), new("style", "Style", 0, 1), new("use_speaker_boost", "Speaker boost")],
         ["evomlabs"] = [new("cfg_value", "CFG value", 0, 4, .1), new("dit_steps", "DIT steps", 0, 64, 1)],
-        ["zeligate"] = [new("stability", "Stability", 0, 1), new("style", "Style", 0, 1)]
+        ["zeligate"] = [new("stability", "Stability", 0, 1), new("style", "Style", 0, 1)],
+        ["khayaai"] = [new("stream", "Stream")],
+        ["navana"] = [new("lang", "Language", Choices: ["bn", "en", "gu", "hi", "kn", "ml", "mr", "or", "ta", "te"]),
+            new("output_format", "Encoding", Choices: ["8000:pcm16", "16000:pcm16", "24000:pcm16", "8000:float32", "16000:float32", "24000:float32"]),
+            new("num_step", "Steps", 1, 100, 1), new("romanized", "Romanized")],
+        ["mayaresearch"] = [new("language", "Language", Choices: ["hi", "te", "bn", "gu", "kn", "ml", "mr", "or", "pa", "ta", "en"]),
+            new("sample_rate", "Sample rate", Choices: ["8000", "16000", "24000"]), new("encoding", "Encoding", Choices: ["pcm_s16le", "mulaw"])]
     };
 
     public SpeechRoute Route { get; init; } = SpeechRoute.Automatic;
@@ -53,7 +59,11 @@ public sealed record SpeechSettings
             foreach (var field in fields)
             {
                 if (input[field.Key] is not JsonValue value) continue;
-                if (field.Min is { } min && field.Max is { } max && TryNumber(value, out var n) && n >= min && n <= max
+                if (field.Choices is { } choices)
+                {
+                    if (value.TryGetValue<string>(out var choice) && choices.Contains(choice)) options[field.Key] = choice;
+                }
+                else if (field.Min is { } min && field.Max is { } max && TryNumber(value, out var n) && n >= min && n <= max
                     && (field.Step != 1 || n == Math.Truncate(n))) options[field.Key] = n;
                 else if (field.Min is null && value.TryGetValue<bool>(out var flag)) options[field.Key] = flag;
             }
@@ -87,6 +97,8 @@ public sealed record SpeechSettings
     internal JsonObject? Extensions(string provider)
     {
         if (Providers.GetValueOrDefault(provider)?.DeepClone() is not JsonObject preferences) return null;
+        if (provider == "mayaresearch" && preferences["sample_rate"] is JsonValue value && value.TryGetValue<string>(out var hz)
+            && int.TryParse(hz, out var rate)) preferences["sample_rate"] = rate;
         return provider switch
         {
             "elevenlabs" or "zeligate" => new() { ["voice_settings"] = preferences },

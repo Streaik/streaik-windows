@@ -58,7 +58,14 @@ public sealed record SpeechClip(Guid Id, string Title, string Model, DateTimeOff
     {
         var result = Result();
         if (result["audio"] is JsonObject audio && audio["base64"] is null)
-            audio["base64"] = Convert.ToBase64String(bytes.AsSpan(OriginalAudioOffset == 44 && bytes.Length > 44 ? 44 : 0));
+        {
+            var raw = bytes.AsSpan();
+            if (OriginalAudioOffset == 44 && raw.Length > 44) raw = raw[44..];
+            else if (OriginalAudioOffset == 58 && raw.Length > 58 && raw[50..54].SequenceEqual("data"u8)
+                && System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(raw[54..58]) is > 0 and var size && size <= raw.Length - 58)
+                raw = raw.Slice(58, size);
+            audio["base64"] = Convert.ToBase64String(raw);
+        }
         return result;
     }
 }

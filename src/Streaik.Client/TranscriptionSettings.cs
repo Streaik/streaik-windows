@@ -30,6 +30,10 @@ public sealed record TranscriptionSettings
     public OpenAITranscriptionSettings OpenAI { get; init; } = new();
     public OpenAITranscriptionSettings BreadTTS { get; init; } = new();
     public string? VoiceMakerLanguage { get; init; }
+    public string? KhayaLanguage { get; init; }
+    public string? KhayaTimestamps { get; init; }
+    public bool? NavanaDiagnostics { get; init; }
+    public bool? NavanaParseNumber { get; init; }
     public string? SpeechmaticsRegion { get; init; }
     public string? SpeechmaticsLanguage { get; init; }
     public string? SmallestPulseLanguage { get; init; }

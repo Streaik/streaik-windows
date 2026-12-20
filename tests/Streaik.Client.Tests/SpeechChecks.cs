@@ -13,6 +13,15 @@ internal static class SpeechChecks
     public static async Task RunAsync(CancellationToken token)
     {
         CheckGoogleSpeech();
+        using (var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[] { 1, 2, 3, 4 }) })
+        {
+            response.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("audio/L16; rate=16000; channels=1");
+            var previewChunks = new List<SpeechChunk>();
+            var clip = await SpeechWire.ReadAsync(response, SpeechRoute.AudioSpeech, "mayaresearch", null, previewChunks.Add, token);
+            Check(clip.MediaType == "audio/wav" && previewChunks.Single().PcmRate == 16000
+                && BinaryPrimitives.ReadInt32LittleEndian(clip.Bytes.AsSpan(24)) == 16000
+                && clip.Bytes[44..].SequenceEqual(new byte[] { 1, 2, 3, 4 }), "Maya uses its reported sample rate without transcoding");
+        }
         var settings = new SpeechSettings
         {
             Vercel = new(Voice: " Web voice ", Speed: 1.25, OutputFormat: "wav", Language: "nl"),

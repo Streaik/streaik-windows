@@ -66,7 +66,13 @@ public sealed partial class MainWindow
                     foreach (var field in fields)
                     {
                         var value = options?[field.Key] as JsonValue;
-                        if (field.Min is { } min && field.Max is { } max)
+                        if (field.Choices is { } choices)
+                        {
+                            var choice = Choice(field.Label, choices, value?.TryGetValue<string>(out var selected) == true ? selected : null);
+                            panel.Children.Add(choice);
+                            inputs.Add(() => { Set(choice.SelectedIndex > 0 ? JsonValue.Create(choice.SelectedItem as string) : null); return null; });
+                        }
+                        else if (field.Min is { } min && field.Max is { } max)
                             AddNumber(panel, field.Label, value?.TryGetValue<double>(out var n) == true ? n : null, min, max,
                                 number => Set(number is { } next ? JsonValue.Create(next) : null), whole: field.Step == 1);
                         else

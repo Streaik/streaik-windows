@@ -28,11 +28,22 @@ public sealed partial class StreaikApi
             "voicemaker" when settings.VoiceMakerLanguage is { Length: > 0 } language => new JsonObject { ["language"] = language },
             _ => new JsonObject()
         };
+        if (provider == "khayaai")
+        {
+            if (model.Id == "khayaai/speech-recognition" && settings.KhayaLanguage?.Trim() is { Length: > 0 and <= 35 } language)
+                options["language"] = language;
+            if (settings.KhayaTimestamps is "word" or "segment") options["timestamps"] = settings.KhayaTimestamps;
+        }
+        else if (provider == "navana")
+        {
+            if (settings.NavanaDiagnostics is { } aux) options["aux"] = aux;
+            if (settings.NavanaParseNumber is { } parse) options["parse_number"] = parse;
+        }
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, route.Path()));
         string? format = null;
         if (route == TranscriptionRoute.AudioTranscriptions)
         {
-            format = (string?)options["response_format"] ?? "verbose_json";
+            format = (string?)options["response_format"] ?? (provider is "khayaai" or "navana" ? "json" : "verbose_json");
             if (provider != "openai") options["response_format"] = format;
             var form = new MultipartFormDataContent();
             request.Content = form;

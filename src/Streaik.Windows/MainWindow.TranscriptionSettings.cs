@@ -13,6 +13,8 @@ public sealed partial class MainWindow
     {
         if (!CanShowSettings || !CanEditTranscriptions || TranscriptionChoice() is not { } model) return;
         if (HasRealtimeTranscriptionSettings(model)) { await ShowLiveTranscriptionSettingsAsync(model); return; }
+        if (ChatDecisions.QualifiedProvider(model.Id) is "khayaai" or "navana" && _transcriptionSettings.Route.SupportsFile(model))
+        { await ShowHttpTranscriptionSettingsAsync(model); return; }
         if (ChatDecisions.QualifiedProvider(model.Id) is not ("openai" or "breadtts" or "voicemaker")) return;
         var bread = model.Id.StartsWith("breadtts/", StringComparison.Ordinal);
         var voiceMaker = model.Id == "voicemaker/transcribe";
@@ -122,6 +124,42 @@ public sealed partial class MainWindow
         }
 
         static string? Optional(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+
+    private async Task ShowHttpTranscriptionSettingsAsync(CatalogItem model)
+    {
+        var existing = _transcriptionSettings;
+        var version = _transcriptionsPageVersion;
+        var khaya = model.Id.StartsWith("khayaai/", StringComparison.Ordinal);
+        var language = new TextBox { Text = existing.KhayaLanguage ?? "", MaxLength = 35 }.Localize(TextBox.HeaderProperty, "Language");
+        string[] timings = [L.Text("Default"), "word", "segment"];
+        var timestamps = new ComboBox { Header = "Timestamps", ItemsSource = timings, SelectedIndex = Math.Max(0, Array.IndexOf(timings, existing.KhayaTimestamps)) };
+        var aux = new CheckBox { Content = "Diagnostics", IsChecked = existing.NavanaDiagnostics == true };
+        var parse = new CheckBox { Content = "Parse numbers", IsChecked = existing.NavanaParseNumber == true };
+        var fields = new StackPanel { Spacing = 10 };
+        if (khaya)
+        {
+            if (model.Id == "khayaai/speech-recognition") fields.Children.Add(language);
+            fields.Children.Add(timestamps);
+        }
+        else { fields.Children.Add(aux); fields.Children.Add(parse); }
+        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), fields, 380, 240, dialog =>
+        {
+            dialog.PrimaryButtonText = L.Text("Save");
+            dialog.CloseButtonText = L.Text("Cancel");
+            dialog.PrimaryButtonClick += (_, args) =>
+            {
+                if (!CurrentTranscriptionsPage(version) || !CanEditTranscriptions || _transcriptionSettings.Route != existing.Route || TranscriptionChoice()?.Id != model.Id)
+                { args.Cancel = true; return; }
+                _transcriptionSettings = khaya
+                    ? _transcriptionSettings with { KhayaLanguage = language.Text.Trim() is { Length: > 0 } code ? code : null,
+                        KhayaTimestamps = timestamps.SelectedIndex > 0 ? timestamps.SelectedItem as string : null }
+                    : _transcriptionSettings with { NavanaDiagnostics = aux.IsChecked == true ? true : null, NavanaParseNumber = parse.IsChecked == true ? true : null };
+                _transcriptionError = null;
+                SaveTranscriptionSettings();
+                _refreshTranscriptionPage?.Invoke();
+            };
+        });
     }
 
     private async Task ShowLiveTranscriptionSettingsAsync(CatalogItem model)
