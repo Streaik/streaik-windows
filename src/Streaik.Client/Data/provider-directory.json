@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "c62ce81f21ed96d10e4eea566e3c144cf9e4f8a05587353b536fb1f61b7173c6",
+  "sourceManifestSha256": "a312121080a9ccfa416cfba4b6d774d6135b8bfaa5c7a5fb45ee246e33980076",
   "providers": [
     {
       "id": "openai",
@@ -15457,8 +15457,7 @@
       "routes": [
         "/api/speech",
         "/api/speech/stream",
-        "/v1/audio/speech",
-        "websocket"
+        "/v1/audio/speech"
       ],
       "priority": 0,
       "schema": {
@@ -18181,6 +18180,52 @@
       }
     },
     {
+      "id": "forms/openai/transcription/model/gpt-live-transcribe.json",
+      "provider": "openai",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "openai/gpt-live-transcribe"
+      ],
+      "modelPrefixes": [
+        "openai/gpt-live-transcribe-"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenAI GPT Live transcription settings",
+        "type": "object",
+        "properties": {
+          "audio": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "object",
+                "properties": {
+                  "transcription": {
+                    "type": "object",
+                    "properties": {
+                      "languages": {
+                        "title": "Languages",
+                        "type": "array",
+                        "maxItems": 1,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 35
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "id": "forms/openai/transcription/model/whisper-1.json",
       "provider": "openai",
       "type": "transcription",
@@ -18243,7 +18288,8 @@
       "provider": "openai",
       "type": "transcription",
       "routes": [
-        "websocket"
+        "websocket",
+        "webrtc"
       ],
       "tag": "realtime",
       "priority": 2,
@@ -18625,6 +18671,35 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/speechmatics/transcription/model/melia-1.json",
+      "provider": "speechmatics",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "speechmatics/melia-1",
+        "speechmatics/oak-1"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Speechmatics multilingual transcription settings",
+        "type": "object",
+        "properties": {
+          "region": {
+            "title": "Region",
+            "enum": [
+              "global",
+              "eu",
+              "us",
+              "au"
+            ]
           }
         }
       }

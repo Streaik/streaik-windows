@@ -122,7 +122,7 @@ public sealed partial class MainWindow
             foreach (var extension in TranscriptionAudioFiles.Extensions) dialog.FileTypeFilter.Add(extension);
             return (await dialog.PickMultipleFilesAsync()).Cast<IStorageItem>().ToArray();
         }, version));
-        var settings = IconButton(L.Ref("TranscriptionSettings"), Icon.Settings, async (_, _) => await ShowTranscriptionSettingsAsync());
+        var settings = IconButton(L.Ref("TranscriptionSettings"), Icon.Settings);
         left.Children.Add(add);
         left.Children.Add(settings);
         toolbar.Children.Add(left);
@@ -168,6 +168,7 @@ public sealed partial class MainWindow
         var realtimeTab = new NavigationViewItem { Tag = realtimePreview, Icon = FluentIconOf(Icon.Pulse) }.Localize(ContentControl.ContentProperty, "TranscriptionRealtime");
         tabs.MenuItems.Add(completedTab);
         tabs.MenuItems.Add(realtimeTab);
+        settings.Click += async (_, _) => await ShowTranscriptionSettingsAsync(ReferenceEquals(tabs.SelectedItem, realtimeTab));
         panel.Children.Add(tabs);
         panel.Children.Add(SectionContent(tabs));
         Place(page, CenterColumn(new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled,

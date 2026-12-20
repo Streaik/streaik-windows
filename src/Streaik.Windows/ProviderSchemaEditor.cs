@@ -10,9 +10,9 @@ namespace Streaik.Windows;
 internal sealed class ProviderSchemaEditor : IChatProviderForm
 {
     private readonly StackPanel _view = new() { Spacing = 10 };
-    internal ProviderSchemaEditor(JsonElement schema, JsonObject options, Action changed)
+    internal ProviderSchemaEditor(JsonElement schema, JsonObject options, Action changed, bool editDraft = false)
     {
-        Draft = (JsonObject)options.DeepClone();
+        Draft = editDraft ? options : (JsonObject)options.DeepClone();
         AddFields(_view, schema, schema, () => Draft, _ => { }, changed);
     }
 

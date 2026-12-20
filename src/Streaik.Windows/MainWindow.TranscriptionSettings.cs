@@ -7,14 +7,15 @@ namespace Streaik.Windows;
 public sealed partial class MainWindow
 {
     private static bool HasRealtimeTranscriptionSettings(CatalogItem model) => model.SupportsRealtime() &&
-        ProviderDirectory.Form(model, "transcription", "websocket") is not null &&
-        (model.Id.StartsWith("speechmatics/", StringComparison.Ordinal) || model.Id is "smallestai/pulse" or "cartesia/transcription/realtime/manual/ink-whisper");
+        ProviderDirectory.Form(model, "transcription", "websocket") is not null;
 
-    private async Task ShowTranscriptionSettingsAsync()
+    private async Task ShowTranscriptionSettingsAsync(bool preferLive)
     {
         if (!CanShowSettings || !CanEditTranscriptions || TranscriptionChoice() is not { } model) return;
-        if (HasRealtimeTranscriptionSettings(model)) { await ShowLiveTranscriptionSettingsAsync(model); return; }
-        if (ProviderDirectory.Form(model, "transcription", "/" + _transcriptionSettings.Route.Path()) is not { } definition) return;
+        var fileDefinition = ProviderDirectory.Form(model, "transcription", "/" + _transcriptionSettings.Route.Path());
+        if ((preferLive || fileDefinition is null) && model.SupportsRealtime() && ProviderDirectory.Form(model, "transcription", "websocket") is { } liveDefinition)
+        { await ShowLiveTranscriptionSettingsAsync(model, liveDefinition); return; }
+        if (fileDefinition is not { } definition) return;
         if (ChatDecisions.QualifiedProvider(model.Id) is "khayaai" or "navana" && _transcriptionSettings.Route.SupportsFile(model))
         { await ShowHttpTranscriptionSettingsAsync(model); return; }
         if (definition.Provider is not ("openai" or "breadtts" or "voicemaker"))
@@ -191,18 +192,11 @@ public sealed partial class MainWindow
         });
     }
 
-    private async Task ShowLiveTranscriptionSettingsAsync(CatalogItem model)
+    private async Task ShowLiveTranscriptionSettingsAsync(CatalogItem model, ProviderFormDefinition definition)
     {
         var version = _transcriptionsPageVersion;
-        var speechmatics = model.Id.StartsWith("speechmatics/", StringComparison.Ordinal);
-        var fields = new StackPanel { Spacing = 10 };
-        string[] regions = ["global", "eu", "us", "au"];
-        var region = new ComboBox { Header = "Region", ItemsSource = regions, SelectedIndex = Math.Max(0, Array.IndexOf(regions, _transcriptionSettings.SpeechmaticsRegion)) };
-        var language = new TextBox { Text = _transcriptionSettings.RealtimeLanguage(model) ?? "", MaxLength = 35 }.Localize(TextBox.HeaderProperty, "Language");
-        if (speechmatics) fields.Children.Add(region);
-        var multilingual = model.Id is "speechmatics/melia-1" or "speechmatics/oak-1";
-        if (!multilingual) fields.Children.Add(language);
-        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), fields, 380, 240, dialog =>
+        var editor = new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.LiveDraft(model), () => { });
+        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), SettingsScroll(editor.View), 460, 420, dialog =>
         {
             dialog.PrimaryButtonText = L.Text("Save");
             dialog.CloseButtonText = L.Text("Cancel");
@@ -210,12 +204,9 @@ public sealed partial class MainWindow
             {
                 if (!CurrentTranscriptionsPage(version) || !CanEditTranscriptions || TranscriptionChoice()?.Id != model.Id)
                 { args.Cancel = true; return; }
-                var locale = string.IsNullOrWhiteSpace(language.Text) ? null : language.Text.Trim();
-                _transcriptionSettings = speechmatics
-                    ? _transcriptionSettings with { SpeechmaticsRegion = region.SelectedItem as string,
-                        SpeechmaticsLanguage = multilingual ? _transcriptionSettings.SpeechmaticsLanguage : locale }
-                    : model.Id == "smallestai/pulse" ? _transcriptionSettings with { SmallestPulseLanguage = locale }
-                    : _transcriptionSettings with { CartesiaWhisperLanguage = locale };
+                var options = new Dictionary<string, System.Text.Json.Nodes.JsonObject>(_transcriptionSettings.LiveOptions ?? [], StringComparer.Ordinal)
+                { [model.Id] = editor.Draft };
+                _transcriptionSettings = _transcriptionSettings with { LiveOptions = options };
                 _transcriptionError = null;
                 SaveTranscriptionSettings();
                 _refreshTranscriptionPage?.Invoke();

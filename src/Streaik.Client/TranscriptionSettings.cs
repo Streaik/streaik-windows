@@ -27,6 +27,8 @@ public sealed record TranscriptionSettings
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonObject>? ByProvider { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonObject>? LiveOptions { get; init; }
     public TranscriptionRoute Route { get; init; }
     public string? Model { get; init; }
     public OpenAITranscriptionSettings OpenAI { get; init; } = new();
@@ -52,6 +54,21 @@ public sealed record TranscriptionSettings
             "breadtts" => BreadTTS.Language, "voicemaker" => VoiceMakerLanguage, _ => null
         }
     };
+
+    public JsonObject LiveDraft(CatalogItem model)
+    {
+        if (LiveOptions?.GetValueOrDefault(model.Id) is { } saved) return (JsonObject)saved.DeepClone();
+        var language = RealtimeLanguage(model);
+        return RealtimeTranscriptionModels.Provider(model) switch
+        {
+            "speechmatics" => new() { ["region"] = SpeechmaticsRegion, ["transcription_config"] = new JsonObject { ["language"] = language } },
+            "openai" when language is not null => new() { ["audio"] = new JsonObject { ["input"] = new JsonObject
+            { ["transcription"] = model.Id.StartsWith("openai/gpt-live-transcribe", StringComparison.Ordinal)
+                ? new JsonObject { ["languages"] = new JsonArray(language) } : new JsonObject { ["language"] = language } } } },
+            "voicemaker" or "breadtts" or "smallestai" or "cartesia" when language is not null => new() { ["language"] = language },
+            _ => new()
+        };
+    }
 
     internal TranscriptionSettings Normalized() => this with
     {

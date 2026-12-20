@@ -130,7 +130,7 @@ public sealed partial class MainWindow
             {
                 var progress = new Progress<RealtimeTranscriptionUpdate>(update => RenderPreview(JoinTranscript(update)));
                 transcript = await gateway.TranscribeRealtimeAsync(model, microphone, stop.Token, cancel.Token, progress,
-                    language: settings.RealtimeLanguage(model), region: settings.SpeechmaticsRegion);
+                    language: settings.RealtimeLanguage(model), region: settings.SpeechmaticsRegion, native: settings.LiveOptions?.GetValueOrDefault(model.Id));
             }
             else
             {

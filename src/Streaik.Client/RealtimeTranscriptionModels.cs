@@ -41,11 +41,20 @@ public static class RealtimeTranscriptionModels
     } : null;
 }
 
-internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string provider, string? language, string? region = null, bool chat = false)
+internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string provider, string? language, string? region = null, bool chat = false, JsonObject? native = null)
 {
     private const string GoogleSocket = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
     private const string BreadSocket = "wss://api.breadtts.com/v1/audio/transcriptions/stream";
-    private string? Language { get; } = language?.Trim() is { Length: > 0 } value ? value : null;
+    private string? Language => (native is null ? language : Text(native["language"]) ?? Text(native["language_code"])
+        ?? Text((native["transcription_config"] as JsonObject)?["language"]))?.Trim() is { Length: > 0 } value ? value : null;
+    private JsonObject Options()
+    {
+        var config = native is null ? new JsonObject() : (JsonObject)native.DeepClone();
+        foreach (var key in config.Select(pair => pair.Key).ToArray())
+            if (key.ToLowerInvariant() is "model" or "type" or "tools" or "tool_choice" or "headers" or "authorization" or "api_key" or "api-key") config.Remove(key);
+        return config;
+    }
+    private static string? Text(JsonNode? value) => value is JsonValue text && text.TryGetValue<string>(out var result) ? result : null;
     internal string Provider => provider;
     internal bool IsGladiaConnect => provider == "gladia" && NativeModel == "solaria-3";
     internal string VoiceMakerLanguage => Language?.ToLowerInvariant() switch
@@ -63,9 +72,13 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
     internal JsonObject SonioxSetup()
     {
-        var setup = new JsonObject { ["model"] = NativeModel, ["audio_format"] = "pcm_s16le", ["sample_rate"] = 16000,
-            ["num_channels"] = 1, ["enable_endpoint_detection"] = true };
-        if (TranscriptionLanguage is { } lang) setup["language_hints"] = new JsonArray(lang);
+        var setup = Options();
+        setup["model"] = NativeModel;
+        setup["audio_format"] = "pcm_s16le";
+        setup["sample_rate"] = 16000;
+        setup["num_channels"] = 1;
+        setup["enable_endpoint_detection"] = true;
+        if (TranscriptionLanguage is { } lang && !setup.ContainsKey("language_hints")) setup["language_hints"] = new JsonArray(lang);
         return setup;
     }
 
@@ -73,52 +86,62 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     {
         var messages = new JsonObject { ["receive_partial_transcripts"] = true, ["receive_final_transcripts"] = true,
             ["receive_lifecycle_events"] = true };
-        var options = new JsonObject { ["encoding"] = "wav/pcm", ["bit_depth"] = 16, ["sample_rate"] = 16000,
-            ["channels"] = 1, ["messages_config"] = messages };
+        var options = Options();
+        options["encoding"] = "wav/pcm";
+        options["bit_depth"] = 16;
+        options["sample_rate"] = 16000;
+        options["channels"] = 1;
+        options["messages_config"] = messages;
         if (chat && IsGladiaConnect) { options["end_of_turn"] = true; options["finals"] = "end_of_turn"; }
         if (TranscriptionLanguage is { } lang) options["language_config"] = new JsonObject { ["languages"] = new JsonArray(lang) };
         return options;
     }
     internal string SpeechmaticsLocale => NativeModel is "melia-1" or "oak-1" ? "multi" : Locale ?? "en";
-    private string SpeechmaticsRegion => region switch
+    private string SpeechmaticsRegion => (native is null ? region : Text(native["region"])) switch
     {
-        null or "global" => "global", "eu" or "us" or "au" => region,
+        null or "global" => "global", "eu" or "us" or "au" => (native is null ? region : Text(native["region"]))!,
         _ => throw new ClientFailure("Choose a supported Speechmatics region.")
     };
     internal JsonObject SpeechmaticsSetup()
     {
         if (NativeModel is not ("melia-1" or "oak-1") && !Regex.IsMatch(SpeechmaticsLocale, @"\A[a-z]{2,3}(?:-[a-z0-9]{2,8})*\z", RegexOptions.CultureInvariant))
             throw new ClientFailure("Choose a Speechmatics language.");
-        var setup = new JsonObject
-        {
-            ["message"] = "StartRecognition",
-            ["audio_format"] = new JsonObject { ["type"] = "raw", ["encoding"] = "pcm_s16le", ["sample_rate"] = 16000 },
-            ["transcription_config"] = new JsonObject { ["model"] = NativeModel, ["language"] = SpeechmaticsLocale, ["enable_partials"] = true }
-        };
+        var setup = Options();
+        setup.Remove("region");
+        setup["message"] = "StartRecognition";
+        setup["audio_format"] = new JsonObject { ["type"] = "raw", ["encoding"] = "pcm_s16le", ["sample_rate"] = 16000 };
+        var config = setup["transcription_config"] as JsonObject ?? new();
+        config["model"] = NativeModel;
+        config["language"] = SpeechmaticsLocale;
+        config["enable_partials"] = true;
+        if (config.Parent is null) setup["transcription_config"] = config;
         if (NativeModel == "linden-1") setup["turn_config"] = new JsonObject { ["turn_detection_mode"] = "vad" };
         return setup;
     }
-    internal JsonObject FishConfig() => new()
+    internal JsonObject FishConfig()
     {
-        ["type"] = "config",
-        ["audio"] = new JsonObject { ["format"] = "pcm_s16le", ["sample_rate"] = 16000, ["channels"] = 1 },
-        ["results"] = new JsonObject { ["drafts"] = true, ["ignore_timestamps"] = false, ["diarize"] = false, ["tag_audio_events"] = false },
-        ["language_hints"] = NativeModel == "transcribe-stream-2" && Language is { } hint ? new JsonArray(hint) : null
-    };
+        var setup = Options();
+        setup["type"] = "config";
+        setup["audio"] = new JsonObject { ["format"] = "pcm_s16le", ["sample_rate"] = 16000, ["channels"] = 1 };
+        setup["results"] ??= new JsonObject { ["drafts"] = true, ["ignore_timestamps"] = false, ["diarize"] = false, ["tag_audio_events"] = false };
+        if (!setup.ContainsKey("language_hints")) setup["language_hints"] = NativeModel == "transcribe-stream-2" && Language is { } hint ? new JsonArray(hint) : null;
+        return setup;
+    }
     internal GoogleLiveTranscriptionMeter? GooglePricing() => GoogleLiveTranscriptionMeter.Create(model);
     internal string Path => provider == "openai" ? "v1/realtime/client_secrets"
         : $"api/realtime/token/{provider}/{string.Join('/', NativeModel.Split('/').Select(Uri.EscapeDataString))}";
 
-    internal JsonObject GoogleSetup() => new()
+    internal JsonObject GoogleSetup()
     {
-        ["model"] = $"models/{model.Id["google/".Length..]}",
-        ["generationConfig"] = new JsonObject { ["responseModalities"] = new JsonArray("TEXT") },
-        ["inputAudioTranscription"] = new JsonObject
-        {
-            ["languageCodes"] = Language is { } lang ? new JsonArray(lang) : new JsonArray(),
-            ["mode"] = "VERBATIM"
-        }
-    };
+        var setup = Options();
+        setup["model"] = $"models/{model.Id["google/".Length..]}";
+        setup["generationConfig"] = new JsonObject { ["responseModalities"] = new JsonArray("TEXT") };
+        var transcription = setup["inputAudioTranscription"] as JsonObject ?? new();
+        transcription["languageCodes"] ??= Language is { } lang ? new JsonArray(lang) : new JsonArray();
+        transcription["mode"] ??= "VERBATIM";
+        if (transcription.Parent is null) setup["inputAudioTranscription"] = transcription;
+        return setup;
+    }
 
     internal JsonObject MistralUpdate() => new()
     {
@@ -128,11 +151,9 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
     private JsonObject MistralSession()
     {
-        var session = new JsonObject
-        {
-            ["audio_format"] = new JsonObject { ["encoding"] = "pcm_s16le", ["sample_rate"] = 16000 },
-            ["target_streaming_delay_ms"] = 480
-        };
+        var session = Options();
+        session["audio_format"] = new JsonObject { ["encoding"] = "pcm_s16le", ["sample_rate"] = 16000 };
+        session["target_streaming_delay_ms"] = 480;
         if (Language?.ToLowerInvariant() is { } lang)
         {
             if (lang.Length != 2 || lang.Any(c => c is < 'a' or > 'z')) throw new ClientFailure("Use a two-letter transcription language code.");
@@ -149,21 +170,24 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
             throw new ClientFailure("Smallest AI Pulse 2 supports English only.");
         if (provider == "openai")
         {
-            var transcription = new JsonObject { ["model"] = model.Id };
+            var session = Options();
+            var audio = session["audio"] as JsonObject ?? new();
+            var input = audio["input"] as JsonObject ?? new();
+            var transcription = input["transcription"] as JsonObject ?? new();
+            transcription["model"] = model.Id;
             if (Language is { } lang)
             {
                 if (model.Id.StartsWith("openai/gpt-live-transcribe", StringComparison.Ordinal)) transcription["languages"] = new JsonArray(lang);
                 else transcription["language"] = lang;
             }
-            return new() { ["session"] = new JsonObject
-            {
-                ["type"] = "transcription",
-                ["audio"] = new JsonObject { ["input"] = new JsonObject
-                {
-                    ["format"] = new JsonObject { ["type"] = "audio/pcm", ["rate"] = 24000 },
-                    ["transcription"] = transcription, ["turn_detection"] = null
-                } }
-            } };
+            input["format"] = new JsonObject { ["type"] = "audio/pcm", ["rate"] = 24000 };
+            input["turn_detection"] = null;
+            if (transcription.Parent is null) input["transcription"] = transcription;
+            if (input.Parent is null) audio["input"] = input;
+            if (audio.Parent is null) session["audio"] = audio;
+            session["type"] = "transcription";
+            session.Remove("model");
+            return new() { ["session"] = session };
         }
         var options = provider switch
         {
@@ -211,8 +235,9 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
             if (provider == "assemblyai" && url == $"wss://streaming.assemblyai.com/v3/ws?sample_rate=16000&speech_model={NativeModel}"
                 && expiry.GetInt64() <= now.ToUnixTimeSeconds() + 65)
             {
-                var steering = NativeModel == "universal-3-6-pro" && TranscriptionLanguage is { } languageCode
-                    ? $"&language_codes={Uri.EscapeDataString(JsonSerializer.Serialize(new[] { languageCode }))}" : "";
+                var codes = native?["language_codes"] as JsonArray ?? (TranscriptionLanguage is { } languageCode ? new JsonArray(languageCode) : null);
+                var steering = NativeModel == "universal-3-6-pro" && codes is { Count: > 0 }
+                    ? $"&language_codes={Uri.EscapeDataString(codes.ToJsonString())}" : "";
                 return new(new($"{url}&encoding=pcm_s16le&language_detection=true{steering}&token={encoded}"), []);
             }
             if (provider == "elevenlabs" && url == $"wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id={NativeModel}"

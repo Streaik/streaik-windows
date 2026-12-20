@@ -37,7 +37,18 @@ internal static class ImageWire
         if (settings.ByProvider?.GetValueOrDefault(provider) is { } configuration)
             foreach (var (name, value) in configuration)
                 if (!new[] { "model", "prompt", "n", "size", "files", "images", "mask", "markup", "stream" }.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (provider == "openai" && name == "svg")
+                    {
+                        if (settings.OpenAI.Format == "svg" && value is JsonObject extras)
+                        {
+                            var configured = JsonSerializer.SerializeToNode(options.GetValueOrDefault(name)) as JsonObject ?? new();
+                            options[name] = AgentProviderOptions.ApplyChanges(configured, new(), extras);
+                        }
+                        continue;
+                    }
                     options[name] = value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : value!;
+                }
 
         // Capture the exact scalar options sent, using the Vercel envelope for native routes too.
         Add(body, "size", route == ImageRoute.ApiImages ? settings.Vercel.Size : settings.Native.Size);

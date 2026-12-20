@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
 
 namespace Streaik.Windows;
@@ -8,6 +9,7 @@ internal interface IChatProviderForm
 {
     FrameworkElement View { get; }
     JsonObject Draft { get; }
+    void Refresh() { }
 }
 
 internal sealed record ChatProviderFormContext(CatalogItem Model, JsonObject Options, Action Changed,
@@ -28,6 +30,17 @@ internal static class ChatProviderForms
     };
 
     public static ChatProviderFormRegistration? Find(CatalogItem model, string route) => ProviderDirectory.Form(model, "language", route) is { } form
-        ? new(form.Id, ProviderDirectory.Find(form.Provider)?.Name ?? form.Provider, Overrides.GetValueOrDefault(form.Id)
-            ?? (context => new ProviderSchemaEditor(form.Schema, context.Options, context.Changed))) : null;
+        ? new(form.Id, ProviderDirectory.Find(form.Provider)?.Name ?? form.Provider, context =>
+        {
+            if (!Overrides.TryGetValue(form.Id, out var create)) return new ProviderSchemaEditor(form.Schema, context.Options, context.Changed);
+            var native = new Expander { Header = "Native options", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var editor = create(context with { Changed = () => { native.IsExpanded = false; context.Changed(); } });
+            native.Expanding += (_, _) => native.Content = new ProviderSchemaEditor(form.Schema, editor.Draft, () =>
+            {
+                editor.Refresh();
+                context.Changed();
+            }, editDraft: true).View;
+            ((StackPanel)editor.View).Children.Add(native);
+            return editor;
+        }) : null;
 }

@@ -38,7 +38,7 @@ public sealed partial class MainWindow
             showPreview();
             _refreshTranscriptionPage?.Invoke();
             var result = await gateway.TranscribeRealtimeAsync(model, microphone, stop.Token, run.Token, preview,
-                language: language, region: _transcriptionSettings.SpeechmaticsRegion);
+                language: language, region: _transcriptionSettings.SpeechmaticsRegion, native: _transcriptionSettings.LiveOptions?.GetValueOrDefault(model.Id));
             _realtimeMicrophone = null;
             receiving = false;
             if (!Current()) return;

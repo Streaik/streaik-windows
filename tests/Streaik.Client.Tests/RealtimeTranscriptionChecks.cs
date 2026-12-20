@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Streaik.Client;
 
@@ -31,6 +32,12 @@ internal static class RealtimeTranscriptionChecks
             && !(OpenAI with { Tags = [] }).SupportsRealtime() && !(OpenAI with { Type = "audio" }).SupportsRealtime(), "realtime gates on type, tag and supported protocol");
 
         await CredentialsAsync(token, validateForms);
+        var native = JsonNode.Parse("""{"inputAudioTranscription":{"languageCodes":["nl-NL"],"mode":"SMART","sourceText":"Sample","future":[0,false,null]}}""")!.AsObject();
+        var settings = new TranscriptionSettings { LiveOptions = new() { [Google.Id] = native } };
+        var configured = new RealtimeTranscriptionRequest(Google, "google", null, native: settings.LiveDraft(Google));
+        Check(JsonNode.DeepEquals(native["inputAudioTranscription"], configured.GoogleSetup()["inputAudioTranscription"]), "Google native form must preserve edited options in the socket setup");
+        Check(JsonNode.DeepEquals(native["inputAudioTranscription"], configured.Body()["sessionConfig"]?["providerOptions"]?["google"]?["bidiGenerateContentSetup"]?["inputAudioTranscription"]),
+            "Google credential request and socket setup use the same native draft");
         await OpenAIAsync(token);
         await GoogleAsync(Google, false, token);
         await GoogleAsync(GoogleLive1, true, token);

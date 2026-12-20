@@ -39,7 +39,8 @@ public partial class App : Application
             string[] headers = [L.Text("Reasoning"), "Web search", "Image generation", "Clock", "Tool search", L.Text("VideoRead"), "Programmatic tool calling", "Code interpreter",
                 "Shell", "Apply Patch", "Multi-agent", "File search", "Prompt caching", "Context management", "Moderation",
                 "Agent", "Environment", "Other"];
-            Check(cards.Children.Select(card => card is SettingsExpander e ? e.Header : ((SettingsCard)card).Header).SequenceEqual(headers),
+            Check(cards.Children.Where(card => card is SettingsExpander or SettingsCard)
+                .Select(card => card is SettingsExpander e ? e.Header : ((SettingsCard)card).Header).SequenceEqual(headers),
                 "Missing or reordered provider cards.");
 
             var root = new Grid { RequestedTheme = ElementTheme.Light };
