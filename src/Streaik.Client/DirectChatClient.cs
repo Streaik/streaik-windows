@@ -158,6 +158,8 @@ public sealed class DirectChatClient : IDisposable
         var clientVideo = videoMode == "client" && toolContext is not null && toolChoice != ChatToolChoice.None;
         var editor = EditorTools.Native(protocol, options, toolChoice != ChatToolChoice.None && toolContext is not null);
         tools = EditorTools.WithNative(tools, editor);
+        tools = MemoryTools.WithNative(tools, MemoryTools.Native(protocol, options, toolChoice != ChatToolChoice.None && toolContext is not null));
+        if (toolContext is not null) toolContext = toolContext with { MemoryImages = MemoryTools.SupportsImages(protocol, model.Id) };
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (!persistent) deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var token = deadline.Token;
@@ -250,7 +252,7 @@ public sealed class DirectChatClient : IDisposable
                 }
                 var input = (JsonElement)call.Input!;
                 string? handle = null;
-                var launch = asyncTools is not null && tool.NativeEditorType is null && asyncTools.WantsAsync(call, nativeItems);
+                var launch = asyncTools is not null && !tool.NativeTool && !MemoryTools.IsMemory(tool.Name) && asyncTools.WantsAsync(call, nativeItems);
                 if (launch) input = asyncTools!.ExecutionInput(call, out handle);
                 if (tool.RequiresReview && (approveTool is null || !await approveTool(new(tool.DisplayName ?? tool.Name, input, tool.Source), token)))
                 {

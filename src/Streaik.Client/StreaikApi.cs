@@ -252,6 +252,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             .DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToArray();
         var executeEditors = toolChoice != ChatToolChoice.None && toolContext is not null;
         var editor = EditorTools.Native(protocol, provider, executeEditors);
+        var memory = MemoryTools.Native(protocol, provider, executeEditors);
         var url = new Uri(root, protocol.Path()).AbsoluteUri;
         var supportsApiMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat;
         var supportsResponsesMcp = conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.Responses;
@@ -263,8 +264,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (enabled.Any(tool => tool.Name == asyncTools.WaitName)) throw new ClientFailure("The Wait name conflicts with a local tool.");
             enabled = [.. enabled, asyncTools.WaitTool()];
         }
-        if (openAIManaged || persistent || enabled.Length > 0 || editor is not null || VideoReadWire.Mode(provider) is not null
-            || candidateOptions?.Values.Any(options => EditorTools.Native(protocol, options, executeEditors) is not null) == true
+        if (openAIManaged || persistent || enabled.Length > 0 || editor is not null || memory is not null || VideoReadWire.Mode(provider) is not null
+            || candidateOptions?.Values.Any(options => EditorTools.Native(protocol, options, executeEditors) is not null || MemoryTools.Native(protocol, options, executeEditors) is not null) == true
             || modelContext?.HasHosted == true || (supportsApiMcp || supportsResponsesMcp) && approveTool is not null
             || supportsApiMcp && elicitProvider is not null)
             reply ??= new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
@@ -289,13 +290,14 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 ? candidateOptions!.Values.OfType<ChatProviderRequest>().DistinctBy(options => options.Provider).ToArray()
                 : requestOptions is null ? [] : new[] { requestOptions };
             var roundEditor = EditorTools.Native(protocol, requestOptions, executeEditors);
+            var roundMemory = MemoryTools.Native(protocol, requestOptions, executeEditors);
             var clientVideo = protocol is ChatProtocol.ApiChat or ChatProtocol.Responses && VideoReadWire.Mode(requestOptions) == "client"
                 && toolContext is not null && toolChoice != ChatToolChoice.None && hosted is null;
-            var native = protocol != ChatProtocol.ApiChat && (enabled.Length != 0 || roundEditor is not null ||
+            var native = protocol != ChatProtocol.ApiChat && (enabled.Length != 0 || roundEditor is not null || roundMemory is not null ||
                 (conversation.Target == ChatTarget.Gateway && modelContext?.HasHosted == true && elicitProvider is not null))
                 ? new NativeToolCalls(protocol, roundEditor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
             var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider, pluginBinding) : null;
-            var roundTools = EditorTools.WithNative(enabled, roundEditor);
+            var roundTools = MemoryTools.WithNative(EditorTools.WithNative(enabled, roundEditor), roundMemory);
             var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : policy.EffectiveChoice(toolChoice, roundTools.Select(tool => tool.Name));
             var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, roundChoice, roundTools,
                 native, toolOutput, onProgress,
@@ -317,7 +319,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (native is not null)
                 foreach (var part in native.Completed()) reply.Apply(part);
             var mcpRequests = mcp?.Requests() ?? [];
-            var definitions = EditorTools.WithNative(enabled, protocol == ChatProtocol.ApiChat ? editor : roundEditor)
+            var definitions = MemoryTools.WithNative(EditorTools.WithNative(enabled, protocol == ChatProtocol.ApiChat ? editor : roundEditor),
+                    protocol == ChatProtocol.ApiChat ? memory : roundMemory)
                 .ToDictionary(tool => tool.Name, StringComparer.Ordinal);
             var calls = LocalToolWire.Invocations(reply.Snapshot(true).Parts)
                 .Where(part => part.State is "input-available" or "approval-requested" && (ProviderInputForm.IsCall(part)
@@ -413,7 +416,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 }
                 var local = definitions[LocalToolWire.Name(call)];
                 var input = (JsonElement)call.Input!;
-                if (asyncTools is not null && local.NativeEditorType is null && asyncTools.WantsAsync(call, nativeItems))
+                if (asyncTools is not null && !local.NativeTool && !MemoryTools.IsMemory(local.Name) && asyncTools.WantsAsync(call, nativeItems))
                 {
                     input = asyncTools.ExecutionInput(call, out var handle);
                     asyncTools.Launch(call, handle, ct => LocalPlugins.ExecuteAsync(local, input, toolContext!, ct), reply);
@@ -423,7 +426,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 try
                 {
                     EditorMarkdown? preview = null;
-                    var (output, error) = await LocalPlugins.ExecuteAsync(local, input, toolContext!, token,
+                    var (output, error) = await LocalPlugins.ExecuteAsync(local, input, toolContext! with { MemoryImages = MemoryTools.SupportsImages(protocol, model.Id) }, token,
                         value => preview = value);
                     reply.SetLocalToolResult(call.ToolCallId, output, error, protocol, preview);
                     asyncTools?.Final(call, output, error);
@@ -461,6 +464,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 winner = model = selected;
                 provider = candidateOptions!.GetValueOrDefault(selected.Id);
                 editor = EditorTools.Native(protocol, provider, executeEditors);
+                memory = MemoryTools.Native(protocol, provider, executeEditors);
                 reply?.SetAnswerModel(selected);
                 onModelSelected?.Invoke(selected);
             }

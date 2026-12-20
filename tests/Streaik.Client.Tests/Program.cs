@@ -291,6 +291,7 @@ await LocalToolChecks.RunAsync();
 await WindowsLocalToolChecks.RunAsync();
 if (OperatingSystem.IsWindows()) await WindowsNativeToolChecks.RunAsync();
 await EditorChecks.RunAsync();
+await MemoryChecks.RunAsync();
 await ToolApprovalChecks.RunAsync();
 await ChatProviderChecks.RunAsync();
 await ChatReasoningChecks.RunAsync(token);

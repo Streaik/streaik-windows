@@ -19,8 +19,9 @@ internal static class LocalToolChecks
             var state = new LocalState(dir.FullName);
             var model = new CatalogItem("openai/test", "Test", null, ["openai"], "language");
             Require(LocalPlugins.Enabled(new Preferences().LocalPlugins).Count == 0, "Local tools must be opt-in.");
-            Require(LocalPlugins.Enabled(LocalPlugins.All.Select(plugin => plugin.Id)).Count(tool => !tool.RequiresGatewayApproval) == 14,
+            Require(LocalPlugins.Enabled(LocalPlugins.All.Select(plugin => plugin.Id)).Count(tool => !tool.RequiresGatewayApproval && !MemoryTools.IsMemory(tool.Name)) == 14,
                 "The Windows plugin catalog must not replace any of the fourteen pre-existing tools.");
+            Require(LocalPlugins.Enabled(["local-memory"]).Count == 6, "Memory must expose six operations under one plugin.");
 
             foreach (var target in new[] { ChatTarget.Gateway, ChatTarget.Agents })
             foreach (var protocol in Enum.GetValues<ChatProtocol>())

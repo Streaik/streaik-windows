@@ -1660,6 +1660,9 @@
   <data name="SearchForTool" xml:space="preserve"><value>Buscar {0}</value></data>
   <data name="ClientToolSearchRouteHint" xml:space="preserve"><value>Esta ruta no envía opciones de búsqueda para las herramientas del cliente.</value></data>
   <data name="OpenFilesFolder" xml:space="preserve"><value>Abrir la carpeta Archivos</value></data>
+  <data name="Memory" xml:space="preserve"><value>Memoria</value></data>
+  <data name="OpenMemoryFolder" xml:space="preserve"><value>Abrir la carpeta Memoria</value></data>
+  <data name="CouldNotOpenMemoryFolder" xml:space="preserve"><value>Windows no pudo abrir la carpeta Memoria.</value></data>
   <data name="AddFiles" xml:space="preserve"><value>Añadir archivos</value></data>
   <data name="SearchFiles" xml:space="preserve"><value>Buscar archivos</value></data>
   <data name="FileSources" xml:space="preserve"><value>Orígenes de archivos</value></data>

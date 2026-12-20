@@ -156,7 +156,9 @@ internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, Ch
     }
 
     internal void Final(ToolInvocationPart call, JsonElement? output, string? error)
-        => Result(call.ToolCallId, error ?? JsonSerializer.Serialize(ModelOutput(output), ChatWire.Json), error is null ? null : "failed");
+        => Result(call.ToolCallId, error ?? MemoryTools.Result(LocalToolWire.Name(call), output, Anthropic)
+            ?? JsonSerializer.Serialize(ModelOutput(output), ChatWire.Json), error is null ? null : "failed",
+            memoryError: error is not null && MemoryTools.IsMemory(LocalToolWire.Name(call)));
 
     private static JsonElement? ModelOutput(JsonElement? output) => output is { } value ? LocalToolWire.WithoutResultMetadata(value) : null;
 
@@ -240,12 +242,13 @@ internal sealed class ClientAsyncToolRun(ChatProtocol protocol, string model, Ch
         runningResults.Clear();
     }
 
-    private void Result(string id, string output, string? status = null)
+    private void Result(string id, object output, string? status = null, bool memoryError = false)
     {
         if (!Anthropic) results.Add(new { type = "function_call_output", call_id = id, output });
         else
         {
-            object result = status is null ? new { type = "tool_result", tool_use_id = id, content = output }
+            object result = memoryError ? new { type = "tool_result", tool_use_id = id, content = output, is_error = true }
+                : status is null ? new { type = "tool_result", tool_use_id = id, content = output }
                 : new { type = "tool_result", tool_use_id = id, content = output, status };
             if (status == "running") runningResults.Add(id, results.Count);
             else if (runningResults.Remove(id, out var index))

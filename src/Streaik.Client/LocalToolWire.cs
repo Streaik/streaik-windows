@@ -30,6 +30,7 @@ internal static class LocalToolWire
         var output = PortableConversations.Value(json, "output");
         if (PortableConversations.String(json, "state") != "output-available" || output.ValueKind != JsonValueKind.Object) return part;
         var local = PortableConversations.Value(json, "providerExecuted").ValueKind != JsonValueKind.True;
+        if (local && Invocation(part) is { } memory && MemoryTools.IsMemory(Name(memory))) return part;
         var windowsTool = local && Invocation(part) is { } call && WindowsLocalPlugins.IsWindowsTool(Name(call));
         var wire = local ? WithoutResultMetadata(output) : output;
         var filtered = preferences?.Filter(wire, structuredText: windowsTool) ?? wire;
@@ -56,7 +57,7 @@ internal static class LocalToolWire
     {
         var messages = new List<object>();
         var native = tools.FirstOrDefault(tool => tool.NativeEditorType is not null);
-        var functions = tools.Where(tool => tool.NativeEditorType is null);
+        var functions = tools.Where(tool => !tool.NativeTool);
         var system = context.ToList();
         object TextMessage(string role, string text) => new { role, content = text };
         if (protocol != ChatProtocol.Messages)
@@ -64,7 +65,9 @@ internal static class LocalToolWire
 
         foreach (var message in conversation.Messages)
         {
-            if (message.Role == Role.assistant && ClientAsyncToolRun.Replay(message, protocol, replayModel ?? model) is { } asyncHistory)
+            if (message.Role == Role.assistant && (!MemoryTools.HasActivity(message) || message.Parts.Any(part =>
+                Invocation(part) is { } tool && MemoryTools.IsMemory(Name(tool)) && replay(part, message)))
+                && ClientAsyncToolRun.Replay(message, protocol, replayModel ?? model) is { } asyncHistory)
             {
                 messages.AddRange(asyncHistory.Select(item => (object)item));
                 continue;
@@ -92,7 +95,7 @@ internal static class LocalToolWire
                     messages.AddRange(calls.Select<ToolInvocationPart, object>(call => native?.Name == EditorTools.ApplyPatch && Name(call) == native.Name
                         ? EditorTools.PatchCall(call) : new { type = "function_call", call_id = call.ToolCallId, name = Name(call), arguments = Args(call) }));
                     messages.AddRange(calls.Select<ToolInvocationPart, object>(call => native?.Name == EditorTools.ApplyPatch && Name(call) == native.Name
-                        ? EditorTools.PatchOutput(call) : new { type = "function_call_output", call_id = call.ToolCallId, output = Result(call) }));
+                        ? EditorTools.PatchOutput(call) : new { type = "function_call_output", call_id = call.ToolCallId, output = MemoryTools.ResponsesResult(call) ?? Result(call) }));
                     break;
                 case ChatProtocol.Messages:
                     var blocks = parts.Select<UIMessagePart, object>(part => Invocation(part) is { } call
@@ -102,13 +105,13 @@ internal static class LocalToolWire
                     messages.Add(new { role = "user", content = calls.Select(call => new
                     { type = "tool_result", tool_use_id = call.ToolCallId, content = native?.Name == Name(call)
                         ? call.ErrorText ?? (call.Output is JsonElement { ValueKind: JsonValueKind.String } result ? result.GetString() : null)
-                            ?? "Text Editor failed." : AnthropicResult(call, deferredToolNames),
+                            ?? "Text Editor failed." : MemoryTools.MessagesResult(call) ?? AnthropicResult(call, deferredToolNames),
                         is_error = call.State == "output-error" }) });
                     break;
                 case ChatProtocol.ChatCompletions:
                     messages.Add(new { role, content = text.Length == 0 ? null : text, tool_calls = calls.Select(call => new
                     { id = call.ToolCallId, type = "function", function = new { name = Name(call), arguments = Args(call) } }) });
-                    messages.AddRange(calls.Select(call => new { role = "tool", tool_call_id = call.ToolCallId, content = Result(call) }));
+                    messages.AddRange(calls.Select(call => new { role = "tool", tool_call_id = call.ToolCallId, content = MemoryTools.TextResult(call) ?? Result(call) }));
                     break;
             }
         }

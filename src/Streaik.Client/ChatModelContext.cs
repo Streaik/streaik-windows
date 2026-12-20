@@ -334,7 +334,8 @@ public sealed class ChatMcpTurn
         var namesByTool = Streaik.Tools.McpToolNames.Allocate(remoteTools.Select(item =>
             new Streaik.Tools.McpToolNames.Candidate(item.Key, item.Entry.Server.Title, item.Entry.Server.Remote.Endpoint)),
             tools.Select(tool => tool.Name).Concat([ReadName, ClientReadName, ResourceSearchName, ToolSearchName, "wait", "async_wait",
-                "ai_input_required", "apply_patch", "str_replace_editor", "str_replace_based_edit_tool"]));
+                "ai_input_required", "apply_patch", "str_replace_editor", "str_replace_based_edit_tool", MemoryTools.Name,
+                .. MemoryTools.Plugin.Tools.Select(tool => tool.Name)]));
         foreach (var (entry, remote, key) in remoteTools)
         {
             var config = ServerOptions(value, entry);

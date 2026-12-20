@@ -179,13 +179,13 @@ internal static class ChatWire
                     else if (replayTools && apiMcpScope is not null && ApiChatApprovals.Replay(part, message, approvalFrontier, apiMcpScope, model) is { } mcp)
                         parts.Add(mcp);
                 }
-                var asyncHistory = replayTools && ClientAsyncToolRun.Replay(message, protocol, model) is not null
+                var asyncHistory = replayTools && (CurrentTurn(message) || !MemoryTools.HasActivity(message)) && ClientAsyncToolRun.Replay(message, protocol, model) is not null
                     ? new Dictionary<string, object> { [ClientAsyncToolRun.HistoryKey] = message.Metadata![ClientAsyncToolRun.HistoryKey] } : null;
                 if (parts.Any(part => part.Type != "step-start") || asyncHistory is not null)
                     messages.Add(new() { Id = message.Id, Role = message.Role, Parts = parts, Metadata = asyncHistory });
             }
             return new ChatRequest { Id = conversation.Id, Model = model, Messages = messages, ToolChoice = choice,
-                Tools = localTools.Where(tool => tool.NativeEditorType is null).Select(tool => new Tool { Name = tool.Name, Description = tool.Description, Title = tool.RequiresGatewayApproval ? tool.DisplayName : null,
+                Tools = localTools.Where(tool => !tool.NativeTool).Select(tool => new Tool { Name = tool.Name, Description = tool.Description, Title = tool.RequiresGatewayApproval ? tool.DisplayName : null,
                     InputSchema = tool.Schema.Deserialize<ToolSchema>(Json) }).ToList() };
         }
 

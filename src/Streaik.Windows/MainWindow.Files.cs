@@ -40,14 +40,20 @@ public sealed partial class MainWindow
         header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         heading.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(heading);
         var folder = IconButton(L.Ref("OpenFilesFolder"), Icon.FolderOpen);
+        var memoryFolder = new Button().Localize(ContentControl.ContentProperty, "Memory")
+            .Localize(AutomationProperties.NameProperty, "OpenMemoryFolder");
+        ToolTipService.SetToolTip(memoryFolder, L.Text("OpenMemoryFolder"));
         var add = IconButton(L.Ref("AddFiles"), Icon.Add);
         add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         Grid.SetColumn(folder, 1);
-        Grid.SetColumn(add, 2);
+        Grid.SetColumn(memoryFolder, 2);
+        Grid.SetColumn(add, 3);
         header.Children.Add(folder);
+        header.Children.Add(memoryFolder);
         header.Children.Add(add);
 
         var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "SearchFiles").Localize(AutomationProperties.NameProperty, "SearchFiles");
@@ -67,6 +73,7 @@ public sealed partial class MainWindow
 
         var surface = CenterColumn(page, 1120);
         folder.Click += async (_, _) => await RunAction(OpenFolderAsync, "CouldNotOpenFilesFolder");
+        memoryFolder.Click += async (_, _) => await RunAction(OpenMemoryFolderAsync, "CouldNotOpenMemoryFolder");
         add.Click += async (_, _) => await AddFilesAsync(PickFilesAsync);
         surface.AllowDrop = true;
         surface.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -123,6 +130,7 @@ public sealed partial class MainWindow
             ShowNotice(problem, message.Length == 0 ? null : message);
             add.IsEnabled = CanAdd();
             folder.IsEnabled = Current() && library is not null && !busy;
+            memoryFolder.IsEnabled = Current() && profile is not null && !busy;
         }
 
         async Task RefreshFolderAsync()
@@ -172,6 +180,14 @@ public sealed partial class MainWindow
             if (library is null) return;
             Directory.CreateDirectory(library.Folder);
             var target = await StorageFolder.GetFolderFromPathAsync(library.Folder);
+            if (Current() && !await Launcher.LaunchFolderAsync(target)) throw new IOException();
+        }
+
+        async Task OpenMemoryFolderAsync()
+        {
+            if (profile is null) return;
+            var path = await Task.Run(() => _state.EnsureMemoryDirectory(profile), token);
+            var target = await StorageFolder.GetFolderFromPathAsync(path);
             if (Current() && !await Launcher.LaunchFolderAsync(target)) throw new IOException();
         }
 

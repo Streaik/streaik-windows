@@ -40,7 +40,8 @@ public sealed class ConversationLibrary(LocalState state, string profile, Conten
         if (central is null) { state.Save(profile, chat); return; }
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime, token);
         var revision = _revisions.GetValue(chat, _ => new());
-        var body = PortableConversations.Write(chat);
+        var body = PortableConversations.Write(new Conversation { Id = chat.Id, Metadata = chat.Metadata, Extra = chat.Extra,
+            Messages = chat.Messages.Select(MemoryTools.WithoutActivity).ToList() });
         await revision.Writes.WaitAsync(request.Token).ConfigureAwait(false);
         try
         {

@@ -9,6 +9,7 @@ public sealed record LocalToolContext(IReadOnlyList<CatalogItem> Catalog, LocalS
 {
     public Func<byte[], string, JsonElement, int, CancellationToken, Task<JsonElement>>? ReadVideo { get; init; }
     public Func<string, JsonElement, CancellationToken, Task<JsonElement>>? RunWindowsTool { get; init; }
+    internal bool MemoryImages { get; init; }
 }
 
 public sealed record LocalPlugin(string Id, string Label, string Description, IReadOnlyList<LocalTool> Tools)
@@ -25,6 +26,8 @@ public sealed record LocalTool(string Name, string Description, JsonElement Sche
     public bool RequiresGatewayApproval { get; internal init; }
     internal bool Editor { get; init; }
     internal string? NativeEditorType { get; init; }
+    internal bool NativeMemory { get; init; }
+    internal bool NativeTool => NativeEditorType is not null || NativeMemory;
     public string? Source { get; init; }
     public string? DisplayName { get; init; }
     public string? SettingsKey { get; init; }
@@ -78,6 +81,7 @@ public static class LocalPlugins
                 [], (_, _) => NativeChartInstructions)
         ]),
         EditorTools.Canvas,
+        MemoryTools.Plugin,
         .. WindowsLocalPlugins.All
     ];
 
