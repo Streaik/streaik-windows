@@ -27,7 +27,6 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
     private readonly NativeField _root;
     public FrameworkElement View => _fields.Panel;
     public JsonObject Draft { get; }
-    public void Refresh() => _fields.Refresh();
 
     public AnthropicChatSettingsForm(ChatProviderFormContext context)
     {

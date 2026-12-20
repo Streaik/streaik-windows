@@ -89,7 +89,6 @@ public sealed partial class MainWindow
                 {
                     var panel = new StackPanel { Spacing = 10 };
                     AddOpenAIImageFields(panel, draft, route, openAI, Report);
-                    AddNativeOptions(panel, draft);
                     tabs.Add(("OpenAI", panel));
                 }
             }
@@ -97,7 +96,6 @@ public sealed partial class MainWindow
             {
                 AddOpenAIImageFields(general, draft, route, models.Select(model => model.Id).ToArray(), Report,
                     showOptions: models.Any(model => ImageRoutes.Provider(model.Id) == "openai" && ProviderDirectory.Form(model, "image", "/" + route.Path()) is not null));
-                AddNativeOptions(general, draft);
             }
 
             foreach (var form in models.Select(model => ProviderDirectory.Form(model, "image", "/" + route.Path()))
@@ -125,44 +123,6 @@ public sealed partial class MainWindow
             }
         }
 
-        void AddNativeOptions(StackPanel panel, ImageSettingsEdit draft)
-        {
-            foreach (var form in models.Select(model => ProviderDirectory.Form(model, "image", "/" + route.Path()))
-                .OfType<ProviderFormDefinition>().Where(form => form.Provider == "openai").DistinctBy(form => form.Id))
-            {
-                // These leaves already have typed controls in General or the OpenAI override.
-                // Leave newly published schema fields to the native editor rather than binding them twice.
-                var schema = System.Text.Json.Nodes.JsonNode.Parse(form.Schema.GetRawText())!.AsObject();
-                if (schema["properties"] is not System.Text.Json.Nodes.JsonObject properties) continue;
-                foreach (var key in new[] { "size", "n", "output_format", "quality", "style", "background", "moderation", "complexity",
-                    "input_fidelity", "output_compression", "frame_count", "frame_duration_ms" }) properties.Remove(key);
-                if (properties["svg"]?["properties"] is System.Text.Json.Nodes.JsonObject svg)
-                {
-                    svg.Remove("model");
-                    if (svg["reasoning"]?["properties"] is System.Text.Json.Nodes.JsonObject reasoning)
-                    {
-                        reasoning.Remove("effort");
-                        if (reasoning.Count == 0) svg.Remove("reasoning");
-                    }
-                    if (svg.Count == 0) properties.Remove("svg");
-                }
-                if (properties.Count == 0) continue;
-                var section = new Expander { Header = models.Length > 1 ? form.Schema.GetProperty("title").GetString() : "Native options",
-                    HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                section.Expanding += (_, _) =>
-                {
-                    ProviderSchemaEditor? editor = null;
-                    editor = new(System.Text.Json.JsonSerializer.SerializeToElement(schema), draft.Settings.ByProvider?.GetValueOrDefault(form.Provider) ?? new(), () =>
-                    {
-                        var configs = new Dictionary<string, System.Text.Json.Nodes.JsonObject>(draft.Settings.ByProvider ?? [], StringComparer.Ordinal)
-                        { [form.Provider] = editor!.Draft };
-                        draft.Settings = draft.Settings with { ByProvider = configs };
-                    });
-                    section.Content = editor.View;
-                };
-                panel.Children.Add(section);
-            }
-        }
     }
 
     private static void AddVercelImageFields(StackPanel panel, ImageSettingsEdit draft)

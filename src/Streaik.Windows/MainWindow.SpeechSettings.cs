@@ -63,13 +63,7 @@ public sealed partial class MainWindow
             {
                 var provider = form.Provider;
                 if (provider == "openai" && !native) tabs.Add(("OpenAI", Form(compatible: true, general: false)));
-                else if (provider == "google")
-                {
-                    var panel = new StackPanel { Spacing = 10 };
-                    panel.Children.Add(GoogleForm());
-                    panel.Children.Add(NativeSpeechOptions(form));
-                    tabs.Add((ModelPickerPresentation.ProviderLabel(provider), panel));
-                }
+                else if (provider == "google") tabs.Add((ModelPickerPresentation.ProviderLabel(provider), GoogleForm()));
                 else if (SpeechSettings.ProviderFields.TryGetValue(provider, out var fields))
                 {
                     var panel = new StackPanel { Spacing = 10 };
@@ -113,7 +107,6 @@ public sealed partial class MainWindow
                             else targetOptions[field.Key] = next;
                         }
                     }
-                    panel.Children.Add(NativeSpeechOptions(form));
                     tabs.Add((ModelPickerPresentation.ProviderLabel(provider), panel));
                 }
                 else if (!(provider == "openai" && native))
@@ -124,17 +117,6 @@ public sealed partial class MainWindow
                 }
             }
             host.Content = TopSections(L.Text("SpeechSettingsSections"), tabs.ToArray());
-        }
-
-        Expander NativeSpeechOptions(ProviderFormDefinition form)
-        {
-            var section = new Expander { Header = "Native options", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            section.Expanding += (_, _) =>
-            {
-                var options = draft.Providers.GetValueOrDefault(form.Provider) ?? new JsonObject();
-                section.Content = new ProviderSchemaEditor(form.Schema, options, () => draft.Providers[form.Provider] = options, editDraft: true).View;
-            };
-            return section;
         }
 
         FrameworkElement GoogleForm()

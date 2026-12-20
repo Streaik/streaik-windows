@@ -36,6 +36,8 @@ public partial class App : Application
             var form = registration!.Create(new(model, options, () => changes++, default,
                 new(_ => Task.FromResult<IReadOnlyList<LocalSkill>>([]), null, null)));
             var cards = (StackPanel)form.View;
+            Check(form is OpenAIChatSettingsForm && !cards.Children.OfType<Expander>().Any(expander => expander.Header as string == "Native options"),
+                "A custom provider form must not append the generic editor.");
             string[] headers = [L.Text("Reasoning"), "Web search", "Image generation", "Clock", "Tool search", L.Text("VideoRead"), "Programmatic tool calling", "Code interpreter",
                 "Shell", "Apply Patch", "Multi-agent", "File search", "Prompt caching", "Context management", "Moderation",
                 "Agent", "Environment", "Other"];
