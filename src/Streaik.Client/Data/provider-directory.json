@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "d15ff4022bb85cc56d5750bd767024666d8597ce11ce6df662edad3a0b9d3402",
+  "sourceManifestSha256": "5adf2cfb1191f909bb36c8d42bb70f76ba3766cab3064f799b656562b163caef",
   "providers": [
     {
       "id": "openai",
@@ -338,6 +338,25 @@
         "language": [
           "/v1/chat/completions"
         ]
+      }
+    },
+    {
+      "id": "openrelay",
+      "name": "OpenRelay",
+      "description": "OpenAI- and Anthropic-compatible inference delivery network with hosted models and dedicated GPU compute.",
+      "category": "inference_compute",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://openrelay.inc",
+      "urls": {
+        "homepage": "https://openrelay.inc/",
+        "docs": "https://docs.openrelay.inc/",
+        "pricing": "https://docs.openrelay.inc/docs/inference/pricing",
+        "termsOfService": "https://openrelay.inc/terms",
+        "privacyPolicy": "https://openrelay.inc/privacy",
+        "console": "https://app.openrelay.inc/"
       }
     },
     {
@@ -3594,6 +3613,36 @@
       }
     },
     {
+      "id": "trustedtokens",
+      "name": "TrustedTokens",
+      "description": "Sovereign AI inference platform by TNG with OpenAI-compatible and Anthropic-compatible APIs on TNG-operated infrastructure in Germany.",
+      "category": "inference_compute",
+      "country": "DE",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://trustedtokens.eu",
+      "urls": {
+        "homepage": "https://trustedtokens.eu/",
+        "docs": "https://trustedtokens.eu/docs",
+        "pricing": "https://trustedtokens.eu/pricing",
+        "termsOfService": "https://trustedtokens.eu/terms-of-service",
+        "privacyPolicy": "https://trustedtokens.eu/privacy-policy",
+        "console": "https://trustedtokens.eu/usage"
+      },
+      "apiBaseUrl": "https://api.trustedtokens.eu",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/responses",
+          "/anthropic/v1/messages"
+        ],
+        "embedding": [
+          "/v1/embeddings"
+        ]
+      }
+    },
+    {
       "id": "nouswise",
       "name": "Nouswise",
       "description": "Nouswise is an AI-powered research agent that delivers trustworthy, precise responses drawn from a carefully curated library, perfect for high regulated industries.",
@@ -4486,7 +4535,7 @@
     {
       "id": "addisai",
       "name": "AddisAI",
-      "description": "Text-to-speech, speech-to-text, and a fine-tuned language model for Amharic and Afan Oromo.",
+      "description": "Addis Voices 2 speech synthesis, Addis Scribe transcription, multilingual chat, and translation.",
       "category": "model_provider",
       "country": "CH",
       "regions": [
@@ -14515,6 +14564,115 @@
         "termsOfService": "https://www.stellarbase.ai/legal/terms-of-use",
         "privacyPolicy": "https://www.stellarbase.ai/legal/privacy-policy",
         "console": "https://app.stellarbase.ai/"
+      }
+    },
+    {
+      "id": "openocr",
+      "name": "OpenOCR",
+      "description": "Unified OCR API for extracting text from images and documents across multiple OCR engines.",
+      "category": "app_tools",
+      "homepageOrigin": "https://open-ocr.com",
+      "urls": {
+        "homepage": "https://open-ocr.com/",
+        "docs": "https://open-ocr.com/docs",
+        "pricing": "https://open-ocr.com/pricing",
+        "termsOfService": "https://open-ocr.com/terms",
+        "privacyPolicy": "https://open-ocr.com/privacy",
+        "console": "https://open-ocr.com/dashboard"
+      }
+    },
+    {
+      "id": "sonilo",
+      "name": "Sonilo",
+      "description": "API platform for generating licensed music, sound effects, and dubbed video audio from text and video inputs.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://sonilo.com",
+      "urls": {
+        "homepage": "https://sonilo.com/",
+        "docs": "https://platform.sonilo.com/docs",
+        "pricing": "https://platform.sonilo.com/pricing",
+        "termsOfService": "https://sonilo.com/terms-of-service",
+        "privacyPolicy": "https://sonilo.com/privacy-policy",
+        "console": "https://platform.sonilo.com/dashboard"
+      }
+    },
+    {
+      "id": "primalabs",
+      "name": "PrimaLabs",
+      "description": "PrimaLabs provides a serverless, OpenAI-compatible inference API for open-source language models with per-token billing.",
+      "category": "inference_compute",
+      "country": "US",
+      "homepageOrigin": "https://www.primalabs.ai",
+      "urls": {
+        "homepage": "https://www.primalabs.ai/",
+        "docs": "https://docs.primalabs.ai/",
+        "pricing": "https://docs.primalabs.ai/inference/models",
+        "termsOfService": "https://www.primalabs.ai/terms",
+        "privacyPolicy": "https://www.primalabs.ai/privacy",
+        "console": "https://dashboard.primalabs.ai/"
+      },
+      "apiBaseUrl": "https://api.primalabs.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/messages",
+          "/v1/responses"
+        ]
+      }
+    },
+    {
+      "id": "confidentialrouter",
+      "name": "ConfidentialRouter",
+      "description": "OpenAI-compatible confidential LLM router that publishes attestation evidence and supports client-side verification with Gatekeeper before sending prompts.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://router.superprotocol.com",
+      "urls": {
+        "homepage": "https://router.superprotocol.com/",
+        "docs": "https://docs.router.superprotocol.com/",
+        "pricing": "https://router.superprotocol.com/",
+        "termsOfService": "https://router.superprotocol.com/terms",
+        "privacyPolicy": "https://router.superprotocol.com/privacy",
+        "console": "https://console.router.superprotocol.com/"
+      }
+    },
+    {
+      "id": "synap402",
+      "name": "Synap402",
+      "description": "Open-model inference through one OpenAI-compatible API.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://synap402.com",
+      "urls": {
+        "homepage": "https://synap402.com/",
+        "docs": "https://synap402.com/docs",
+        "pricing": "https://synap402.com/pricing",
+        "termsOfService": "https://synap402.com/terms.html",
+        "privacyPolicy": "https://synap402.com/privacy.html",
+        "console": "https://synap402.com/account.html"
+      },
+      "apiBaseUrl": "https://synap402.com",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ]
+      }
+    },
+    {
+      "id": "pennyocr",
+      "name": "PennyOCR",
+      "description": "OCR API for PDFs and images with Markdown or plain-text extraction.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://pennyocr.com",
+      "urls": {
+        "homepage": "https://pennyocr.com/",
+        "docs": "https://pennyocr.com/docs/",
+        "pricing": "https://pennyocr.com/ocr-api-pricing/",
+        "termsOfService": "https://pennyocr.com/terms/",
+        "privacyPolicy": "https://pennyocr.com/privacy/",
+        "console": "https://pennyocr.com/dashboard/"
       }
     }
   ],
