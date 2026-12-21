@@ -9,7 +9,38 @@ internal static class RealtimeProviderParityChecks
         await NovaAsync(token);
         await DeepLAsync(token);
         await MistralAsync(token);
+        await PalabraPreviewAsync(token);
         await OpperAsync(token);
+    }
+
+    private static async Task PalabraPreviewAsync(CancellationToken token)
+    {
+        var model = Catalog("palabraai/tts", "speech");
+        Check(SpeechRoutes.ForPreview(model) == SpeechRoute.WebSocket
+            && SpeechRoutes.ForPreview(Catalog("mistral/voxtral-mini-tts-3-0", "speech")) == SpeechRoute.ApiSpeech
+            && SpeechRoutes.ForPreview(Catalog("openai/gpt-realtime", "speech")) == SpeechRoute.WebSocket);
+        const string text = "Hallo, zo klinkt mijn stem.";
+        var config = new RealtimeSpeechRequest(model, text, new() { Route = SpeechRoute.WebSocket, Vercel = new() { Language = "nl" } });
+        Check(config.Path == "api/realtime/token/palabraai/tts" && config.Credential["sessionConfig"]?["providerOptions"]?["palabraai"]?["single_use"]?.GetValue<bool>() == true);
+        var target = config.ReadTarget(Lease("wss://stream.palabra.ai/tts-api/v1/text-to-speech/stream"), DateTimeOffset.UtcNow);
+        Check(target.Uri.Host == "stream.palabra.ai" && target.Uri.Query == "?token=fixture");
+        using var socket = new ScriptedSocket();
+        var frames = 0;
+        socket.OnSend = input =>
+        {
+            frames++;
+            if (input.GetProperty("type").ValueEquals("init"))
+            {
+                Check(input.GetProperty("language").ValueEquals("nl") && input.GetProperty("output").GetProperty("sample_rate").GetInt32() == 24000);
+                socket.Push("""{"message_type":"init_response"}""");
+                return;
+            }
+            Check(input.GetProperty("text").ValueEquals(text) && input.GetProperty("is_eos").GetBoolean());
+            socket.Push(JsonSerializer.Serialize(new { message_type = "audio_chunk", data = new {
+                generation_id = input.GetProperty("generation_id").GetString(), audio = "AQIDBA==", size = 4, last_chunk = true } }));
+        };
+        var clip = await config.RunAsync(socket, null, token);
+        Check(frames == 2 && clip.Bytes.SequenceEqual(SpeechWire.PcmWave([1, 2, 3, 4], 24000)));
     }
 
     private static async Task NovaAsync(CancellationToken token)

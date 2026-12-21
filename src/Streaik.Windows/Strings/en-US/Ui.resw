@@ -1449,6 +1449,13 @@
     <value>Speech</value>
     <comment>Web: Speech</comment>
   </data>
+  <data name="ShowVoiceModels" xml:space="preserve"><value>Show Voice Models</value></data>
+  <data name="SpeechPreview" xml:space="preserve"><value>Preview</value></data>
+  <data name="DefaultSpeechPreview" xml:space="preserve"><value>Hello, this is what my voice sounds like. How can I help you today?</value></data>
+  <data name="PlaySpeechPreview" xml:space="preserve"><value>Play preview of {0}</value></data>
+  <data name="StopSpeechPreview" xml:space="preserve"><value>Stop preview of {0}</value></data>
+  <data name="SpeechPreviewPlaybackFailed" xml:space="preserve"><value>Could not play this speech preview.</value></data>
+  <data name="SpeechPreviewFailed" xml:space="preserve"><value>Speech preview failed: {0}</value></data>
   <data name="SpeechSettings" xml:space="preserve">
     <value>Speech settings</value>
     <comment>Web: Speech settings</comment>

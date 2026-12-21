@@ -86,17 +86,10 @@ public sealed partial class MainWindow
     private bool CanEditImageDraft => !_closed && _page == "images" && !_connecting && !_generating && !ComposerDictating("images");
     private bool CanAddImageReferences => CanEditImageDraft && !_loadingImageReferences && _imagePreferences.Route != ImageRoute.Generations
         && _imageReferences.Count < MaxImageReferences;
-    private IEnumerable<CatalogItem> ImageModels => _models.Where(model => model.Type == "image");
+    private IEnumerable<CatalogItem> ImageCatalog => _models.Where(model => model.Type == "image");
+    private IEnumerable<CatalogItem> ImageModels => VisiblePickerModels(ImageCatalog);
 
-    private CatalogItem[] ImageModelChoices()
-    {
-        var multiple = SelectorFor(AppAgentRole.SelectModel) is not null;
-        if (_imageModelSelection is { } selected) return PickedItems(ImageModels, selected, multiple);
-        var defaults = ResolveAppAgent(AppAgentRole.Image)?.Definition.ConfiguredModels
-            .Where(model => model.Type != "decision").Select(model => model.Id).Distinct(StringComparer.Ordinal).ToArray() ?? [];
-        var choices = PickedItems(ImageModels, defaults, multiple);
-        return choices.Length != 0 ? choices : ImageModels.FirstOrDefault() is { } fallback ? [fallback] : [];
-    }
+    private CatalogItem[] ImageModelChoices() => MediaModelChoices(ImageCatalog, ref _imageModelSelection, AppAgentRole.Image);
 
     private Grid BuildImagesPage(TextBlock heading)
     {

@@ -11,6 +11,21 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
+    private IEnumerable<CatalogItem> VisiblePickerModels(IEnumerable<CatalogItem> catalog) =>
+        ModelSelection.VisibleModels(catalog, _preferences.ShowVoiceModels);
+
+    private CatalogItem[] MediaModelChoices(IEnumerable<CatalogItem> catalog, ref List<string>? ids, string role)
+    {
+        var models = VisiblePickerModels(catalog);
+        var multiple = SelectorFor(AppAgentRole.SelectModel) is not null;
+        var remaining = ModelSelection.WithoutHiddenVoiceChoices(catalog, ids, _preferences.ShowVoiceModels);
+        if (remaining is null && ids is not null) return PickedItems(models, ids, multiple);
+        var selected = ModelSelection.ForChat(models, ResolveAppAgent(role)?.Definition,
+            remaining is { Length: > 0 } ? remaining : null, multiple);
+        if (remaining is not null) ids = selected.Select(model => model.Id).ToList();
+        return selected;
+    }
+
     private static CatalogItem[] PickedItems(IEnumerable<CatalogItem> entries, IReadOnlyList<string> keys, bool multiple) =>
         ModelSelection.Pick(entries, keys, multiple);
 

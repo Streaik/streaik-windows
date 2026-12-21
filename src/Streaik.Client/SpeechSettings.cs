@@ -99,6 +99,9 @@ public sealed record SpeechSettings
 
 public static class SpeechRoutes
 {
+    public static SpeechRoute ForPreview(CatalogItem model) => RealtimeChatModels.IsOpenAIRealtime(model.Id) || model.Id == "palabraai/tts"
+        ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech;
+
     public const int MaxAudioBytes = 25 * 1024 * 1024;
     public const int MaxTextBytes = 10 * 1024 * 1024;
     public static SpeechRoute Resolve(this SpeechRoute route, CatalogItem model) => RealtimeSpeechModels.Provider(model) == "openai"

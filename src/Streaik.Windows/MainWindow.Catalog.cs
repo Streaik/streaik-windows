@@ -58,7 +58,8 @@ public sealed partial class MainWindow
         var results = new Grid { RowSpacing = 8 };
         results.RowDefinitions.Add(new() { Height = GridLength.Auto });
         results.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        Place(results, summary, 0);
+        var previewError = new InfoBar { Severity = InfoBarSeverity.Error };
+        Place(results, providers ? summary : new StackPanel { Children = { summary, previewError } }, 0);
         Place(results, scroll, 1);
         var capabilities = providers ? [] : ModelCapabilities.Tabs(catalog).ToArray();
         var tabs = providers ? BuildProviderTabs()
@@ -124,7 +125,7 @@ public sealed partial class MainWindow
                     var title = $"{L.Text(CatalogModelLabelKey(label))} ({count:N0})";
                     if (!Equals(item.Content, title)) item.Content = title;
                 }
-                cards.ItemsSource = visible.Select(model => ModelCard(model)).ToArray();
+                cards.ItemsSource = visible.Select(model => ModelCard(model, previewError: previewError)).ToArray();
                 summary.Text = visible.Length > 0 ? "" : _connecting ? L.Text("LoadingModels")
                     : catalog.Length == 0 ? L.Text("NoModelsDiscoveredCheckYourConnectionAccountOrProviderKeys")
                     : L.Text("NoModelsMatchTheseFilters");
@@ -177,7 +178,7 @@ public sealed partial class MainWindow
             IconOnlyDetails: true, ProviderLinks: links, ProviderCategory: category);
     }
 
-    private CatalogCardData ModelCard(CatalogItem model, bool readOnly = false)
+    private CatalogCardData ModelCard(CatalogItem model, bool readOnly = false, InfoBar? previewError = null)
     {
         var providerId = ReplyIdentity.ProviderId(ChatTarget.Gateway, model);
         var brand = providerId is null ? null : ProviderDirectory.Find(providerId);
@@ -196,6 +197,7 @@ public sealed partial class MainWindow
             async () => await ShowCatalogDetailsAsync(model.Name, model.Id, model.Description, kind, provider, capabilities),
             !readOnly && (ChatOptionsForGateway(model) || !direct && (model.SupportsOmnio() || model.SupportsGeminiLiveInteraction() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice()))
                 ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
+            LaunchControl: previewError is not null && model.Type == "speech" ? () => ModelPreviewButton(model, previewError) : null,
             ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly,
             Favorite: readOnly ? null : FavoriteForCard(FavoriteKind.Model, CatalogFavorites.ModelKey(model)));
     }

@@ -36,6 +36,7 @@ public sealed partial class MainWindow
         sections.Add(("Chat", Icon.Chat, BuildChatPreferences()));
         sections.Add(("Attachments", Icon.Attach, BuildAttachmentPreferences(refreshActions)));
         sections.Add(("Transcriptions", Icon.Mic, BuildTranscriptionSplitPreferences(refreshActions)));
+        sections.Add(("Speech", Icon.Speaker2, BuildSpeechPreferences(refreshActions)));
         if (_appAgentCatalog.Roles.Length > 0) sections.Add(("Agents", Icon.Bot, BuildAgentSettings(refreshActions)));
         sections.Add(("Decisions", Icon.BrainCircuit, BuildDecisionSettings(refreshActions)));
 
@@ -342,6 +343,60 @@ public sealed partial class MainWindow
             if (_statusResource is { Key: "ChatFileUploadsDisabled" or "ChatFileOverLimit" or "ChatAttachmentsOverLimit" }) SetStatus("");
             SavePreferences();
             RefreshChatControls();
+        }
+    }
+
+    private FrameworkElement BuildSpeechPreferences(List<Action> refreshActions)
+    {
+        var toggle = LabelSwitch(L.Ref("ShowVoiceModels"), _preferences.ShowVoiceModels);
+        var preview = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 84, MaxHeight = 180,
+            Text = SpeechPreviewText }.Localize(TextBox.HeaderProperty, "SpeechPreview").Localize(AutomationProperties.NameProperty, "SpeechPreview");
+        var language = L.Language;
+        var updating = false;
+        toggle.Toggled += (_, _) =>
+        {
+            if (!CanChangeConnection || toggle.IsOn == _preferences.ShowVoiceModels) return;
+            _preferences.ShowVoiceModels = toggle.IsOn;
+            if (!toggle.IsOn)
+            {
+                if (_speechSelection is not null) SpeechChoices();
+                if (_imageModelSelection is not null) ImageModelChoices();
+                if (_videoModelSelection is not null) VideoModelChoices();
+                var previous = _transcriptionSettings.Model;
+                if (previous is not null) TranscriptionChoice();
+                if (previous != _transcriptionSettings.Model) SaveTranscriptionSettings();
+            }
+            SavePreferences();
+            RefreshChatControls();
+            _refreshSpeechPage?.Invoke();
+            _refreshImagePage?.Invoke();
+            _refreshVideoPage?.Invoke();
+            _refreshTranscriptionPage?.Invoke();
+        };
+        preview.TextChanging += (_, _) =>
+        {
+            if (updating) return;
+            var value = string.IsNullOrWhiteSpace(preview.Text) ? null : preview.Text.ReplaceLineEndings("\n");
+            if (value == _preferences.SpeechPreviewText) return;
+            _preferences.SpeechPreviewText = value;
+            SavePreferences();
+        };
+        preview.LostFocus += (_, _) => RestoreDefault();
+        refreshActions.Add(() =>
+        {
+            toggle.IsEnabled = CanChangeConnection;
+            if (language == L.Language) return;
+            language = L.Language;
+            RestoreDefault();
+        });
+        return new StackPanel { Spacing = 8, Children = { toggle, preview } };
+
+        void RestoreDefault()
+        {
+            if (!string.IsNullOrWhiteSpace(_preferences.SpeechPreviewText)) return;
+            updating = true;
+            preview.Text = SpeechPreviewText;
+            updating = false;
         }
     }
 

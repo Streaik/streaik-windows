@@ -72,6 +72,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            _stopModelSpeechPreview?.Invoke();
             LeaveSpeechPage();
             LeaveTranscriptionsPage();
             _messageTimeTimer.Stop();
@@ -96,6 +97,7 @@ public sealed partial class MainWindow : Window
     private async Task ConnectAsync(Func<CancellationToken, Task>? action = null)
     {
         if (_closed || !CanChangeConnection || _changingHistory || _savingRealtime != 0) return;
+        _stopModelSpeechPreview?.Invoke();
         CancelComposerDictation();
         _connecting = true;
         _cancelAgentImport?.Invoke();
@@ -446,6 +448,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowPage(string page)
     {
+        _stopModelSpeechPreview?.Invoke();
         if (page != "chat") StopRealtimeChat(refresh: false);
         CancelComposerDictation();
         if (_page == "speech") LeaveSpeechPage();

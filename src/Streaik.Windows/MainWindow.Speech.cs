@@ -34,17 +34,10 @@ public sealed partial class MainWindow
     private SpeechLivePreview? _speechPreview;
     private MediaPlayerElement? _speechLiveElement;
 
-    private IEnumerable<CatalogItem> SpeechModels => _models.Where(model => model.Type is "speech" or "text-to-speech"
+    private IEnumerable<CatalogItem> SpeechCatalog => _models.Where(model => model.Type is "speech" or "text-to-speech"
         && ChatDecisions.QualifiedProvider(model.Id) is not null);
-    private CatalogItem[] SpeechChoices()
-    {
-        var multiple = SelectorFor(AppAgentRole.SelectModel) is not null;
-        if (_speechSelection is { } selection) return PickedItems(SpeechModels, selection, multiple);
-        var defaults = ResolveAppAgent(AppAgentRole.Speech)?.Definition.ConfiguredModels
-            .Where(model => model.Type != "decision").Select(model => model.Id).Distinct(StringComparer.Ordinal).ToArray() ?? [];
-        var choices = PickedItems(SpeechModels, defaults, multiple);
-        return choices.Length > 0 ? choices : SpeechModels.FirstOrDefault() is { } first ? [first] : [];
-    }
+    private IEnumerable<CatalogItem> SpeechModels => VisiblePickerModels(SpeechCatalog);
+    private CatalogItem[] SpeechChoices() => MediaModelChoices(SpeechCatalog, ref _speechSelection, AppAgentRole.Speech);
 
     private static SpeechRoute SharedSpeechRoute(SpeechRoute route, IEnumerable<CatalogItem> models) =>
         models.Select(model => route.Resolve(model)).Distinct().Take(2).ToArray() is [var resolved] ? resolved : route;

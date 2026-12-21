@@ -23,15 +23,23 @@ public sealed partial class MainWindow
     private string? _transcriptionError, _transcriptionPreview;
     private Action? _refreshTranscriptionPage, _renderTranscriptionFiles, _renderTranscriptions;
 
-    private IEnumerable<CatalogItem> TranscriptionModels => _models.Where(model => _transcriptionSettings.Route.SupportsFile(model) || model.SupportsRealtime());
+    private IEnumerable<CatalogItem> TranscriptionCatalog => _models.Where(model => _transcriptionSettings.Route.SupportsFile(model) || model.SupportsRealtime());
+    private IEnumerable<CatalogItem> TranscriptionModels => VisiblePickerModels(TranscriptionCatalog);
     private bool CanEditTranscriptions => !_closed && _page == "transcriptions" && !_connecting && _transcriptionRun is null && !_pickingTranscriptionFiles;
     private bool CurrentTranscriptionsPage(int version) => !_closed && _page == "transcriptions" && _transcriptionsPageVersion == version;
 
     private CatalogItem? TranscriptionChoice()
     {
-        if (_transcriptionSettings.Model is { } selection) return TranscriptionModels.FirstOrDefault(model => model.Id == selection);
+        var hiddenSelection = false;
+        if (_transcriptionSettings.Model is { } selection)
+        {
+            hiddenSelection = ModelSelection.WithoutHiddenVoiceChoices(TranscriptionCatalog, new[] { selection }, _preferences.ShowVoiceModels) is not null;
+            if (!hiddenSelection) return TranscriptionModels.FirstOrDefault(model => model.Id == selection);
+        }
         var choices = ProviderFilters.VisibleChoices(ModelProviderType.Transcription, TranscriptionModels, []);
-        return choices.FirstOrDefault(model => _transcriptionSettings.Route.SupportsFile(model)) ?? choices.FirstOrDefault();
+        var model = choices.FirstOrDefault(model => _transcriptionSettings.Route.SupportsFile(model)) ?? choices.FirstOrDefault();
+        if (hiddenSelection) _transcriptionSettings = _transcriptionSettings with { Model = model?.Id ?? "" };
+        return model;
     }
 
     private void ResetTranscriptionsForProfile()

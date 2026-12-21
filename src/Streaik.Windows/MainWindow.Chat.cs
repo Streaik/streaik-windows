@@ -59,7 +59,8 @@ public sealed partial class MainWindow
     };
     private IEnumerable<CatalogItem> GatewayChatModels => _models.Where(model => ChatOptionsForGateway(model)
         || model.SupportsOmnio() || model.SupportsGeminiLiveInteraction() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice());
-    private IEnumerable<CatalogItem> ChatModels => ModelChatRoute.Target == ChatTarget.Direct ? _directModels : GatewayChatModels;
+    private IEnumerable<CatalogItem> UnfilteredChatModels => ModelChatRoute.Target == ChatTarget.Direct ? _directModels : GatewayChatModels;
+    private IEnumerable<CatalogItem> ChatModels => VisiblePickerModels(UnfilteredChatModels);
     private bool CanChooseMultipleModels => ModelChatRoute.Target == ChatTarget.Gateway && SelectorFor(AppAgentRole.SelectModel) is not null;
 
     private void BuildChat()
@@ -262,12 +263,16 @@ public sealed partial class MainWindow
 
     private CatalogItem[] ModelChoices()
     {
-        if (_modelCandidates is { } ids && (ids.Length > 0 || !_agentMode))
+        var remaining = ModelSelection.WithoutHiddenVoiceChoices(UnfilteredChatModels, _modelCandidates, _preferences.ShowVoiceModels);
+        if (remaining is { Length: > 0 }) _modelCandidates = remaining;
+        if (remaining is not { Length: 0 } && _modelCandidates is { } ids && (ids.Length > 0 || !_agentMode))
             return ModelSelection.Pick(ChatModels, ids, CanChooseMultipleModels);
         var agent = ResolveAppAgent(AppAgentRole.Chat)?.Definition;
-        if (ModelChatRoute is { Target: ChatTarget.Direct } route && Direct is { } direct)
-            return ModelSelection.ForChat(_directModels.Where(model => direct.Supports(model, route.Protocol)), agent, null, false);
-        return ModelSelection.ForChat(GatewayChatModels, agent, null, CanChooseMultipleModels);
+        var models = ModelChatRoute is { Target: ChatTarget.Direct } route && Direct is { } direct
+            ? ChatModels.Where(model => direct.Supports(model, route.Protocol)) : ChatModels;
+        var selected = ModelSelection.ForChat(models, agent, null, CanChooseMultipleModels);
+        if (remaining is not null) _modelCandidates = selected.Select(model => model.Id).ToArray();
+        return selected;
     }
 
     private CatalogItem? SelectedModelChatItem() => ModelChoices().FirstOrDefault();

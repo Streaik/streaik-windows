@@ -2,6 +2,20 @@ namespace Streaik.Client;
 
 public static class ModelSelection
 {
+    private static bool IsVoice(CatalogItem model) => model.Tags.Contains("voice", StringComparer.Ordinal);
+
+    public static IEnumerable<CatalogItem> VisibleModels(IEnumerable<CatalogItem> catalog, bool showVoiceModels) =>
+        showVoiceModels ? catalog : catalog.Where(model => !IsVoice(model));
+
+    // Null means the selection is unchanged; an empty replacement means use eligible defaults.
+    public static string[]? WithoutHiddenVoiceChoices(IEnumerable<CatalogItem> catalog, IReadOnlyList<string>? ids, bool showVoiceModels)
+    {
+        if (showVoiceModels || ids is not { Count: > 0 }) return null;
+        var choices = catalog.ToLookup(model => model.Id, StringComparer.Ordinal);
+        return ids.Any(id => choices.Contains(id) && choices[id].All(IsVoice))
+            ? ids.Where(id => choices[id].Any(model => !IsVoice(model))).ToArray() : null;
+    }
+
     public static CatalogItem[] Pick(IEnumerable<CatalogItem> catalog, IReadOnlyList<string> ids, bool multiple)
     {
         if (ids.Count == 0) return [];

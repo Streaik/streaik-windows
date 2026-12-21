@@ -37,6 +37,35 @@ internal static class ModelPickerChecks
 
         ProviderFilters(first, second, third);
         ProviderAwareSummary();
+        VoiceModels(first, second, third);
+    }
+
+    private static void VoiceModels(CatalogItem first, CatalogItem second, CatalogItem third)
+    {
+        var voice = first with { Tags = ["voice", "realtime"] };
+        var similarlyTagged = second with { Tags = ["voiceover"] };
+        var sameId = third with { Id = first.Id, Type = "speech" };
+        var catalog = new[] { voice, similarlyTagged, third };
+        Check(ModelSelection.VisibleModels(catalog, true).SequenceEqual(catalog)
+            && ModelSelection.VisibleModels(catalog, false).SequenceEqual([similarlyTagged, third]), "Hide only the exact voice tag from picker rows.");
+        Check(ModelSelection.WithoutHiddenVoiceChoices(catalog, [voice.Id], false) is { Length: 0 }
+            && ModelSelection.WithoutHiddenVoiceChoices(catalog, [voice.Id, third.Id], false)?.SequenceEqual([third.Id]) == true,
+            "Replace hidden selections without losing available choices.");
+        Check(ModelSelection.WithoutHiddenVoiceChoices(catalog, [], false) is null
+            && ModelSelection.WithoutHiddenVoiceChoices(catalog, ["missing/model"], false) is null
+            && ModelSelection.WithoutHiddenVoiceChoices([voice, sameId], [first.Id], false) is null,
+            "Leave explicit clears, unavailable choices and duplicate IDs with visible entries alone.");
+
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var state = new LocalState(directory.FullName);
+            File.WriteAllText(Path.Combine(directory.FullName, "settings.json"), "{}");
+            Check(state.ReadPreferences() is { ShowVoiceModels: true, SpeechPreviewText: null }, "Existing settings get the default voice toggle and localized text.");
+            state.Save(new() { ShowVoiceModels = false, SpeechPreviewText = "Speak this.\nThen this." });
+            Check(state.ReadPreferences() is { ShowVoiceModels: false, SpeechPreviewText: "Speak this.\nThen this." }, "Custom preview and visibility must round-trip.");
+        }
+        finally { directory.Delete(recursive: true); }
     }
 
     private static void ProviderAwareSummary()

@@ -1219,6 +1219,13 @@
   <data name="Speech" xml:space="preserve">
     <value>Spraak</value>
   </data>
+  <data name="ShowVoiceModels" xml:space="preserve"><value>Stemmodellen tonen</value></data>
+  <data name="SpeechPreview" xml:space="preserve"><value>Voorbeeld</value></data>
+  <data name="DefaultSpeechPreview" xml:space="preserve"><value>Hallo, zo klinkt mijn stem. Hoe kan ik je vandaag helpen?</value></data>
+  <data name="PlaySpeechPreview" xml:space="preserve"><value>Voorbeeld van {0} afspelen</value></data>
+  <data name="StopSpeechPreview" xml:space="preserve"><value>Voorbeeld van {0} stoppen</value></data>
+  <data name="SpeechPreviewPlaybackFailed" xml:space="preserve"><value>Dit spraakvoorbeeld kon niet worden afgespeeld.</value></data>
+  <data name="SpeechPreviewFailed" xml:space="preserve"><value>Spraakvoorbeeld mislukt: {0}</value></data>
   <data name="SpeechSettings" xml:space="preserve">
     <value>Spraakinstellingen</value>
   </data>

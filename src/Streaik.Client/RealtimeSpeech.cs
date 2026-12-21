@@ -17,6 +17,7 @@ public static class RealtimeSpeechModels
     internal static string? Provider(CatalogItem model) => model.Type == "speech" && model.Tags.Contains("realtime") ? model.Id switch
     {
         var id when RealtimeChatModels.IsOpenAIRealtime(id) => "openai",
+        "palabraai/tts" => "palabraai",
         "deepgram/aura-2-asteria-en" => "deepgram",
         "mistral/voxtral-mini-tts-3-0" => "mistral",
         var id when CartesiaModel.IsMatch(id) => "cartesia",
@@ -46,6 +47,7 @@ internal sealed partial class RealtimeSpeechRequest
     private readonly OpenAIRealtimeSpeech? _openAI;
     private readonly string? _voiceMakerQuery;
     private readonly JsonObject? _smallestConfig;
+    private readonly JsonObject? _palabraInit;
 
     internal string Provider { get; }
     internal string Path { get; }
@@ -54,6 +56,7 @@ internal sealed partial class RealtimeSpeechRequest
         "smallestai" => TokenOptions(new() { ["ttl_seconds"] = 60 }),
         "evomlabs" => TokenOptions(EvomTokenOptions()),
         "zeligate" => TokenOptions(new() { ["voice_id"] = _voice }),
+        "palabraai" => TokenOptions(new() { ["connection_type"] = "ws", ["expires_in_seconds"] = 90, ["single_use"] = true }),
         _ => new()
     });
 
@@ -80,6 +83,13 @@ internal sealed partial class RealtimeSpeechRequest
         if (_options.Instructions is not null) throw Unsupported("Instructions");
 
         var providerOptions = settings.Providers.GetValueOrDefault(Provider);
+        if (Provider == "palabraai")
+        {
+            var nativeVoice = providerOptions?["voice_options"] as JsonObject;
+            _voice = ProviderText(nativeVoice, "voice_id") ?? _options.Voice ?? "default_low";
+            _palabraInit = PalabraInit(providerOptions, nativeVoice);
+            return;
+        }
         if (Provider == "evomlabs")
         {
             _voice = ProviderText(providerOptions, "voice_id") ?? _options.Voice ?? "";
@@ -216,6 +226,8 @@ internal sealed partial class RealtimeSpeechRequest
             return new(new(MistralSocket), ["realtime", token]);
         if (Provider == "cartesia" && url == CartesiaSocket)
             return new(new(CartesiaSocket + "&access_token=" + Uri.EscapeDataString(token)), []);
+        if (_palabraInit is not null && url == PalabraSocket)
+            return new(new(PalabraSocket + "?token=" + Uri.EscapeDataString(token)), []);
         if (Provider == "smallestai" && url == SmallestSocket && Regex.IsMatch(token, @"\Awat_[A-Za-z0-9_.-]+\z", RegexOptions.CultureInvariant))
             return new(new(SmallestSocket + "?api_key=" + Uri.EscapeDataString(token)), []);
         if (Provider == "evomlabs" && url == EvomSocket && seconds <= now.ToUnixTimeSeconds() + 65
@@ -230,6 +242,11 @@ internal sealed partial class RealtimeSpeechRequest
 
     internal IEnumerable<JsonObject> Input(string? inputToken = null)
     {
+        if (_palabraInit is not null)
+        {
+            yield return (JsonObject)_palabraInit.DeepClone();
+            yield break;
+        }
         if (_evomStart is not null)
         {
             yield return (JsonObject)_evomStart.DeepClone();
@@ -368,6 +385,21 @@ internal sealed partial class RealtimeSpeechRequest
                     else throw InvalidAudio();
                 }
                 if (Provider == "zeligate" && ReadZeliFrame(data, ref pendingZeliSample, Append)) break;
+                if (_palabraInit is not null)
+                {
+                    var message = ReadString(data, "message_type");
+                    if (message == "init_response")
+                    {
+                        if (ready) throw InvalidAudio();
+                        ready = true;
+                        foreach (var input in PalabraInput()) await SendAsync(input).ConfigureAwait(false);
+                    }
+                    else if (message == "audio_chunk")
+                    {
+                        if (!ready) throw InvalidAudio();
+                        if (ReadPalabraAudio(Field(data, "data"), Append)) break;
+                    }
+                }
                 if (_openAI is not null && await _openAI.OnEventAsync(type, data, SendAsync, Append).ConfigureAwait(false)) break;
                 if (Provider == "deepgram" && type == "Flushed") break;
                 if (wave is not null)

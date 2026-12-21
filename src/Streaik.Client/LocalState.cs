@@ -65,6 +65,8 @@ public sealed class Preferences
     public DecisionEndpoint DecisionEndpoint { get; set; } = DecisionEndpoint.V1;
     public DecisionExecution DecisionExecution { get; set; }
     public bool RouteDecision { get; set; }
+    public bool ShowVoiceModels { get; set; } = true;
+    public string? SpeechPreviewText { get; set; }
     public ToolOutputPreferences ToolOutput { get; set; } = new();
 }
 

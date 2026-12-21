@@ -43,6 +43,7 @@ public partial class App : Application
             var dictationOnly = Environment.GetCommandLineArgs().Contains("--dictation-only", StringComparer.Ordinal);
             var clipboardOnly = Environment.GetCommandLineArgs().Contains("--clipboard-only", StringComparer.Ordinal);
             var speechOnly = Environment.GetCommandLineArgs().Contains("--speech-only", StringComparer.Ordinal);
+            var previewOnly = Environment.GetCommandLineArgs().Contains("--speech-preview-only", StringComparer.Ordinal);
             var providersOnly = Environment.GetCommandLineArgs().Contains("--providers-only", StringComparer.Ordinal);
             var filesOnly = Environment.GetCommandLineArgs().Contains("--files-only", StringComparer.Ordinal);
             var chatParityOnly = Environment.GetCommandLineArgs().Contains("--chat-parity-only", StringComparer.Ordinal);
@@ -56,6 +57,7 @@ public partial class App : Application
             else if (providersOnly) await window.RunProviderDetailsSmokeAsync();
             else if (filesOnly) await window.RunFilesSmokeAsync();
             else if (speechOnly) await window.RunSpeechSmokeAsync();
+            else if (previewOnly) await window.RunSpeechPreviewSmokeAsync();
             else await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
             File.WriteAllText(result, favoritePickerOnly ? "Windows favorites picker reflow and close passed."
@@ -63,6 +65,7 @@ public partial class App : Application
                 : chatParityOnly ? "Windows native tool badges and reply attachments passed."
                 : providersOnly ? "Windows provider details passed."
                 : filesOnly ? "Windows Files tabs, cards and folder affordance passed."
+                : previewOnly ? "Windows speech previews and settings passed."
                 : speechOnly ? "Windows audio card UI, image prompts, and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
                 ? "Windows agent dialogs passed."
                 : "Agent dialogs, model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");
@@ -92,6 +95,7 @@ internal sealed class Edition : IEditionSession
     internal readonly List<string> VideoCalls = [];
     internal readonly List<string> TranscriptionCalls = [];
     internal readonly TaskCompletionSource SpeechRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal readonly System.Collections.Concurrent.ConcurrentQueue<(string Model, string Text)> SpeechPreviews = new();
     internal readonly TaskCompletionSource VoiceRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal TaskCompletionSource FinishVideo { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal readonly List<JsonElement> ApprovalRequests = [];
@@ -187,6 +191,13 @@ internal sealed class Edition : IEditionSession
             }
             using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
             var body = document.RootElement;
+            if (path == "/gateway/api/speech" && body.GetProperty("model").GetString() is { } previewModel
+                && previewModel.StartsWith("openai/speech-preview-", StringComparison.Ordinal))
+            {
+                fixture.SpeechPreviews.Enqueue((previewModel, body.GetProperty("text").GetString()!));
+                return Response(JsonSerializer.Serialize(new { audio = new {
+                    base64 = Convert.ToBase64String(MainWindow.Silence()), format = "wav", mediaType = "audio/wav" } }));
+            }
             if (path == "/gateway/api/speech" || path == "/gateway/api/realtime/token/" + RealtimeChatModels.Robotics)
             {
                 (path.EndsWith("/speech", StringComparison.Ordinal) ? fixture.SpeechRequested : fixture.VoiceRequested).TrySetResult();

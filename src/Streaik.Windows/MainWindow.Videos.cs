@@ -22,7 +22,8 @@ public sealed partial class MainWindow
     private Action? _refreshVideoPage, _refreshVideoReferences;
     private bool _pickingVideoMedia;
 
-    private IEnumerable<CatalogItem> VideoModels => _models.Where(model => model.Type == "video" && ChatDecisions.QualifiedProvider(model.Id) is not null);
+    private IEnumerable<CatalogItem> VideoCatalog => _models.Where(model => model.Type == "video" && ChatDecisions.QualifiedProvider(model.Id) is not null);
+    private IEnumerable<CatalogItem> VideoModels => VisiblePickerModels(VideoCatalog);
     private bool CanEditVideoDraft => !_closed && _page == "videos" && !_connecting && _videoSubmit is null && !ComposerDictating("videos");
     private bool CanAddVideoMedia => CanEditVideoDraft && !_pickingVideoMedia && _videoReferences.Count < MaxVideoReferences;
     private bool CanSendVideo => CanEditVideoDraft && !_pickingVideoMedia && _videoSession is not null && _edition.Gateway is not null && !_loadingVideos
@@ -30,15 +31,7 @@ public sealed partial class MainWindow
 
     private VideoDraft CurrentVideoDraft() => new(_videoPrompt.Trim(), _videoReferences.ToArray(), _firstVideoFrame, _lastVideoFrame);
 
-    private CatalogItem[] VideoModelChoices()
-    {
-        var multiple = SelectorFor(AppAgentRole.SelectModel) is not null;
-        if (_videoModelSelection is { } selected) return PickedItems(VideoModels, selected, multiple);
-        var defaults = ResolveAppAgent(AppAgentRole.Video)?.Definition.ConfiguredModels
-            .Where(model => model.Type != "decision").Select(model => model.Id).Distinct(StringComparer.Ordinal).ToArray() ?? [];
-        var choices = PickedItems(VideoModels, defaults, multiple);
-        return choices.Length != 0 ? choices : VideoModels.FirstOrDefault() is { } fallback ? [fallback] : [];
-    }
+    private CatalogItem[] VideoModelChoices() => MediaModelChoices(VideoCatalog, ref _videoModelSelection, AppAgentRole.Video);
 
     private Grid BuildVideosPage(TextBlock heading)
     {

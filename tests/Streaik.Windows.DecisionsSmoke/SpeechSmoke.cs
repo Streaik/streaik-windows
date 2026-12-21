@@ -10,6 +10,51 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
+    internal async Task RunSpeechPreviewSmokeAsync()
+    {
+        await WaitFor(() => _agentCatalogReady && _models.Count > 0 && !_connecting);
+        L.Use(UiLanguage.English);
+        var first = new CatalogItem("openai/speech-preview-first", "First Preview Fixture", null, ["openai"], "speech") { Tags = ["voice"] };
+        var second = new CatalogItem("openai/speech-preview-second", "Second Preview Fixture", null, ["openai"], "speech");
+        var language = new CatalogItem("openai/language-preview", "Language Preview Fixture", null, ["openai"], "language");
+        _models = (CatalogItem[])[.. _models, first, second, language];
+        _speechSelection = [first.Id];
+        const string custom = "My sample.\nAnother line.";
+
+        var settings = ShowUserSettingsAsync();
+        await WaitFor(() => _settingsDialog?.Content is NavigationView);
+        var tabs = (NavigationView)_settingsDialog!.Content;
+        tabs.SelectedItem = tabs.MenuItems.OfType<NavigationViewItem>().Single(item => Equals(item.Content, "Speech"));
+        await WaitFor(() => VideoVisuals<TextBox>(tabs).Any(box => AutomationProperties.GetName(box) == "Preview"));
+        var field = VideoVisuals<TextBox>(tabs).Single(box => AutomationProperties.GetName(box) == "Preview");
+        var toggle = VideoVisuals<ToggleSwitch>(tabs).Single(item => AutomationProperties.GetName(item) == "Show Voice Models");
+        Check(field.AcceptsReturn && field.Text == "Hello, this is what my voice sounds like. How can I help you today?" && toggle.IsOn,
+            "Speech settings default to the localized sample and show voice models.");
+        field.Text = custom;
+        toggle.IsOn = false;
+        await WaitFor(() => _state.ReadPreferences() is { ShowVoiceModels: false, SpeechPreviewText: custom });
+        Check(SpeechChoices().SequenceEqual([second]) && !SpeechModels.Contains(first), "Hiding voice entries replaces the hidden speech choice only in the picker.");
+        _settingsDialog.Hide();
+        await settings;
+
+        ShowPage("models");
+        VideoVisuals<TextBox>(PageHost).Single(box => AutomationProperties.GetName(box) == L.Text("SearchModels")).Text = "Preview Fixture";
+        Button? Play(CatalogItem model) => VideoVisuals<Button>(PageHost).FirstOrDefault(button => AutomationProperties.GetName(button) == L.Text("PlaySpeechPreview", model.Name));
+        await WaitFor(() => Play(first) is not null && Play(second) is not null);
+        Check(Play(language) is null && Play(first)!.Content is FluentIcon { Icon: Icon.Play }, "Only speech cards have the icon-only Play action, even with voice models hidden from pickers.");
+        var firstButton = Play(first)!;
+        var secondButton = Play(second)!;
+        Invoke(firstButton);
+        await WaitFor(() => _edition.SpeechPreviews.Count == 1 && firstButton.Content is FluentIcon { Icon: Icon.Stop });
+        Invoke(secondButton);
+        await WaitFor(() => _edition.SpeechPreviews.Count == 2 && secondButton.Content is FluentIcon { Icon: Icon.Stop });
+        Check(firstButton.Content is FluentIcon { Icon: Icon.Play }, "Starting another preview stops the previous one.");
+        Invoke(secondButton);
+        Check(secondButton.Content is FluentIcon { Icon: Icon.Play } && _stopModelSpeechPreview is null, "Stop returns the card to Play immediately.");
+        Check(_edition.SpeechPreviews.SequenceEqual(new[] { (first.Id, custom), (second.Id, custom) }), "Preview requests must receive the clicked ID and custom text exactly.");
+        Check((await _state.SpeechLibrary(_edition.Profile!).ListAsync(_lifetime.Token)).Count == 0, "Previews must not write clips to history.");
+    }
+
     internal async Task RunSpeechSmokeAsync()
     {
         await WaitFor(() => _agentCatalogReady && _models.Count > 0 && !_connecting);
@@ -116,7 +161,7 @@ public sealed partial class MainWindow
             && (cost is null || VideoVisuals<TextBlock>(badge).Any(text => text.Text == $"{cost:0.00######}")));
     }
 
-    private static byte[] Silence()
+    internal static byte[] Silence()
     {
         const int length = 24000 * 2 * 2;
         using var buffer = new MemoryStream();

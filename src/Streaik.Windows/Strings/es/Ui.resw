@@ -1219,6 +1219,13 @@
   <data name="Speech" xml:space="preserve">
     <value>Voz</value>
   </data>
+  <data name="ShowVoiceModels" xml:space="preserve"><value>Mostrar modelos de voz</value></data>
+  <data name="SpeechPreview" xml:space="preserve"><value>Muestra</value></data>
+  <data name="DefaultSpeechPreview" xml:space="preserve"><value>Hola, así suena mi voz. ¿En qué puedo ayudarte hoy?</value></data>
+  <data name="PlaySpeechPreview" xml:space="preserve"><value>Reproducir muestra de {0}</value></data>
+  <data name="StopSpeechPreview" xml:space="preserve"><value>Detener muestra de {0}</value></data>
+  <data name="SpeechPreviewPlaybackFailed" xml:space="preserve"><value>No se pudo reproducir esta muestra de voz.</value></data>
+  <data name="SpeechPreviewFailed" xml:space="preserve"><value>Error en la muestra de voz: {0}</value></data>
   <data name="SpeechSettings" xml:space="preserve">
     <value>Configuración de voz</value>
   </data>
