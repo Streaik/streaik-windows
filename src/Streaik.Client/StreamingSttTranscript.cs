@@ -136,7 +136,7 @@ internal sealed class StreamingSttTranscript(RealtimeTranscriptionRequest reques
                 totalAudioMs = Number(root, "total_audio_proc_ms") ?? totalAudioMs;
                 break;
             case "gladia":
-                if (type == "end_session" || (!request.IsGladiaConnect && type == "post_final_transcript")) { done = true; break; }
+                if (type == "end_session") { done = true; break; }
                 if (type != "transcript") return false;
                 var data = Field(root, "data");
                 var utterance = Field(data, "utterance");

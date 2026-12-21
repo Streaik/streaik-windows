@@ -32,7 +32,7 @@ public static class RealtimeTranscriptionModels
         "assemblyai/assemblyai-stt-3-7-realtime" or "assemblyai/assemblyai-stt-3-7-realtime-agent" or "assemblyai/universal-3-6-pro" => "assemblyai",
         "elevenlabs/scribe_v2_realtime" or "elevenlabs/scribe_v2_realtime_turbo" or "elevenlabs/scribe_v2_realtime_lite" or "elevenlabs/scribe_v3_live" => "elevenlabs",
         var id when id.Length <= 96 && Soniox.IsMatch(id) => "soniox",
-        "gladia/solaria-1" or "gladia/solaria-3" => "gladia",
+        "gladia/solaria-3" => "gladia",
         var id when id.Length <= 96 && id.StartsWith("deepl/", StringComparison.Ordinal) && DeepL.IsMatch(id) => "deepl",
         "voicemaker/transcribe" => "voicemaker",
         "speechmatics/standard" or "speechmatics/enhanced" or "speechmatics/melia-1" or "speechmatics/oak-1" or "speechmatics/linden-1" => "speechmatics",
@@ -67,7 +67,6 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     }
     private static string? Text(JsonNode? value) => value is JsonValue text && text.TryGetValue<string>(out var result) ? result : null;
     internal string Provider => provider;
-    internal bool IsGladiaConnect => provider == "gladia" && NativeModel == "solaria-3";
     internal string VoiceMakerLanguage => Language?.ToLowerInvariant() switch
     {
         null or "auto" => "en",
@@ -103,8 +102,13 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         options["sample_rate"] = 16000;
         options["channels"] = 1;
         options["messages_config"] = messages;
-        if (chat && IsGladiaConnect) { options["end_of_turn"] = true; options["finals"] = "end_of_turn"; }
-        if (TranscriptionLanguage is { } lang) options["language_config"] = new JsonObject { ["languages"] = new JsonArray(lang) };
+        if (chat) { options["end_of_turn"] = true; options["finals"] = "end_of_turn"; }
+        if (TranscriptionLanguage is { } lang)
+        {
+            var config = options["language_config"] as JsonObject ?? new();
+            config["languages"] ??= new JsonArray(lang);
+            if (config.Parent is null) options["language_config"] = config;
+        }
         return options;
     }
     internal string SpeechmaticsLocale => NativeModel is "melia-1" or "oak-1" ? "multi" : Locale ?? "en";
@@ -233,10 +237,11 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         var token = ReadString(payload, "token");
         if (provider == "gladia" && url is { Length: > 0 and <= 8192 } && expiry.GetInt64() <= now.ToUnixTimeSeconds() + 65
             && Uri.TryCreate(url, UriKind.Absolute, out var gladia) && gladia.Scheme == "wss" && gladia.IsDefaultPort
-            && gladia.IdnHost.EndsWith(".gladia.io", StringComparison.OrdinalIgnoreCase) && gladia.UserInfo.Length == 0 && gladia.Fragment.Length == 0)
+            && gladia.IdnHost is "eu.api.gladia.io" or "us.api.gladia.io" && gladia.UserInfo.Length == 0 && !url.Contains('#'))
         {
-            var signed = gladia.Query.TrimStart('?').Split('&').Where(pair => Uri.UnescapeDataString(pair.Split('=', 2)[0]) == "token").ToArray();
-            if (signed is [var pair] && pair.StartsWith("token=", StringComparison.Ordinal) && pair.Length > 6)
+            var signed = gladia.Query.TrimStart('?').Split('&').Select(pair => pair.Split('=', 2))
+                .Where(pair => Uri.UnescapeDataString(pair[0]) == "token").ToArray();
+            if (signed is [[_, var credential]] && !string.IsNullOrWhiteSpace(Uri.UnescapeDataString(credential.Replace('+', ' '))))
                 return new(gladia, []);
         }
         if (provider == "soniox" && url == "wss://stt-rt.soniox.com/transcribe-websocket"

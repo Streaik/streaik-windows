@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Streaik.Client;
 using static RealtimeTranscriptionChecks;
 
@@ -24,11 +25,7 @@ internal static class StreamingSttChecks
             """{"tokens":[{"text":"Draft","is_final":false}]}""",
             """{"seq":1,"tokens":[{"text":"Final.","is_final":true},{"text":"<end>","is_final":true}]}""",
             """{"seq":2,"tokens":[{"text":"<fin>","is_final":true}],"finished":true,"total_audio_proc_ms":1000}"""),
-        new("gladia/solaria-1", "wss://api.gladia.io/v2/live?token=short-lived", "session-id", null,
-            """{"type":"transcript","data":{"id":"a","is_final":false,"utterance":{"text":"Draft"}}}""",
-            """{"type":"transcript","data":{"id":"a","is_final":true,"utterance":{"text":"Final.","start":0.2,"end":0.8}}}""",
-            """{"type":"post_final_transcript"}"""),
-        new("gladia/solaria-3", "wss://eu.api.gladia.io/v2/live?token=short-lived", "session-id", """{"type":"start_recording"}""",
+        new("gladia/solaria-3", "wss://eu.api.gladia.io/v2/live?token=short%2Blived&hint=raw", "session-id", """{"type":"start_recording"}""",
             """{"type":"transcript","data":{"id":"a","is_final":false,"utterance":{"text":"Draft"}}}""",
             """{"type":"transcript","data":{"id":"a","is_final":true,"utterance":{"text":"Final.","start":0.2,"end":0.8}}}""",
             """{"type":"end_session"}""")
@@ -50,6 +47,20 @@ internal static class StreamingSttChecks
             ValidateTurns(scenario, chat);
             await StopAsync(scenario, request, token);
             await CancelAsync(scenario, request, token);
+            if (provider == "gladia")
+            {
+                var batch = model with { Id = "gladia/solaria-1" };
+                Check(!batch.SupportsRealtime() && !RealtimeTranscriptionModels.SupportsChatTurns(batch), scenario, "Solaria 1 cannot go live even with a stale tag");
+                Check(TranscriptionRoute.ApiTranscriptions.SupportsFile(model) && TranscriptionRoute.ApiTranscriptions.SupportsFile(batch),
+                    scenario, "both Solaria models remain selectable for files");
+                Check(ProviderDirectory.Form(model, "transcription", "websocket") is not null &&
+                    ProviderDirectory.Form(model, "transcription", "/api/transcriptions") is not null, scenario, "independent live and file settings");
+                var native = JsonNode.Parse("""{"profile":"precise","language_config":{"languages":["en","fr"],"code_switching":true}}""")!.AsObject();
+                var configured = new RealtimeTranscriptionRequest(model, provider, "nl", native: native).Body()["sessionConfig"]!["providerOptions"]![provider]!;
+                Check(configured["profile"]?.GetValue<string>() == "precise" && JsonNode.DeepEquals(configured["language_config"], native["language_config"]),
+                    scenario, "native language and profile settings are forwarded verbatim");
+                await DisconnectBeforeEndAsync(scenario, request, token);
+            }
         }
     }
 
@@ -71,11 +82,16 @@ internal static class StreamingSttChecks
                 Check(target.Bearer == scenario.Secret && target.Uri.Query.Length == 0 && target.Subprotocols.Length == 0, scenario, "Soniox temporary key uses handshake");
                 Reject(Lease(scenario.Url, "long-lived-key", 60)); break;
             case "gladia":
-                Check(target.Uri.AbsoluteUri == scenario.Url && target.Bearer is null, scenario, "signed URL used unchanged");
+                Check(target.Uri.AbsoluteUri == scenario.Url && target.Bearer is null && target.Subprotocols.Length == 0, scenario, "signed URL used unchanged");
                 Check(options["messages_config"]!["receive_partial_transcripts"]!.GetValue<bool>() &&
-                    (options["finals"]?.GetValue<string>() == "end_of_turn") == request.IsGladiaConnect &&
-                    (options["end_of_turn"]?.GetValue<bool>() == true) == request.IsGladiaConnect, scenario, "Classic and Connect message settings");
-                Reject(Lease(scenario.Url + "&token=duplicate", scenario.Secret, 60)); break;
+                    options["messages_config"]!["receive_lifecycle_events"]!.GetValue<bool>() &&
+                    options["finals"]?.GetValue<string>() == "end_of_turn" && options["end_of_turn"]?.GetValue<bool>() == true,
+                    scenario, "Connect message settings");
+                Check(request.ReadTarget(Lease(scenario.Url.Replace("eu.api", "us.api"), scenario.Secret, 60), now).Uri.Host == "us.api.gladia.io",
+                    scenario, "US Connect on the same contract");
+                Reject(Lease(scenario.Url + "&%74oken=duplicate", scenario.Secret, 60));
+                Reject(Lease("wss://api.gladia.io/v2/live?token=legacy", scenario.Secret, 60));
+                Reject(Lease("wss://eu.api.gladia.io/v2/live?token=+", scenario.Secret, 60)); break;
         }
         Reject(Lease(scenario.Url, scenario.Secret, -1));
         Reject(Lease("wss://gladia.io.example.test/v2/live?token=fixture", scenario.Secret, 60));
@@ -112,7 +128,7 @@ internal static class StreamingSttChecks
     {
         using var stop = new CancellationTokenSource();
         using var socket = new ScriptedSocket();
-        if (scenario.Ready is { } ready) socket.Push(ready);
+        if (request.Provider != "gladia" && scenario.Ready is { } ready) socket.Push(ready);
         var frames = new List<int>();
         var updates = new List<RealtimeTranscriptionUpdate>();
         var listening = false;
@@ -137,24 +153,41 @@ internal static class StreamingSttChecks
             else
             {
                 Check(root.GetProperty("type").GetString() == (request.Provider == "gladia" ? "stop_recording" : "Terminate"), scenario, "native stop message");
-                if (request.Provider == "gladia") socket.Push("""{"type":"stop_recording"}""");
+                if (request.Provider == "gladia")
+                {
+                    socket.Push("""{"type":"stop_recording"}""");
+                    socket.Push("""{"type":"post_final_transcript"}""");
+                }
                 Finish();
             }
         };
 
         var source = new AudioSource(new byte[3204]);
-        var result = await new RealtimeTranscriptionSession(socket, request).RunAsync(source, stop.Token, token, token,
+        var running = new RealtimeTranscriptionSession(socket, request).RunAsync(source, stop.Token, token, token,
             new ProgressSink<RealtimeTranscriptionUpdate>(updates.Add), () => listening = true);
+        if (request.Provider == "gladia")
+        {
+            Check(!running.IsCompleted && !listening && source.SampleRate == 0, scenario, "microphone starts only after start_recording");
+            socket.Push(scenario.Ready!);
+        }
+        var result = await running;
         Check(result.Text == "Final." && terminators == 1 && source.Stopped && source.Disposed && source.SampleRate == 16000, scenario, "Stop drains only confirmed text");
         Check(updates.Any(u => u.Partial == "Draft"), scenario, "interim text displayed");
         if (request.Provider == "assemblyai") Check(frames.SequenceEqual([3200, 640]) && result.Segments.Single().StartSecond == 0.2, scenario, "PCM tail and millisecond timing");
         if (request.Provider == "soniox") Check(result.DurationInSeconds == 1, scenario, "observed provider audio duration retained");
+        if (request.Provider == "gladia") Check(result.Segments.Length == 1 && updates.Any(u => u.Partial == "Revised"),
+            scenario, "draft replacement and final deduplication");
 
         void Audio(int bytes)
         {
             Check(listening && bytes > 0, scenario, "audio after readiness");
             frames.Add(bytes);
-            if (frames.Count == 1) { socket.Push(scenario.Partial); stop.Cancel(); }
+            if (frames.Count == 1)
+            {
+                socket.Push(scenario.Partial);
+                if (request.Provider == "gladia") socket.Push(scenario.Partial.Replace("Draft", "Revised"));
+                stop.Cancel();
+            }
         }
         void Finish()
         {
@@ -164,6 +197,23 @@ internal static class StreamingSttChecks
             socket.Push(scenario.Final);
             if (scenario.Done is { } terminal) { socket.Push(scenario.Final); socket.Push(terminal); }
         }
+    }
+
+    private static async Task DisconnectBeforeEndAsync(Scenario scenario, RealtimeTranscriptionRequest request, CancellationToken token)
+    {
+        using var stop = new CancellationTokenSource();
+        using var socket = new ScriptedSocket();
+        socket.Push(scenario.Ready!);
+        socket.OnBinarySend = _ => stop.Cancel();
+        socket.OnTextSend = _ => socket.CloseFromServer();
+        var source = new AudioSource(new byte[3200]);
+        try
+        {
+            await new RealtimeTranscriptionSession(socket, request).RunAsync(source, stop.Token, token, token);
+            Check(false, scenario, "closing without end_session must not complete the transcript");
+        }
+        catch (ClientFailure) { }
+        Check(source.Stopped && source.Disposed, scenario, "disconnect releases the microphone");
     }
 
     private static async Task CancelAsync(Scenario scenario, RealtimeTranscriptionRequest request, CancellationToken token)

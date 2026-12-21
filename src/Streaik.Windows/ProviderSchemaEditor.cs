@@ -10,17 +10,17 @@ namespace Streaik.Windows;
 internal sealed class ProviderSchemaEditor : IChatProviderForm
 {
     private readonly StackPanel _view = new() { Spacing = 10 };
-    internal ProviderSchemaEditor(JsonElement schema, JsonObject options, Action changed)
+    internal ProviderSchemaEditor(JsonElement schema, JsonObject options, Action changed, bool compactStringLists = false)
     {
         Draft = (JsonObject)options.DeepClone();
-        AddFields(_view, schema, schema, () => Draft, _ => { }, changed);
+        AddFields(_view, schema, schema, () => Draft, _ => { }, changed, compactStringLists);
     }
 
     public FrameworkElement View => _view;
     public JsonObject Draft { get; }
 
     private static void AddFields(StackPanel panel, JsonElement root, JsonElement schema,
-        Func<JsonObject?> read, Action<JsonObject> create, Action changed)
+        Func<JsonObject?> read, Action<JsonObject> create, Action changed, bool compactStringLists)
     {
         if (Property(schema, "properties").ValueKind != JsonValueKind.Object) return;
         foreach (var property in schema.GetProperty("properties").EnumerateObject())
@@ -77,8 +77,13 @@ internal sealed class ProviderSchemaEditor : IChatProviderForm
                     var target = read();
                     if (target is null) create(target = new JsonObject());
                     target[name] = value;
-                }, changed);
+                }, changed, compactStringLists);
                 panel.Children.Add(group);
+            }
+            else if (compactStringLists && simple && type == "array" && Text(Property(field, "items"), "type") == "string" &&
+                (!exists || initial is JsonArray valuesArray && valuesArray.All(item => item?.GetValueKind() == JsonValueKind.String)))
+            {
+                panel.Children.Add(StringList(label, initial as JsonArray, Edit));
             }
             else
             {
@@ -109,6 +114,49 @@ internal sealed class ProviderSchemaEditor : IChatProviderForm
                 panel.Children.Add(box);
                 panel.Children.Add(issue);
             }
+        }
+    }
+
+    private static FrameworkElement StringList(string label, JsonArray? initial, Action<bool, JsonNode?> edit)
+    {
+        var values = initial?.Select(item => item!.GetValue<string>()).ToList() ?? [];
+        var panel = new StackPanel { Spacing = 4 };
+        var input = new TextBox { Header = label };
+        var add = new Button { Content = L.Text("Add"), IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
+        var row = new Grid { ColumnSpacing = 6 };
+        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        Grid.SetColumn(add, 1);
+        row.Children.Add(input);
+        row.Children.Add(add);
+        panel.Children.Add(row);
+        var entries = new ListView { MaxHeight = 120 };
+        AutomationProperties.SetName(entries, label);
+        var remove = new Button { Content = L.Text("Remove"), IsEnabled = false };
+        panel.Children.Add(entries);
+        panel.Children.Add(remove);
+        input.TextChanged += (_, _) => add.IsEnabled = input.Text.Trim() is { Length: > 0 } text && !values.Contains(text);
+        add.Click += (_, _) => Add();
+        input.KeyDown += (_, args) => { if (args.Key == global::Windows.System.VirtualKey.Enter) { args.Handled = true; Add(); } };
+        entries.SelectionChanged += (_, _) => remove.IsEnabled = entries.SelectedIndex >= 0;
+        remove.Click += (_, _) => { if (entries.SelectedIndex is var index && index >= 0) { values.RemoveAt(index); Refresh(true); } };
+        Refresh(false);
+        return panel;
+
+        void Add()
+        {
+            var value = input.Text.Trim();
+            if (value.Length == 0 || values.Contains(value)) return;
+            values.Add(value);
+            input.Text = "";
+            Refresh(true);
+        }
+
+        void Refresh(bool changed)
+        {
+            entries.ItemsSource = values.ToArray();
+            entries.Visibility = remove.Visibility = values.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (changed) edit(values.Count > 0, values.Count > 0 ? new JsonArray(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()) : null);
         }
     }
 

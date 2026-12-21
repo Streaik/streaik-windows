@@ -118,7 +118,6 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         if (streamingStt is not null)
         {
             if (request.Provider == "soniox") { await SendAsync(request.SonioxSetup(), token).ConfigureAwait(false); return; }
-            if (request.Provider == "gladia" && !request.IsGladiaConnect) return;
             while (true)
             {
                 using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
@@ -333,7 +332,6 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             using var packet = await ReceivePacketAsync(token).ConfigureAwait(false);
             if (packet is null)
             {
-                if (request.Provider == "gladia" && !request.IsGladiaConnect && Ending && socket.CloseStatus == WebSocketCloseStatus.NormalClosure) return;
                 if (IsGoogle && Ending && socket.CloseStatus == WebSocketCloseStatus.NormalClosure) return;
                 if (request.Provider == "cartesia" && Ending && socket.CloseStatus == WebSocketCloseStatus.NormalClosure)
                 { native!.Finish(preview); return; }

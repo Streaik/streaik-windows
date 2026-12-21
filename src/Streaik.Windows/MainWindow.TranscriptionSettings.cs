@@ -137,7 +137,8 @@ public sealed partial class MainWindow
     {
         var version = _transcriptionsPageVersion;
         var route = _transcriptionSettings.Route;
-        var editor = new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.ByProvider?.GetValueOrDefault(definition.Provider) ?? new(), () => { });
+        var editor = new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.ByProvider?.GetValueOrDefault(definition.Provider) ?? new(),
+            () => { }, compactStringLists: definition.Provider == "gladia");
         await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), SettingsScroll(editor.View), 460, 420, dialog =>
         {
             dialog.PrimaryButtonText = L.Text("Save");
@@ -195,7 +196,8 @@ public sealed partial class MainWindow
     private async Task ShowLiveTranscriptionSettingsAsync(CatalogItem model, ProviderFormDefinition definition)
     {
         var version = _transcriptionsPageVersion;
-        var editor = new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.LiveDraft(model), () => { });
+        var editor = new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.LiveDraft(model), () => { },
+            compactStringLists: definition.Provider == "gladia");
         await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), SettingsScroll(editor.View), 460, 420, dialog =>
         {
             dialog.PrimaryButtonText = L.Text("Save");

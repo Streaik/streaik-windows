@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "4a34a8458a234c89aeb01383ece82df1ba3118fce6a4929edff9363c14f6066c",
+  "sourceManifestSha256": "0632f955c3c4dff1b9d5258f189ff5c0058655bb313f38ea08bd0d593a5ec30a",
   "providers": [
     {
       "id": "openai",
@@ -400,17 +400,18 @@
       "category": "model_provider",
       "country": "FR",
       "regions": [
-        "Europe"
+        "Europe",
+        "Americas"
       ],
       "homepageOrigin": "https://www.gladia.io",
       "urls": {
         "homepage": "https://www.gladia.io/",
-        "docs": "https://docs.gladia.io/",
+        "docs": "https://eu.docs.gladia.io/",
         "pricing": "https://www.gladia.io/pricing",
         "console": "https://app.gladia.io/"
       },
       "headers": {
-        "Region": "eu, us, or classic"
+        "Region": "eu or us"
       }
     },
     {
@@ -16290,6 +16291,7 @@
         "type": "object",
         "properties": {
           "language_config": {
+            "title": "Language",
             "type": "object",
             "properties": {
               "languages": {
@@ -16306,7 +16308,7 @@
             }
           },
           "diarization": {
-            "title": "Identify speakers",
+            "title": "Speakers",
             "type": "boolean"
           },
           "custom_vocabulary": {
@@ -16324,18 +16326,6 @@
                 }
               }
             }
-          },
-          "detect_entities": {
-            "title": "Detect entities",
-            "type": "boolean"
-          },
-          "sentiment_analysis": {
-            "title": "Sentiment analysis",
-            "type": "boolean"
-          },
-          "summarization": {
-            "title": "Summarization",
-            "type": "boolean"
           }
         }
       }
@@ -16355,17 +16345,43 @@
         "type": "object",
         "properties": {
           "language_config": {
+            "title": "Language",
             "type": "object",
             "properties": {
               "languages": {
-                "title": "Language",
+                "title": "Languages",
                 "type": "array",
-                "maxItems": 1,
                 "items": {
                   "type": "string"
                 }
+              },
+              "code_switching": {
+                "title": "Code switching",
+                "type": "boolean"
               }
             }
+          },
+          "profile": {
+            "title": "Profile",
+            "type": "string",
+            "oneOf": [
+              {
+                "const": "fast",
+                "title": "Fast"
+              },
+              {
+                "const": "medium",
+                "title": "Medium"
+              },
+              {
+                "const": "balanced",
+                "title": "Balanced"
+              },
+              {
+                "const": "precise",
+                "title": "Precise"
+              }
+            ]
           }
         }
       }
