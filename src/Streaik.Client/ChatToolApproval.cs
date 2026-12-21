@@ -46,6 +46,13 @@ internal static class ApiChatApprovals
         if (message.Role != Role.assistant || PortableConversations.MetadataString(message, ScopeField) != scope
             || PortableConversations.MetadataString(message, "model") != model || message.Metadata?.ContainsKey("streaikWindows") == true
             || LocalToolWire.Invocation(part) is not { ProviderExecuted: true } call) return null;
+        // These are gateway-protected provider session references, not local tool results.
+        if (call is { State: "output-available", Approval: null, Preliminary: not true, Output: JsonElement receipt }
+            && PortableConversations.String(receipt, "receipt") is { Length: > 0 }
+            && (model.StartsWith("everruns/", StringComparison.Ordinal) && LocalToolWire.Name(call) == "everruns_session"
+                && call.ToolCallId.StartsWith("everruns-session-", StringComparison.Ordinal)
+                || model.StartsWith("t0/", StringComparison.Ordinal) && LocalToolWire.Name(call) == "t0_session"
+                && call.ToolCallId.StartsWith("t0-session-", StringComparison.Ordinal))) return part;
         switch (LocalToolWire.Name(call))
         {
             case Provider or Hosted when ReferenceEquals(message, frontier) && call.State == "approval-responded" && call.Approval?.Approved is not null:

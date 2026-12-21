@@ -24,6 +24,7 @@ if (args is ["--provider-forms"])
 {
     ProviderFormSchemas.AssertSelection();
     using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+    await ProviderElicitationChecks.ReplayProviderSessionsAsync(timeout.Token);
     await ChatProviderChecks.RunAsync(validateForms: true);
     await ImageChecks.RunAsync(timeout.Token, validateForms: true);
     await RealtimeTranscriptionChecks.RunAsync(timeout.Token, validateForms: true);
@@ -322,6 +323,7 @@ await ChatSkillChecks.RunAsync(token);
 await McpChecks.RunAsync(token);
 await ChatMcpChecks.RunAsync(token);
 await ProviderElicitationChecks.RunAsync(token);
+await ProviderElicitationChecks.ReplayProviderSessionsAsync(token);
 
 using (var http = new HttpClient(new FakeHandler((request, _) =>
 {

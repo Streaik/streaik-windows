@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "011f7cde67e60fef7a44483796b2181c3d71db467a5c9c2cecd07886bccf7450",
+  "sourceManifestSha256": "de3948a12afbf6bee10418709a570ce64edf40db86af919e1337c7afda7f10d6",
   "providers": [
     {
       "id": "openai",
@@ -305,7 +305,7 @@
       "name": "ImageRouter",
       "description": "Gateway for image generation, editing, and video generation models.",
       "category": "media_voice",
-      "country": "HU",
+      "country": "EE",
       "regions": [
         "World"
       ],
@@ -313,7 +313,9 @@
       "urls": {
         "homepage": "https://imagerouter.io/",
         "docs": "https://docs.imagerouter.io/",
-        "pricing": "https://imagerouter.io/pricing"
+        "pricing": "https://imagerouter.io/pricing",
+        "termsOfService": "https://imagerouter.io/terms",
+        "privacyPolicy": "https://docs.imagerouter.io/privacy"
       }
     },
     {
@@ -2992,7 +2994,7 @@
       "category": "gateway_router",
       "country": "NO",
       "regions": [
-        "World"
+        "Europe"
       ],
       "homepageOrigin": "https://standardcompute.com",
       "urls": {
@@ -3754,7 +3756,8 @@
         "homepage": "https://www.ilmu.ai/",
         "docs": "https://docs.ilmu.ai/",
         "pricing": "https://docs.ilmu.ai/docs/models/pricing",
-        "termsOfService": "https://www.ilmu.ai/terms-and-conditions"
+        "termsOfService": "https://www.ilmu.ai/terms-and-conditions",
+        "privacyPolicy": "https://www.ytl.com/privacypolicy"
       }
     },
     {
@@ -7237,6 +7240,7 @@
       "urls": {
         "homepage": "https://www.maritaca.ai/",
         "docs": "https://docs.maritaca.ai/",
+        "pricing": "https://www.maritaca.ai/en/pricing",
         "termsOfService": "https://www.maritaca.ai/termos",
         "privacyPolicy": "https://www.maritaca.ai/privacidade",
         "console": "https://plataforma.maritaca.ai/"
@@ -14100,7 +14104,7 @@
     {
       "id": "mihuai",
       "name": "MihuAI",
-      "description": "AI contact center platform for voice and messaging agents, with APIs for calls, campaigns, contacts, webhooks, and analytics.",
+      "description": "AI contact center platform with Umay speech recognition and Ses speech synthesis, including regional audio APIs and custom voices.",
       "category": "app_tools",
       "country": "US",
       "regions": [
@@ -14419,18 +14423,6 @@
         "homepage": "https://deprocess.ai/",
         "docs": "https://deprocess.ai/docs",
         "pricing": "https://deprocess.ai/docs#pricing"
-      },
-      "apiBaseUrl": "https://api.deprocess.ai",
-      "endpoints": {
-        "language": [
-          "/v1/chat/completions"
-        ],
-        "transcription": [
-          "/v1/audio/transcriptions"
-        ],
-        "embedding": [
-          "/v1/embeddings"
-        ]
       }
     },
     {
@@ -14447,9 +14439,97 @@
       "headers": {
         "Region": "us-south, eu-de, eu-gb, jp-tok, au-syd, or ca-tor"
       }
+    },
+    {
+      "id": "spero",
+      "name": "Spero",
+      "description": "Speech-to-text and text-to-speech API with OpenAI-compatible audio endpoints.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://spero.audio",
+      "urls": {
+        "homepage": "https://spero.audio/",
+        "docs": "https://spero.audio/docs",
+        "pricing": "https://spero.audio/pricing",
+        "termsOfService": "https://spero.audio/terms",
+        "privacyPolicy": "https://spero.audio/privacy",
+        "console": "https://spero.audio/dashboard"
+      }
+    },
+    {
+      "id": "protoface",
+      "name": "Protoface",
+      "description": "Unified AI inference platform for frontier LLM, media, and realtime avatar models.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://www.protoface.com",
+      "urls": {
+        "homepage": "https://www.protoface.com/",
+        "docs": "https://docs.protoface.com/",
+        "pricing": "https://www.protoface.com/pricing",
+        "termsOfService": "https://www.protoface.com/terms/terms-and-conditions",
+        "privacyPolicy": "https://www.protoface.com/terms/privacy-policy",
+        "console": "https://app.protoface.com/"
+      }
     }
   ],
   "forms": [
+    {
+      "id": "forms/everruns/language.json",
+      "provider": "everruns",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Everruns settings",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/t0/language.json",
+      "provider": "t0",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "T0 settings",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "idle_timeout": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Idle (s)"
+          },
+          "ttl": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Lifetime (s)"
+          }
+        }
+      }
+    },
     {
       "id": "forms/quiverai/image/model/svg_generate.json",
       "provider": "quiverai",
@@ -19093,6 +19173,83 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/mihuai/speech.json",
+      "provider": "mihuai",
+      "type": "speech",
+      "routes": [
+        "/api/chat",
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "MihuAI speech settings",
+        "type": "object",
+        "properties": {
+          "normalize": {
+            "title": "Normalize text",
+            "type": "boolean"
+          },
+          "pronunciations": {
+            "title": "Use pronunciation dictionary",
+            "type": "boolean"
+          },
+          "verify": {
+            "title": "Verify Turkish speech",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/mihuai/transcription.json",
+      "provider": "mihuai",
+      "type": "transcription",
+      "routes": [
+        "/api/chat",
+        "/api/transcriptions",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "MihuAI transcription settings",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "title": "Mode",
+            "enum": [
+              "fast",
+              "normal"
+            ]
+          },
+          "normalize": {
+            "title": "Normalize text",
+            "type": "boolean"
+          },
+          "hints": {
+            "title": "Turkish phrase hints",
+            "type": "string"
+          },
+          "diarize": {
+            "title": "Label speakers",
+            "type": "boolean"
+          },
+          "max_speakers": {
+            "title": "Max speakers",
+            "type": "integer",
+            "minimum": 1
+          },
+          "voice_isolation": {
+            "title": "Isolate voice",
+            "type": "boolean"
           }
         }
       }

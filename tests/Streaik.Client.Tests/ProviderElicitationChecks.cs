@@ -67,6 +67,38 @@ internal static class ProviderElicitationChecks
             await HostedFormAsync(protocol, model, token);
     }
 
+    internal static async Task ReplayProviderSessionsAsync(CancellationToken token)
+    {
+        foreach (var (provider, id) in new[] { ("everruns", "agent_fixture"), ("t0", "core") })
+        {
+            var model = new CatalogItem($"{provider}/{id}", provider, null, [], "language");
+            var toolName = $"{provider}_session";
+            var toolCallId = $"{provider}-session-fixture";
+            var calls = 0;
+            using var http = new HttpClient(new Handler(async (request, ct) =>
+            {
+                var body = await request.Content!.ReadAsStringAsync(ct);
+                if (++calls == 1)
+                    return Stream("""{"type":"start","messageId":"first"}""", """{"type":"start-step"}""",
+                        JsonSerializer.Serialize(new { type = "tool-input-available", toolCallId, toolName, input = new { }, providerExecuted = true, dynamic = true }),
+                        JsonSerializer.Serialize(new { type = "tool-output-available", toolCallId, output = new { session_id = "session_fixture", receipt = "opaque-fixture-session" }, providerExecuted = true, dynamic = true }),
+                        """{"type":"finish","finishReason":"stop"}""");
+                Check(body.Contains("opaque-fixture-session", StringComparison.Ordinal) == (calls == 2), $"{provider}: only the same gateway and model replay the protected session");
+                return Stream("""{"type":"finish","finishReason":"stop"}""");
+            }));
+            var api = new StreaikApi(http, new Uri("https://fixture.test/"), (_, _, _) => ValueTask.CompletedTask);
+            var conversation = new Conversation { Target = ChatTarget.Gateway, Messages = [PortableConversations.TextMessage(Role.user, "First")] };
+            var reply = new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
+            await foreach (var _ in api.StreamChatAsync(ChatProtocol.ApiChat, model, conversation, token, reply: reply)) { }
+            conversation.Messages.Add(reply.Snapshot(completed: true));
+            conversation.Messages.Add(PortableConversations.TextMessage(Role.user, "Continue"));
+            await foreach (var _ in api.StreamChatAsync(ChatProtocol.ApiChat, model, conversation, token)) { }
+            conversation.Messages.Add(PortableConversations.TextMessage(Role.user, "Different model"));
+            await foreach (var _ in api.StreamChatAsync(ChatProtocol.ApiChat, new CatalogItem("fixture/other", "Other", null, [], "language"), conversation, token)) { }
+            Check(calls == 3, $"{provider}: all requests completed without a local tool execution");
+        }
+    }
+
     private static async Task HostedFormAsync(ChatProtocol protocol, CatalogItem model, CancellationToken token)
     {
         const string id = "call_streaik_form_fixture_0";
