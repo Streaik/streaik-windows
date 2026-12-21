@@ -8382,25 +8382,7 @@
         "termsOfService": "https://waslo.io/terms",
         "privacyPolicy": "https://waslo.io/privacy"
       }
-    },
-    {
-      "id": "lovo",
-      "name": "LOVO",
-      "description": "Award-winning AI Voice Generator and text to speech software with 500+ voices in 100 languages. Realistic AI Voices with Online Video Editor. Clone your own voice.",
-      "category": "media_voice",
-      "country": "US",
-      "regions": [
-        "World"
-      ],
-      "homepageOrigin": "https://lovo.ai",
-      "urls": {
-        "homepage": "https://lovo.ai/",
-        "docs": "https://docs.genny.lovo.ai/",
-        "termsOfService": "https://lovo.ai/tos",
-        "privacyPolicy": "https://lovo.ai/privacy",
-        "console": "https://genny.lovo.ai/"
-      }
-    },
+    }, 
     {
       "id": "laozhang",
       "name": "LaoZhang",
