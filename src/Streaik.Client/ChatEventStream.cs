@@ -25,14 +25,14 @@ internal static class ChatEventStream
 
     internal static async IAsyncEnumerable<string> ReadAsync(HttpResponseMessage response, ChatProtocol protocol,
         ReplyAccumulator? reply, Action<JsonElement>? observe, Action? progress, [EnumeratorCancellation] CancellationToken token,
-        bool direct = false, bool lyria = false)
+        bool direct = false, bool lyria = false, bool sciSpace = false)
     {
         if (!string.Equals(response.Content.Headers.ContentType?.MediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase))
             throw new ClientFailure("The service did not return a chat stream.");
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(token));
         var frame = new StringBuilder();
         var terminal = false;
-        var frameLimit = (lyria ? 100 : 16) * 1024 * 1024;
+        var frameLimit = (lyria ? 100 : sciSpace ? 64 : 16) * 1024 * 1024;
         while (await reader.ReadLineAsync(token) is { } line)
         {
             if (line.StartsWith("data:", StringComparison.Ordinal))
@@ -66,6 +66,16 @@ internal static class ChatEventStream
                     observe?.Invoke(item);
                     progress?.Invoke();
                     throw new ClientFailure("The reasoning deadline was exceeded.");
+                }
+                if (sciSpace && protocol == ChatProtocol.Responses && type is "response.failed" or "response.incomplete")
+                {
+                    observe?.Invoke(item);
+                    progress?.Invoke();
+                    terminal = true;
+                    if (type == "response.failed")
+                        throw new ClientFailure(PortableConversations.String(PortableConversations.Value(PortableConversations.Value(item, "response"), "error"), "message")
+                            ?? "The SciSpace run failed.");
+                    continue;
                 }
                 if (type is "error" or "abort" or "response.failed" or "response.incomplete"
                     || PortableConversations.Value(item, "error").ValueKind == JsonValueKind.Object)

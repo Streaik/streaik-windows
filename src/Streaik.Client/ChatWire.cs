@@ -123,6 +123,8 @@ internal static class ChatWire
         string? apiMcpScope = null, UIMessage? approvalFrontier = null, string? skillCatalogText = null, string? replayModel = null,
         IReadOnlyList<string>? deferredToolNames = null, Func<string, JsonElement, bool>? resourceReplayScope = null)
     {
+        if (conversation.Target == ChatTarget.Gateway && model == SciSpaceChat.Model)
+            return SciSpaceChat.Request(protocol, conversation, toolChoice);
         localTools = LocalPlugins.ForRoute(localTools ?? [], conversation.Target, protocol);
         var currentTurn = localTools.Any(tool => tool.ReplayCurrentTurnOnly)
             ? conversation.Messages.AsEnumerable().Reverse().TakeWhile(message => message.Role != Role.user).ToHashSet(ReferenceEqualityComparer.Instance)
@@ -444,6 +446,8 @@ internal static class ChatWire
     private static void ObserveMcpCall(ReplyAccumulator reply, JsonElement item, bool finished)
     {
         if (PortableConversations.String(item, "type") != "mcp_call" || PortableConversations.String(item, "id") is not { Length: > 0 } id) return;
+        if (PortableConversations.String(item, "server_label") == SciSpaceChat.Provider
+            && PortableConversations.String(item, "name") is "scispace_task" or "scispace_artifact") return; // SciSpace retains the native IDs and results for replay.
         if (LyriaChatWire.Observe(reply, ChatProtocol.Responses, item)) return;
         var error = PortableConversations.Value(item, "error");
         var failed = finished && (error.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)

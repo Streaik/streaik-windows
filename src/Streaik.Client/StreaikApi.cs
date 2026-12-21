@@ -481,6 +481,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext, JsonArray? hostedPlugins, Action<HttpStatusCode?>? onRetryWait)
     {
         var lyria = conversation.Target == ChatTarget.Gateway && model.Id == LyriaChatWire.Model && hosted is null;
+        var sciSpace = conversation.Target == ChatTarget.Gateway && model.Id == SciSpaceChat.Model && hosted is null ? new SciSpaceChat() : null;
         var openai = providers.FirstOrDefault(provider => provider.Provider == "openai");
         var videoMode = VideoReadWire.Mode(openai);
         var persistent = protocol == ChatProtocol.Responses && OpenAIChatOptions.HasPersistent(openai);
@@ -546,7 +547,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             : new(ApiOperation.Decision, Provider: ChatDecisions.QualifiedProvider(hosted.Request.Model), CandidateProviders: hosted.Candidates
                 .Select(candidate => ChatDecisions.QualifiedProvider(candidate.Id)!).Distinct(StringComparer.Ordinal).ToArray(), SkillProviders: skillProviders,
                 SearchProviders: modelContext?.SearchProviders, DiscoverSkills: modelContext?.DiscoversSkills == true);
-        using var response = conversation.Target == ChatTarget.Gateway && hosted is null
+        using var response = conversation.Target == ChatTarget.Gateway && hosted is null && sciSpace is null
             ? await SendGatewayChatAsync(request, access, model.Id.StartsWith("moonshot/agent/", StringComparison.Ordinal), onRetryWait, token)
             : await SendAsync(request, access, token);
         await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply, item =>
@@ -556,9 +557,26 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             mcp?.Observe(item);
             if (protocol == ChatProtocol.Responses && reply is not null) video?.Observe(reply, item);
             if (openAIManaged && reply is not null && protocol != ChatProtocol.ApiChat) OpenAIManagedChat.ObserveNative(reply, protocol, item);
+            if (reply is not null) sciSpace?.Observe(reply, protocol, item);
             if (observeHosted)
                 reply?.ObserveHostedTool(item);
-        }, onProgress, token, lyria: lyria)) yield return delta;
+        }, onProgress, token, lyria: lyria, sciSpace: sciSpace is not null)) yield return delta;
+    }
+
+    public async Task<bool?> StopSciSpaceAsync(ChatProtocol protocol, CatalogItem model, ReplyAccumulator reply, CancellationToken token)
+    {
+        if (model.Id != SciSpaceChat.Model || SciSpaceChat.ActiveReference(reply) is not { } receipt) return null;
+        var options = new { session_reference = receipt, session_input = new { submission_id = Guid.NewGuid(), cancel = true } };
+        object payload = protocol switch
+        {
+            ChatProtocol.ApiChat => new { model = model.Id, messages = Array.Empty<object>(), providerMetadata = new { scispace = options } },
+            ChatProtocol.Responses => new { model = model.Id, input = Array.Empty<object>(), scispace = options },
+            _ => new { model = model.Id, messages = Array.Empty<object>(), scispace = options }
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, protocol.Path())) { Content = JsonContent.Create(payload) };
+        using var response = await SendAsync(request, new(ApiOperation.Chat, model), token);
+        using var result = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token), cancellationToken: token);
+        return Property(result.RootElement, "accepted").ValueKind == JsonValueKind.True;
     }
 
     public async Task<ImageBatch> GenerateImagesAsync(ImageRoute route, CatalogItem model, ImageDraft draft,

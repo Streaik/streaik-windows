@@ -268,7 +268,13 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
         if (_model is { } answer) metadata["model"] = answer.Id;
         else { metadata.Remove("model"); metadata.Remove("provider"); }
         if (_nativeUsage.Count != 0) metadata["usage"] = JsonSerializer.SerializeToElement(_nativeUsage);
-        if (_nativeGateway.Count != 0) metadata["providerMetadata"] = JsonSerializer.SerializeToElement(new { gateway = _nativeGateway });
+        if (_nativeGateway.Count != 0)
+        {
+            var scoped = metadata.GetValueOrDefault("providerMetadata") is JsonElement { ValueKind: JsonValueKind.Object } prior
+                ? prior.EnumerateObject().ToDictionary(field => field.Name, field => (object)field.Value) : [];
+            scoped["gateway"] = _nativeGateway;
+            metadata["providerMetadata"] = JsonSerializer.SerializeToElement(scoped);
+        }
         if (_model is { } selected && ReplyIdentity.ProviderId(target, selected) is { } provider) metadata["provider"] = provider;
         if (!completed) metadata["streaikWindows"] = new { partial = true };
         var parts = new List<UIMessagePart>();

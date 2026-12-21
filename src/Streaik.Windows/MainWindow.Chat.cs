@@ -165,7 +165,7 @@ public sealed partial class MainWindow
         _send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         BuildVoiceStartupIndicator();
         right.Children.Add(_send);
-        _stop = IconButton(L.Ref("StopReply"), Icon.Stop, (_, _) => _turn?.Cancel());
+        _stop = IconButton(L.Ref("StopReply"), Icon.Stop, async (_, _) => await StopChatReplyAsync());
         right.Children.Add(_stop);
         Grid.SetColumn(right, 1);
         toolbar.Children.Add(right);
@@ -474,7 +474,8 @@ public sealed partial class MainWindow
             {
                 skills = await CaptureChatSkillsAsync(run.Route, profile, token.Token, plugins.Skills, run.Definition);
             }
-            ChatAttachments.ValidateForRoute(run.Route.Protocol, history);
+            var sciSpace = run.Route.Target == ChatTarget.Gateway && run.Model.Id == "scispace/agent" && run.Hosted is null;
+            ChatAttachments.ValidateForRoute(sciSpace ? ChatProtocol.Responses : run.Route.Protocol, sciSpace ? [messageSent] : history);
             token.Token.ThrowIfCancellationRequested();
             conversation.Messages.Add(messageSent);
             committed = true;
@@ -498,6 +499,13 @@ public sealed partial class MainWindow
             _activeRequestContext = mcp is null ? context : mcp.Apply(context);
             answer = run.Hosted is null ? run.Model : null;
             assembler = new(answer, run.Route.Target, sentAt);
+            if (sciSpace && ChatApi(run.Route.Target) is { } researchApi)
+            {
+                var protocol = run.Route.Protocol;
+                var model = run.Model;
+                var reply = assembler;
+                _stopSciSpace = ct => researchApi.StopSciSpaceAsync(protocol, model, reply, ct);
+            }
             _mcpContextReply = (conversation, _activeRequestContext, assembler);
             for (var i = decisions.Count - 1; i >= 0; i--) assembler.PrependDecision(decisions[i]);
             if (answer is not null) RememberAnswer(answer);
@@ -567,6 +575,7 @@ public sealed partial class MainWindow
             }
             token.Dispose();
             _turn = null;
+            _stopSciSpace = null;
             _activeRequestContext = null;
             _activeMcpTurn = null;
             _liveComposerReply = null;
@@ -690,6 +699,32 @@ public sealed partial class MainWindow
                 output = AppendReply(conversation.Target, answer?.Id, answer is null ? null : ReplyIdentity.ProviderId(conversation.Target, answer), output);
             }
         }
+    }
+
+    private Func<CancellationToken, Task<bool?>>? _stopSciSpace;
+    private bool _stoppingSciSpace;
+
+    private async Task StopChatReplyAsync()
+    {
+        if (_stopSciSpace is not { } stop) { _turn?.Cancel(); return; }
+        if (_stoppingSciSpace) return;
+        _stoppingSciSpace = true;
+        var current = _turn;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            var result = await stop(deadline.Token);
+            if (!_closed && ReferenceEquals(current, _turn)) SetStatus(result switch
+            {
+                true => L.Text("ReplyStopped"),
+                false => "SciSpace did not confirm cancellation.",
+                null => "Wait for SciSpace to start the task before stopping it."
+            });
+        }
+        catch (Exception) when (_closed) { }
+        catch (Exception) { if (ReferenceEquals(current, _turn)) SetStatus("SciSpace may still be running."); }
+        finally { _stoppingSciSpace = false; }
     }
 
     private async Task<bool> ConfirmLocalDeleteAsync(Conversation conversation, CancellationToken token)

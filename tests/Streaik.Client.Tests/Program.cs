@@ -288,6 +288,7 @@ foreach (var (shareSystem, shareUser) in new[] { (true, true), (false, true), (t
 }
 Check(conversation.Messages.Count == 4 && conversation.Messages.All(turn => turn.Role != Role.system), "Request context was added to saved history.");
 await AttachmentChecks.RunAsync(token);
+SciSpaceChecks.Run();
 await LocalToolChecks.RunAsync();
 await WindowsLocalToolChecks.RunAsync();
 if (OperatingSystem.IsWindows()) await WindowsNativeToolChecks.RunAsync();

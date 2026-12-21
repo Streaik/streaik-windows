@@ -63,20 +63,22 @@ internal static class ChatAttachmentWire
         private bool HasFiles => Parts.Any(part => part.Type == "file");
         public bool HasContent => Parts.Length > 0;
 
-        public ResponseMessageContent ForResponses() => !HasFiles ? new(Text) : new(Parts.Select<UIMessagePart, ResponseContentPart>(part =>
+        public ResponseMessageContent ForResponses(bool agentFiles = false) => !HasFiles ? new(Text) : new(Parts.Select<UIMessagePart, ResponseContentPart>(part =>
         {
             if (part.Type == "text") return new InputTextPart(PartText(part));
             var file = ReadFile(ChatProtocol.Responses, part);
-            if (file.Image) return new InputImagePart { ImageUrl = file.Url };
+            if (file.Image && !agentFiles) return new InputImagePart { ImageUrl = file.Url };
             if (!file.Link) return new InputFilePart { FileData = file.Url, Filename = file.Name };
-            if (file.Pdf) return new InputFilePart { FileUrl = file.Url };
+            if (file.Pdf || agentFiles) return new InputFilePart { FileUrl = file.Url, Filename = agentFiles ? file.Name : null };
             return new InputTextPart(file.LinkText);
         }));
 
-        public MessagesContent ForMessages() => !HasFiles ? new(Text) : new(Parts.Select(part =>
+        public MessagesContent ForMessages(bool agentFiles = false) => !HasFiles ? new(Text) : new(Parts.Select(part =>
         {
             if (part.Type == "text") return new MessageContentBlock { Type = "text", Text = PartText(part) };
-            var file = ReadFile(ChatProtocol.Messages, part);
+            var file = ReadFile(agentFiles ? ChatProtocol.Responses : ChatProtocol.Messages, part);
+            if (agentFiles) return new MessageContentBlock { Type = "document", Title = file.Name, Source = file.Link
+                ? new() { Type = "url", Url = file.Url } : new() { Type = "base64", MediaType = file.Media, Data = file.Data } };
             if (file.Link && !(file.Pdf || file.Image)) return new MessageContentBlock { Type = "text", Text = file.LinkText };
             var source = file.Link ? new MessageSource { Type = "url", Url = file.Url }
                 : file.Media == "text/plain" ? new MessageSource { Type = "text", MediaType = file.Media,
@@ -85,10 +87,11 @@ internal static class ChatAttachmentWire
             return new MessageContentBlock { Type = file.Image ? "image" : "document", Source = source };
         }).ToList());
 
-        public ChatMessageContent ForCompletions() => !HasFiles ? new(Text) : new(Parts.Select<UIMessagePart, ChatMessageContentPart>(part =>
+        public ChatMessageContent ForCompletions(bool agentFiles = false) => !HasFiles ? new(Text) : new(Parts.Select<UIMessagePart, ChatMessageContentPart>(part =>
         {
             if (part.Type == "text") return new ChatMessageTextPart { Text = PartText(part) };
-            var file = ReadFile(ChatProtocol.ChatCompletions, part);
+            var file = ReadFile(agentFiles ? ChatProtocol.Responses : ChatProtocol.ChatCompletions, part);
+            if (agentFiles) return new ChatMessageFilePart { File = new() { Filename = file.Name, FileData = file.Url } };
             if (file.Image) return new ChatMessageImagePart { ImageUrl = new() { Url = file.Url } };
             if (!file.Link) return new ChatMessageFilePart { File = new() { Filename = file.Name, FileData = file.Url } };
             return new ChatMessageTextPart { Text = file.LinkText };
