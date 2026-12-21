@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "de3948a12afbf6bee10418709a570ce64edf40db86af919e1337c7afda7f10d6",
+  "sourceManifestSha256": "d15ff4022bb85cc56d5750bd767024666d8597ce11ce6df662edad3a0b9d3402",
   "providers": [
     {
       "id": "openai",
@@ -6103,7 +6103,7 @@
         "termsOfService": "https://api.eagmgroup.com/legal-policies",
         "privacyPolicy": "https://api.eagmgroup.com/legal-policies#privacy-policy"
       }
-    },   
+    },
     {
       "id": "verbatik",
       "name": "Verbatik",
@@ -14436,6 +14436,86 @@
         "privacyPolicy": "https://www.protoface.com/terms/privacy-policy",
         "console": "https://app.protoface.com/"
       }
+    },
+    {
+      "id": "openspeech",
+      "name": "OpenSpeech",
+      "description": "Prepaid text-to-speech studio and API for generating MP3 or WAV recordings with model presets and voice selection.",
+      "category": "media_voice",
+      "homepageOrigin": "https://www.openspeech.dev",
+      "urls": {
+        "homepage": "https://www.openspeech.dev/",
+        "docs": "https://app.openspeech.dev/docs",
+        "pricing": "https://app.openspeech.dev/pricing",
+        "privacyPolicy": "https://app.openspeech.dev/privacy",
+        "console": "https://app.openspeech.dev/studio"
+      }
+    },
+    {
+      "id": "menavoice",
+      "name": "MenaVoice",
+      "description": "Arabic-first voice platform for text-to-speech, speech-to-text, and voice cloning via web app and REST API.",
+      "category": "media_voice",
+      "homepageOrigin": "https://menavoice.ai",
+      "urls": {
+        "homepage": "https://menavoice.ai/",
+        "docs": "https://docs.menavoice.ai/",
+        "pricing": "https://docs.menavoice.ai/models/pricing-and-rate-limits",
+        "termsOfService": "https://menavoice.ai/ar/terms",
+        "privacyPolicy": "https://menavoice.ai/ar/privacy",
+        "console": "https://app.menavoice.ai/"
+      }
+    },
+    {
+      "id": "mansa",
+      "name": "Mansa",
+      "description": "African language AI platform with multilingual chat, translation, transcription, text-to-speech, and voice agent APIs.",
+      "category": "model_provider",
+      "country": "GH",
+      "homepageOrigin": "https://www.mymansa.ai",
+      "urls": {
+        "homepage": "https://www.mymansa.ai/",
+        "docs": "https://platform.mymansa.ai/docs",
+        "pricing": "https://platform.mymansa.ai/docs/pricing",
+        "termsOfService": "https://www.mymansa.ai/terms",
+        "privacyPolicy": "https://www.mymansa.ai/privacy",
+        "console": "https://platform.mymansa.ai/"
+      }
+    },
+    {
+      "id": "amanai",
+      "name": "Amanai",
+      "description": "OpenAI- and Anthropic-compatible AI gateway with prepaid per-token billing across chat, media, realtime, embeddings, rerank, and typed decision APIs.",
+      "category": "gateway_router",
+      "country": "ID",
+      "homepageOrigin": "https://amanai.sh",
+      "urls": {
+        "homepage": "https://amanai.sh/",
+        "docs": "https://amanai.sh/docs/reference",
+        "pricing": "https://amanai.sh/docs/billing",
+        "termsOfService": "https://amanai.sh/legal/terms",
+        "privacyPolicy": "https://amanai.sh/legal/privacy",
+        "console": "https://amanai.sh/dashboard"
+      }
+    },
+    {
+      "id": "stellarbase",
+      "name": "StellarBase",
+      "description": "European AI platform with managed inference APIs (StellarCloud) and anonymization gateway APIs (StellarGate).",
+      "category": "inference_compute",
+      "country": "CZ",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://www.stellarbase.ai",
+      "urls": {
+        "homepage": "https://www.stellarbase.ai/",
+        "docs": "https://www.stellarbase.ai/docs/inference/api-reference",
+        "pricing": "https://www.stellarbase.ai/pricing/api",
+        "termsOfService": "https://www.stellarbase.ai/legal/terms-of-use",
+        "privacyPolicy": "https://www.stellarbase.ai/legal/privacy-policy",
+        "console": "https://app.stellarbase.ai/"
+      }
     }
   ],
   "forms": [
@@ -19355,6 +19435,54 @@
               "medium",
               "high"
             ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/menavoice/speech.json",
+      "provider": "menavoice",
+      "type": "speech",
+      "routes": [
+        "/api/chat",
+        "/api/speech",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "MenaVoice speech settings",
+        "type": "object",
+        "properties": {
+          "dialectId": {
+            "title": "Dialect",
+            "type": "string"
+          },
+          "segments": {
+            "title": "Dialogue",
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "object",
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "text": {
+                  "title": "Text",
+                  "type": "string",
+                  "maxLength": 5000
+                },
+                "voiceId": {
+                  "title": "Voice",
+                  "type": "string"
+                },
+                "dialectId": {
+                  "title": "Dialect",
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
