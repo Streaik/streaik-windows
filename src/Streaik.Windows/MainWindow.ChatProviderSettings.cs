@@ -58,7 +58,10 @@ public sealed partial class MainWindow
             var provider = brand?.Name ?? badge.Provider;
             // Native labels come from provider data, not from the required UI resources.
             var tool = L.TryText(badge.Label) ?? badge.NativeType ?? badge.Label ?? L.Text("Tool");
-            var label = tool.StartsWith(provider + " ", StringComparison.OrdinalIgnoreCase) ? provider + tool[provider.Length..] : $"{provider} {tool}";
+            var prefixed = tool.StartsWith(provider + " ", StringComparison.OrdinalIgnoreCase);
+            var shortName = prefixed ? tool[(provider.Length + 1)..].TrimStart() : "";
+            var label = shortName.Length > 0 ? char.ToUpper(shortName[0]) + shortName[1..] : tool;
+            var removeName = prefixed ? provider + tool[provider.Length..] : $"{provider} {tool}";
             if (!_nativeToolBadges.TryGetValue(badge, out var view))
             {
                 Grid? mark = null;
@@ -69,11 +72,11 @@ public sealed partial class MainWindow
                     AutomationProperties.SetAccessibilityView(logo, AccessibilityView.Raw);
                     mark = new Grid { Children = { fallback, logo } };
                 }
-                view = ContextBadge(label, Icon.Wrench, () => RemoveNativeToolBadge(badge), mark);
+                view = ContextBadge(label, Icon.Wrench, () => RemoveNativeToolBadge(badge), mark, removeName);
                 _nativeToolBadges.Add(badge, view);
                 _contextBadges.Children.Add(view.Button);
             }
-            else SetContextBadgeLabel(view.Button, view.Caption, label);
+            else SetContextBadgeLabel(view.Button, view.Caption, label, removeName);
             view.Button.IsEnabled = CanChangeConnection;
         }
         return active.Count > 0;

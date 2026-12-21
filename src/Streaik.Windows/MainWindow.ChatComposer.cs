@@ -73,7 +73,7 @@ public sealed partial class MainWindow
         return _composerMeta;
     }
 
-    private (Button Button, TextBlock Caption) ContextBadge(string name, Icon icon, Func<bool> remove, FrameworkElement? mark = null)
+    private (Button Button, TextBlock Caption) ContextBadge(string name, Icon icon, Func<bool> remove, FrameworkElement? mark = null, string? removeName = null)
     {
         var label = Caption("");
         label.MaxWidth = 180;
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
         content.Children.Add(label);
         content.Children.Add(MetaIcon(Icon.Dismiss));
         var button = new Button { Content = content, CornerRadius = new(12), Padding = new(7, 3, 7, 3), HorizontalAlignment = HorizontalAlignment.Left };
-        SetContextBadgeLabel(button, label, name);
+        SetContextBadgeLabel(button, label, name, removeName);
         button.Click += (_, _) =>
         {
             if (!CanChangeConnection || !remove()) return;
@@ -97,11 +97,11 @@ public sealed partial class MainWindow
         return (button, label);
     }
 
-    private static void SetContextBadgeLabel(Button button, TextBlock caption, string label)
+    private static void SetContextBadgeLabel(Button button, TextBlock caption, string label, string? removeName = null)
     {
-        if (caption.Text == label) return;
-        caption.Text = label;
-        var remove = $"Remove {label} from chat context";
+        if (caption.Text != label) caption.Text = label;
+        var remove = $"Remove {removeName ?? label} from chat context";
+        if (AutomationProperties.GetName(button) == remove) return;
         AutomationProperties.SetName(button, remove);
         ToolTipService.SetToolTip(button, remove);
     }

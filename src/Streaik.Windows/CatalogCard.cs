@@ -16,7 +16,7 @@ internal sealed record CatalogCardData(string Title, string Id, string? Subtitle
     Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
     Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<CatalogCardLink>? ProviderLinks = null, bool ReadOnly = false,
     ModelTokenPrices? ModelPrices = null, CardFavorite? Favorite = null, PluginCardMetadata? Plugin = null,
-    ProviderCategoryPresentation? ProviderCategory = null);
+    ProviderCategoryPresentation? ProviderCategory = null, bool VoiceTag = false);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 internal sealed record ModelTokenPrices(decimal? InputPerMillion, decimal? OutputPerMillion);
@@ -50,7 +50,7 @@ public sealed class CatalogCard : Grid
         static void NoAction() { }
         return MeasureItemHeight(new("Ag\nAg", "model-id", "Provider", "Ag\nAg\nAg", "Transcription", "tag", null,
             NoAction, NoAction, ModelLimits: new(int.MaxValue, int.MaxValue), ReadOnly: readOnly,
-            ModelPrices: readOnly ? new(100m, 100m) : null));
+            ModelPrices: readOnly ? new(100m, 100m) : null, VoiceTag: true));
     }
 
     internal static double MeasurePluginItemHeight()
@@ -163,13 +163,14 @@ public sealed class CatalogCard : Grid
         {
             if (limits.ContextWindow is int window) AddMetadata(TokenBadge(Icon.TextWordCount, L.Text("ContextWindow"), window), GridLength.Auto);
             if (limits.MaxTokens is int limit) AddMetadata(TokenBadge(Icon.ArrowRight, "Max output", limit), GridLength.Auto);
-            var tokenBadgeCount = metadata.Children.Count;
-            if (tokenBadgeCount > 0) metadata.SizeChanged += (_, e) =>
+            if (item.VoiceTag) AddMetadata(IconBadge("Voice", Icon.Speaker2), GridLength.Auto);
+            var badgeCount = metadata.Children.Count;
+            if (badgeCount > 0) metadata.SizeChanged += (_, e) =>
             {
                 // A single column can be narrower than MinItemWidth. Limit each badge so neither is pushed outside the card.
                 var spacing = metadata.ColumnSpacing * (metadata.Children.Count - 1);
-                var badgeWidth = Math.Max(0, Math.Floor((e.NewSize.Width - spacing) / tokenBadgeCount));
-                for (var i = 0; i < tokenBadgeCount; i++) ((FrameworkElement)metadata.Children[i]).MaxWidth = badgeWidth;
+                var badgeWidth = Math.Max(0, Math.Floor((e.NewSize.Width - spacing) / badgeCount));
+                for (var i = 0; i < badgeCount; i++) ((FrameworkElement)metadata.Children[i]).MaxWidth = badgeWidth;
             };
         }
         else if (kind is not null) AddMetadata(kind, GridLength.Auto);
@@ -234,12 +235,15 @@ public sealed class CatalogCard : Grid
     };
 
     internal static Border CategoryBadge(ProviderCategoryPresentation category, double maxLabelWidth = double.PositiveInfinity)
+        => IconBadge(category.LabelKey, category.Icon, maxLabelWidth);
+
+    private static Border IconBadge(string labelKey, Icon glyph, double maxLabelWidth = double.PositiveInfinity)
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
-        var icon = new FluentIcons.WinUI.FluentIcon { Icon = category.Icon, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        var icon = new FluentIcons.WinUI.FluentIcon { Icon = glyph, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
         content.Children.Add(icon);
-        var label = Text("", "CaptionTextBlockStyle", 1).Localize(TextBlock.TextProperty, category.LabelKey);
+        var label = Text("", "CaptionTextBlockStyle", 1).Localize(TextBlock.TextProperty, labelKey);
         label.MaxWidth = maxLabelWidth;
         label.VerticalAlignment = VerticalAlignment.Center;
         content.Children.Add(label);

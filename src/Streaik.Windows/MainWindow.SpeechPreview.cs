@@ -38,7 +38,8 @@ public sealed partial class MainWindow
             try
             {
                 var text = SpeechPreviewText;
-                var settings = _speechSettings with { Route = SpeechRoutes.ForPreview(model) };
+                // The catalog ID selects the voice without overrides from the Speech workspace.
+                var settings = new SpeechSettings { Route = SpeechRoutes.ForPreview(model) };
                 var clip = await Task.Run(() => gateway.GenerateSpeechAsync(model, text, settings, run.Token), run.Token);
                 run.Token.ThrowIfCancellationRequested();
                 if (!clip.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))

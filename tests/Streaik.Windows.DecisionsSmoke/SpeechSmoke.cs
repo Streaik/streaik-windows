@@ -14,10 +14,11 @@ public sealed partial class MainWindow
     {
         await WaitFor(() => _agentCatalogReady && _models.Count > 0 && !_connecting);
         L.Use(UiLanguage.English);
-        var first = new CatalogItem("openai/speech-preview-first", "First Preview Fixture", null, ["openai"], "speech") { Tags = ["voice"] };
-        var second = new CatalogItem("openai/speech-preview-second", "Second Preview Fixture", null, ["openai"], "speech");
-        var language = new CatalogItem("openai/language-preview", "Language Preview Fixture", null, ["openai"], "language");
-        _models = (CatalogItem[])[.. _models, first, second, language];
+        var first = new CatalogItem("mistral/voxtral-mini-tts-3-0/en_paul_neutral", "First Preview Fixture", null, ["mistral"], "speech") { Tags = ["voice"] };
+        var second = new CatalogItem("astica/fixture-voice", "Second Preview Fixture", null, ["astica"], "speech") { Tags = ["voice"] };
+        var baseModel = new CatalogItem("mistral/voxtral-mini-tts-3-0", "Base Preview Fixture", null, ["mistral"], "speech") { Tags = ["realtime"] };
+        var language = new CatalogItem("openai/language-preview", "Language Preview Fixture", null, ["openai"], "language") { Tags = ["voice"] };
+        _models = (CatalogItem[])[.. _models, first, second, baseModel, language];
         _speechSelection = [first.Id];
         const string custom = "My sample.\nAnother line.";
 
@@ -33,7 +34,7 @@ public sealed partial class MainWindow
         field.Text = custom;
         toggle.IsOn = false;
         await WaitFor(() => _state.ReadPreferences() is { ShowVoiceModels: false, SpeechPreviewText: custom });
-        Check(SpeechChoices().SequenceEqual([second]) && !SpeechModels.Contains(first), "Hiding voice entries replaces the hidden speech choice only in the picker.");
+        Check(SpeechChoices().SequenceEqual([baseModel]) && !SpeechModels.Contains(first), "Hiding voice entries replaces the hidden speech choice only in the picker.");
         _settingsDialog.Hide();
         await settings;
 
@@ -41,9 +42,16 @@ public sealed partial class MainWindow
         VideoVisuals<TextBox>(PageHost).Single(box => AutomationProperties.GetName(box) == L.Text("SearchModels")).Text = "Preview Fixture";
         Button? Play(CatalogItem model) => VideoVisuals<Button>(PageHost).FirstOrDefault(button => AutomationProperties.GetName(button) == L.Text("PlaySpeechPreview", model.Name));
         await WaitFor(() => Play(first) is not null && Play(second) is not null);
-        Check(Play(language) is null && Play(first)!.Content is FluentIcon { Icon: Icon.Play }, "Only speech cards have the icon-only Play action, even with voice models hidden from pickers.");
+        Check(Play(language) is null && Play(baseModel) is null && Play(first)!.Content is FluentIcon { Icon: Icon.Play },
+            "Only voice-tagged speech cards have Play, even with voice models hidden from pickers.");
+        L.Use("nl");
+        Check(VideoVisuals<StackPanel>(PageHost).Any(panel => panel.Children.Count == 2
+            && panel.Children[0] is FluentIcon { Icon: Icon.Speaker2 } && panel.Children[1] is TextBlock { Text: "Stem" }),
+            "The voice tag must use the localized label and speaker icon.");
+        L.Use(UiLanguage.English);
         var firstButton = Play(first)!;
         var secondButton = Play(second)!;
+        _speechSettings = _speechSettings with { Vercel = new(Voice: "another-voice", OutputFormat: "pcm") };
         Invoke(firstButton);
         await WaitFor(() => _edition.SpeechPreviews.Count == 1 && firstButton.Content is FluentIcon { Icon: Icon.Stop });
         Invoke(secondButton);
@@ -52,6 +60,9 @@ public sealed partial class MainWindow
         Invoke(secondButton);
         Check(secondButton.Content is FluentIcon { Icon: Icon.Play } && _stopModelSpeechPreview is null, "Stop returns the card to Play immediately.");
         Check(_edition.SpeechPreviews.SequenceEqual(new[] { (first.Id, custom), (second.Id, custom) }), "Preview requests must receive the clicked ID and custom text exactly.");
+        Invoke(firstButton);
+        await WaitFor(() => _edition.SpeechPreviews.Count == 3 && _stopModelSpeechPreview is null);
+        Check(!VideoVisuals<InfoBar>(PageHost).Any(info => info.IsOpen && info.Severity == InfoBarSeverity.Error), "A WAV preview plays to completion without an error.");
         Check((await _state.SpeechLibrary(_edition.Profile!).ListAsync(_lifetime.Token)).Count == 0, "Previews must not write clips to history.");
     }
 

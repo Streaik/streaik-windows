@@ -191,9 +191,11 @@ internal sealed class Edition : IEditionSession
             }
             using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
             var body = document.RootElement;
-            if (path == "/gateway/api/speech" && body.GetProperty("model").GetString() is { } previewModel
-                && previewModel.StartsWith("openai/speech-preview-", StringComparison.Ordinal))
+            if (path == "/gateway/api/speech" && body.GetProperty("model").GetString() is
+                ("mistral/voxtral-mini-tts-3-0/en_paul_neutral" or "astica/fixture-voice") and var previewModel)
             {
+                if (body.TryGetProperty("voice", out _) || body.TryGetProperty("outputFormat", out _))
+                    throw new InvalidOperationException("Catalog preview must not override the published voice or audio format.");
                 fixture.SpeechPreviews.Enqueue((previewModel, body.GetProperty("text").GetString()!));
                 return Response(JsonSerializer.Serialize(new { audio = new {
                     base64 = Convert.ToBase64String(MainWindow.Silence()), format = "wav", mediaType = "audio/wav" } }));
@@ -311,8 +313,10 @@ public sealed partial class MainWindow
         SelectRoute(ChatTarget.Gateway, ChatProtocol.ApiChat);
         var badges = _nativeToolBadges.Values.ToArray();
         Check(badges.All(badge => badge.Button.IsEnabled) && _contextBadgeScroll.Visibility == Visibility.Visible
-            && badges.Select(badge => badge.Caption.Text).SequenceEqual(new[] { "OpenAI Shell", "OpenAI web_search", "OpenAI image_generation", "OpenAI code_interpreter" }),
-            "Show translated tools and fall back to raw native types for missing resources.");
+            && badges.Select(badge => badge.Caption.Text).SequenceEqual(new[] { "Shell", "web_search", "image_generation", "code_interpreter" }),
+            "Show translated tools or raw native types without a provider prefix.");
+        Check(AutomationProperties.GetName(badges[0].Button) == "Remove OpenAI Shell from chat context",
+            "The remove action still identifies the provider for assistive technology.");
         Check(badges.All(badge => badge.Button.Content is StackPanel content && content.Children[0] is Grid mark &&
             mark.Children[0] is IconElement && mark.Children[1] is ProviderLogo),
             "Native tool badges should use the provider logo with the wrench as a fallback.");
@@ -326,8 +330,8 @@ public sealed partial class MainWindow
         _models = _models.Append(anthropic).ToArray();
         StartCatalogChat(ChatTarget.Gateway, anthropic);
         SelectRoute(ChatTarget.Gateway, ChatProtocol.Messages);
-        Check(_nativeToolBadges.Values.Single().Caption.Text == "Anthropic fixture_tool_20990101",
-            "An unknown tool from another provider should use its native type, even if it has a different name.");
+        Check(_nativeToolBadges.Values.Single().Caption.Text == "fixture_tool_20990101",
+            "An unknown tool should show only its native type, even if it has a different name.");
 
         _conversation = PortableConversations.Parse("""
             {"id":"attachment-fixture","messages":[{"id":"ask","role":"user","parts":[{"type":"text","text":"Save a file"}]},
