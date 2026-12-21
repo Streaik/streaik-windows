@@ -75,10 +75,23 @@ public static class ChatProviderSettings
         }
         if (saved is null && !adapter.ApplyWhenUnset) return default;
         saved ??= new();
+        if (modelId == "openai/gpt-audio-1.5")
+        {
+            if (protocol is not (ChatProtocol.ApiChat or ChatProtocol.Responses)) return default;
+            var audioOptions = new JsonObject();
+            if (saved["modalities"] is JsonArray modalities)
+            {
+                audioOptions["modalities"] = modalities.DeepClone();
+                if (modalities.Any(item => item is JsonValue value && value.TryGetValue<string>(out var mode) && mode == "audio"))
+                    audioOptions["audio"] = saved["audio"]?.DeepClone();
+            }
+            return (audioOptions, null);
+        }
         if (target == ChatTarget.Gateway && provider == "openai" && OpenAIManagedChat.Options(saved, modelId) is { } managed)
             return (managed, null);
         if (!adapter.Routes.Contains(protocol)) return default;
         var options = (JsonObject)saved.DeepClone();
+        if (provider == "openai") { options.Remove("modalities"); options.Remove("audio"); }
         // Match the rows that survive request preparation by identity, not type or normalized value.
         var tools = onTool is not null && options["tools"] is JsonArray rows ? rows.ToArray() : null;
         adapter.Request(options);

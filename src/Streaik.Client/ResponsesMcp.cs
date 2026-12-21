@@ -62,7 +62,8 @@ internal sealed class ResponsesMcp(bool gateway)
             _pending[id] = original;
         }
         else if (type == "mcp_call" && String(item, "id") is { Length: > 0 and <= 256 } callId
-            && (String(item, "approval_request_id") is not null || gateway && callId.StartsWith(HostedPrefix, StringComparison.Ordinal)))
+            && (String(item, "approval_request_id") is not null || gateway && (callId.StartsWith(HostedPrefix, StringComparison.Ordinal)
+                || String(item, "server_label") == "openai" && String(item, "status") == "completed" && ChatWire.AudioReceipt(callId, String(item, "name")))))
         {
             _completed[callId] = Keep(item, "type", "id", "name", "server_label", "arguments", "output", "error", "status");
         }

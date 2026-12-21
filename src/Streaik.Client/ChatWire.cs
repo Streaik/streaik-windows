@@ -337,6 +337,9 @@ internal static class ChatWire
     {
         if (part.Type == "text") return true;
         if (part.Type == "file") return message.Role == Role.user;
+        if (model == "openai/gpt-audio-1.5" && protocol == ChatProtocol.ApiChat && replayTools && message.Role == Role.assistant
+            && LocalToolWire.Invocation(part) is { ProviderExecuted: true, State: "output-available" } audio
+            && AudioReceipt(audio.ToolCallId, LocalToolWire.Name(audio))) return true;
         if (LocalToolWire.IsInvocation(part))
             return replayTools && ChatDecisions.ActivityLabel(PortableConversations.Element(part)) is null
                 && LocalToolWire.Invocation(part) is { } invocation && LocalToolWire.Replay(protocol, message, invocation, model, tools, currentTurn, resourceReplayScope);
@@ -434,6 +437,9 @@ internal static class ChatWire
             default: throw new ArgumentOutOfRangeException(nameof(protocol));
         }
     }
+
+    internal static bool AudioReceipt(string? id, string? name) => name == "audio_generation"
+        && id?.StartsWith("mcp_openai_audio_", StringComparison.Ordinal) == true;
 
     private static void ObserveMcpCall(ReplyAccumulator reply, JsonElement item, bool finished)
     {

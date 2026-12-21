@@ -4,12 +4,15 @@ using static Streaik.Client.PortableConversations;
 namespace Streaik.Client;
 
 public sealed record ToolImage(string MimeType, string Base64);
+public sealed record ToolAudio(string MimeType, string Base64);
 public sealed record ToolCsv(string Uri, string? Name, string? Text, string? Base64);
 
 /// <summary>Splits recognized MCP payloads into tabs, retaining unhandled blocks and metadata in Output.</summary>
 public sealed record ToolOutputView(JsonElement Structured, IReadOnlyList<ToolCsv> Csv, IReadOnlyList<string> Text,
     IReadOnlyList<ToolImage> Images, JsonElement Output)
 {
+    public IReadOnlyList<ToolAudio> Audio { get; init; } = [];
+
     private static bool ErrorFlag(JsonElement result) => Value(result, "isError").ValueKind == JsonValueKind.True
         || Value(result, "is_error").ValueKind == JsonValueKind.True;
 
@@ -29,6 +32,7 @@ public sealed record ToolOutputView(JsonElement Structured, IReadOnlyList<ToolCs
         var csvIndices = csv.SelectMany(file => file.Indices).ToHashSet();
         var text = new List<string>();
         var images = new List<ToolImage>();
+        var audio = new List<ToolAudio>();
         var unhandled = new List<object>();
 
         foreach (var (index, block) in blocks.Index())
@@ -64,17 +68,24 @@ public sealed record ToolOutputView(JsonElement Structured, IReadOnlyList<ToolCs
                 var metadata = Fields(block, "data");
                 if (metadata.Count > 2) unhandled.Add(metadata);
             }
+            else if (!read && !isError && type == "audio" && audio.Count < 4 && Mime(block) is ("audio/wav" or "audio/mpeg" or "audio/aac" or "audio/flac" or "audio/ogg") and var mime
+                && String(block, "data") is { Length: > 0 and <= 35_000_000 } encoded && ValidBase64(encoded))
+            {
+                audio.Add(new(mime, encoded));
+                var metadata = Fields(block, "data");
+                if (metadata.Count > 2) unhandled.Add(metadata);
+            }
             else unhandled.Add(block);
         }
 
-        if (structured.ValueKind == JsonValueKind.Undefined && text.Count == 0 && images.Count == 0 && csv.Count == 0)
+        if (structured.ValueKind == JsonValueKind.Undefined && text.Count == 0 && images.Count == 0 && csv.Count == 0 && audio.Count == 0)
             return new(default, [], [], [], value);
         var remainder = Fields(result, key);
         if (structured.ValueKind != JsonValueKind.Undefined) remainder.Remove("structuredContent");
         if (Value(result, "isError").ValueKind is JsonValueKind.True or JsonValueKind.False) remainder.Remove("isError");
         if (unhandled.Count > 0) remainder[key] = unhandled;
         return new(structured, csv.Select(file => file.Value).ToArray(), text, images,
-            remainder.Count > 0 ? JsonSerializer.SerializeToElement(remainder) : default);
+            remainder.Count > 0 ? JsonSerializer.SerializeToElement(remainder) : default) { Audio = audio };
     }
 
     private static bool IsEnvelope(JsonElement value) => String(value, "type") == "mcp_call"

@@ -280,7 +280,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         List<ResponsesMcp.Decision> decisions = [];
         for (var round = 0; ; round++)
         {
-            var mcp = supportsResponsesMcp && approveTool is not null ? new ResponsesMcp(gateway: true) : null;
+            var mcp = supportsResponsesMcp && (approveTool is not null || model.Id == "openai/gpt-audio-1.5")
+                ? new ResponsesMcp(gateway: true) : null;
             var hosted = round == 0 ? hostedSelection : null;
             CatalogItem? winner = null;
             var requestOptions = provider;
@@ -318,7 +319,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             mcp?.SaveCompleted(reply, url, model.Id);
             if (native is not null)
                 foreach (var part in native.Completed()) reply.Apply(part);
-            var mcpRequests = mcp?.Requests() ?? [];
+            var mcpRequests = approveTool is null ? [] : mcp?.Requests() ?? [];
             var definitions = MemoryTools.WithNative(EditorTools.WithNative(enabled, protocol == ChatProtocol.ApiChat ? editor : roundEditor),
                     protocol == ChatProtocol.ApiChat ? memory : roundMemory)
                 .ToDictionary(tool => tool.Name, StringComparer.Ordinal);

@@ -24,6 +24,7 @@ internal static class ChatProviderForms
     private static readonly Dictionary<string, Func<ChatProviderFormContext, IChatProviderForm>> Overrides = new(StringComparer.Ordinal)
     {
         ["forms/openai/language.json"] = context => new OpenAIChatSettingsForm(context),
+        ["forms/openai/language/model/gpt-audio-1.5.json"] = context => new OpenAIAudioChatSettingsForm(context),
         ["forms/anthropic/language.json"] = context => new AnthropicChatSettingsForm(context)
     };
 

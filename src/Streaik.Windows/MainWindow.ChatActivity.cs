@@ -8,6 +8,9 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.VisualBasic.FileIO;
 using Streaik.Client;
 using Windows.Graphics.Imaging;
+using Windows.Media.Core;
+using Windows.Media.Playback;
+using Windows.Storage.Streams;
 using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
@@ -159,6 +162,7 @@ public sealed partial class MainWindow
     private static FrameworkElement? ToolDetails(ActivityPage page, string? selected, Action<string> select)
     {
         const string markdownKey = "file-markdown-preview";
+        var audioKey = L.Text("Audio");
         var result = ToolOutputView.From(page.Output);
         var panels = new Dictionary<string, Func<FrameworkElement>>();
         if (page.Input.ValueKind != JsonValueKind.Undefined) panels.Add(L.Text("Input"), () => JsonViewer.ForValue(page.Input, "Tool input"));
@@ -166,6 +170,7 @@ public sealed partial class MainWindow
         if (result.Csv.Count != 0) panels.Add("CSV", () => CsvPanel(result.Csv));
         if (result.Text.Count != 0) panels.Add(L.Text("Text"), () => JsonViewer.ForText(string.Join("\n\n", result.Text), "Tool result text"));
         if (result.Images.Count != 0) panels.Add(L.Text("Images"), () => ImagePanel(result.Images));
+        if (result.Audio.Count != 0) panels.Add(audioKey, () => AudioPanel(result.Audio));
         if (result.Output.ValueKind != JsonValueKind.Undefined) panels.Add(L.Text("Output"), () => JsonViewer.ForValue(result.Output, L.Text("ToolOutput")));
         if (page.Markdown is { } markdown) panels.Add(markdownKey, () => ReplyMarkdown.Render(markdown.Text) ?? SelectableText(markdown.Text));
 
@@ -177,7 +182,7 @@ public sealed partial class MainWindow
         var tabs = FilterTabs(L.Text("ToolDetails"), panels.Keys.Select(key => (key, key == markdownKey ? page.Markdown!.Name : key)));
         tabs.Height = 46;
         var show = selected is not null && panels.ContainsKey(selected) ? selected
-            : page.Markdown is not null ? markdownKey : panels.ContainsKey("CSV") ? "CSV" : panels.Keys.First();
+            : page.Markdown is not null ? markdownKey : panels.ContainsKey(audioKey) ? audioKey : panels.ContainsKey("CSV") ? "CSV" : panels.Keys.First();
         tabs.SelectedItem = tabs.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == show);
         var content = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var visited = new Dictionary<string, FrameworkElement>();
@@ -198,6 +203,51 @@ public sealed partial class MainWindow
             if (!visited.TryGetValue(key, out var view)) visited[key] = view = build();
             if (!ReferenceEquals(content.Content, view)) content.Content = view;
         }
+    }
+
+    private static FrameworkElement AudioPanel(IReadOnlyList<ToolAudio> clips)
+    {
+        var panel = new StackPanel { Spacing = 6 };
+        foreach (var clip in clips)
+        {
+            var element = SpeechPlayer(visible: true, height: 56);
+            AutomationProperties.SetName(element, L.Text("Audio"));
+            var error = Caption(L.Text("CouldNotOpenAttachment"));
+            error.Visibility = Visibility.Collapsed;
+            MediaPlayer? player = null;
+            MediaSource? source = null;
+            IRandomAccessStream? stream = null;
+            element.Loaded += (_, _) =>
+            {
+                if (player is not null) return;
+                try
+                {
+                    error.Visibility = Visibility.Collapsed;
+                    stream = new MemoryStream(Convert.FromBase64String(clip.Base64), writable: false).AsRandomAccessStream();
+                    source = MediaSource.CreateFromStream(stream, clip.MimeType);
+                    player = new() { AutoPlay = false };
+                    player.MediaFailed += (failed, _) => element.DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (ReferenceEquals(player, failed)) { Release(); error.Visibility = Visibility.Visible; }
+                    });
+                    player.Source = source;
+                    element.SetMediaPlayer(player);
+                }
+                catch (Exception ex) when (ex is FormatException or ArgumentException or System.Runtime.InteropServices.COMException)
+                { Release(); error.Visibility = Visibility.Visible; }
+            };
+            element.Unloaded += (_, _) => Release();
+            panel.Children.Add(element);
+            panel.Children.Add(error);
+
+            void Release()
+            {
+                if (player is not null) element.SetMediaPlayer(null);
+                player?.Dispose(); source?.Dispose(); stream?.Dispose();
+                player = null; source = null; stream = null;
+            }
+        }
+        return panel;
     }
 
     private static FrameworkElement CsvPanel(IReadOnlyList<ToolCsv> files)

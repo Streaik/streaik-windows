@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "8e379265757be35cda9f75fbe7408d86b52399a38f0528caca7bd55e69fd4bd4",
+  "sourceManifestSha256": "4a34a8458a234c89aeb01383ece82df1ba3118fce6a4929edff9363c14f6066c",
   "providers": [
     {
       "id": "openai",
@@ -11579,6 +11579,7 @@
       "urls": {
         "homepage": "https://www.pinecone.io/",
         "docs": "https://docs.pinecone.io/",
+        "pricing": "https://www.pinecone.io/pricing",
         "termsOfService": "https://www.pinecone.io/legal",
         "privacyPolicy": "https://www.pinecone.io/privacy",
         "console": "https://app.pinecone.io/"
@@ -14756,6 +14757,67 @@
         "privacyPolicy": "https://www.simular.ai/privacy-policy",
         "console": "https://platform.simular.ai/"
       }
+    },
+    {
+      "id": "latentstack",
+      "name": "LatentStack",
+      "description": "Enterprise AI software stack with a policy-controlled gateway, team apps, and hosted coding agents.",
+      "category": "app_tools",
+      "country": "IN",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://latentstack.dev",
+      "urls": {
+        "homepage": "https://latentstack.dev/",
+        "docs": "https://latentstack.dev/docs",
+        "console": "https://latentstack.dev/login"
+      }
+    },
+    {
+      "id": "cloudecodes",
+      "name": "CloudeCodes",
+      "description": "Managed AI agent platform for per-user sandboxed execution, durable sessions, Skills, artifacts, and API-based workflow embedding.",
+      "category": "app_tools",
+      "homepageOrigin": "https://cloude.codes",
+      "urls": {
+        "homepage": "https://cloude.codes/",
+        "docs": "https://cloude.codes/agent-api/docs",
+        "pricing": "https://cloude.codes/en/pricing",
+        "termsOfService": "https://cloude.codes/en/terms-of-service",
+        "privacyPolicy": "https://cloude.codes/en/privacy-policy"
+      }
+    },
+    {
+      "id": "twigg",
+      "name": "Twigg",
+      "description": "Hosted conversation storage, context assembly, and model routing for multi-provider LLM workflows via one API.",
+      "category": "gateway_router",
+      "country": "GB",
+      "homepageOrigin": "https://twigg.ai",
+      "urls": {
+        "homepage": "https://twigg.ai/",
+        "docs": "https://twigg.ai/docs/api.md",
+        "pricing": "https://twigg.ai/pricing",
+        "termsOfService": "https://twigg.ai/terms-of-service",
+        "privacyPolicy": "https://twigg.ai/privacy-policy",
+        "console": "https://twigg.ai/dashboard/api-keys"
+      }
+    },
+    {
+      "id": "easyagent",
+      "name": "EasyAgent",
+      "description": "Build AI agents for sales, support, and automation, then run them with connected apps, knowledge bases, and scheduled workflows.",
+      "category": "app_tools",
+      "homepageOrigin": "https://www.easyagentforyou.com",
+      "urls": {
+        "homepage": "https://www.easyagentforyou.com/",
+        "docs": "https://www.easyagentforyou.com/docs",
+        "pricing": "https://www.easyagentforyou.com/pricing",
+        "termsOfService": "https://www.easyagentforyou.com/terms",
+        "privacyPolicy": "https://www.easyagentforyou.com/privacy",
+        "console": "https://dashboard.easyagentforyou.com/"
+      }
     }
   ],
   "forms": [
@@ -14801,6 +14863,29 @@
                 "const": "auto"
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/cloudecodes/language.json",
+      "provider": "cloudecodes",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Cloude Codes settings",
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "title": "Project"
           }
         }
       }
@@ -18679,6 +18764,128 @@
                 }
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openai/language/model/gpt-audio-1.5.json",
+      "provider": "openai",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/responses"
+      ],
+      "models": [
+        "openai/gpt-audio-1.5"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "modalities": {
+            "title": "Output",
+            "default": [
+              "text"
+            ],
+            "oneOf": [
+              {
+                "title": "Text",
+                "const": [
+                  "text"
+                ]
+              },
+              {
+                "title": "Text + Audio",
+                "const": [
+                  "text",
+                  "audio"
+                ]
+              }
+            ]
+          },
+          "audio": {
+            "type": "object",
+            "properties": {
+              "voice": {
+                "title": "Voice",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "examples": [
+                      "alloy",
+                      "ash",
+                      "ballad",
+                      "coral",
+                      "echo",
+                      "fable",
+                      "nova",
+                      "onyx",
+                      "sage",
+                      "shimmer",
+                      "verse",
+                      "marin",
+                      "cedar"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ]
+                  }
+                ]
+              },
+              "format": {
+                "title": "Format",
+                "enum": [
+                  "wav",
+                  "aac",
+                  "mp3",
+                  "flac",
+                  "opus",
+                  "pcm16"
+                ]
+              }
+            },
+            "required": [
+              "voice",
+              "format"
+            ]
+          }
+        },
+        "if": {
+          "required": [
+            "modalities"
+          ],
+          "properties": {
+            "modalities": {
+              "const": [
+                "text",
+                "audio"
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "audio": {}
+          },
+          "required": [
+            "audio"
+          ]
+        },
+        "else": {
+          "properties": {
+            "audio": false
           }
         }
       }

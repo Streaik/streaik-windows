@@ -19,6 +19,7 @@ internal static class ChatActivityChecks
     public static async Task RunAsync(CatalogItem model, CancellationToken token)
     {
         await VerifyLyriaReplayAsync(token);
+        await VerifyOpenAIAudioReplayAsync(token);
         var saved = PortableConversations.Parse("""
             {"id":"fixture","messages":[{"id":"assistant","role":"assistant","parts":[
               {"type":"reasoning","text":"I should check the forecast."},
@@ -131,6 +132,53 @@ internal static class ChatActivityChecks
             conversation.Messages.Add(PortableConversations.TextMessage(Role.user, "Change the bridge"));
             await foreach (var _ in Api(http).StreamChatAsync(protocol, model, conversation, token)) { }
             Check(count == 2, $"{protocol} did not send both Lyria turns.");
+        }
+    }
+
+    private static async Task VerifyOpenAIAudioReplayAsync(CancellationToken token)
+    {
+        const string modelId = "openai/gpt-audio-1.5", callId = "mcp_openai_audio_fixture";
+        const string output = """
+            {"content":[{"type":"audio","mimeType":"audio/wav","data":"UklGRg=="}],"_meta":{"openai":{"audio":{"id":"audio_1","expires_at":4102444800,"transcript":"Hi"}}}}
+            """;
+        var call = $$"""{"type":"mcp_call","id":"{{callId}}","server_label":"openai","name":"audio_generation","status":"completed","arguments":"{}","output":{{output}}}""";
+        Check(ProviderDirectory.Form("openai", "language", "/api/chat", modelId)?.Id == "forms/openai/language/model/gpt-audio-1.5.json",
+            "OpenAI audio form missing from Windows catalog.");
+        var settings = new Dictionary<string, System.Text.Json.Nodes.JsonObject> { ["openai"] = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"modalities":["text","audio"],"audio":{"voice":{"id":"voice_fixture"},"format":"pcm16"},"reasoning":{"effort":"low"}}
+            """)!.AsObject() };
+        var unrelated = ChatProviderSettings.Prepare(ChatTarget.Gateway, ChatProtocol.ApiChat, "openai/gpt-6.2", settings)!.Options;
+        Check(!unrelated.TryGetProperty("audio", out _) && unrelated.GetProperty("reasoning").GetProperty("effort").ValueEquals("low"),
+            "Audio form settings leaked to a different OpenAI model.");
+        var model = new CatalogItem(modelId, "GPT Audio", null, ["openai"], "language");
+        foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.Responses })
+        {
+            var count = 0;
+            using var http = new HttpClient(new FakeHandler(async (request, ct) =>
+            {
+                var body = Parse(await request.Content!.ReadAsStringAsync(ct));
+                var native = protocol == ChatProtocol.ApiChat ? body.GetProperty("providerMetadata").GetProperty("openai") : body;
+                Check(native.GetProperty("audio").GetProperty("voice").GetProperty("id").ValueEquals("voice_fixture") && !native.TryGetProperty("reasoning", out _),
+                    "Windows did not send the model's native audio settings.");
+                if (count++ == 1) Check(body.GetRawText().Contains("4102444800") && body.GetRawText().Contains(callId), $"{protocol} dropped native audio history.");
+                return protocol == ChatProtocol.ApiChat ? Sse(
+                    $$$"""{"type":"tool-input-available","toolName":"audio_generation","toolCallId":"{{{callId}}}","dynamic":true,"providerExecuted":true,"input":{}}""",
+                    $$"""{"type":"tool-output-available","toolCallId":"{{callId}}","dynamic":true,"providerExecuted":true,"output":{{output}}}""",
+                    """{"type":"finish"}""") : Sse(
+                    $$"""{"type":"response.output_item.done","output_index":0,"item":{{call}}}""", """{"type":"response.completed","response":{}}""");
+            }));
+            var conversation = new Conversation { Target = ChatTarget.Gateway, Messages = [PortableConversations.TextMessage(Role.user, "Hello")] };
+            var reply = new ReplyAccumulator(model, ChatTarget.Gateway, DateTimeOffset.UtcNow);
+            await foreach (var _ in Api(http).StreamChatAsync(protocol, model, conversation, token, reply: reply, providerSettings: settings)) { }
+            var message = reply.Snapshot(true);
+            Check(ChatTranscript.Group(message, false, false) is [ReplyActivity { Pages.Count: 1 } activity]
+                && ToolOutputView.From(activity.Pages[0].Output).Audio is [{ MimeType: "audio/wav", Base64: "UklGRg==" }],
+                $"{protocol} did not project the provider's audio into playback.");
+            conversation.Messages.Add(message);
+            conversation = PortableConversations.Parse(PortableConversations.Write(conversation));
+            conversation.Messages.Add(PortableConversations.TextMessage(Role.user, "Again"));
+            await foreach (var _ in Api(http).StreamChatAsync(protocol, model, conversation, token, providerSettings: settings)) { }
+            Check(count == 2, $"{protocol} did not complete the audio replay turn.");
         }
     }
 
