@@ -20,11 +20,12 @@ public sealed partial class StreaikApi
                 target = await RequestRealtimeSpeechTargetAsync(model, config, credential.Token).ConfigureAwait(false);
             }
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-            deadline.CancelAfter(TimeSpan.FromSeconds(60));
+            deadline.CancelAfter(TimeSpan.FromSeconds(config.Provider == "addisai" ? 620 : 60));
             if (target.Bearer is { } bearer) socket.Options.SetRequestHeader("Authorization", "Bearer " + bearer);
             foreach (var protocol in target.Subprotocols) socket.Options.AddSubProtocol(protocol);
             await socket.ConnectAsync(target.Uri, RealtimeSocketHttp, deadline.Token).ConfigureAwait(false);
-            return await config.RunAsync(socket, preview, deadline.Token, inputToken: target.InputToken).ConfigureAwait(false);
+            return await config.RunAsync(socket, preview, deadline.Token, inputToken: target.InputToken,
+                recoverAddisClip: config.Provider == "addisai" ? RecoverAddisClipAsync : null).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new ClientFailure("The speech WebSocket timed out."); }
         catch (JsonException) { throw new ClientFailure("The service returned an unreadable speech WebSocket response."); }
@@ -33,6 +34,14 @@ public sealed partial class StreaikApi
             token.ThrowIfCancellationRequested();
             throw new ClientFailure("The speech WebSocket could not connect or was disconnected.");
         }
+
+        Task<SpeechAudio> RecoverAddisClipAsync(string clip, string requestId, CancellationToken ct)
+            => GenerateSpeechAsync(model, "Recover saved clip", new SpeechSettings
+            {
+                Route = SpeechRoute.ApiSpeech,
+                Vercel = new(OutputFormat: "mp3"),
+                Providers = new() { ["addisai"] = new() { ["clip_id"] = clip, ["client_request_id"] = requestId } }
+            }, ct, preview);
     }
 
     internal async Task<RealtimeSocketTarget> RequestRealtimeSpeechTargetAsync(CatalogItem model, RealtimeSpeechRequest config, CancellationToken token)

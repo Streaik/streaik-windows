@@ -75,7 +75,7 @@ public sealed partial class StreaikApi
         {
             // Validate preferences before making a potentially billable token request.
             RealtimeSpeechRequest? realtime = null;
-            var gatewayFallback = automatic && provider is "evomlabs" or "zeligate";
+            var gatewayFallback = automatic && provider is "evomlabs" or "zeligate" or "addisai";
             try { realtime = new(model, text, settings); }
             catch (ClientFailure) when (gatewayFallback) { }
             if (realtime is not null)

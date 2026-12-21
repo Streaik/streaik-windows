@@ -14,6 +14,38 @@ internal static class RealtimeSpeechChecks
     private const string DeepgramUrl = "wss://api.deepgram.com/v1/speak?model=aura-2-asteria-en";
     private const string CartesiaUrl = "wss://api.cartesia.ai/tts/websocket?cartesia_version=2026-08-14";
 
+    private static async Task AddisAsync(CancellationToken token)
+    {
+        var model = new CatalogItem("addisai/tts/wal", "Addis Voices 2", null, ["addisai"], "speech") { Tags = ["realtime"] };
+        Check(model.SupportsRealtimeSpeech(), "AddisAI voice model supports direct WebSocket");
+        var config = new RealtimeSpeechRequest(model, "Read this sentence.", new()
+        {
+            Providers = new() { ["addisai"] = new() { ["client_request_id"] = "voice-turn" } }
+        });
+        using var socket = new Socket();
+        var sends = new List<string>();
+        socket.OnSend = frame =>
+        {
+            var type = frame.GetProperty("type").GetString()!;
+            sends.Add(type);
+            if (type == "session.authenticate")
+            {
+                Check(frame.GetProperty("token").GetString() == "one-use-fixture", "AddisAI sends the scoped ticket only on the wire");
+                socket.Push("""{"type":"session.created","audio_format":"mp3"}""");
+            }
+            else if (type == "speech.create")
+            {
+                Check(frame.GetProperty("request_id").GetString() == "voice-turn", "AddisAI sends a stable logical turn ID");
+                socket.Push("""{"type":"audio.delta","request_id":"voice-turn","format":"mp3","audio":"AQID"}""", fragment: true);
+                socket.Push("""{"type":"speech.completed","request_id":"voice-turn","data":{"id":"clip_1","usage":{"currency":"ETB"}}}""");
+            }
+        };
+        var result = await config.RunAsync(socket, null, token, inputToken: "one-use-fixture");
+        Check(sends.SequenceEqual(["session.authenticate", "speech.create"]) && result.Format == "mp3" && result.Bytes.SequenceEqual(new byte[] { 1, 2, 3 })
+            && result.SpeechResponse?.GetProperty("providerMetadata").GetProperty("addisai").GetProperty("client_request_id").GetString() == "voice-turn",
+            "AddisAI MP3 and completion metadata survive the socket");
+    }
+
     private static async Task OpenAIAsync(CancellationToken token)
     {
         const string id = "openai/gpt-realtime";
@@ -76,6 +108,7 @@ internal static class RealtimeSpeechChecks
 
     public static async Task RunAsync(CancellationToken token)
     {
+        await AddisAsync(token);
         await OpenAIAsync(token);
         await VoiceMakerAsync(token);
         await EvomLabsAndZeligateAsync(token);

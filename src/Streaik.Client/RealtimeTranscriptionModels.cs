@@ -22,6 +22,7 @@ public static class RealtimeTranscriptionModels
     internal static string? Provider(CatalogItem model) => model.Type == "transcription" && model.Tags.Contains("realtime") ? model.Id switch
     {
         var id when IsGoogleLive(id) => "google",
+        var id when AddisRealtime.ScribeModel.IsMatch(id) => "addisai",
         "mistral/voxtral-mini-transcribe-realtime-2602" or "mistral/voxtral-mini-transcribe-realtime-3"
             or "mistral/voxtral-mini-transcribe-realtime-3-0" => "mistral",
         var id when OpenAI.IsMatch(id) => "openai",
@@ -43,6 +44,16 @@ public static class RealtimeTranscriptionModels
 
 internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string provider, string? language, string? region = null, bool chat = false, JsonObject? native = null)
 {
+    private string? addisRequestId;
+    internal string AddisRequestId => addisRequestId ??= AddisRealtime.RequestId(Text(native?["request_id"]));
+    internal string AddisLanguage => model.Id.Split('/')[^1];
+
+    private JsonObject AddisOptions()
+    {
+        var options = Options();
+        options["request_id"] = AddisRequestId;
+        return options;
+    }
     private const string GoogleSocket = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
     private const string BreadSocket = "wss://api.breadtts.com/v1/audio/transcriptions/stream";
     private string? Language => (native is null ? language : Text(native["language"]) ?? Text(native["language_code"])
@@ -191,6 +202,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         }
         var options = provider switch
         {
+            "addisai" => AddisOptions(),
             "google" => new JsonObject { ["uses"] = 1, ["bidiGenerateContentSetup"] = GoogleSetup() },
             "speechmatics" => new JsonObject { ["ttl"] = 60, ["region"] = SpeechmaticsRegion },
             "cartesia" => new JsonObject { ["expires_in"] = 60 },
@@ -204,6 +216,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
     internal RealtimeSocketTarget ReadTarget(JsonElement payload, DateTimeOffset now)
     {
+        if (provider == "addisai") return AddisRealtime.Target(payload, AddisRealtime.ScribeSocket, now);
         if (provider == "fishaudio") return FishAudioWire.Target(payload, "v1/asr/realtime", NativeModel, now);
         if (provider == "voicemaker") return VoiceMakerWire.Target(payload, "transcribe", $"language={VoiceMakerLanguage}&sample_rate=16000", now);
         var expiry = Field(payload, "expiresAt");

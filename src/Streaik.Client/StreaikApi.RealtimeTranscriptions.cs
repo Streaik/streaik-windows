@@ -47,7 +47,7 @@ public sealed partial class StreaikApi
             foreach (var protocol in target.Subprotocols) socket.Options.AddSubProtocol(protocol);
             if (target.Bearer is { } bearer) socket.Options.SetRequestHeader("Authorization", "Bearer " + bearer);
             await socket.ConnectAsync(target.Uri, RealtimeSocketHttp, startup.Token).ConfigureAwait(false);
-            return await new RealtimeTranscriptionSession(socket, request).RunAsync(source, stop, cancellationToken, startup.Token, preview, Listening, utterances).ConfigureAwait(false);
+            return await new RealtimeTranscriptionSession(socket, request, target.InputToken).RunAsync(source, stop, cancellationToken, startup.Token, preview, Listening, utterances).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) when (stop.IsCancellationRequested && !listening)

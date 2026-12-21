@@ -21,6 +21,7 @@ internal static class RealtimeTranscriptionChecks
 
     public static async Task RunAsync(CancellationToken token, bool validateForms = false)
     {
+        if (!validateForms) await AddisAsync(token);
         Check(new[] { OpenAI, Whisper, Google, GoogleLive1, Mistral, Model("mistral/voxtral-mini-transcribe-realtime-2602"),
             Model("mistral/voxtral-mini-transcribe-realtime-3") }.All(model => model.SupportsRealtime()), "known tagged model families");
         Check(Enum.GetValues<TranscriptionRoute>().All(route => route.SupportsFile(GoogleLive1))
@@ -389,6 +390,23 @@ internal static class RealtimeTranscriptionChecks
         var written = await Session(ink, cartesia).RunAsync(inkAudio, inkStop.Token, token, token,
             new InlineProgress(value => { if (value.Partial == "Draft") inkStop.Cancel(); }));
         Check(written.Text == " Exact, punctuation." && writes.SequenceEqual(["finalize", "close"]), "Cartesia uses native text controls and retains exact final deltas");
+    }
+
+    private static async Task AddisAsync(CancellationToken token)
+    {
+        var model = Model("addisai/stt/en");
+        Check(model.SupportsRealtime() && !Model("addisai/stt/es").SupportsRealtime(), "AddisAI realtime model coverage");
+        var request = new RealtimeTranscriptionRequest(model, "addisai", null, native: new() { ["request_id"] = "recover-me", ["speakers"] = true });
+        Check(request.Body()["sessionConfig"]?["providerOptions"]?["addisai"]?["request_id"]?.GetValue<string>() == "recover-me", "AddisAI keeps the request ID for replay");
+        using var wire = new ScriptedSocket();
+        var audio = new AudioSource();
+        wire.OnSend = input =>
+        {
+            Check(input.GetProperty("type").GetString() == "session.authenticate" && input.GetProperty("token").GetString() == "one-use-fixture", "AddisAI authenticates in the first frame");
+            wire.Push("""{"type":"transcript.completed","data":{"text":"Recovered","language":"en","usage":{"settled":true},"segments":[{"text":"Recovered","start":0.1,"end":0.5,"speaker":1}]}}""", fragment: true);
+        };
+        var result = await new RealtimeTranscriptionSession(wire, request, "one-use-fixture").RunAsync(audio, token, token, token);
+        Check(audio.SampleRate == 0 && result.Text == "Recovered" && result.Segments is [{ Speaker: "1" }], "AddisAI replay bypasses capture and keeps speaker labels");
     }
 
     private static CatalogItem Model(string id) => new(id, id, null, [id.Split('/')[0]], "transcription") { Tags = ["realtime"] };

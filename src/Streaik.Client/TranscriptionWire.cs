@@ -115,14 +115,18 @@ internal static partial class TranscriptionWire
     {
         var text = Text(item, "text") ?? throw new ClientFailure("The gateway returned an unreadable transcript.");
         var metadata = Property(item, "providerMetadata");
-        var providerSegments = native ? [] : Segments(Property(Property(metadata, "gladia"), "utterances"), true);
+        var addis = Property(metadata, "addisai");
+        var scribe = Property(Property(addis, "response"), "data");
+        var providerSegments = addis.ValueKind == JsonValueKind.Object ? AddisRealtime.Segments(Property(scribe, "segments"))
+            : native ? [] : Segments(Property(Property(metadata, "gladia"), "utterances"), true);
         if (!native && providerSegments.Length == 0) providerSegments = Segments(Property(Property(metadata, "openai"), "segments"), true);
         var google = Property(metadata, "google");
         if (!native && providerSegments.Length == 0) providerSegments = GoogleSegments(Property(google, "annotations"));
         return new(text, providerSegments.Length > 0 ? providerSegments : Segments(Property(item, "segments"), native),
             Number(item, "duration") ?? Number(item, "durationInSeconds"), Text(item, "language"))
-        { Words = Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() : null,
-          ProviderMetadata = Property(google, "annotations").ValueKind == JsonValueKind.Array ? metadata.Clone() :
+        { Words = Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() :
+              Property(scribe, "words") is { ValueKind: JsonValueKind.Array } scribeWords ? scribeWords.Clone() : null,
+          ProviderMetadata = addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array ? metadata.Clone() :
               CostMetadata(GatewayAudioCost.Read(metadata) ?? (native && Property(item, "cost") is { ValueKind: JsonValueKind.Number } price
                   && price.TryGetDecimal(out var cost) && cost >= 0 ? cost : null)) };
     }

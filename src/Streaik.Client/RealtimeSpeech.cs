@@ -22,6 +22,7 @@ public static class RealtimeSpeechModels
         "mistral/voxtral-mini-tts-3-0" => "mistral",
         var id when CartesiaModel.IsMatch(id) => "cartesia",
         var id when SmallestModel.IsMatch(id) => "smallestai",
+        var id when AddisRealtime.VoiceModel.IsMatch(id) => "addisai",
         "voicemaker/tts" => "voicemaker",
         "evomlabs/loly-3.5" => "evomlabs",
         "zeligate/zeli-turbo" => "zeligate",
@@ -54,6 +55,7 @@ internal sealed partial class RealtimeSpeechRequest
     internal JsonObject Credential => _openAI?.Credential() ?? (Provider switch
     {
         "smallestai" => TokenOptions(new() { ["ttl_seconds"] = 60 }),
+        "addisai" => TokenOptions((JsonObject)_addisOptions!.DeepClone()),
         "evomlabs" => TokenOptions(EvomTokenOptions()),
         "zeligate" => TokenOptions(new() { ["voice_id"] = _voice }),
         "palabraai" => TokenOptions(new() { ["connection_type"] = "ws", ["expires_in_seconds"] = 90, ["single_use"] = true }),
@@ -71,6 +73,21 @@ internal sealed partial class RealtimeSpeechRequest
         _text = text;
         Path = Provider == "openai" ? "v1/realtime/client_secrets" : "api/realtime/token/" + string.Join('/', model.Id.Split('/').Select(Uri.EscapeDataString));
         _options = Provider == "openai" ? settings.Vercel : settings.ForProvider(Provider);
+        if (Provider == "addisai")
+        {
+            if (_options.OutputFormat is not (null or "mp3") || _options.Instructions is not null || _options.Speed is not null || text.EnumerateRunes().Count() > 5000)
+                throw Unsupported("These Addis Voices 2 settings");
+            var native = settings.Providers.GetValueOrDefault(Provider);
+            if (native?.Any(option => option.Key is not ("voice_id" or "client_request_id" or "max_text_characters" or "max_audio_seconds")) == true)
+                throw Unsupported("These native Addis Voices 2 settings");
+            _voice = ProviderText(native, "voice_id") ?? _options.Voice ?? "";
+            _addisId = AddisRealtime.RequestId(ProviderText(native, "client_request_id"));
+            _addisOptions = new() { ["audio_format"] = "mp3" };
+            if (_voice.Length > 0) _addisOptions["voice_id"] = _voice;
+            foreach (var name in new[] { "max_text_characters", "max_audio_seconds" })
+                if (native?[name] is { } value) _addisOptions[name] = value.DeepClone();
+            return;
+        }
         if (Provider == "openai")
         {
             // The Realtime wire format is fixed PCM; HTTP format and language preferences do not apply.
@@ -206,6 +223,7 @@ internal sealed partial class RealtimeSpeechRequest
 
     internal RealtimeSocketTarget ReadTarget(JsonElement lease, DateTimeOffset now)
     {
+        if (Provider == "addisai") return AddisRealtime.Target(lease, AddisRealtime.VoiceSocket, now);
         if (_voiceMakerQuery is not null) return VoiceMakerWire.Target(lease, "tts", _voiceMakerQuery, now);
         if (_openAI is not null) return OpenAIRealtimeSocket.FromLease(_openAI.NativeModel, lease, now);
         if (_fishConfig is not null) return FishAudioWire.Target(lease, "v1/tts/live", _voice, now);
@@ -309,8 +327,10 @@ internal sealed partial class RealtimeSpeechRequest
         return body;
     }
 
-    internal async Task<SpeechAudio> RunAsync(WebSocket socket, Action<SpeechChunk>? preview, CancellationToken token, TimeSpan? wavesQuietPeriod = null, string? inputToken = null)
+    internal async Task<SpeechAudio> RunAsync(WebSocket socket, Action<SpeechChunk>? preview, CancellationToken token, TimeSpan? wavesQuietPeriod = null,
+        string? inputToken = null, Func<string, string, CancellationToken, Task<SpeechAudio>>? recoverAddisClip = null)
     {
+        if (Provider == "addisai") return await RunAddisAsync(socket, preview, inputToken, recoverAddisClip, token).ConfigureAwait(false);
         var wave = Provider == "mistral" ? new RealtimePcmWave() : null;
         var mistralPhase = 0;
         if (_voiceMakerQuery is null && wave is null) await SendInputAsync().ConfigureAwait(false);

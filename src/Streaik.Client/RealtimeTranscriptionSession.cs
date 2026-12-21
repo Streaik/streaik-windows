@@ -21,7 +21,7 @@ public interface IPcmAudioCapture : IAsyncDisposable
 
 public sealed record RealtimeTranscriptionUpdate(Transcript Confirmed, string Partial);
 
-internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTranscriptionRequest request)
+internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTranscriptionRequest request, string? inputToken = null)
 {
     private const int OpenAIMinimumBytes = 4800; // 100 ms of 24 kHz mono PCM16
     private const int ScribeMinimumBytes = 11200; // 350 ms of 16 kHz mono PCM16
@@ -44,12 +44,20 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private bool IsGoogle => request.Provider == "google";
     private bool IsFish => request.Provider == "fishaudio";
     private bool IsVoiceMaker => request.Provider == "voicemaker";
+    private bool IsAddis => request.Provider == "addisai";
+    private Transcript? addisCompletion;
+    private readonly List<TranscriptSegment> addisSegments = [];
 
     internal async Task<Transcript> RunAsync(IPcmAudioSource source, CancellationToken stop, CancellationToken cancellationToken,
         CancellationToken startup, IProgress<RealtimeTranscriptionUpdate>? preview = null, Action? onListening = null,
         IProgress<string>? utterances = null)
     {
         await ConfigureAsync(startup).ConfigureAwait(false);
+        if (addisCompletion is { } replay)
+        {
+            preview?.Report(new(replay, ""));
+            return replay;
+        }
         var capture = await source.StartAsync(IsOpenAI ? 24000 : 16000, startup).ConfigureAwait(false);
         using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var onStop = stop.Register(() => run.CancelAfter(TimeSpan.FromSeconds(15)));
@@ -57,7 +65,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         var send = SendAudioAsync(capture, stop, run.Token, onListening, utterances is not null);
         try
         {
-            if (await Task.WhenAny(receive, send).ConfigureAwait(false) == receive) await receive.ConfigureAwait(false);
+            if (await Task.WhenAny(receive, send).ConfigureAwait(false) == receive)
+            {
+                await receive.ConfigureAwait(false);
+                if (addisCompletion is { } completed) return completed;
+            }
             if (await send.ConfigureAwait(false))
             {
                 if (IsGoogle)
@@ -74,7 +86,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 else await receive.ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            return streamingStt?.Snapshot() ?? Snapshot() with { ProviderMetadata = TranscriptionWire.CostMetadata(googleMeter?.Finish()) };
+            return addisCompletion ?? streamingStt?.Snapshot() ?? Snapshot() with { ProviderMetadata = TranscriptionWire.CostMetadata(googleMeter?.Finish()) };
         }
         finally
         {
@@ -90,6 +102,18 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ConfigureAsync(CancellationToken token)
     {
+        if (IsAddis)
+        {
+            await SendAsync(AddisRealtime.Authenticate(inputToken), token).ConfigureAwait(false);
+            using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
+            var root = packet.RootElement;
+            if (ReadString(root, "type") == "transcript.completed")
+                addisCompletion = AddisRealtime.ScribeResult(Field(root, "data"), request.AddisLanguage, request.AddisRequestId);
+            else if (ReadString(root, "type") != "session.created" || ReadString(root, "format") != "pcm_s16le"
+                || Field(root, "sample_rate").ValueKind != JsonValueKind.Number || Field(root, "sample_rate").GetInt32() != 16000)
+                throw new ClientFailure($"Addis Scribe rejected the session. Request ID: {request.AddisRequestId}.");
+            return;
+        }
         if (IsOpenAI || liveText is not null) return; // These protocols are configured before the socket opens.
         if (streamingStt is not null)
         {
@@ -184,7 +208,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         var sentLimit = request.Provider == "elevenlabs" ? ScribeMinimumBytes : OpenAIMinimumBytes;
         var lastHeartbeat = Environment.TickCount64;
         var chatAudio = chat && IsOpenAI ? new OpenAIChatAudio() : null;
-        var pcmChunk = request.Provider is "deepl" or "assemblyai" or "elevenlabs" ? new byte[3200] : null; // 100 ms at 16 kHz
+        var pcmChunk = request.Provider is "deepl" or "assemblyai" or "elevenlabs" or "addisai" ? new byte[3200] : null; // 100 ms at 16 kHz
         var buffered = 0;
         ValueTask Send(ReadOnlyMemory<byte> frame) => SendFrameAsync(frame, token);
         ValueTask Commit() => SendAsync(new() { ["type"] = "input_audio_buffer.commit" }, token);
@@ -225,6 +249,12 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         token.ThrowIfCancellationRequested();
         if (chat && stop.IsCancellationRequested) return false;
         if (!stop.IsCancellationRequested) throw new ClientFailure("The microphone stopped unexpectedly.");
+        if (IsAddis)
+        {
+            if (buffered > 0) await Send(pcmChunk!.AsMemory(0, buffered)).ConfigureAwait(false);
+            await SendAsync(new() { ["type"] = "audio.finish" }, token).ConfigureAwait(false);
+            return true;
+        }
         if (streamingStt is not null)
         {
             if (request.Provider == "assemblyai" && buffered > 0)
@@ -286,7 +316,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (request.Provider == "speechmatics") native.SendingFrame();
             return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         }
-        if (IsVoiceMaker || request.Provider == "deepgram") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
+        if (IsVoiceMaker || IsAddis || request.Provider == "deepgram") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         var audio = Convert.ToBase64String(frame.Span);
         if (request.Provider == "deepl") return SendAsync(new() { ["source_media_chunk"] = new JsonObject { ["data"] = audio } }, token);
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
@@ -310,6 +340,22 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 throw Disconnected();
             }
             var root = packet.RootElement;
+            if (IsAddis)
+            {
+                var kind = ReadString(root, "type");
+                if (kind == "transcript.completed")
+                {
+                    addisCompletion = AddisRealtime.ScribeResult(Field(root, "data"), request.AddisLanguage, request.AddisRequestId);
+                    preview?.Report(new(addisCompletion, ""));
+                    return;
+                }
+                if (kind == "error") throw new ClientFailure($"Addis Scribe interrupted. Recover with request ID {request.AddisRequestId}.");
+                if (kind == "transcript.segment") addisSegments.AddRange(AddisRealtime.Segments(Field(root, "segments")));
+                if (kind is "transcript.partial" or "transcript.segment")
+                    preview?.Report(new(new(string.Join(' ', addisSegments.Select(s => s.Text)), addisSegments.ToArray(), Language: request.AddisLanguage),
+                        ReadString(root, "uncommitted") ?? ReadString(root, "text") ?? ""));
+                continue;
+            }
             if (streamingStt is not null)
             {
                 token.ThrowIfCancellationRequested();

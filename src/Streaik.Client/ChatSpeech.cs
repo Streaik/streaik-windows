@@ -21,7 +21,7 @@ public sealed record ChatSpeech(CatalogItem Model, SpeechSettings Settings)
         var speed = Field(speech, "speed");
         var provider = RealtimeSpeechModels.Provider(model);
         var realtime = IsRealtimeChatSpeech(provider);
-        var newProvider = provider is "evomlabs" or "zeligate";
+        var newProvider = provider is "evomlabs" or "zeligate" or "addisai";
         var stored = newProvider ? preferences?.Normalized() ?? new SpeechSettings() : new();
         var settings = stored with { Route = newProvider ? SpeechRoute.Automatic : realtime ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech,
             Vercel = new(ReadString(speech, "voice") ?? stored.Vercel.Voice, ReadString(speech, "instructions") ?? stored.Vercel.Instructions,
@@ -36,5 +36,5 @@ public sealed record ChatSpeech(CatalogItem Model, SpeechSettings Settings)
                 || IsRealtimeChatSpeech(RealtimeSpeechModels.Provider(row))));
     }
 
-    private static bool IsRealtimeChatSpeech(string? provider) => provider is "smallestai" or "cartesia" or "deepgram" or "mistral" or "evomlabs" or "zeligate";
+    private static bool IsRealtimeChatSpeech(string? provider) => provider is "smallestai" or "cartesia" or "deepgram" or "mistral" or "evomlabs" or "zeligate" or "addisai";
 }
