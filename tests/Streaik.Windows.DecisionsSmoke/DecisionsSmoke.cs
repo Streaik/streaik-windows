@@ -47,14 +47,17 @@ public partial class App : Application
             var chatParityOnly = Environment.GetCommandLineArgs().Contains("--chat-parity-only", StringComparer.Ordinal);
             var modelContextOnly = Environment.GetCommandLineArgs().Contains("--model-context-settings-only", StringComparer.Ordinal);
             var composerSkillsOnly = Environment.GetCommandLineArgs().Contains("--composer-skills-only", StringComparer.Ordinal);
-            if (composerSkillsOnly) await window.RunComposerSkillsSmokeAsync();
+            var favoritePickerOnly = Environment.GetCommandLineArgs().Contains("--favorite-picker-only", StringComparer.Ordinal);
+            if (favoritePickerOnly) await window.RunFavoritePickerSmokeAsync();
+            else if (composerSkillsOnly) await window.RunComposerSkillsSmokeAsync();
             else if (modelContextOnly) await window.CheckModelContextSettingsAsync();
             else if (chatParityOnly) await window.RunChatParitySmokeAsync();
             else if (providersOnly) await window.RunProviderDetailsSmokeAsync();
             else if (speechOnly) await window.RunSpeechSmokeAsync();
             else await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
-            File.WriteAllText(result, composerSkillsOnly ? "Windows composer Skills and Plugins passed." : modelContextOnly ? "Windows Model Context settings passed."
+            File.WriteAllText(result, favoritePickerOnly ? "Windows favorites picker reflow and close passed."
+                : composerSkillsOnly ? "Windows composer Skills and Plugins passed." : modelContextOnly ? "Windows Model Context settings passed."
                 : chatParityOnly ? "Windows native tool badges and reply attachments passed."
                 : providersOnly ? "Windows provider details passed."
                 : speechOnly ? "Windows audio card UI, image prompts, and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
@@ -333,6 +336,36 @@ public sealed partial class MainWindow
         Check(menu.Items.OfType<MenuFlyoutItem>().Select(item => item.Text).SequenceEqual(new[] { "report.docx", "plot.png" }),
             "The reply menu should list filenames from the MCP result and the file UI part.");
         menu.Hide();
+    }
+
+    internal async Task RunFavoritePickerSmokeAsync()
+    {
+        await WaitFor(() => _agentCatalogReady && !_connecting && Shell.XamlRoot is not null);
+        const string model = "google/gemini-3.8-flash-tts";
+        _models = (CatalogItem[])[.. _models, new(model, "Speech fixture", null, ["google"], "speech")];
+        _speechSelection = [model];
+        var scale = Shell.XamlRoot.RasterizationScale;
+        AppWindow.Resize(new((int)(920 * scale), (int)(720 * scale)));
+        ShowPage("speech");
+        await WaitFor(() => VideoVisuals<SelectionFavoriteButton>(PageHost).Any(button => button.IsLoaded));
+        var original = VideoVisuals<SelectionFavoriteButton>(PageHost).Single();
+        ShowPage("images");
+        await WaitFor(() => !original.IsLoaded);
+        ShowPage("speech");
+        await WaitFor(() => VideoVisuals<SelectionFavoriteButton>(PageHost).Any(button => button.IsLoaded));
+
+        var favorite = VideoVisuals<SelectionFavoriteButton>(PageHost).Single();
+        var row = (Grid)favorite.Parent;
+        var clear = row.Children.OfType<Button>().Single(button =>
+            AutomationProperties.GetName(button) == L.Text("ClearSpeechModelSelection"));
+        await WaitFor(() => double.IsFinite(row.MaxWidth) && FitsInClientArea(clear));
+        var wide = row.MaxWidth;
+        AppWindow.Resize(new((int)(400 * scale), (int)(720 * scale)));
+        await WaitFor(() => row.MaxWidth < wide && FitsInClientArea(favorite) && FitsInClientArea(clear));
+        // The smoke runner now closes the window with the picker still loaded.
+
+        bool FitsInClientArea(FrameworkElement button) => button.Visibility == Visibility.Visible && button.ActualWidth > 0
+            && button.TransformToVisual(Shell).TransformPoint(new(button.ActualWidth, 0)).X <= AppWindow.ClientSize.Width / scale;
     }
 
     internal async Task RunDecisionsSmokeAsync(bool agentsOnly, bool contextOnly, bool chatSettingsOnly, bool dictationOnly, bool clipboardOnly)

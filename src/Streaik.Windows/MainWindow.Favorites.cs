@@ -69,8 +69,24 @@ public sealed partial class MainWindow
         row.ColumnDefinitions.Add(new() { Width = new(36) });
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         AddFavoritePicker(row, picker, favorite, clear);
-        row.Loaded += (_, _) => { AppWindow.Changed += WindowChanged; FitViewport(); };
-        row.Unloaded += (_, _) => AppWindow.Changed -= WindowChanged;
+        // The window's AppWindow property can be null by the time the row unloads during shutdown.
+        AppWindow? subscribedWindow = null;
+        row.Loaded += (_, _) =>
+        {
+            if (_closed) return;
+            if (subscribedWindow is null && AppWindow is { } window)
+            {
+                window.Changed += WindowChanged;
+                subscribedWindow = window;
+            }
+            FitViewport();
+        };
+        row.Unloaded += (_, _) =>
+        {
+            if (subscribedWindow is not { } window) return;
+            subscribedWindow = null;
+            window.Changed -= WindowChanged;
+        };
         row.SizeChanged += (_, _) => FitViewport();
         return row;
 
@@ -81,10 +97,10 @@ public sealed partial class MainWindow
 
         void FitViewport()
         {
-            if (!row.IsLoaded || row.XamlRoot is not { } root) return;
+            if (_closed || subscribedWindow is not { } window || !row.IsLoaded || row.XamlRoot is not { } root) return;
             // The shell can be arranged wider than the native client area at very small sizes.
             var left = row.TransformToVisual(Shell).TransformPoint(default).X;
-            row.MaxWidth = Math.Max(0, AppWindow.ClientSize.Width / root.RasterizationScale - left - 12);
+            row.MaxWidth = Math.Max(0, window.ClientSize.Width / root.RasterizationScale - left - 12);
         }
     }
 
