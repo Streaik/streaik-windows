@@ -8,7 +8,7 @@
     <InternalsVisibleTo Include="Streaik.Client.Tests" />
     <PackageReference Include="MessagePack" Version="4.1.1" />
     <PackageReference Include="System.IO.Hashing" Version="11.0.1" />
-    <PackageReference Include="YamlDotNet" Version="18.1.1" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <ProjectReference Include="../../../streaik-chat-completions/src/Streaik.ChatCompletions/Streaik.ChatCompletions.csproj" />
     <ProjectReference Include="../../../streaik-decoders/src/Streaik.Decoders/Streaik.Decoders.csproj" />
     <ProjectReference Include="../../../streaik-messages/src/Streaik.Messages/Streaik.Messages.csproj" />
