@@ -22,9 +22,13 @@ internal static class MemoryChecks
         var provider = ChatProviderSettings.Prepare(ChatTarget.Direct, ChatProtocol.Messages, "anthropic/test", Settings);
         var native = MemoryTools.Native(ChatProtocol.Messages, provider, true)!;
         var context = new LocalToolContext([], state, "one", "test", (_, _) => Task.FromResult(false));
+        Require((await state.ListMemoryPathsAsync("one", default)).Count == 0 && !Directory.Exists(state.MemoryDirectory("one")),
+            "Listing unused memory should be empty without creating a folder.");
         var (empty, _) = await Execute(native, context, new { command = "view", path = "/memories" });
         Require(empty?.GetString()?.EndsWith("0B\t/memories") == true, "Empty root failed.");
         Require((await Execute(native, context, new { command = "create", path = Notes, file_text = "one\r\ntwo\r\n" })).Error is null, "Cannot create nested memory.");
+        Require((await state.ListMemoryPathsAsync("one", default)).SequenceEqual(new[] { Notes })
+            && (await state.ListMemoryPathsAsync("other", default)).Count == 0, "List only file paths belonging to the current profile.");
         Require((await Execute(native, context, new { command = "create", path = Notes, file_text = "overwrite" })).Error is not null, "Create overwrote a file.");
         var view = Tools.Single(tool => tool.Name == "local_memory_view");
         var (range, _) = await Execute(view, context, new { path = Notes, view_range = new[] { 2, -1 } });
@@ -44,6 +48,9 @@ internal static class MemoryChecks
         foreach (var invalid in new[] { "/memories-extra/file", "/memories/../file", "/memories/%2e%2e/file", "/memories/NUL.txt", "/memories/file:stream" })
             Require((await Execute(view, context, new { path = invalid })).Error is not null, "Invalid path accepted.");
         await File.WriteAllBytesAsync(Path.Combine(state.MemoryDirectory("one"), "pixel.png"), Convert.FromBase64String(Png));
+        await File.WriteAllTextAsync(Path.Combine(state.MemoryDirectory("one"), ".streaik-memory-test.tmp"), "temporary");
+        Require((await state.ListMemoryPathsAsync("one", default)).SequenceEqual(new[] { Image, "/memories/race.txt" }),
+            "Listing should include images, exclude temporary files, and reflect deletions.");
         Require((await Execute(view, context, new { path = Image })).Error?.Contains("does not support image", StringComparison.Ordinal) == true, "Text-only route did not report an image error.");
 
         await TurnAsync(state, ChatTarget.Direct, ChatProtocol.Messages, "anthropic", native: true);

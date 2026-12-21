@@ -16,7 +16,8 @@ public sealed partial class MainWindow
 {
     private Action? _leaveFilesPage;
     private Action<bool>? _refreshFilesPage;
-    private static readonly (string Key, string LabelKey)[] FileSourceTabs = [("all", "All"), ("input", "Input"), ("output", "Output")];
+    private static readonly (string Key, string LabelKey)[] FileSourceTabs =
+        [("all", "All"), ("input", "Input"), ("output", "Output"), ("memory", "Memory")];
 
     private FrameworkElement BuildFilesPage(TextBlock heading)
     {
@@ -24,14 +25,15 @@ public sealed partial class MainWindow
         var library = profile is not null ? _state.Documents(profile) : null;
         var lifetime = new CancellationTokenSource();
         var token = lifetime.Token;
-        _leaveFilesPage = () => { lifetime.Cancel(); lifetime.Dispose(); };
         IReadOnlyList<LibraryDocument> uploads = [], conversationFiles = [];
+        IReadOnlyList<string>? memoryPaths = null;
         var loading = library is not null;
         var busy = false;
         var writing = false;
         var historyVersion = 0;
         var folderVersion = 0;
-        string? historyIssue = null, folderIssue = null, actionIssue = null;
+        var memoryVersion = 0;
+        string? historyIssue = null, folderIssue = null, memoryIssue = null, actionIssue = null;
 
         var page = new Grid { Padding = new(20, 16, 20, 12), RowSpacing = 12 };
         for (var i = 0; i < 4; i++) page.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -40,24 +42,18 @@ public sealed partial class MainWindow
         header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         heading.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(heading);
-        var folder = IconButton(L.Ref("OpenFilesFolder"), Icon.FolderOpen);
-        var memoryFolder = new Button().Localize(ContentControl.ContentProperty, "Memory")
-            .Localize(AutomationProperties.NameProperty, "OpenMemoryFolder");
-        ToolTipService.SetToolTip(memoryFolder, L.Text("OpenMemoryFolder"));
+        var folder = IconButton("", Icon.FolderOpen);
         var add = IconButton(L.Ref("AddFiles"), Icon.Add);
         add.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         Grid.SetColumn(folder, 1);
-        Grid.SetColumn(memoryFolder, 2);
-        Grid.SetColumn(add, 3);
+        Grid.SetColumn(add, 2);
         header.Children.Add(folder);
-        header.Children.Add(memoryFolder);
         header.Children.Add(add);
 
         var search = new TextBox().Localize(TextBox.PlaceholderTextProperty, "SearchFiles").Localize(AutomationProperties.NameProperty, "SearchFiles");
-        var tabs = FilterTabs(L.Ref("FileSources"), FileSourceTabs);
+        var tabs = FilterTabs(L.Ref("FileSources"), FileSourceTabs.Where(tab => tab.Key != "memory" || profile is not null));
         var scroll = CatalogScroll(heading.Text, 132, out var cards, "DocumentCardTemplate");
         var summary = Caption("");
         AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
@@ -72,15 +68,25 @@ public sealed partial class MainWindow
         Place(page, scroll, 4);
 
         var surface = CenterColumn(page, 1120);
-        folder.Click += async (_, _) => await RunAction(OpenFolderAsync, "CouldNotOpenFilesFolder");
-        memoryFolder.Click += async (_, _) => await RunAction(OpenMemoryFolderAsync, "CouldNotOpenMemoryFolder");
+        folder.Click += async (_, _) =>
+        {
+            if (ShowingMemory()) await RunAction(OpenMemoryFolderAsync, "CouldNotOpenMemoryFolder");
+            else await RunAction(OpenFolderAsync, "CouldNotOpenFilesFolder");
+        };
         add.Click += async (_, _) => await AddFilesAsync(PickFilesAsync);
         surface.AllowDrop = true;
         surface.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         surface.AddHandler(UIElement.DragOverEvent, new DragEventHandler(DragOver), true);
         surface.AddHandler(UIElement.DropEvent, new DragEventHandler(Drop), true);
-        tabs.SelectionChanged += (_, _) => Render(resetScroll: true);
+        tabs.SelectionChanged += (_, _) =>
+        {
+            actionIssue = null;
+            Render(resetScroll: true);
+            if (ShowingMemory()) _ = RefreshMemoryAsync();
+        };
         search.TextChanged += (_, _) => Render(resetScroll: true);
+        Activated += RefreshMemoryOnActivation;
+        _leaveFilesPage = () => { Activated -= RefreshMemoryOnActivation; lifetime.Cancel(); lifetime.Dispose(); };
         var started = false;
         page.Loaded += async (_, _) =>
         {
@@ -97,17 +103,31 @@ public sealed partial class MainWindow
         {
             _ = RefreshFolderAsync();
             if (includeHistory) _ = RefreshConversationAsync();
+            if (ShowingMemory()) _ = RefreshMemoryAsync();
         };
         Render();
         return surface;
 
         bool Current() => !_closed && !token.IsCancellationRequested && _page == "files" && _edition.Profile == profile;
-        bool CanAdd() => Current() && library is not null && !loading && !busy;
+        bool ShowingMemory() => SelectedFilter(tabs) == "memory";
+        bool CanAdd() => Current() && !ShowingMemory() && library is not null && !loading && !busy;
 
         void Render(bool resetScroll = false)
         {
             var filter = SelectedFilter(tabs);
             var query = search.Text.Trim();
+            if (filter == "memory")
+            {
+                var visibleMemory = memoryPaths?.Where(path => path.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                    .Select(path => new MemoryFileCardData(path)).ToArray();
+                cards.ItemsSource = memoryIssue is null && visibleMemory is not null ? visibleMemory : Array.Empty<MemoryFileCardData>();
+                search.Visibility = memoryPaths?.Count > 0 || query.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
+                SetStatusText(summary, memoryIssue is not null || visibleMemory?.Length > 0 ? null
+                    : L.Text(visibleMemory is null ? "LoadingFiles" : query.Length != 0 ? "NoMatchingFiles" : "NoMemoryFiles"));
+                UpdateActions();
+                if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);
+                return;
+            }
             var visible = uploads.Concat(conversationFiles).Where(file => (filter switch
             {
                 "input" => file.Source != DocumentSource.Output,
@@ -125,12 +145,36 @@ public sealed partial class MainWindow
 
         void UpdateActions()
         {
-            var issues = new[] { actionIssue, folderIssue, historyIssue }.OfType<string>();
+            var memory = ShowingMemory();
+            var issues = new[] { actionIssue, memory ? memoryIssue : folderIssue, memory ? null : historyIssue }.OfType<string>();
             var message = string.Join(Environment.NewLine, issues);
             ShowNotice(problem, message.Length == 0 ? null : message);
+            var folderLabel = L.Text(memory ? "OpenMemoryFolder" : "OpenFilesFolder");
+            AutomationProperties.SetName(folder, folderLabel);
+            ToolTipService.SetToolTip(folder, folderLabel);
+            add.Visibility = memory ? Visibility.Collapsed : Visibility.Visible;
             add.IsEnabled = CanAdd();
-            folder.IsEnabled = Current() && library is not null && !busy;
-            memoryFolder.IsEnabled = Current() && profile is not null && !busy;
+            folder.IsEnabled = Current() && (memory ? profile is not null : library is not null) && !busy;
+        }
+
+        void RefreshMemoryOnActivation(object sender, WindowActivatedEventArgs args)
+        {
+            if (args.WindowActivationState != WindowActivationState.Deactivated && ShowingMemory()) _ = RefreshMemoryAsync();
+        }
+
+        async Task RefreshMemoryAsync()
+        {
+            if (!Current() || profile is null) return;
+            var version = ++memoryVersion;
+            try
+            {
+                var paths = await Task.Run(() => _state.ListMemoryPathsAsync(profile, token), token);
+                if (!Current() || version != memoryVersion) return;
+                memoryPaths = paths;
+                memoryIssue = null;
+            }
+            catch (Exception) { if (Current() && version == memoryVersion) memoryIssue = L.Text("CouldNotReadMemory"); }
+            if (Current() && version == memoryVersion && ShowingMemory()) Render();
         }
 
         async Task RefreshFolderAsync()

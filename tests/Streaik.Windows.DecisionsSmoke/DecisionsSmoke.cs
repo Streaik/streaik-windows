@@ -44,6 +44,7 @@ public partial class App : Application
             var clipboardOnly = Environment.GetCommandLineArgs().Contains("--clipboard-only", StringComparer.Ordinal);
             var speechOnly = Environment.GetCommandLineArgs().Contains("--speech-only", StringComparer.Ordinal);
             var providersOnly = Environment.GetCommandLineArgs().Contains("--providers-only", StringComparer.Ordinal);
+            var filesOnly = Environment.GetCommandLineArgs().Contains("--files-only", StringComparer.Ordinal);
             var chatParityOnly = Environment.GetCommandLineArgs().Contains("--chat-parity-only", StringComparer.Ordinal);
             var modelContextOnly = Environment.GetCommandLineArgs().Contains("--model-context-settings-only", StringComparer.Ordinal);
             var composerSkillsOnly = Environment.GetCommandLineArgs().Contains("--composer-skills-only", StringComparer.Ordinal);
@@ -53,6 +54,7 @@ public partial class App : Application
             else if (modelContextOnly) await window.CheckModelContextSettingsAsync();
             else if (chatParityOnly) await window.RunChatParitySmokeAsync();
             else if (providersOnly) await window.RunProviderDetailsSmokeAsync();
+            else if (filesOnly) await window.RunFilesSmokeAsync();
             else if (speechOnly) await window.RunSpeechSmokeAsync();
             else await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
@@ -60,6 +62,7 @@ public partial class App : Application
                 : composerSkillsOnly ? "Windows composer Skills and Plugins passed." : modelContextOnly ? "Windows Model Context settings passed."
                 : chatParityOnly ? "Windows native tool badges and reply attachments passed."
                 : providersOnly ? "Windows provider details passed."
+                : filesOnly ? "Windows Files tabs, cards and folder affordance passed."
                 : speechOnly ? "Windows audio card UI, image prompts, and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly
                 ? "Windows agent dialogs passed."
                 : "Agent dialogs, model picking, agent directory and execution routes, Decisions, chat reasoning, attachments, progress, skill badges, copy actions, Context, images, videos, and tool approvals passed.");

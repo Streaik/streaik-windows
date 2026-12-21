@@ -170,12 +170,47 @@ internal sealed class MemoryFiles(string root)
     internal static string EnsureDirectory(string folder)
     {
         // Check the trusted app-data path before creating a profile's Memory folder.
-        var chain = new Stack<string>();
-        for (var dir = new DirectoryInfo(Path.GetFullPath(folder)); dir.Parent is not null; dir = dir.Parent) chain.Push(dir.FullName);
-        foreach (var dir in chain) Check(dir);
+        CheckDirectoryPath(folder);
         Directory.CreateDirectory(folder);
         Check(folder);
         return folder;
+    }
+
+    private static void CheckDirectoryPath(string folder)
+    {
+        var chain = new Stack<string>();
+        for (var dir = new DirectoryInfo(Path.GetFullPath(folder)); dir.Parent is not null; dir = dir.Parent) chain.Push(dir.FullName);
+        foreach (var dir in chain) Check(dir);
+    }
+
+    internal async Task<IReadOnlyList<string>> ListPathsAsync(CancellationToken token)
+    {
+        await Gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            CheckDirectoryPath(root);
+            if (Check(root) is null) return [];
+            var files = new List<string>();
+            var pending = new Stack<(string Folder, string Path)>();
+            pending.Push((root, VirtualRoot));
+            while (pending.TryPop(out var dir))
+            {
+                token.ThrowIfCancellationRequested();
+                if (Check(dir.Folder)?.HasFlag(FileAttributes.Directory) != true) continue;
+                foreach (var entry in new DirectoryInfo(dir.Folder).EnumerateFileSystemInfos())
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                    var path = dir.Path + '/' + entry.Name;
+                    try { Validate(path); } catch (ClientFailure) { continue; }
+                    if (entry.Attributes.HasFlag(FileAttributes.Directory)) pending.Push((entry.FullName, path));
+                    else files.Add(path);
+                }
+            }
+            files.Sort(StringComparer.Ordinal);
+            return files;
+        }
+        finally { Gate.Release(); }
     }
 
     private static FileAttributes? Check(string path)

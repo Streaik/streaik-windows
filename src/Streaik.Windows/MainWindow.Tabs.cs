@@ -41,6 +41,7 @@ public sealed partial class MainWindow
         "available" or "installed" => FluentIconOf(Icon.Checkmark),
         "input" => FluentIconOf(Icon.ArrowImport),
         "output" => FluentIconOf(Icon.ArrowExport),
+        "memory" => FluentIconOf(Icon.BrainCircuit),
         _ => null
     };
 

@@ -9,14 +9,19 @@ using Icon = FluentIcons.Common.Icon;
 namespace Streaik.Windows;
 
 internal sealed record DocumentCardData(LibraryDocument File, Func<Task> Open);
+internal sealed record MemoryFileCardData(string Path);
 
 public sealed class DocumentCard : UserControl
 {
-    public DocumentCard() => DataContextChanged += (_, args) => Content = args.NewValue is DocumentCardData item ? Build(item) : null;
-
-    private static FrameworkElement Build(DocumentCardData item)
+    public DocumentCard() => DataContextChanged += (_, args) => Content = args.NewValue switch
     {
-        var file = item.File;
+        DocumentCardData item => Build(item.File.Name, item),
+        MemoryFileCardData memory => Build(memory.Path),
+        _ => null
+    };
+
+    private static FrameworkElement Build(string title, DocumentCardData? item = null)
+    {
         var body = new Grid { Padding = new(12), ColumnSpacing = 8, RowSpacing = 4 };
         body.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         body.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
@@ -30,16 +35,29 @@ public sealed class DocumentCard : UserControl
         body.Children.Add(mark);
 
         var description = new StackPanel { Spacing = 3 };
-        var name = Line(file.Name, "BodyStrongTextBlockStyle", 2);
+        var name = Line(title, "BodyStrongTextBlockStyle", 2);
         AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level2);
         description.Children.Add(name);
-        description.Children.Add(Line(L.Text(file.Source switch
-        { DocumentSource.Input => "Input", DocumentSource.Output => "Output", _ => "UploadedFile" })));
-        if (file.Source != DocumentSource.Upload)
-            description.Children.Add(Line(string.IsNullOrWhiteSpace(file.ConversationTitle) ? L.Text("Conversation") : file.ConversationTitle));
         Grid.SetColumn(description, 1);
         Grid.SetColumnSpan(description, 2);
         body.Children.Add(description);
+
+        if (item is null) description.Children.Add(Line(L.Text("Memory")));
+        else AddDocumentDetails(body, description, item);
+
+        var border = new Border { CornerRadius = new(8), BorderThickness = new(1), Child = body,
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"] };
+        AutomationProperties.SetName(border, title);
+        return border;
+    }
+
+    private static void AddDocumentDetails(Grid body, StackPanel description, DocumentCardData item)
+    {
+        var file = item.File;
+        description.Children.Add(Line(L.Text(file.Source == DocumentSource.Output ? "Output" : "Input")));
+        if (file.Source != DocumentSource.Upload)
+            description.Children.Add(Line(string.IsNullOrWhiteSpace(file.ConversationTitle) ? L.Text("Conversation") : file.ConversationTitle));
 
         var media = Line(file.MediaType);
         media.VerticalAlignment = VerticalAlignment.Center;
@@ -58,12 +76,6 @@ public sealed class DocumentCard : UserControl
         Grid.SetColumn(action, 2);
         Grid.SetRow(action, 2);
         body.Children.Add(action);
-
-        var border = new Border { CornerRadius = new(8), BorderThickness = new(1), Child = body,
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"] };
-        AutomationProperties.SetName(border, file.Name);
-        return border;
     }
 
     private static TextBlock Line(string value, string style = "CaptionTextBlockStyle", int maxLines = 1)

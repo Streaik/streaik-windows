@@ -533,10 +533,10 @@
     <comment>Web: Frames per second</comment>
   </data>
   <data name="ProviderModelBuilder" xml:space="preserve"><value>Model builder</value><comment>Web: Model builder</comment></data>
-  <data name="ProviderInferenceCompute" xml:space="preserve"><value>Inference &amp; compute</value><comment>Web: Inference &amp; compute</comment></data>
-  <data name="ProviderMediaVoice" xml:space="preserve"><value>Media &amp; voice</value><comment>Web: Media &amp; voice</comment></data>
-  <data name="ProviderSearchData" xml:space="preserve"><value>Search &amp; data</value><comment>Web: Search &amp; data</comment></data>
-  <data name="ProviderAppsTools" xml:space="preserve"><value>Apps &amp; tools</value><comment>Web: Apps &amp; tools</comment></data>
+  <data name="ProviderInferenceCompute" xml:space="preserve"><value>Compute</value><comment>Web: Compute</comment></data>
+  <data name="ProviderMediaVoice" xml:space="preserve"><value>Media</value><comment>Web: Media</comment></data>
+  <data name="ProviderSearchData" xml:space="preserve"><value>Search</value><comment>Web: Search (provider category)</comment></data>
+  <data name="ProviderAppsTools" xml:space="preserve"><value>Tools</value><comment>Web: Tools</comment></data>
   <data name="ProviderRegionWorld" xml:space="preserve"><value>World</value><comment>Web: World</comment></data>
   <data name="FilterProvider" xml:space="preserve"><value>Provider</value></data>
   <data name="AllProviders" xml:space="preserve"><value>All providers</value></data>
@@ -1929,6 +1929,8 @@
   <data name="Memory" xml:space="preserve"><value>Memory</value></data>
   <data name="OpenMemoryFolder" xml:space="preserve"><value>Open Memory folder</value></data>
   <data name="CouldNotOpenMemoryFolder" xml:space="preserve"><value>Windows could not open the Memory folder.</value></data>
+  <data name="CouldNotReadMemory" xml:space="preserve"><value>Could not read local memory.</value></data>
+  <data name="NoMemoryFiles" xml:space="preserve"><value>No memory files yet.</value></data>
   <data name="AddFiles" xml:space="preserve"><value>Add files</value></data>
   <data name="SearchFiles" xml:space="preserve"><value>Search files</value></data>
   <data name="FileSources" xml:space="preserve"><value>File sources</value></data>

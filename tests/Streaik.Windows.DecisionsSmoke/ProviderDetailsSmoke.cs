@@ -30,8 +30,8 @@ public sealed partial class MainWindow
         (string Key, string Label, Icon Icon)[] categories =
         [
             ("model_provider", "Model builder", Icon.BrainCircuit), ("gateway_router", "Gateway", Icon.ArrowRouting),
-            ("inference_compute", "Inference & compute", Icon.Desktop), ("media_voice", "Media & voice", Icon.Mic),
-            ("search_data", "Search & data", Icon.Search), ("app_tools", "Apps & tools", Icon.Toolbox)
+            ("inference_compute", "Compute", Icon.Desktop), ("media_voice", "Media", Icon.Mic),
+            ("search_data", "Search", Icon.Search), ("app_tools", "Tools", Icon.Toolbox)
         ];
         var overviewItems = overviewTabs.MenuItems.OfType<NavigationViewItem>().ToArray();
         CheckProviderCounts(ProviderDirectory.All, 0);
@@ -75,6 +75,7 @@ public sealed partial class MainWindow
         L.Use("nl");
         _refreshProviderAvailability?.Invoke();
         Check(Equals(((NavigationViewItem)overviewTabs.MenuItems[1]).Content, "Ingeschakeld (0)")
+            && AutomationProperties.GetName(overviewItems[4]) == "Rekenkracht (0)"
             && AutomationProperties.GetName(modelBuilders) == $"Modelontwikkelaar ({matching.Count(provider => provider.Category == "model_provider"):N0})"
             && VideoVisuals<TextBlock>(openAiCard).Any(text => text.Text == "Modelontwikkelaar")
             && AutomationProperties.GetName(docs) == "Documentatie" && Equals(ToolTipService.GetToolTip(docs), "Documentatie"),

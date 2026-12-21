@@ -442,10 +442,10 @@
     <value>Beelden per seconde</value>
   </data>
   <data name="ProviderModelBuilder" xml:space="preserve"><value>Modelontwikkelaar</value></data>
-  <data name="ProviderInferenceCompute" xml:space="preserve"><value>Inferentie en rekenkracht</value></data>
-  <data name="ProviderMediaVoice" xml:space="preserve"><value>Media en spraak</value></data>
-  <data name="ProviderSearchData" xml:space="preserve"><value>Zoeken en data</value></data>
-  <data name="ProviderAppsTools" xml:space="preserve"><value>Apps en tools</value></data>
+  <data name="ProviderInferenceCompute" xml:space="preserve"><value>Rekenkracht</value></data>
+  <data name="ProviderMediaVoice" xml:space="preserve"><value>Media</value></data>
+  <data name="ProviderSearchData" xml:space="preserve"><value>Zoeken</value></data>
+  <data name="ProviderAppsTools" xml:space="preserve"><value>Tools</value></data>
   <data name="ProviderRegionWorld" xml:space="preserve"><value>Wereldwijd</value></data>
   <data name="FilterProvider" xml:space="preserve"><value>Provider</value></data>
   <data name="AllProviders" xml:space="preserve"><value>Alle providers</value></data>
@@ -1660,9 +1660,11 @@
   <data name="SearchForTool" xml:space="preserve"><value>Zoeken naar {0}</value></data>
   <data name="ClientToolSearchRouteHint" xml:space="preserve"><value>Deze route verzendt geen zoekopties voor clienttools.</value></data>
   <data name="OpenFilesFolder" xml:space="preserve"><value>Map Bestanden openen</value></data>
-  <data name="Memory" xml:space="preserve"><value>Memory</value></data>
-  <data name="OpenMemoryFolder" xml:space="preserve"><value>Map Memory openen</value></data>
-  <data name="CouldNotOpenMemoryFolder" xml:space="preserve"><value>Windows kon de map Memory niet openen.</value></data>
+  <data name="Memory" xml:space="preserve"><value>Geheugen</value></data>
+  <data name="OpenMemoryFolder" xml:space="preserve"><value>Geheugenmap openen</value></data>
+  <data name="CouldNotOpenMemoryFolder" xml:space="preserve"><value>Windows kon de geheugenmap niet openen.</value></data>
+  <data name="CouldNotReadMemory" xml:space="preserve"><value>Het lokale geheugen kon niet worden gelezen.</value></data>
+  <data name="NoMemoryFiles" xml:space="preserve"><value>Nog geen geheugenbestanden.</value></data>
   <data name="AddFiles" xml:space="preserve"><value>Bestanden toevoegen</value></data>
   <data name="SearchFiles" xml:space="preserve"><value>Bestanden zoeken</value></data>
   <data name="FileSources" xml:space="preserve"><value>Bestandsbronnen</value></data>

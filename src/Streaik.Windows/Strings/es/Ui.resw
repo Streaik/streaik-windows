@@ -442,10 +442,10 @@
     <value>Fotogramas por segundo</value>
   </data>
   <data name="ProviderModelBuilder" xml:space="preserve"><value>Desarrollo de modelos</value></data>
-  <data name="ProviderInferenceCompute" xml:space="preserve"><value>Inferencia y cómputo</value></data>
-  <data name="ProviderMediaVoice" xml:space="preserve"><value>Multimedia y voz</value></data>
-  <data name="ProviderSearchData" xml:space="preserve"><value>Búsqueda y datos</value></data>
-  <data name="ProviderAppsTools" xml:space="preserve"><value>Aplicaciones y herramientas</value></data>
+  <data name="ProviderInferenceCompute" xml:space="preserve"><value>Cómputo</value></data>
+  <data name="ProviderMediaVoice" xml:space="preserve"><value>Multimedia</value></data>
+  <data name="ProviderSearchData" xml:space="preserve"><value>Búsqueda</value></data>
+  <data name="ProviderAppsTools" xml:space="preserve"><value>Herramientas</value></data>
   <data name="ProviderRegionWorld" xml:space="preserve"><value>Mundial</value></data>
   <data name="FilterProvider" xml:space="preserve"><value>Proveedor</value></data>
   <data name="AllProviders" xml:space="preserve"><value>Todos los proveedores</value></data>
@@ -1663,6 +1663,8 @@
   <data name="Memory" xml:space="preserve"><value>Memoria</value></data>
   <data name="OpenMemoryFolder" xml:space="preserve"><value>Abrir la carpeta Memoria</value></data>
   <data name="CouldNotOpenMemoryFolder" xml:space="preserve"><value>Windows no pudo abrir la carpeta Memoria.</value></data>
+  <data name="CouldNotReadMemory" xml:space="preserve"><value>No se pudo leer la memoria local.</value></data>
+  <data name="NoMemoryFiles" xml:space="preserve"><value>Aún no hay archivos de memoria.</value></data>
   <data name="AddFiles" xml:space="preserve"><value>Añadir archivos</value></data>
   <data name="SearchFiles" xml:space="preserve"><value>Buscar archivos</value></data>
   <data name="FileSources" xml:space="preserve"><value>Orígenes de archivos</value></data>
