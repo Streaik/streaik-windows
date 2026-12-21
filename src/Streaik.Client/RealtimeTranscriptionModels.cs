@@ -232,7 +232,8 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         if (token is { Length: > 0 and <= 4096 } && token.All(c => c is >= '!' and <= '~'))
         {
             var encoded = Uri.EscapeDataString(token);
-            if (provider == "assemblyai" && url == $"wss://streaming.assemblyai.com/v3/ws?sample_rate=16000&speech_model={NativeModel}"
+            if (provider == "assemblyai" && (url == $"wss://streaming.assemblyai.com/v3/ws?sample_rate=16000&speech_model={NativeModel}"
+                || url == $"wss://streaming.eu.assemblyai.com/v3/ws?sample_rate=16000&speech_model={NativeModel}")
                 && expiry.GetInt64() <= now.ToUnixTimeSeconds() + 65)
             {
                 var codes = native?["language_codes"] as JsonArray ?? (TranscriptionLanguage is { } languageCode ? new JsonArray(languageCode) : null);

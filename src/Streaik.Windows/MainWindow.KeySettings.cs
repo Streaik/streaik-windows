@@ -19,6 +19,8 @@ public sealed partial class MainWindow
         var editor = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
         var picker = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
         var secret = new PasswordBox { PasswordRevealMode = PasswordRevealMode.Hidden, MaxLength = 8192, MinWidth = 0 };
+        var settings = new StackPanel { Spacing = 8 };
+        var fields = new Dictionary<string, TextBox>(StringComparer.Ordinal);
         var save = new Button {  Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.Localize(ContentControl.ContentProperty, "Save");
         var cancel = new Button().Localize(ContentControl.ContentProperty, "Cancel");
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -26,6 +28,7 @@ public sealed partial class MainWindow
         buttons.Children.Add(cancel);
         editor.Children.Add(picker);
         editor.Children.Add(secret);
+        editor.Children.Add(settings);
         editor.Children.Add(buttons);
         editor.SizeChanged += (_, args) => buttons.Orientation = args.NewSize.Width < 160 ? Orientation.Vertical : Orientation.Horizontal;
         var status = BodyText("");
@@ -83,7 +86,8 @@ public sealed partial class MainWindow
         save.Click += async (_, _) =>
         {
             if (selectedId is { } id && !string.IsNullOrWhiteSpace(secret.Password))
-                await UpdateKeyAsync(id, secret.Password.Trim());
+                await UpdateKeyAsync(id, secret.Password.Trim(), _edition.OffersGateway || _edition.OffersAgents
+                    ? fields.ToDictionary(pair => pair.Key, pair => pair.Value.Text.Trim()) : null);
         };
         panel.Unloaded += (_, _) => CloseEditor();
         refreshActions.Add(UpdateActions);
@@ -138,6 +142,8 @@ public sealed partial class MainWindow
             opener = null;
             selectedId = null;
             secret.Password = "";
+            fields.Clear();
+            settings.Children.Clear();
             UpdateActions();
         }
 
@@ -152,6 +158,22 @@ public sealed partial class MainWindow
             secret.Header = keyLabel;
             AutomationProperties.SetName(secret, keyLabel);
             save.Visibility = secret.Visibility = selectedId is null ? Visibility.Collapsed : Visibility.Visible;
+            fields.Clear();
+            settings.Children.Clear();
+            if ((_edition.OffersGateway || _edition.OffersAgents) && selectedId is { } selected
+                && ProviderDirectory.Find(selected)?.Headers is { } required)
+            {
+                var existing = _edition.KeySettings(selected);
+                foreach (var (name, hint) in required)
+                {
+                    var label = System.Text.RegularExpressions.Regex.Replace(name, "([a-z0-9])([A-Z])", "$1 $2").Replace(" Id", " ID", StringComparison.Ordinal);
+                    var input = new TextBox { Header = label, PlaceholderText = hint, MaxLength = 256, Text = existing?.GetValueOrDefault(name) ?? "" };
+                    AutomationProperties.SetName(input, label);
+                    input.TextChanged += (_, _) => UpdateActions();
+                    fields.Add(name, input);
+                    settings.Children.Add(input);
+                }
+            }
             UpdateActions();
         }
 
@@ -159,7 +181,9 @@ public sealed partial class MainWindow
         {
             var enabled = !_closed && CanChangeConnection && !updating;
             add.IsEnabled = picker.IsEnabled = secret.IsEnabled = cancel.IsEnabled = enabled;
-            save.IsEnabled = enabled && selectedId is not null && !string.IsNullOrWhiteSpace(secret.Password);
+            foreach (var input in fields.Values) input.IsEnabled = enabled;
+            save.IsEnabled = enabled && selectedId is not null && !string.IsNullOrWhiteSpace(secret.Password)
+                && fields.Values.All(input => ProviderKeys.ValidSetting(input.Text.Trim()));
             foreach (var (id, (edit, delete)) in rowActions)
             {
                 edit.IsEnabled = enabled;
@@ -176,7 +200,7 @@ public sealed partial class MainWindow
             noMatches.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        async Task UpdateKeyAsync(string id, string? password)
+        async Task UpdateKeyAsync(string id, string? password, Dictionary<string, string>? providerSettings = null)
         {
             if (!CanChangeConnection || updating || (password is null && StringComparer.OrdinalIgnoreCase.Equals(id, selectedId))) return;
             updating = true;
@@ -184,7 +208,7 @@ public sealed partial class MainWindow
             SetStatusText(status, null);
             try
             {
-                _edition.SetKey(id, password);
+                _edition.SetKey(id, password, providerSettings);
                 if (password is not null) CloseEditor();
                 RefreshProviders();
                 await ConnectAsync();

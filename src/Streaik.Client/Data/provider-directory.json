@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "a312121080a9ccfa416cfba4b6d774d6135b8bfaa5c7a5fb45ee246e33980076",
+  "sourceManifestSha256": "011f7cde67e60fef7a44483796b2181c3d71db467a5c9c2cecd07886bccf7450",
   "providers": [
     {
       "id": "openai",
@@ -387,6 +387,9 @@
         "docs": "https://docs.gladia.io/",
         "pricing": "https://www.gladia.io/pricing",
         "console": "https://app.gladia.io/"
+      },
+      "headers": {
+        "Region": "eu, us, or classic"
       }
     },
     {
@@ -410,10 +413,14 @@
       "name": "Nabrah",
       "description": "Arabic-first speech synthesis and transcription API.",
       "category": "media_voice",
+      "country": "SA",
       "homepageOrigin": "https://www.nabrah.ai",
       "urls": {
         "homepage": "https://www.nabrah.ai/",
-        "docs": "https://www.nabrah.ai/en/docs/api-reference"
+        "docs": "https://www.nabrah.ai/en/docs/api-reference",
+        "pricing": "https://www.nabrah.ai/pricing",
+        "termsOfService": "https://www.nabrah.ai/en/terms-of-service",
+        "privacyPolicy": "https://www.nabrah.ai/en/privacy-policy"
       }
     },
     {
@@ -511,13 +518,8 @@
       "homepageOrigin": "https://juicefactory.ai",
       "urls": {
         "homepage": "https://juicefactory.ai/",
-        "docs": "https://juicefactory.ai/en/tech"
-      },
-      "apiBaseUrl": "https://api.juicefactory.ai",
-      "endpoints": {
-        "language": [
-          "/v1/chat/completions"
-        ]
+        "docs": "https://juicefactory.ai/en/tech",
+        "pricing": "https://juicefactory.ai/#pricing"
       }
     },
     {
@@ -634,6 +636,9 @@
         "homepage": "https://agenticworkforce.me/",
         "docs": "https://developer.agenticworkforce.me/",
         "console": "https://console.agenticworkforce.me/"
+      },
+      "headers": {
+        "TenantId": "AgenticWorkforceME tenant ID"
       }
     },
     {
@@ -1206,6 +1211,8 @@
         "homepage": "https://mycoai.dev/",
         "docs": "https://mycoai.dev/en/guides",
         "pricing": "https://mycoai.dev/en/pricing",
+        "termsOfService": "https://mycoai.dev/en/legal/terms",
+        "privacyPolicy": "https://mycoai.dev/en/legal/privacy",
         "console": "https://mycoai.dev/en/dashboard"
       }
     },
@@ -3711,7 +3718,8 @@
         "docs": "https://docs.lyceum.technology/",
         "pricing": "https://lyceum.technology/resources/pricing",
         "termsOfService": "https://lyceum.technology/legal/terms",
-        "privacyPolicy": "https://lyceum.technology/legal/privacy"
+        "privacyPolicy": "https://lyceum.technology/legal/privacy",
+        "console": "https://dashboard.lyceum.technology/"
       }
     },
     {
@@ -3968,8 +3976,7 @@
       "urls": {
         "homepage": "https://emby.ai/",
         "docs": "https://api.emby.ai/",
-        "pricing": "https://api.emby.ai/#pricing",
-        "privacyPolicy": "https://api.emby.ai/#"
+        "pricing": "https://api.emby.ai/#pricing"
       }
     },
     {
@@ -6607,6 +6614,9 @@
         "pricing": "https://gradium.ai/pricing",
         "termsOfService": "https://gradium.ai/terms-of-service",
         "privacyPolicy": "https://gradium.ai/privacy"
+      },
+      "headers": {
+        "Region": "eu, us, or global"
       }
     },
     {
@@ -6854,7 +6864,6 @@
         "privacyPolicy": "https://tokenlab.sh/privacy-policy"
       }
     },
-   
     {
       "id": "napster",
       "name": "Napster",
@@ -8361,6 +8370,7 @@
       "urls": {
         "homepage": "https://vapi.ai/",
         "docs": "https://docs.vapi.ai/",
+        "pricing": "https://vapi.ai/pricing",
         "termsOfService": "https://vapi.ai/terms-of-service",
         "privacyPolicy": "https://vapi.ai/privacy"
       }
@@ -8382,7 +8392,7 @@
         "termsOfService": "https://waslo.io/terms",
         "privacyPolicy": "https://waslo.io/privacy"
       }
-    }, 
+    },
     {
       "id": "laozhang",
       "name": "LaoZhang",
@@ -8832,6 +8842,9 @@
         "termsOfService": "https://docs.byteplus.com/en/legal/docs/terms-of-service",
         "privacyPolicy": "https://docs.byteplus.com/en/legal/docs/privacy-policy",
         "console": "https://console.byteplus.com/"
+      },
+      "headers": {
+        "Region": "ap-southeast or eu-west"
       }
     },
     {
@@ -9498,6 +9511,9 @@
         "privacyPolicy": "https://www.requesty.ai/privacy",
         "console": "https://app.requesty.ai/"
       },
+      "headers": {
+        "Region": "eu or global"
+      },
       "apiBaseUrl": "https://router.eu.requesty.ai",
       "endpoints": {
         "language": [
@@ -9601,6 +9617,9 @@
         "termsOfService": "https://www.speechmatics.com/legal/terms-of-service",
         "privacyPolicy": "https://www.speechmatics.com/legal/privacy-policy",
         "console": "https://portal.speechmatics.com/"
+      },
+      "headers": {
+        "Region": "eu1, eu2, us1, us2, or au1"
       }
     },
     {
@@ -10064,6 +10083,9 @@
         "docs": "https://aws.amazon.com/documentation-overview/bedrock",
         "termsOfService": "https://aws.amazon.com/service-terms",
         "privacyPolicy": "https://aws.amazon.com/privacy/"
+      },
+      "headers": {
+        "Region": "AWS region, e.g. us-east-1"
       }
     },
     {
@@ -10071,10 +10093,15 @@
       "name": "SunoAPI",
       "description": "Generate professional, watermark-free music with fast streaming output and affordable pricing—your perfect choice for seamless music API integration.",
       "category": "media_voice",
+      "regions": [
+        "World"
+      ],
       "homepageOrigin": "https://sunoapi.org",
       "urls": {
         "homepage": "https://sunoapi.org/",
-        "docs": "https://docs.sunoapi.org/"
+        "docs": "https://docs.sunoapi.org/",
+        "termsOfService": "https://sunoapi.org/terms-of-use",
+        "privacyPolicy": "https://sunoapi.org/privacy-policy"
       }
     },
     {
@@ -10661,14 +10688,10 @@
       "homepageOrigin": "https://blade.sh",
       "urls": {
         "homepage": "https://blade.sh/",
-        "docs": "https://blade.sh/docs/api-reference/"
-      },
-      "apiBaseUrl": "https://api.models.blade.sh/v1",
-      "endpoints": {
-        "language": [
-          "/v1/chat/completions",
-          "/v1/responses"
-        ]
+        "docs": "https://blade.sh/docs/api-reference",
+        "pricing": "https://blade.sh/models/pricing",
+        "termsOfService": "https://blade.sh/legal",
+        "privacyPolicy": "https://blade.sh/legal/privacy"
       }
     },
     {
@@ -10726,6 +10749,9 @@
         "pricing": "https://www.databricks.com/product/pricing/foundation-model-serving",
         "termsOfService": "https://www.databricks.com/legal/terms-of-use",
         "privacyPolicy": "https://www.databricks.com/legal/privacynotice"
+      },
+      "headers": {
+        "Workspace": "Workspace hostname label without .cloud.databricks.com"
       }
     },
     {
@@ -11059,6 +11085,9 @@
         "pricing": "https://www.assemblyai.com/pricing",
         "termsOfService": "https://www.assemblyai.com/legal/terms-of-service",
         "privacyPolicy": "https://www.assemblyai.com/legal/privacy-policy"
+      },
+      "headers": {
+        "Region": "us or eu"
       }
     },
     {
@@ -12123,6 +12152,9 @@
         "docs": "https://help.aliyun.com/en/model-studio/base-url",
         "termsOfService": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service-v-3-8-0",
         "privacyPolicy": "https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-privacy-policy"
+      },
+      "headers": {
+        "Region": "ap-southeast-1, cn-beijing, or cn-hongkong"
       }
     },
     {
@@ -12849,6 +12881,9 @@
       "urls": {
         "homepage": "https://dust.tt/",
         "docs": "https://docs.dust.tt/"
+      },
+      "headers": {
+        "WorkspaceId": "Dust workspace ID"
       }
     },
     {
@@ -12939,12 +12974,20 @@
     {
       "id": "cloudflare",
       "name": "Cloudflare",
-      "description": "Run serverless AI models on Cloudflare's global network.",
+      "description": "Run machine learning models, powered by serverless GPUs, on Cloudflare's global network.",
       "category": "inference_compute",
+      "country": "US",
       "homepageOrigin": "https://www.cloudflare.com",
       "urls": {
         "homepage": "https://www.cloudflare.com/",
-        "docs": "https://developers.cloudflare.com/workers-ai/"
+        "docs": "https://developers.cloudflare.com/workers-ai/",
+        "pricing": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+        "termsOfService": "https://www.cloudflare.com/terms/",
+        "privacyPolicy": "https://www.cloudflare.com/privacypolicy/",
+        "console": "https://dash.cloudflare.com/"
+      },
+      "headers": {
+        "AccountId": "Enter your Cloudflare account ID"
       }
     },
     {
@@ -13413,13 +13456,19 @@
     },
     {
       "id": "speakai",
-      "name": "Speak AI",
+      "name": "SpeakAI",
       "description": "Speak AI provides audio and video transcription, AI chat over your media library, and live transcription over Socket.IO with short-lived browser tokens.",
       "category": "media_voice",
+      "regions": [
+        "Americas"
+      ],
       "homepageOrigin": "https://www.speakai.co",
       "urls": {
         "homepage": "https://www.speakai.co/",
         "docs": "https://docs.speakai.co/",
+        "pricing": "https://speakai.co/pricing",
+        "termsOfService": "https://speakai.co/terms-of-service",
+        "privacyPolicy": "https://speakai.co/privacy-policy",
         "console": "https://app.speakai.co/developers/apikeys"
       }
     },
@@ -13783,6 +13832,9 @@
         "privacyPolicy": "https://flex.ai/privacy-policy",
         "console": "https://platform.flex.ai/dashboard"
       },
+      "headers": {
+        "Region": "us or eu"
+      },
       "apiBaseUrl": "https://api.flex.ai",
       "endpoints": {
         "language": [
@@ -14062,6 +14114,9 @@
         "termsOfService": "https://mihu.ai/terms",
         "privacyPolicy": "https://mihu.ai/privacy",
         "console": "https://app.mihu.ai/"
+      },
+      "headers": {
+        "Region": "eu or tr"
       }
     },
     {
@@ -14330,9 +14385,217 @@
         "privacyPolicy": "https://mobilerun.ai/privacy",
         "console": "https://cloud.mobilerun.ai/"
       }
+    },
+    {
+      "id": "xinference",
+      "name": "Xinference",
+      "description": "OpenAI-compatible model API for frontier open models with published per-token pricing and Australian sovereign hosting.",
+      "category": "gateway_router",
+      "country": "SG",
+      "regions": [
+        "Oceania"
+      ],
+      "homepageOrigin": "https://xinference.co",
+      "urls": {
+        "homepage": "https://xinference.co/",
+        "docs": "https://cloud.xinference.co/en/model-api-docs",
+        "pricing": "https://xinference.co/pricing",
+        "termsOfService": "https://xinference.co/terms-of-service",
+        "privacyPolicy": "https://xinference.co/privacy-policy",
+        "console": "https://cloud.xinference.co/en/login"
+      }
+    },
+    {
+      "id": "deprocess",
+      "name": "DeProcess",
+      "description": "OpenAI-compatible AI network for transcription, embeddings, chat, and batch jobs across data centers, GPU providers, and idle computers.",
+      "category": "inference_compute",
+      "country": "US",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://deprocess.ai",
+      "urls": {
+        "homepage": "https://deprocess.ai/",
+        "docs": "https://deprocess.ai/docs",
+        "pricing": "https://deprocess.ai/docs#pricing"
+      },
+      "apiBaseUrl": "https://api.deprocess.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ],
+        "transcription": [
+          "/v1/audio/transcriptions"
+        ],
+        "embedding": [
+          "/v1/embeddings"
+        ]
+      }
+    },
+    {
+      "id": "watsonx",
+      "name": "watsonx",
+      "description": "IBM watsonx™ provides multiple integrated experiences to focus on the core workflows for building custom generative AI solutions.",
+      "category": "inference_compute",
+      "country": "US",
+      "homepageOrigin": "https://www.ibm.com",
+      "urls": {
+        "homepage": "https://www.ibm.com/watsonx",
+        "docs": "https://cloud.ibm.com/apidocs/watsonx-ai"
+      },
+      "headers": {
+        "Region": "us-south, eu-de, eu-gb, jp-tok, au-syd, or ca-tor"
+      }
     }
   ],
   "forms": [
+    {
+      "id": "forms/quiverai/image/model/svg_generate.json",
+      "provider": "quiverai",
+      "type": "image",
+      "routes": [
+        "/api/images",
+        "/v1/images/generations",
+        "/v1/images/edits"
+      ],
+      "models": [
+        "quiverai/svg_generate"
+      ],
+      "modelPrefixes": [
+        "quiverai/svg_generate/"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "QuiverAI generation settings",
+        "type": "object",
+        "properties": {
+          "reasoning_effort": {
+            "title": "Reasoning effort",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ]
+          },
+          "instructions": {
+            "title": "Style instructions",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/quiverai/image/model/svg_vectorize.json",
+      "provider": "quiverai",
+      "type": "image",
+      "routes": [
+        "/api/images",
+        "/v1/images/generations",
+        "/v1/images/edits"
+      ],
+      "models": [
+        "quiverai/svg_vectorize"
+      ],
+      "modelPrefixes": [
+        "quiverai/svg_vectorize/"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "QuiverAI vectorization settings",
+        "type": "object",
+        "properties": {
+          "reasoning_effort": {
+            "title": "Reasoning effort",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ]
+          },
+          "auto_crop": {
+            "title": "Auto crop",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/quiverai/image/model/svg_edit.json",
+      "provider": "quiverai",
+      "type": "image",
+      "routes": [
+        "/api/images",
+        "/v1/images/generations",
+        "/v1/images/edits"
+      ],
+      "models": [
+        "quiverai/svg_edit"
+      ],
+      "modelPrefixes": [
+        "quiverai/svg_edit/"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "QuiverAI edit settings",
+        "type": "object",
+        "properties": {
+          "reasoning_effort": {
+            "title": "Reasoning effort",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ]
+          },
+          "max_review_steps": {
+            "title": "Max review steps",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/quiverai/image/model/svg_animate.json",
+      "provider": "quiverai",
+      "type": "image",
+      "routes": [
+        "/api/images",
+        "/v1/images/generations",
+        "/v1/images/edits"
+      ],
+      "models": [
+        "quiverai/svg_animate"
+      ],
+      "modelPrefixes": [
+        "quiverai/svg_animate/"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "QuiverAI animation settings",
+        "type": "object",
+        "properties": {
+          "reasoning_effort": {
+            "title": "Reasoning effort",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ]
+          }
+        }
+      }
+    },
     {
       "id": "forms/aderra/image.json",
       "provider": "aderra",
@@ -14437,6 +14700,49 @@
           "source_video_ref": {
             "title": "Source",
             "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/beastlabai/language.json",
+      "provider": "beastlabai",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "BeastLab settings",
+        "type": "object",
+        "properties": {
+          "reasoning_effort": {
+            "title": "Reasoning effort",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "vhigh",
+              "xhigh",
+              "yolo"
+            ]
+          },
+          "web_search_options": {
+            "title": "Web search",
+            "type": "object",
+            "properties": {
+              "search_context_size": {
+                "title": "Search context size",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              }
+            }
           }
         }
       }

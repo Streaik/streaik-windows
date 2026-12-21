@@ -49,7 +49,7 @@ const providers = verified('providers/index.json').map(({ id, file }) => {
     throw new Error(`Invalid provider index entry: ${id}`);
   }
   ids.add(id);
-  const { name, description, category, providerCountry, inferenceRegions, urls, chatEndpoints, endpoints, apiBaseUrl } = verified(`providers/${file}`);
+  const { name, description, category, providerCountry, inferenceRegions, urls, chatEndpoints, endpoints, apiBaseUrl, headers } = verified(`providers/${file}`);
   if (typeof name !== 'string' || !name.trim()) throw new Error(`Missing provider name: ${id}`);
   let homepageOrigin;
   if (urls?.homepage) {
@@ -65,7 +65,7 @@ const providers = verified('providers/index.json').map(({ id, file }) => {
   const links = publicLinks(urls);
   return { id, name, description, category, country: providerCountry, regions: inferenceRegions, homepageOrigin,
     ...(Object.keys(links).length && { urls: links }),
-    apiBaseUrl: base, endpoints: grouped, tokenPricing: pricing };
+    headers, apiBaseUrl: base, endpoints: grouped, tokenPricing: pricing };
 });
 
 const forms = formTools.registeredForms(verified('form-registrations.json'), [...files.keys()].filter(file => file.startsWith('forms/')), verified);

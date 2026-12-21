@@ -11,6 +11,7 @@ public sealed record ProviderProfile(string Id, string Name, string? Description
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? Endpoints { get; init; }
     public IReadOnlyList<string>? ChatEndpoints { get; init; }
     public IReadOnlyDictionary<string, JsonElement>? TokenPricing { get; init; }
+    public IReadOnlyDictionary<string, string>? Headers { get; init; }
 
     // Older snapshots only bundled chat hints when the source profile had an API base.
     internal IReadOnlyList<string> LanguageEndpointHints => Endpoints?.TryGetValue("language", out var paths) == true
