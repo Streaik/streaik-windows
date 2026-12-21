@@ -6854,23 +6854,7 @@
         "privacyPolicy": "https://tokenlab.sh/privacy-policy"
       }
     },
-    {
-      "id": "nexusify",
-      "name": "Nexusify",
-      "description": "Nexus provides a unified, professional interface for the world's most powerful AI models. Streamline access to text and image generation through a single integration.",
-      "category": "media_voice",
-      "country": "AR",
-      "regions": [
-        "World"
-      ],
-      "homepageOrigin": "https://nexusify.co",
-      "urls": {
-        "homepage": "https://nexusify.co/",
-        "docs": "https://docs.nexusify.co/",
-        "termsOfService": "https://terms.nexusify.co/",
-        "privacyPolicy": "https://privacy.nexusify.co/"
-      }
-    },
+   
     {
       "id": "napster",
       "name": "Napster",
