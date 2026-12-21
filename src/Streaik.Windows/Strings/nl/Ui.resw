@@ -1725,7 +1725,7 @@
   <data name="PluginNoLongerAvailable" xml:space="preserve"><value>Deze plugin staat niet meer in de bibliotheek.</value></data>
   <data name="PluginLibraryChanged" xml:space="preserve"><value>De verbinding is gewijzigd. Open de pluginbibliotheek opnieuw voordat je opslaat.</value></data>
   <data name="PluginImported" xml:space="preserve"><value>{0} geïmporteerd.</value></data>
-  <data name="ChatArtificialIntelligence" xml:space="preserve"><value>Kunstmatige intelligentie</value></data>
+  <data name="ChatArtificialIntelligence" xml:space="preserve"><value>Artificial Intelligence</value></data>
   <data name="ChatStructure" xml:space="preserve"><value>Structuur</value></data>
   <data name="ChatEffort" xml:space="preserve"><value>Inspanning</value></data>
   <data name="ChatSaveAs" xml:space="preserve"><value>Opslaan als</value></data>
@@ -1864,15 +1864,27 @@
   <data name="UsageFinish" xml:space="preserve">
     <value>Afloop</value>
   </data>
-  <data name="UsageModelsAgents" xml:space="preserve">
-    <value>Modellen en agents</value>
+  <data name="UsageModelAgent" xml:space="preserve">
+    <value>Model / agent</value>
   </data>
   <data name="UsageMatrix" xml:space="preserve">
     <value>Matrix</value>
   </data>
-  <data name="UsageTokensCost" xml:space="preserve">
-    <value>Tokens en kosten</value>
+  <data name="UsageConsumption" xml:space="preserve">
+    <value>Verbruik</value>
   </data>
+  <data name="UsageTotalModelCost" xml:space="preserve"><value>Totale kosten</value></data>
+  <data name="UsageCostTotal" xml:space="preserve"><value>Totaal</value></data>
+  <data name="UsageCostPerRequest" xml:space="preserve"><value>Per verzoek</value></data>
+  <data name="UsageCostPerMillionTokens" xml:space="preserve"><value>Per 1 mln tokens</value></data>
+  <data name="UsageRequests" xml:space="preserve"><value>Verzoeken</value></data>
+  <data name="UsageCostCoverage" xml:space="preserve"><value>Dekking</value></data>
+  <data name="UsageSpendShare" xml:space="preserve"><value>Aandeel</value></data>
+  <data name="UsageTopModelsByCost" xml:space="preserve"><value>Modellen met de hoogste kosten</value></data>
+  <data name="UsageCumulativeModelCost" xml:space="preserve"><value>Cumulatieve kosten per model</value></data>
+  <data name="UsageModelCostComparison" xml:space="preserve"><value>Modelkosten</value></data>
+  <data name="UsageChartData" xml:space="preserve"><value>Grafiekgegevens</value></data>
+  <data name="UsageCategory" xml:space="preserve"><value>Categorie</value></data>
   <data name="UsageTokens" xml:space="preserve">
     <value>Tokens</value>
   </data>

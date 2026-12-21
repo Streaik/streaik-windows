@@ -14,6 +14,7 @@ public sealed class UsageEntityStat(string key, string label, string providerKey
     public int Count { get; set; }
     public double Tokens { get; set; }
     public double Cost { get; set; }
+    public int MessagesWithCost { get; set; }
 }
 
 public sealed class UsageProviderStat(string key, string label)
@@ -40,7 +41,7 @@ public sealed record UsageMessageFact(string ConversationId, string Conversation
     DateTimeOffset? Timestamp, string? Day, int? Hour, string? ModelKey, string? ModelLabel,
     string ProviderKey, string ProviderLabel, double Tokens, double InputTokens, double OutputTokens, double Cost,
     int TextChars, int PartCount, int ToolCount, string? EntityKind, string? EntityKey, string? EntityLabel,
-    double? Ttft, double? Tps);
+    double? Ttft, double? Tps, double? ReportedCost = null);
 
 public sealed class UsageConversationFact(string id, string name, int messageCount)
 {
@@ -185,6 +186,7 @@ public sealed class UsageAnalytics
                     var stats = kind == "agent" ? a.AgentStats : a.ModelStats;
                     if (!stats.TryGetValue(entityKey, out var stat)) stats[entityKey] = stat = new(entityKey, entityLabel ?? entityKey, provider, providerLabel, modelId ?? "");
                     stat.Count++; stat.Tokens += total; stat.Cost += cost;
+                    if (reportedCost is not null) stat.MessagesWithCost++;
                 }
                 if (assistant && provider != "unknown")
                 {
@@ -239,7 +241,7 @@ public sealed class UsageAnalytics
                 if (structured) a.MessagesWithStructuredOutput++;
                 double? Metric(string key) => assistant ? PositiveField("providerMetadata.gateway." + key, "gateway." + key) : null;
                 a.MessageFacts.Add(new(conversation.Id, name, message.Id, role, timestamp, day, local?.Hour, modelKey, rawModel,
-                    provider, providerLabel, total, input, output, cost, chars, message.Parts.Count, tools, kind, entityKey, entityLabel, Metric("ttft"), Metric("tps")));
+                    provider, providerLabel, total, input, output, cost, chars, message.Parts.Count, tools, kind, entityKey, entityLabel, Metric("ttft"), Metric("tps"), reportedCost));
             }
             a.ConversationFacts.Add(cf);
             if (replied) { answered++; score += 200d / turns; }
@@ -301,5 +303,8 @@ public static class UsageFormatting
         : Math.Abs(value) >= 1_000 ? (value / 1_000).ToString("0.#", CultureInfo.CurrentCulture) + "K" : Number(value);
     // The portable metadata does not establish a currency. Never infer USD or EUR.
     public static string Cost(double value) => value.ToString(value < 1 ? "#,0.####" : "#,0.##", CultureInfo.CurrentCulture);
+    public static string ReportedCost(double? value, CultureInfo? culture = null) => value is not { } n || !double.IsFinite(n) ? "—"
+        : n is > 0 and < 0.005 ? 0.ToString("F2", culture ?? CultureInfo.CurrentCulture) + ">" : n.ToString("#,0.##", culture ?? CultureInfo.CurrentCulture);
+    public static string Percent(double? value) => value is { } n && double.IsFinite(n) ? n.ToString("0.#%", CultureInfo.CurrentCulture) : "—";
     public static string Metric(double? value, string unit = "") => value is null ? "—" : value.Value.ToString("#,0.##", CultureInfo.CurrentCulture) + (unit.Length > 0 ? " " + unit : "");
 }

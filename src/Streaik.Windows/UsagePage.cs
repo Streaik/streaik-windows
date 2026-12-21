@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
+using Icon = FluentIcons.Common.Icon;
 using static Streaik.Windows.UsageVisuals;
 using static Streaik.Client.UsageFormatting;
 
@@ -9,18 +10,20 @@ namespace Streaik.Windows;
 
 internal sealed class UsagePage : Grid
 {
-    private static readonly (string Key, string Label, (string Key, string Label)[] Sections)[] Groups =
+    private static readonly (string Key, string Label, Icon Icon, (string Key, string Label, Icon Icon)[] Sections)[] Groups =
     [
-        ("overview", "UsageOverview", [("summary", "UsageSummary"), ("conversations", "UsageConversations"), ("activity", "UsageActivity"),
-            ("parts", "UsageParts"), ("attachments", "UsageAttachments"), ("rich", "UsageRichParts"), ("temperature", "UsageTemperature"), ("finish", "UsageFinish")]),
-        ("models", "UsageModelsAgents", [("models", "Models"), ("agents", "Agents"), ("providers", "Providers"), ("matrix", "UsageMatrix")]),
-        ("tokens", "UsageTokensCost", [("tokens", "UsageTokens"), ("cost", "UsageCost"), ("outliers", "UsageOutliers")]),
-        ("performance", "UsagePerformance", [("summary", "UsageSummary"), ("ttft", "UsageTtft"), ("tps", "UsageThroughput")]),
-        ("tools", "Tools", [("tools", "Tools"), ("states", "UsageStates"), ("results", "UsageResults")]),
-        ("media", "UsageMedia", [])
+        ("overview", "UsageOverview", Icon.Apps, [("summary", "UsageSummary", Icon.Info), ("conversations", "UsageConversations", Icon.Chat), ("activity", "UsageActivity", Icon.Pulse),
+            ("parts", "UsageParts", Icon.Document), ("attachments", "UsageAttachments", Icon.Attach), ("rich", "UsageRichParts", Icon.Code)]),
+        ("models", "ChatArtificialIntelligence", Icon.BrainCircuit, [("models", "Models", Icon.Box), ("agents", "Agents", Icon.Bot),
+            ("providers", "Providers", Icon.PlugConnected), ("matrix", "UsageMatrix", Icon.Connector)]),
+        ("tokens", "UsageConsumption", Icon.NumberSymbol, [("tokens", "UsageTokens", Icon.TextWordCount), ("cost", "UsageCost", Icon.Money),
+            ("models", "Models", Icon.Box), ("outliers", "UsageOutliers", Icon.Star)]),
+        ("performance", "UsagePerformance", Icon.TopSpeed, [("summary", "UsageSummary", Icon.Info), ("ttft", "UsageTtft", Icon.Timer), ("tps", "UsageThroughput", Icon.ArrowRight)]),
+        ("tools", "Tools", Icon.Toolbox, [("tools", "Tools", Icon.Wrench), ("states", "UsageStates", Icon.RadioButton), ("results", "UsageResults", Icon.Checkmark)]),
+        ("media", "UsageMedia", Icon.Image, [])
     ];
     private static readonly (ContentCollection Kind, string Label)[] Media =
-    [(ContentCollection.Images, "Images"), (ContentCollection.Speech, "Speech"), (ContentCollection.Transcriptions, "Transcriptions"), (ContentCollection.Videos, "UsageVideoJobs")];
+    [(ContentCollection.Images, "Images"), (ContentCollection.Speech, "Speech"), (ContentCollection.Transcriptions, "Transcriptions"), (ContentCollection.Videos, "Videos")];
 
     private readonly StackPanel _view = new() { Name = "UsageContent", Spacing = 12, Margin = new Thickness(12, 4, 12, 20) };
     private readonly Dictionary<string, string> _selected = Groups.Where(g => g.Sections.Length > 0).ToDictionary(g => g.Key, g => g.Sections[0].Key);
@@ -30,6 +33,7 @@ internal sealed class UsagePage : Grid
     private readonly Func<CancellationToken, Task<UsageAnalytics>>? _read;
     private readonly Func<ContentCollection, CancellationToken, Task<MediaUsage>>? _readMedia;
     private UsageAnalytics? _data;
+    private ModelCosts.Summary? _modelCosts;
     private MediaUsage?[]? _media;
     private string _group = "overview";
     private bool _updating, _loading, _mediaLoading, _failed;
@@ -52,7 +56,7 @@ internal sealed class UsagePage : Grid
             HorizontalContentAlignment = HorizontalAlignment.Stretch };
         sections.Content = _scroll;
         SetRow(sections, 2); Children.Add(sections);
-        foreach (var group in Groups) groups.MenuItems.Add(Tab(group.Key, group.Label));
+        foreach (var group in Groups) groups.MenuItems.Add(Tab(group.Key, group.Label, group.Icon));
         groups.SelectedItem = groups.MenuItems[0];
         groups.SelectionChanged += (_, _) =>
         {
@@ -68,7 +72,7 @@ internal sealed class UsagePage : Grid
         Loaded += (_, _) => ShowSelection();
     }
 
-    private static NavigationViewItem Tab(string key, string label) => new NavigationViewItem { Tag = key }
+    private static NavigationViewItem Tab(string key, string label, Icon icon) => new NavigationViewItem { Tag = key, Icon = MainWindow.FluentIconOf(icon) }
         .Localize(ContentControl.ContentProperty, label).Localize(AutomationProperties.NameProperty, label);
 
     private void BuildSections()
@@ -77,9 +81,9 @@ internal sealed class UsagePage : Grid
         _sections.MenuItems.Clear();
         var sections = Groups.First(item => item.Key == _group).Sections;
         _sections.IsPaneVisible = sections.Length > 0;
-        foreach (var (key, label) in sections)
+        foreach (var (key, label, icon) in sections)
         {
-            var tab = Tab(key, label);
+            var tab = Tab(key, label, icon);
             _sections.MenuItems.Add(tab);
             if (key == _selected[_group]) _sections.SelectedItem = tab;
         }
@@ -184,8 +188,6 @@ internal sealed class UsagePage : Grid
             case "overview:attachments": Add(Counts("UsageAttachmentTypes", a.AttachmentTypeCounts)); break;
             case "overview:rich": Add(Layout(130, Kpi("UsageReasoning", Number(a.MessagesWithReasoning)), Kpi("UsageDataParts", Number(a.MessagesWithDataParts)),
                 Kpi("UsageSources", Number(a.MessagesWithSources)), Kpi("UsageStructuredOutput", Number(a.MessagesWithStructuredOutput)))); break;
-            case "overview:temperature": Add(Counts("UsageTemperature", a.TemperatureCounts)); break;
-            case "overview:finish": Add(Kpi("UsageErrors", Number(a.ErrorCounts.Values.Sum())), Counts("UsageFinishReasons", a.FinishReasonCounts)); break;
             case "models:models": Entity(a.ModelStats, false); break;
             case "models:agents": Entity(a.AgentStats, true); break;
             case "models:providers":
@@ -203,10 +205,11 @@ internal sealed class UsagePage : Grid
                     Layout(340, Bars("UsageTokenBreakdown", new[] { L.Text("UsageInputTokens"), L.Text("UsageOutputTokens") }, a.MessagesWithUsage > 0 ? new[] { a.InputTokens, a.OutputTokens } : Array.Empty<double>()),
                         Trend("UsageDailyTokens", a.DailyTokens))); break;
             case "tokens:cost": Add(Kpi("UsageEstimatedCost", ReportedCost(a.MessagesWithCost > 0 ? a.TotalCost : null)),
-                Layout(340, Trend("UsageDailyCost", a.DailyCost), Ranking(a, "UsageTopCosts", c => c.Cost))); break;
+                Layout(340, Trend("UsageDailyCost", a.DailyCost, cost: true), Ranking(a, "UsageTopCosts", c => c.Cost, cost: true))); break;
+            case "tokens:models": RenderModelCosts(_modelCosts ??= ModelCosts.Build(a.MessageFacts)); break;
             case "tokens:outliers":
-                FrameworkElement Outliers(string title, Func<UsageMessageFact, double> metric) => Table(title, ["UsageConversation", "UsageTokens", "UsageCost", "UsageModelsAgents"],
-                    a.MessageFacts.Where(f => metric(f) > 0).OrderByDescending(metric).Take(12).Select(f => new[] { f.ConversationName, Compact(f.Tokens), ReportedCost(f.Cost), f.EntityLabel ?? "—" }).ToArray());
+                FrameworkElement Outliers(string title, Func<UsageMessageFact, double> metric) => Table(title, ["UsageConversation", "UsageTokens", "UsageCost", "UsageModelAgent"],
+                    a.MessageFacts.Where(f => metric(f) > 0).OrderByDescending(metric).Take(12).Select(f => new[] { f.ConversationName, Compact(f.Tokens), ReportedCost(f.ReportedCost), f.EntityLabel ?? "—" }).ToArray());
                 Add(Layout(430, Outliers("UsageLargestTokens", f => f.Tokens), Outliers("UsageLargestCost", f => f.Cost))); break;
             case "performance:summary":
                 var measured = a.MessageFacts.Where(f => f.Ttft is not null || f.Tps is not null).ToArray();
@@ -226,13 +229,30 @@ internal sealed class UsagePage : Grid
         }
     }
 
+    private void RenderModelCosts(ModelCosts.Summary summary)
+    {
+        var (total, rows) = summary;
+        static string Coverage(ModelCosts.Metrics metrics) => metrics.Coverage is { } fraction
+            ? $"{Percent(fraction)} ({Number(metrics.Reported)} / {Number(metrics.Requests)})" : "—";
+        var (labels, series) = ModelCosts.Timeline(rows.Where(row => row.ByDay.Count > 0).Take(6).ToArray());
+        Add(Layout(145, Kpi("UsageTotalModelCost", ReportedCost(total.Cost)), Kpi("UsageCostPerRequest", ReportedCost(total.Average)),
+                Kpi("UsageCostPerMillionTokens", ReportedCost(total.PerMillion)), Kpi("UsageRequests", Number(total.Requests)),
+                Kpi("UsageCostCoverage", Coverage(total))),
+            Layout(340, CostRanking("UsageTopModelsByCost", rows.Where(row => row.Metrics.Cost is not null)
+                .Take(8).Select(row => (row.Model, row.Metrics.Cost!.Value)).ToArray()),
+                Plot("UsageCumulativeModelCost", labels, series.Select(s => new Series(s.Name, s.Values)).ToArray(), line: true, cost: true, showLegend: true)),
+            Table("UsageModelCostComparison", ["Model", "UsageCostTotal", "UsageCostPerRequest", "UsageCostPerMillionTokens", "UsageRequests", "UsageCostCoverage", "UsageSpendShare"],
+                rows.Select(row => new[] { row.Model, ReportedCost(row.Metrics.Cost), ReportedCost(row.Metrics.Average), ReportedCost(row.Metrics.PerMillion),
+                    Number(row.Metrics.Requests), Percent(row.Metrics.Coverage), Percent(row.Share) }).ToArray(), wide: true));
+    }
+
     private void Entity(IReadOnlyDictionary<string, UsageEntityStat> stats, bool agent)
     {
         var all = UsageAnalytics.TopEntities(stats, stats.Count).ToArray(); var top = all.Take(12).ToArray();
         Add(Layout(340, Bars(agent ? "UsageTopAgents" : "UsageTopModels", top.Select(s => s.Label), top.Select(s => (double)s.Count)),
                 Bars(agent ? "UsageAgentTokens" : "UsageModelTokens", top.Select(s => s.Label), top.Select(s => s.Tokens))),
             Table(null, [agent ? "UsageAgent" : "Model", "UsageMessages", "UsageTokens", "UsageCost"],
-                all.Select(s => new[] { s.Label, Number(s.Count), Compact(s.Tokens), ReportedCost(s.Cost) }).ToArray()));
+                all.Select(s => new[] { s.Label, Number(s.Count), Compact(s.Tokens), ReportedCost(s.MessagesWithCost > 0 ? s.Cost : null) }).ToArray()));
     }
 
     private void Performance(UsageAnalytics data, bool firstToken)
@@ -251,9 +271,9 @@ internal sealed class UsagePage : Grid
 
     private static UsageToolStat[] Tools(UsageAnalytics a) => a.ToolStats.Values.OrderByDescending(p => p.Count).ThenBy(p => p.Label).Take(15).ToArray();
 
-    private static FrameworkElement Ranking(UsageAnalytics data, string title, Func<UsageConversationFact, double> metric)
+    private static FrameworkElement Ranking(UsageAnalytics data, string title, Func<UsageConversationFact, double> metric, bool cost = false)
     {
         var top = data.ConversationFacts.Where(c => metric(c) > 0).OrderByDescending(metric).Take(12).ToArray();
-        return Bars(title, top.Select(c => c.Name), top.Select(metric));
+        return Bars(title, top.Select(c => c.Name), top.Select(metric), cost: cost);
     }
 }

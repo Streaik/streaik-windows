@@ -2130,15 +2130,27 @@
   <data name="UsageFinish" xml:space="preserve">
     <value>Finish</value>
   </data>
-  <data name="UsageModelsAgents" xml:space="preserve">
-    <value>Models &amp; Agents</value>
+  <data name="UsageModelAgent" xml:space="preserve">
+    <value>Model / Agent</value>
   </data>
   <data name="UsageMatrix" xml:space="preserve">
     <value>Matrix</value>
   </data>
-  <data name="UsageTokensCost" xml:space="preserve">
-    <value>Tokens &amp; Cost</value>
+  <data name="UsageConsumption" xml:space="preserve">
+    <value>Consumption</value>
   </data>
+  <data name="UsageTotalModelCost" xml:space="preserve"><value>Total cost</value></data>
+  <data name="UsageCostTotal" xml:space="preserve"><value>Total</value></data>
+  <data name="UsageCostPerRequest" xml:space="preserve"><value>Per request</value></data>
+  <data name="UsageCostPerMillionTokens" xml:space="preserve"><value>Per 1M tokens</value></data>
+  <data name="UsageRequests" xml:space="preserve"><value>Requests</value></data>
+  <data name="UsageCostCoverage" xml:space="preserve"><value>Coverage</value></data>
+  <data name="UsageSpendShare" xml:space="preserve"><value>Share</value></data>
+  <data name="UsageTopModelsByCost" xml:space="preserve"><value>Top models by cost</value></data>
+  <data name="UsageCumulativeModelCost" xml:space="preserve"><value>Cumulative cost by model</value></data>
+  <data name="UsageModelCostComparison" xml:space="preserve"><value>Model costs</value></data>
+  <data name="UsageChartData" xml:space="preserve"><value>Chart data</value></data>
+  <data name="UsageCategory" xml:space="preserve"><value>Category</value></data>
   <data name="UsageTokens" xml:space="preserve">
     <value>Tokens</value>
   </data>
