@@ -6103,24 +6103,7 @@
         "termsOfService": "https://api.eagmgroup.com/legal-policies",
         "privacyPolicy": "https://api.eagmgroup.com/legal-policies#privacy-policy"
       }
-    },
-    {
-      "id": "setapp",
-      "name": "Setapp",
-      "description": "Setapp is a large collection of powerful Mac apps available by subscription.",
-      "category": "gateway_router",
-      "country": "CY",
-      "regions": [
-        "World"
-      ],
-      "homepageOrigin": "https://setapp.com",
-      "urls": {
-        "homepage": "https://setapp.com/",
-        "docs": "https://docs.setapp.com/docs/ai-gateway",
-        "termsOfService": "https://setapp.com/terms-of-use",
-        "privacyPolicy": "https://setapp.com/privacy-policy"
-      }
-    },
+    },   
     {
       "id": "verbatik",
       "name": "Verbatik",
@@ -6208,24 +6191,6 @@
         "pricing": "https://app.brainiall.com/pricing",
         "termsOfService": "https://app.brainiall.com/en/terms",
         "privacyPolicy": "https://app.brainiall.com/en/privacy"
-      }
-    },
-    {
-      "id": "surfercloud",
-      "name": "SurferCloud",
-      "description": "SurferCloud provides scalable, secure, and reliable cloud computing services globally to accelerate digitalization empowered by comprehensive cloud products and solutions.",
-      "category": "inference_compute",
-      "country": "SG",
-      "regions": [
-        "World"
-      ],
-      "homepageOrigin": "https://www.surfercloud.com",
-      "urls": {
-        "homepage": "https://www.surfercloud.com/",
-        "docs": "https://www.surfercloud.com/en/docs",
-        "pricing": "https://www.surfercloud.com/en/docs/modelverse/price",
-        "privacyPolicy": "https://www.surfercloud.com/en/docs/modelverse/private",
-        "console": "https://console.surfercloud.com/"
       }
     },
     {
