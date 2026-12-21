@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "5adf2cfb1191f909bb36c8d42bb70f76ba3766cab3064f799b656562b163caef",
+  "sourceManifestSha256": "8e379265757be35cda9f75fbe7408d86b52399a38f0528caca7bd55e69fd4bd4",
   "providers": [
     {
       "id": "openai",
@@ -14674,9 +14674,137 @@
         "privacyPolicy": "https://pennyocr.com/privacy/",
         "console": "https://pennyocr.com/dashboard/"
       }
+    },
+    {
+      "id": "pdfluent",
+      "name": "PDFluent",
+      "description": "Hosted PDF extraction and document operations API for converting, merging, splitting, OCR, form fill, redaction, and structured Markdown/JSON output.",
+      "category": "app_tools",
+      "country": "NL",
+      "regions": [
+        "Europe",
+        "Americas"
+      ],
+      "homepageOrigin": "https://pdfluent.com",
+      "urls": {
+        "homepage": "https://pdfluent.com/",
+        "docs": "https://pdfluent.com/docs/api/",
+        "pricing": "https://pdfluent.com/pricing/",
+        "termsOfService": "https://pdfluent.com/legal/hosted-terms/",
+        "privacyPolicy": "https://pdfluent.com/privacy/",
+        "console": "https://console.pdfluent.com/"
+      }
+    },
+    {
+      "id": "naive",
+      "name": "Naive",
+      "description": "Autonomous company infrastructure for AI agents, including tool gateway access, hosted agent teams, and business templates.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://usenaive.ai",
+      "urls": {
+        "homepage": "https://usenaive.ai/",
+        "docs": "https://usenaive.ai/docs",
+        "pricing": "https://usenaive.ai/pricing",
+        "termsOfService": "https://usenaive.ai/terms",
+        "privacyPolicy": "https://usenaive.ai/privacy",
+        "console": "https://developers.usenaive.ai/"
+      }
+    },
+    {
+      "id": "veralens",
+      "name": "Veralens",
+      "description": "Asynchronous document extraction API that returns schema-checked JSON, Markdown, or plaintext from images, PDFs, and office files.",
+      "category": "app_tools",
+      "homepageOrigin": "https://veralens.ai",
+      "urls": {
+        "homepage": "https://veralens.ai/",
+        "docs": "https://veralens.ai/docs",
+        "pricing": "https://veralens.ai/docs/pricing",
+        "termsOfService": "https://veralens.ai/terms",
+        "privacyPolicy": "https://veralens.ai/privacy",
+        "console": "https://veralens.ai/p/jobs"
+      }
+    },
+    {
+      "id": "clichefactory",
+      "name": "ClicheFactory",
+      "description": "Schema-validated document extraction API for PDFs, scans, Office files, and emails.",
+      "category": "app_tools",
+      "country": "SI",
+      "homepageOrigin": "https://clichefactory.com",
+      "urls": {
+        "homepage": "https://clichefactory.com/",
+        "docs": "https://clichefactory.com/developer/api/",
+        "pricing": "https://clichefactory.com/developer/pricing/",
+        "termsOfService": "https://clichefactory.com/legal/tos/",
+        "privacyPolicy": "https://clichefactory.com/legal/privacy/"
+      }
+    },
+    {
+      "id": "simular",
+      "name": "Simular",
+      "description": "Simular builds autonomous computer agents. Its Sai API lets developers send plain-language tasks to run on cloud or connected personal computers.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://www.simular.ai",
+      "urls": {
+        "homepage": "https://www.simular.ai/",
+        "docs": "https://platform.simular.ai/documentation",
+        "pricing": "https://platform.simular.ai/pricing",
+        "termsOfService": "https://www.simular.ai/terms-of-use",
+        "privacyPolicy": "https://www.simular.ai/privacy-policy",
+        "console": "https://platform.simular.ai/"
+      }
     }
   ],
   "forms": [
+    {
+      "id": "forms/mansa/language.json",
+      "provider": "mansa",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Mansa chat settings",
+        "type": "object",
+        "properties": {
+          "tools": {
+            "title": "Web tools",
+            "oneOf": [
+              {
+                "title": "Off",
+                "const": []
+              },
+              {
+                "title": "Web search",
+                "const": [
+                  {
+                    "type": "web_search"
+                  }
+                ]
+              },
+              {
+                "title": "Web fetch",
+                "const": [
+                  {
+                    "type": "web_fetch"
+                  }
+                ]
+              },
+              {
+                "title": "Web search and fetch",
+                "const": "auto"
+              }
+            ]
+          }
+        }
+      }
+    },
     {
       "id": "forms/everruns/language.json",
       "provider": "everruns",

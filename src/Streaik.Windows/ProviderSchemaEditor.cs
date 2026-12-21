@@ -42,15 +42,20 @@ internal sealed class ProviderSchemaEditor : IChatProviderForm
                 changed();
             }
             var choices = Property(field, "enum");
-            if (choices.ValueKind == JsonValueKind.Array || type == "boolean")
+            var alternatives = Property(field, "oneOf");
+            var titled = alternatives.ValueKind == JsonValueKind.Array && alternatives.GetArrayLength() > 0 &&
+                alternatives.EnumerateArray().All(item => Text(item, "title") is { Length: > 0 } && Property(item, "const").ValueKind != JsonValueKind.Undefined)
+                ? alternatives.EnumerateArray().ToArray() : null;
+            if (titled is not null || choices.ValueKind == JsonValueKind.Array || type == "boolean")
             {
-                var values = choices.ValueKind == JsonValueKind.Array
+                var values = titled is not null ? titled.Select(item => JsonNode.Parse(Property(item, "const").GetRawText())).ToArray()
+                    : choices.ValueKind == JsonValueKind.Array
                     ? choices.EnumerateArray().Select(value => JsonNode.Parse(value.GetRawText())).ToArray()
                     : [JsonValue.Create(true), JsonValue.Create(false)];
                 var match = exists ? Array.FindIndex(values, value => JsonNode.DeepEquals(value, initial)) : -1;
                 var legacy = exists && match < 0;
                 var labels = new List<string> { "Provider default" };
-                labels.AddRange(values.Select(Display));
+                labels.AddRange(titled is not null ? titled.Select(item => Text(item, "title")!) : values.Select(Display));
                 if (legacy) labels.Add(Display(initial));
                 var select = new ComboBox { Header = label, ItemsSource = labels, SelectedIndex = legacy ? values.Length + 1 : match + 1,
                     HorizontalAlignment = HorizontalAlignment.Stretch };

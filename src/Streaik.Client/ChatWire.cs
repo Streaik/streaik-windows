@@ -42,7 +42,7 @@ internal static class ChatWire
             return chat;
         }
         var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
-        if (provider.Provider == "ditfa" || !direct && provider.Provider == "speko")
+        if (provider.Provider == "ditfa" || !direct && provider.Provider is "speko" or "mansa")
         {
             body[provider.Provider] = JsonNode.Parse(provider.Options.GetRawText());
             return body;

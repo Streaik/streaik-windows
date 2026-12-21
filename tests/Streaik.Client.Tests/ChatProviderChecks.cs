@@ -140,8 +140,33 @@ internal static class ChatProviderChecks
         }
     }
 
+    private static async Task CheckMansaAsync()
+    {
+        var model = new CatalogItem("mansa/mansa-ai", "Mansa AI", null, [], "language");
+        foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.ChatCompletions })
+        foreach (var value in new[] { "[]", "[{\"type\":\"web_search\"}]", "[{\"type\":\"web_fetch\"}]", "\"auto\"" })
+        {
+            var options = new JsonObject { ["tools"] = JsonNode.Parse(value), ["future"] = new JsonArray(false, 0, null) };
+            var calls = 0;
+            using var http = new HttpClient(new Handler(async (request, token) =>
+            {
+                calls++;
+                var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(token))!;
+                var sent = protocol == ChatProtocol.ApiChat ? body["providerMetadata"]?["mansa"] : body["mansa"];
+                Require(JsonNode.DeepEquals(sent, options), "Mansa's native web tools must stay in the provider scope.");
+                Require(body["tools"] is null or JsonArray { Count: 0 }, "Mansa web tools are not generic function declarations.");
+                return Sse(protocol);
+            }));
+            var api = new StreaikApi(http, new Uri("https://fixture.invalid/"), (_, _, _) => ValueTask.CompletedTask);
+            var conversation = new Conversation { Target = ChatTarget.Gateway, Messages = [PortableConversations.TextMessage(Role.user, "Hello")] };
+            await foreach (var _ in api.StreamChatAsync(protocol, model, conversation, default, providerSettings: new Dictionary<string, JsonObject> { ["mansa"] = options })) { }
+            Require(calls == 1, "Mansa should send a single stateless request per turn.");
+        }
+    }
+
     internal static async Task RunAsync(bool validateForms = false)
     {
+        await CheckMansaAsync();
         var directory = Directory.CreateTempSubdirectory("streaik-chat-providers-");
         try
         {
