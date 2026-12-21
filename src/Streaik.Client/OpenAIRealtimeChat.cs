@@ -9,12 +9,20 @@ namespace Streaik.Client;
 
 public static partial class RealtimeChatModels
 {
-    [GeneratedRegex(@"^openai/gpt-(?:4o-)?realtime(?:-[a-z0-9.]+)*\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^openai/(gpt-(?:4o-)?realtime(?:-[a-z0-9.]+)*)(?:/([a-z]+))?\z", RegexOptions.CultureInvariant)]
     private static partial Regex OpenAIRealtimeModel();
     [GeneratedRegex(@"(?:^|[-.])(?:transcribe|transcription|whisper|stt|asr|tts)(?:[-.]|$)", RegexOptions.CultureInvariant)]
     private static partial Regex OpenAIRealtimeNonChat();
 
-    internal static bool IsOpenAIRealtime(string id) => OpenAIRealtimeModel().IsMatch(id) && !OpenAIRealtimeNonChat().IsMatch(id);
+    // Eligibility is published by the gateway. Parse the native model separately from the voice suffix.
+    internal static (string Model, string? Voice)? OpenAIRealtimeIdentity(string id)
+    {
+        var match = OpenAIRealtimeModel().Match(id);
+        if (!match.Success || OpenAIRealtimeNonChat().IsMatch(match.Groups[1].Value)) return null;
+        return (match.Groups[1].Value, match.Groups[2].Success ? match.Groups[2].Value : null);
+    }
+
+    internal static bool IsOpenAIRealtime(string id) => OpenAIRealtimeIdentity(id) is not null;
 
     public static bool SupportsOpenAIRealtime(this CatalogItem model) => model.Type == "audio"
         && model.Tags.Contains("realtime") && IsOpenAIRealtime(model.Id);
@@ -32,7 +40,7 @@ public sealed partial class StreaikApi
         var connected = false;
         try
         {
-            var settings = OpenAIRealtimeChat.Settings(instructions);
+            var settings = OpenAIRealtimeChat.Settings(instructions, RealtimeChatModels.OpenAIRealtimeIdentity(model.Id)?.Voice);
             var session = (JsonObject)settings.DeepClone();
             session["model"] = model.Id;
             var credential = new JsonObject { ["session"] = session, ["expires_after"] = new JsonObject { ["anchor"] = "created_at", ["seconds"] = 60 } };
@@ -74,7 +82,7 @@ public sealed class OpenAIRealtimeChat(WebSocket socket, string model, Cancellat
     public bool SupportsVideo => false;
     public OmnioAudio Audio { get; } = new(Rate);
 
-    internal static JsonObject Settings(string? instructions)
+    internal static JsonObject Settings(string? instructions, string? voice = null)
     {
         static JsonObject Format() => new() { ["type"] = "audio/pcm", ["rate"] = Rate };
         var result = new JsonObject
@@ -88,6 +96,7 @@ public sealed class OpenAIRealtimeChat(WebSocket socket, string model, Cancellat
             }
         };
         if (!string.IsNullOrWhiteSpace(instructions)) result["instructions"] = instructions;
+        if (voice is not null) result["audio"]!["output"]!["voice"] = voice;
         return result;
     }
 

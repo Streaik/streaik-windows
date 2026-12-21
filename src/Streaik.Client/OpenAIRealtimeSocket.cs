@@ -8,7 +8,7 @@ public sealed partial class StreaikApi
     internal async Task<RealtimeSocketTarget> OpenAIRealtimeTargetAsync(CatalogItem model, object credential, ApiAccess access, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var native = model.Id["openai/".Length..];
+        var native = RealtimeChatModels.OpenAIRealtimeIdentity(model.Id)?.Model ?? throw new ClientFailure("Choose an OpenAI Realtime model.");
         if (openAIRealtimeKey is not null) return OpenAIRealtimeSocket.FromKey(native, openAIRealtimeKey());
         var lease = await ReadRealtimeCredentialAsync("v1/realtime/client_secrets", credential, access, token).ConfigureAwait(false);
         return OpenAIRealtimeSocket.FromLease(native, lease, DateTimeOffset.UtcNow);

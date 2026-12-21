@@ -91,7 +91,7 @@ internal sealed partial class RealtimeSpeechRequest
         if (Provider == "openai")
         {
             // The Realtime wire format is fixed PCM; HTTP format and language preferences do not apply.
-            _voice = _options.Voice ?? "marin";
+            _voice = RealtimeChatModels.OpenAIRealtimeIdentity(model.Id)?.Voice ?? _options.Voice ?? "marin";
             if (_options.Speed is < .25 or > 1.5) throw Unsupported("The selected speed");
             _openAI = new(model.Id, text, _voice, _options.Speed ?? 1, _options.Instructions);
             return;

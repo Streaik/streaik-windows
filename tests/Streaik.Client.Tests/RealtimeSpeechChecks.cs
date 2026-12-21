@@ -72,6 +72,13 @@ internal static class RealtimeSpeechChecks
         var byok = new StreaikApi(byokHttp, new Uri("https://gateway.test/"), (_, _, _) => throw new InvalidOperationException("BYOK requested a lease"),
             openAIRealtimeKey: () => "sk_fixture");
         Check((await byok.RequestRealtimeSpeechTargetAsync(speech, config, token)).Bearer == "sk_fixture", "BYOK speaks directly with the user's key");
+        var alias = speech with { Id = "openai/gpt-realtime-2.1-mini/cedar", Tags = ["voice", "realtime"] };
+        var preset = new RealtimeSpeechRequest(alias, "Read this.", new() { Vercel = new(Voice: "ash") });
+        Check(alias.SupportsRealtimeSpeech() && SpeechRoute.AudioSpeech.Resolve(alias) == SpeechRoute.WebSocket
+            && preset.Credential["session"]?["model"]?.GetValue<string>() == alias.Id
+            && preset.Credential["session"]?["audio"]?["output"]?["voice"]?.GetValue<string>() == "cedar"
+            && (await byok.RequestRealtimeSpeechTargetAsync(alias, preset, token)).Uri.Query == "?model=gpt-realtime-2.1-mini"
+            && preset.ReadTarget(lease.RootElement, now).Uri.Query == "?model=gpt-realtime-2.1-mini", "voice slugs bind both WebSocket modes to the base model and selected voice");
 
         using var entraHttp = new HttpClient(new FakeHandler(async (request, ct) =>
         {

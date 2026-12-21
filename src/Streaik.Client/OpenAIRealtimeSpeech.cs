@@ -13,7 +13,7 @@ internal sealed class OpenAIRealtimeSpeech(string model, string text, string voi
     private bool _ready;
     private string? _request, _response;
 
-    internal string NativeModel => model["openai/".Length..];
+    internal string NativeModel => RealtimeChatModels.OpenAIRealtimeIdentity(model)?.Model ?? throw new ClientFailure("Choose an OpenAI Realtime model.");
 
     private JsonObject Settings() => new()
     {

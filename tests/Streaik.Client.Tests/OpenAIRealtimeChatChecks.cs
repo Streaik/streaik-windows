@@ -13,6 +13,13 @@ internal static class OpenAIRealtimeChatChecks
             && !(model with { Id = "openai/gpt-live-1.2" }).SupportsChat()
             && !(model with { Id = "openai/gpt-realtime-whisper" }).SupportsChat()
             && !(model with { Type = "speech" }).SupportsChat(), "chat accepts only the native Realtime audio variant");
+        var preset = model with { Id = "openai/gpt-realtime-2.1-mini/cedar", Tags = ["realtime", "voice"] };
+        var live = preset with { Id = "openai/gpt-live-1.2/luciernaga", Tags = ["realtime", "voice", "video"] };
+        Check(preset.SupportsChat() && !live.SupportsChat()
+            && ModelSelection.VisibleModels([model, preset, live], false).SequenceEqual([model])
+            && ModelSelection.VisibleModels([model, preset, live], true).Contains(live), "Live aliases are listed but not launchable, and Voice filtering does not hide the base model");
+        Check(OpenAIRealtimeChat.Settings(null, RealtimeChatModels.OpenAIRealtimeIdentity(preset.Id)?.Voice)["audio"]?["output"]?["voice"]?.GetValue<string>() == "cedar"
+            && OpenAIRealtimeChat.Settings(null)["audio"]?["output"]?["voice"] is null, "voice alias changes startup voice but leaves base defaults alone");
 
         using var socket = new Socket();
         var sent = new List<JsonElement>();
