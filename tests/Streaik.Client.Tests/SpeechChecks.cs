@@ -13,6 +13,17 @@ internal static class SpeechChecks
     public static async Task RunAsync(CancellationToken token)
     {
         CheckGoogleSpeech();
+        var whissle = new CatalogItem("whissle/tts/fixture", "Whissle voice", null, ["whissle"], "speech") { Tags = ["voice"] };
+        var httpRoute = SpeechRoute.Automatic.Resolve(whissle);
+        Check(httpRoute == SpeechRoute.ApiSpeech && !whissle.SupportsRealtimeSpeech(), "Whissle voice slugs use buffered HTTP speech");
+        Check(StreaikApi.SpeechBody(whissle.Id, "whissle", "Hi", new() { Route = httpRoute })["model"]?.GetValue<string>() == whissle.Id,
+            "Whissle voice slug is sent to the Gateway intact");
+        using (var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent("ID3fixture"u8.ToArray()) })
+        {
+            response.Content.Headers.ContentType = new MediaTypeHeaderValue("audio/mpeg");
+            var clip = await SpeechWire.ReadAsync(response, SpeechRoute.AudioSpeech, "whissle", null, null, token);
+            Check(clip.MediaType == "audio/mpeg" && clip.Bytes.AsSpan().SequenceEqual("ID3fixture"u8), "Whissle HTTP playback preserves MP3 bytes");
+        }
         using (var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[] { 1, 2, 3, 4 }) })
         {
             response.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("audio/L16; rate=16000; channels=1");

@@ -103,6 +103,17 @@ internal static class TranscriptionChecks
             && sent.GetProperty("model").ValueEquals(valmiki.Id) && !sent.TryGetProperty("providerOptions", out _)
             && sonex is { Text: "Valmiki transcript", DurationInSeconds: 2.5 }, "catalog-driven SonexLabs transcription over the common gateway route");
 
+        var whissle = Model("whissle/stt");
+        responseBody = """{"text":"Hi","providerMetadata":{"whissle":{"duration_seconds":2,"diarized":true,"warnings":["test"],"segments":[{"text":"Hi","start":0,"end":2,"speaker":0}]}}}""";
+        var whissleBatch = await api.TranscribeAsync(whissle, "interview.WAV", Audio, batch, token);
+        Check(auth is { Operation: ApiOperation.Transcription, Provider: "whissle" } && auth.Item == whissle
+            && whissleBatch is { DurationInSeconds: 2, Segments: [{ Speaker: "0" }] }
+            && whissleBatch.ProviderMetadata?.GetProperty("whissle").GetProperty("warnings")[0].ValueEquals("test") == true, "Whissle batch preserves diarization and metadata");
+        endpoint = native.Route.Path();
+        responseBody = """{"text":"Hi","duration_seconds":2,"diarized":false,"segments":[{"text":"Hi","start":0,"end":2,"speaker":0}]}""";
+        var whissleNative = await api.TranscribeAsync(whissle, "interview.WAV", Audio, native, token);
+        Check(whissleNative is { DurationInSeconds: 2, Segments: [{ Speaker: null }] }, "Whissle native keeps timing without presenting failed diarization as a speaker");
+
         endpoint = stream.Route.Path();
         responseType = "text/event-stream";
         responseBody = ": heartbeat\r\n\r\ndata: {\"type\":\"transcript-delta\",\r\ndata: \"delta\":\"One\"}\r\n\r\n"

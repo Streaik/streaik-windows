@@ -40,7 +40,7 @@ internal static partial class TranscriptionWire
         {
             using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), cancellationToken: token).ConfigureAwait(false);
             var item = document.RootElement;
-            var transcript = Read(item, native);
+            var transcript = Read(item, native, model);
             if (native) return transcript with { TranscriptionResponse = Result(transcript, model, DateTimeOffset.UtcNow, item) };
             var result = item.Deserialize<JsonObject>()!;
             if (result["response"] is JsonObject details) MediaResponseHeaders.RetainSafe(details);
@@ -111,22 +111,27 @@ internal static partial class TranscriptionWire
         }
     }
 
-    private static Transcript Read(JsonElement item, bool native)
+    private static Transcript Read(JsonElement item, bool native, string? model = null)
     {
         var text = Text(item, "text") ?? throw new ClientFailure("The gateway returned an unreadable transcript.");
         var metadata = Property(item, "providerMetadata");
         var addis = Property(metadata, "addisai");
+        var nativeWhissle = native && model?.StartsWith("whissle/", StringComparison.Ordinal) == true;
+        var whissle = nativeWhissle ? item : Property(metadata, "whissle");
+        var diarized = Property(whissle, "diarized").ValueKind == JsonValueKind.True;
         var scribe = Property(Property(addis, "response"), "data");
-        var providerSegments = addis.ValueKind == JsonValueKind.Object ? AddisRealtime.Segments(Property(scribe, "segments"))
+        var providerSegments = whissle.ValueKind == JsonValueKind.Object ? Segments(Property(whissle, "segments"), diarized)
+            : addis.ValueKind == JsonValueKind.Object ? AddisRealtime.Segments(Property(scribe, "segments"))
             : native ? [] : Segments(Property(Property(metadata, "gladia"), "utterances"), true);
         if (!native && providerSegments.Length == 0) providerSegments = Segments(Property(Property(metadata, "openai"), "segments"), true);
         var google = Property(metadata, "google");
         if (!native && providerSegments.Length == 0) providerSegments = GoogleSegments(Property(google, "annotations"));
-        return new(text, providerSegments.Length > 0 ? providerSegments : Segments(Property(item, "segments"), native),
-            Number(item, "duration") ?? Number(item, "durationInSeconds"), Text(item, "language"))
+        return new(text, providerSegments.Length > 0 ? providerSegments : Segments(Property(item, "segments"), native && (!nativeWhissle || diarized)),
+            Number(item, "duration") ?? Number(item, "durationInSeconds") ?? Number(whissle, "duration_seconds"), Text(item, "language"))
         { Words = Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() :
               Property(scribe, "words") is { ValueKind: JsonValueKind.Array } scribeWords ? scribeWords.Clone() : null,
-          ProviderMetadata = addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array ? metadata.Clone() :
+          ProviderMetadata = addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
+              || !native && whissle.ValueKind == JsonValueKind.Object ? metadata.Clone() :
               CostMetadata(GatewayAudioCost.Read(metadata) ?? (native && Property(item, "cost") is { ValueKind: JsonValueKind.Number } price
                   && price.TryGetDecimal(out var cost) && cost >= 0 ? cost : null)) };
     }
