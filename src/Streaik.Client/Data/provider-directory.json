@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "7acda5e4ff2fd32e7452736fb968ed715d66ead03b1f7262e23c7f98a69dbb16",
+  "sourceManifestSha256": "965abce2107d591e55ebd2ef14d7cc886be11e37b5341cb9f78d3d0553211621",
   "providers": [
     {
       "id": "openai",
@@ -14288,6 +14288,20 @@
         "termsOfService": "https://everruns.com/terms/",
         "privacyPolicy": "https://everruns.com/privacy/",
         "console": "https://app.everruns.com/"
+      }
+    },
+    {
+      "id": "authoric",
+      "name": "Authoric",
+      "description": "A governed runtime for building and running agents that act within a configured application.",
+      "category": "app_tools",
+      "homepageOrigin": "https://authoric.ai",
+      "urls": {
+        "homepage": "https://authoric.ai/",
+        "docs": "https://docs.authoric.ai/docs/agents/rest-api"
+      },
+      "headers": {
+        "AppUid": "App UID"
       }
     },
     {
