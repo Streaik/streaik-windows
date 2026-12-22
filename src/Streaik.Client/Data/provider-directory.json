@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "0632f955c3c4dff1b9d5258f189ff5c0058655bb313f38ea08bd0d593a5ec30a",
+  "sourceManifestSha256": "82f63f3b2cc6da946c8815dba53dc20f205ad73f35ceb3fce6cf13597c7a6872",
   "providers": [
     {
       "id": "openai",
@@ -198,6 +198,30 @@
         ]
       },
       "tokenPricing": {
+        "anthropic/claude-fable-5-2": {
+          "input": 0.000008,
+          "output": 0.00004,
+          "cacheRead": 2e-7,
+          "cacheWrite": 0.00001
+        },
+        "anthropic/claude-mythos-5-2": {
+          "input": 0.000008,
+          "output": 0.00004,
+          "cacheRead": 2e-7,
+          "cacheWrite": 0.00001
+        },
+        "anthropic/claude-opus-5-6": {
+          "input": 0.000004,
+          "output": 0.00002,
+          "cacheRead": 2e-7,
+          "cacheWrite": 0.000005
+        },
+        "anthropic/claude-sonnet-5-6": {
+          "input": 0.000002,
+          "output": 0.00001,
+          "cacheRead": 1e-7,
+          "cacheWrite": 0.0000025
+        },
         "anthropic/claude-mythos-5-1": {
           "input": 0.00001,
           "output": 0.00005,
@@ -253,10 +277,6 @@
           "cacheWrite": 0.00000375
         },
         "anthropic/claude-opus-4-6": {
-          "input": 0.000005,
-          "output": 0.000025
-        },
-        "anthropic/claude-opus-4-5-20251101": {
           "input": 0.000005,
           "output": 0.000025
         },
@@ -10714,6 +10734,24 @@
       }
     },
     {
+      "id": "commandagi",
+      "name": "CommandAGI",
+      "description": "Platform for agentic operations across software, data, and physical systems, with hosted MCP and a unified HTTP API.",
+      "category": "app_tools",
+      "country": "US",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://commandagi.com",
+      "urls": {
+        "homepage": "https://commandagi.com/",
+        "docs": "https://commandagi.com/docs",
+        "pricing": "https://commandagi.com/pricing",
+        "termsOfService": "https://commandagi.com/legal/terms",
+        "privacyPolicy": "https://commandagi.com/legal/privacy"
+      }
+    },
+    {
       "id": "commandcode",
       "name": "CommandCode",
       "description": "The first AI coding agent that learns your coding taste. Powered by taste-1, a meta neuro-symbolic model. A modern alternative to Claude Code, Cursor, OpenCode, and Copilot.",
@@ -12300,6 +12338,24 @@
         "termsOfService": "https://telnyx.com/terms-and-conditions-of-service",
         "privacyPolicy": "https://telnyx.com/privacy-policy",
         "console": "https://portal.telnyx.com/"
+      }
+    },
+    {
+      "id": "telenow",
+      "name": "Telenow",
+      "description": "Build and run AI voice and chat agents for phone, web, and WhatsApp with telephony, campaigns, and analytics in one platform.",
+      "category": "media_voice",
+      "country": "IN",
+      "regions": [
+        "Asia"
+      ],
+      "homepageOrigin": "https://telenow.ai",
+      "urls": {
+        "homepage": "https://telenow.ai/",
+        "docs": "https://telenow.ai/docs",
+        "pricing": "https://telenow.ai/pricing",
+        "termsOfService": "https://telenow.ai/terms/",
+        "privacyPolicy": "https://telenow.ai/privacy/"
       }
     },
     {
@@ -14819,6 +14875,173 @@
         "privacyPolicy": "https://www.easyagentforyou.com/privacy",
         "console": "https://dashboard.easyagentforyou.com/"
       }
+    },
+    {
+      "id": "audome",
+      "name": "Audome",
+      "description": "OpenAI-compatible gateway for language, image, voice, music, sound effects, transcription, video, and Audome-first models on a prepaid credit balance.",
+      "category": "gateway_router",
+      "country": "BH",
+      "homepageOrigin": "https://audome.io",
+      "urls": {
+        "homepage": "https://audome.io/developers",
+        "docs": "https://audome.io/developers/docs",
+        "pricing": "https://audome.io/developers#pricing",
+        "termsOfService": "https://audome.io/terms",
+        "privacyPolicy": "https://audome.io/privacy",
+        "console": "https://audome.io/developers/console"
+      }
+    },
+    {
+      "id": "omnidimension",
+      "name": "OmniDimension",
+      "description": "Build, test, deploy, and monitor conversational AI voice agents with no-code tools and APIs.",
+      "category": "media_voice",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://omnidim.io",
+      "urls": {
+        "homepage": "https://omnidim.io/",
+        "docs": "https://docs.omnidim.io/docs",
+        "pricing": "https://omnidim.io/pricing",
+        "termsOfService": "https://omnidim.io/terms-of-use",
+        "privacyPolicy": "https://omnidim.io/privacy-policy",
+        "console": "https://omnidim.io/api-management"
+      }
+    },
+    {
+      "id": "vidmanai",
+      "name": "VidmanAI",
+      "description": "Sovereign AI platform operated in India with an OpenAI-compatible API for model routing, multimodal inference, and enterprise deployments.",
+      "category": "gateway_router",
+      "country": "IN",
+      "regions": [
+        "Asia"
+      ],
+      "homepageOrigin": "https://vidman.ai",
+      "urls": {
+        "homepage": "https://vidman.ai/",
+        "docs": "https://docs.vidman.ai/",
+        "pricing": "https://vidman.ai/pricing-calculator/",
+        "termsOfService": "https://vidman.ai/terms/",
+        "privacyPolicy": "https://vidman.ai/privacy/",
+        "console": "https://platform.vidman.ai/"
+      }
+    },
+    {
+      "id": "incord",
+      "name": "Incord",
+      "description": "OpenAI-compatible cloud routing API (Manthan) with hosted memory, agent, and multimodal services.",
+      "category": "gateway_router",
+      "country": "AU",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://incord.ai",
+      "urls": {
+        "homepage": "https://incord.ai/",
+        "docs": "https://incord.ai/api",
+        "pricing": "https://incord.ai/pricing",
+        "termsOfService": "https://incord.ai/terms",
+        "privacyPolicy": "https://incord.ai/privacy",
+        "console": "https://incord.ai/dashboard"
+      },
+      "apiBaseUrl": "https://api.incord.ai",
+      "endpoints": {
+        "language": [
+          "/v1/cloud/chat/completions"
+        ],
+        "embedding": [
+          "/v1/cloud/embeddings"
+        ],
+        "reranking": [
+          "/v1/cloud/rerank"
+        ],
+        "speech": [
+          "/v1/cloud/audio/speech"
+        ],
+        "transcription": [
+          "/v1/cloud/audio/transcriptions"
+        ],
+        "video": [
+          "/v1/cloud/video/generate"
+        ]
+      }
+    },
+    {
+      "id": "dowse",
+      "name": "Dowse",
+      "description": "Search and AI-answer API with web search, page extraction, crawling, and MCP access through one key.",
+      "category": "search_data",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://dowse.dev",
+      "urls": {
+        "homepage": "https://dowse.dev/",
+        "docs": "https://dowse.dev/docs",
+        "pricing": "https://dowse.dev/pricing",
+        "termsOfService": "https://dowse.dev/terms",
+        "privacyPolicy": "https://dowse.dev/privacy",
+        "console": "https://dowse.dev/dashboard"
+      }
+    },
+    {
+      "id": "scispace",
+      "name": "SciSpace",
+      "description": "Research agent for literature reviews, cited answers, and research artifacts, with support for follow-up tasks.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://scispace.com",
+      "urls": {
+        "homepage": "https://scispace.com/",
+        "docs": "https://platform.scispace.com/docs",
+        "pricing": "https://platform.scispace.com/docs/pricing",
+        "console": "https://platform.scispace.com/dashboard"
+      }
+    },
+    {
+      "id": "whissle",
+      "name": "Whissle",
+      "description": "Many streams in. Synchronous Intelligence out. Build and run AI voice agents with integrated speech, language, and operations workflows.",
+      "category": "media_voice",
+      "homepageOrigin": "https://www.whissle.ai",
+      "urls": {
+        "homepage": "https://www.whissle.ai/",
+        "docs": "https://www.whissle.ai/docs",
+        "pricing": "https://www.whissle.ai/pricing",
+        "termsOfService": "https://www.whissle.ai/terms",
+        "privacyPolicy": "https://www.whissle.ai/privacy"
+      }
+    },
+    {
+      "id": "llm4agents",
+      "name": "LLM4Agents",
+      "description": "OpenAI-compatible gateway for multi-model inference with integrated MCP tools for scraping, search, images, and agent operations.",
+      "category": "gateway_router",
+      "homepageOrigin": "https://llm4agents.com",
+      "urls": {
+        "homepage": "https://llm4agents.com/",
+        "docs": "https://api.llm4agents.com/docs"
+      }
+    },
+    {
+      "id": "nimblesite",
+      "name": "Nimblesite",
+      "description": "Prepaid Agents as a Service platform for building stateful HTTP agents with built-in memory, tool execution, multi-tenancy, and managed sandboxes.",
+      "category": "app_tools",
+      "country": "AU",
+      "homepageOrigin": "https://www.nimblesite.ai",
+      "urls": {
+        "homepage": "https://www.nimblesite.ai/",
+        "docs": "https://www.nimblesite.ai/docs/",
+        "pricing": "https://www.nimblesite.ai/pricing/",
+        "termsOfService": "https://www.nimblesite.co/terms/",
+        "privacyPolicy": "https://www.nimblesite.ai/privacy/",
+        "console": "https://app.nimblesite.ai/"
+      }
     }
   ],
   "forms": [
@@ -14864,6 +15087,180 @@
                 "const": "auto"
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/dowse/language/model/extract.json",
+      "provider": "dowse",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "dowse/extract"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Dowse Extract settings",
+        "type": "object",
+        "properties": {
+          "extract_depth": {
+            "type": "string",
+            "title": "Depth",
+            "enum": [
+              "basic",
+              "advanced"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "title": "Find passages"
+          },
+          "main_content": {
+            "type": "boolean",
+            "title": "Main content only"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format",
+            "enum": [
+              "markdown",
+              "text"
+            ]
+          },
+          "max_chars": {
+            "type": "integer",
+            "title": "Character limit",
+            "maximum": 1000000
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/dowse/language/model/parse.json",
+      "provider": "dowse",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "dowse/parse"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Dowse Parse settings",
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "title": "Format",
+            "enum": [
+              "markdown",
+              "text"
+            ]
+          },
+          "max_chars": {
+            "type": "integer",
+            "title": "Character limit",
+            "maximum": 50000
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/dowse/language/model/visibility.json",
+      "provider": "dowse",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "dowse/visibility"
+      ],
+      "modelPrefixes": [
+        "dowse/visibility/"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Dowse Visibility settings",
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "title": "Country code",
+            "pattern": "^[A-Za-z]{2}$"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/dowse/language/model/research.json",
+      "provider": "dowse",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "dowse/research"
+      ],
+      "modelPrefixes": [
+        "dowse/research/"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Dowse Research settings",
+        "type": "object",
+        "properties": {
+          "output": {
+            "type": "string",
+            "title": "Output",
+            "enum": [
+              "answer",
+              "report"
+            ],
+            "description": "Deep always returns a report."
+          },
+          "urls": {
+            "type": "array",
+            "title": "Starting URLs",
+            "maxItems": 10,
+            "items": {
+              "type": "string"
+            }
+          },
+          "include_domains": {
+            "type": "array",
+            "title": "Include domains",
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            }
+          },
+          "exclude_domains": {
+            "type": "array",
+            "title": "Exclude domains",
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            }
           }
         }
       }
@@ -15302,7 +15699,8 @@
                 "enum": [
                   "summarized",
                   "omitted",
-                  "updates"
+                  "updates",
+                  "titles"
                 ]
               },
               "block_binding": {
