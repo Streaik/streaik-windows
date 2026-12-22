@@ -191,6 +191,7 @@ public sealed partial class MainWindow
             if (model.SupportsFishRealtime()) { await RunFishRealtimeChatAsync(run); return; }
             if (model.SupportsGeminiLiveInteraction()) { await RunGeminiLiveInteractionAsync(run); return; }
             if (model.SupportsOpenAIRealtime()) { await RunOpenAIRealtimeChatAsync(run); return; }
+            if (model.SupportsTelenow()) { await RunTelenowChatAsync(run); return; }
             if (model.SupportsAgentVoice()) { await RunAgentVoiceChatAsync(run); return; }
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
             if (!CurrentRealtime(run)) return;

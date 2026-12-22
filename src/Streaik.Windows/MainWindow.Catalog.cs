@@ -196,7 +196,7 @@ public sealed partial class MainWindow
             || !GatewayChatModels.Any(item => item.Id == model.Id));
         return new(model.Name, model.Id, provider, model.Description, kind, string.Join(" · ", tags.Where(tag => tag != "voice")), brand,
             async () => await ShowCatalogDetailsAsync(model.Name, model.Id, model.Description, kind, provider, capabilities),
-            !readOnly && (ChatOptionsForGateway(model) || !direct && (model.SupportsOmnio() || model.SupportsGeminiLiveInteraction() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice()))
+            !readOnly && (ChatOptionsForGateway(model) || !direct && (model.SupportsOmnio() || model.SupportsGeminiLiveInteraction() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice() || model.SupportsTelenow()))
                 ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
             LaunchControl: previewError is not null && model.Type == "speech" && hasVoiceTag ? () => ModelPreviewButton(model, previewError) : null,
             ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly, VoiceTag: hasVoiceTag,

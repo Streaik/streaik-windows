@@ -13,7 +13,7 @@ public static partial class RealtimeChatModels
     public const string Duplex = "google/gemini-live-duplex-1";
     public const string Omnio = "soniox/omnio-v1";
     public static bool SupportsOmnio(this CatalogItem model) => model.Id == Omnio && model.Type == "audio" && model.Tags.Contains("realtime");
-    public static bool SupportsChat(this CatalogItem model) => IsRobotics(model) || model.SupportsGeminiLiveInteraction() || model.SupportsOmnio() || model.SupportsFishRealtime() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice();
+    public static bool SupportsChat(this CatalogItem model) => IsRobotics(model) || model.SupportsGeminiLiveInteraction() || model.SupportsOmnio() || model.SupportsFishRealtime() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice() || model.SupportsTelenow();
     public static bool SupportsGeminiLiveInteraction(this CatalogItem model) => model.Id is Live or Duplex && model.Type == "audio" && model.Tags.Contains("realtime");
     public static bool SupportsFishRealtime(this CatalogItem model) => model.Id == "fishaudio/realtime-1-mini" && model.Type == "audio" && model.Tags.Contains("realtime");
     public static bool SupportsCamera(this CatalogItem model) => (IsRobotics(model) || model.SupportsGeminiLiveInteraction()) && model.Tags.Contains("video");

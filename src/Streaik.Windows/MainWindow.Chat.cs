@@ -58,7 +58,7 @@ public sealed partial class MainWindow
         ChatTarget.Gateway => _edition.Gateway, ChatTarget.Agents => _edition.Agents, _ => null
     };
     private IEnumerable<CatalogItem> GatewayChatModels => _models.Where(model => ChatOptionsForGateway(model)
-        || model.SupportsOmnio() || model.SupportsGeminiLiveInteraction() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice());
+        || model.SupportsOmnio() || model.SupportsGeminiLiveInteraction() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice() || model.SupportsTelenow());
     private IEnumerable<CatalogItem> UnfilteredChatModels => ModelChatRoute.Target == ChatTarget.Direct ? _directModels : GatewayChatModels;
     private IEnumerable<CatalogItem> ChatModels => VisiblePickerModels(UnfilteredChatModels);
     private bool CanChooseMultipleModels => ModelChatRoute.Target == ChatTarget.Gateway && SelectorFor(AppAgentRole.SelectModel) is not null;
