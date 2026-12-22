@@ -514,8 +514,8 @@ public sealed partial class MainWindow
             UpdateReply(output, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
             if (run.Hosted is null) SetChatProgress(Responding);
             var toolChoice = ChatRoutes.SupportsToolChoice(run.Route.Target) ? _preferences.ToolChoice : ChatToolChoice.Automatic;
-            var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, ConfirmLocalDeleteAsync, library)
-                { ReadVideo = WindowsVideoRead.ReadAsync };
+            var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, library)
+                { AllowHistoryDeletion = true, ReadVideo = WindowsVideoRead.ReadAsync };
             if (run.Route is { Target: ChatTarget.Gateway, Protocol: ChatProtocol.ApiChat } && toolChoice != ChatToolChoice.None
                 && mcp?.Tools.Any(tool => tool.RequiresGatewayApproval) == true)
             {
@@ -725,23 +725,6 @@ public sealed partial class MainWindow
         catch (Exception) when (_closed) { }
         catch (Exception) { if (ReferenceEquals(current, _turn)) SetStatus("SciSpace may still be running."); }
         finally { _stoppingSciSpace = false; }
-    }
-
-    private async Task<bool> ConfirmLocalDeleteAsync(Conversation conversation, CancellationToken token)
-    {
-        if (!CanShowSettings) return false;
-        var confirmed = false;
-        var body = SettingsPanel(L.Ref("ChatHistoryTool"));
-        body.Children.Add(BodyText(L.Ref(_centralContent is null ? "TheAssistantRequestedDeletionOfFromYourLocalHistoryThisCannotBeUn"
-            : "DeleteCentralConversationApproval", conversation.Title)));
-        var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot,  Content = body,
-              DefaultButton = ContentDialogButton.Close, RequestedTheme = Shell.RequestedTheme }.Localize(ContentDialog.CloseButtonTextProperty, "Cancel").Localize(ContentDialog.PrimaryButtonTextProperty, "Deletef6fdb").Localize(ContentDialog.TitleProperty, "DeleteConversation");
-        dialog.PrimaryButtonClick += (_, _) => confirmed = true;
-        _settingsDialog = dialog;
-        using var stop = token.Register(() => DispatcherQueue.TryEnqueue(() => { if (ReferenceEquals(_settingsDialog, dialog)) dialog.Hide(); }));
-        try { await dialog.ShowAsync(); }
-        finally { _settingsDialog = null; }
-        return confirmed && !token.IsCancellationRequested && !_closed;
     }
 
     private bool IsFollowingTranscript() => _transcript.ScrollableHeight - _transcript.VerticalOffset < 100;

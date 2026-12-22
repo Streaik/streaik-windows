@@ -302,7 +302,7 @@ internal static class ChatActivityChecks
                             "Native requests with local tools must also ask for final usage.");
                     return Sse(protocol == ChatProtocol.ApiChat ? """{"type":"finish"}""" : "[DONE]");
                 }));
-                var ctx = new LocalToolContext([model], localState, "fixture", chat.Id, (_, _) => Task.FromResult(false));
+                var ctx = new LocalToolContext([model], localState, "fixture", chat.Id);
                 await foreach (var _ in Api(http).StreamChatAsync(protocol, model, chat, token, tools: local, toolContext: ctx, toolOutput: restored.ToolOutput)) { }
                 Check(((JsonElement)part.Output).GetRawText() == MixedOutput && chat.Messages.Count == 2,
                     "Filtering modified the original local result or ran tools from history.");

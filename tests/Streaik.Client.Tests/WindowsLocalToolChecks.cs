@@ -80,7 +80,7 @@ internal static class WindowsLocalToolChecks
         });
         using var http = new HttpClient(fixture);
         var api = new StreaikApi(http, new("https://gateway.invalid"), (_, _, _) => ValueTask.CompletedTask);
-        var context = new LocalToolContext([Model], new LocalState(Path.GetTempPath()), "fixture", chat.Id, (_, _) => Task.FromResult(false))
+        var context = new LocalToolContext([Model], new LocalState(Path.GetTempPath()), "fixture", chat.Id)
         {
             RunWindowsTool = scenario == "no-handler" ? null : (name, args, _) =>
             {
@@ -118,7 +118,7 @@ internal static class WindowsLocalToolChecks
     private static async Task SharedBoundsAsync(IReadOnlyList<LocalTool> tools)
     {
         var script = tools.Single(tool => tool.Name == "local_powershell_execute");
-        var context = new LocalToolContext([], new LocalState(Path.GetTempPath()), "fixture", "chat", (_, _) => Task.FromResult(false));
+        var context = new LocalToolContext([], new LocalState(Path.GetTempPath()), "fixture", "chat");
         var calls = 0;
         var routine = script with { Run = (_, _, _) => { calls++; return ValueTask.FromResult<object>(new { value = new string('x', 300_000) }); } };
         var input = JsonSerializer.SerializeToElement(new { script = new string('\u2028', 262144) });

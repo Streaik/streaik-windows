@@ -51,7 +51,7 @@ internal static class EditorChecks
             "A mismatched Anthropic version and tool name activated the editor.");
         var library = state.Documents("shared");
         var workspace = new EditorFiles(library);
-        var ctx = new LocalToolContext([], state, "shared", "chat", (_, _) => Task.FromResult(false));
+        var ctx = new LocalToolContext([], state, "shared", "chat");
         var create = new { command = "create", path = "/draft.md", file_text = "# Draft\r\n\r\nbefore\r\n" };
         var original = await workspace.EditAsync(JsonValue(create), null, null, default);
         Require(original.Preview?.Text == create.file_text, "Anthropic did not snapshot the Markdown as created.");
@@ -90,7 +90,7 @@ internal static class EditorChecks
         var library = state.Documents(profile);
         var model = new CatalogItem(provider + "/editor-test", "Editor", null, [provider], "language");
         var chat = new Conversation { Target = target, Messages = [TextMessage(Role.user, "Create a document.")] };
-        var ctx = new LocalToolContext([model], state, profile, chat.Id, (_, _) => Task.FromResult(false));
+        var ctx = new LocalToolContext([model], state, profile, chat.Id);
         var toolType = isPatch ? Patch : "text_editor_20250728";
         var settings = isCanvas ? null : new Dictionary<string, JsonObject> { [provider] = JsonNode.Parse(isPatch
             ? """{"tools":[{"type":"apply_patch"}]}"""

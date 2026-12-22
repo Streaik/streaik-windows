@@ -50,8 +50,7 @@ internal static class OmnioChatChecks
             {"type":"interaction_ready","interaction_id":"{{Id}}","input_format":"pcm_s16le","input_num_channels":1,
               "input_sample_rate":16000,"output_format":"pcm_s16le","output_sample_rate":24000}
             """, fragment: true);
-        var context = new LocalToolContext([model], new LocalState(Path.GetTempPath()), "fixture", "chat",
-            (_, _) => throw new InvalidOperationException("A voice tool must not prompt for approval."));
+        var context = new LocalToolContext([model], new LocalState(Path.GetTempPath()), "fixture", "chat");
         await CheckStartupErrorAsync(model, context, token);
         await using var session = await OmnioChat.StartAsync(socket, target.Id, setup.Tools, context, new(), new(), token, token);
         var receive = session.ReceiveTurnsAsync(new ProgressSink(update =>

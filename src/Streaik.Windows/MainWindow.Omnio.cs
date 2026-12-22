@@ -18,7 +18,7 @@ public sealed partial class MainWindow
         if (mcp is not null) context = mcp.Apply(context);
         var instructions = string.Join("\n\n", new[] { context?.SystemText(), context?.UserText(), context?.McpResourceInstructions }
             .Where(text => !string.IsNullOrWhiteSpace(text)));
-        var local = new LocalToolContext(_models, _state, profile, run.Conversation.Id, (_, _) => Task.FromResult(false), _conversationLibrary);
+        var local = new LocalToolContext(_models, _state, profile, run.Conversation.Id, _conversationLibrary);
         await using var session = await run.Gateway.ConnectOmnioAsync(run.Model, run.Conversation.Messages, _chatProviderOptions.GetValueOrDefault("soniox"),
             instructions, mcp?.Tools ?? [], local,
             _preferences.ToolOutput with { }, choice, _preferences.ToolPolicy, token);

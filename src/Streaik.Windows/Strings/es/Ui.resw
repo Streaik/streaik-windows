@@ -134,9 +134,6 @@
   <data name="ChatHistory" xml:space="preserve">
     <value>Historial de chat</value>
   </data>
-  <data name="ChatHistoryTool" xml:space="preserve">
-    <value>Herramienta de historial de chats</value>
-  </data>
   <data name="ChatMessages" xml:space="preserve">
     <value>Mensajes del chat</value>
   </data>
@@ -1276,11 +1273,7 @@
   <data name="Text" xml:space="preserve">
     <value>Texto</value>
   </data>
-  <data name="TheAssistantRequestedDeletionOfFromYourLocalHistoryThisCannotBeUn" xml:space="preserve">
-    <value>El asistente ha solicitado eliminar «{0}» de tu historial local. Esta acción no se puede deshacer.</value>
-  </data>
   <data name="Storage" xml:space="preserve"><value>Almacenamiento</value></data>
-  <data name="DeleteCentralConversationApproval" xml:space="preserve"><value>El asistente ha solicitado eliminar «{0}» de tu historial central. Esta acción no se puede deshacer.</value></data>
   <data name="TheCentralAgentCatalogIsUnavailable" xml:space="preserve">
     <value>El catálogo central de agentes no está disponible.</value>
   </data>

@@ -14,7 +14,7 @@ public sealed partial class MainWindow
         var skills = toolEnabled ? await CaptureChatSkillsAsync(ModelChatRoute, profile, token) : null;
         if (!CurrentRealtime(run)) return;
         var mcp = toolEnabled ? CaptureChatMcp(ModelChatRoute, skills: skills, elicit: RealtimeElicitation(run)) : null;
-        var context = new LocalToolContext(_models, _state, profile, run.Conversation.Id, (_, _) => Task.FromResult(false), _conversationLibrary);
+        var context = new LocalToolContext(_models, _state, profile, run.Conversation.Id, _conversationLibrary);
         await using var session = await run.Gateway.ConnectAgentVoiceAsync(run.Model, mcp?.Tools ?? [], context, _preferences.ToolOutput, token, ActiveChatInstructions(run.Model));
         using var speaker = await WindowsOmnioSpeaker.StartAsync(session.Audio, token);
         if (!CurrentRealtime(run)) return;

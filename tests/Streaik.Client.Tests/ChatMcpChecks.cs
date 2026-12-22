@@ -63,8 +63,7 @@ internal static partial class ChatMcpChecks
             var projected = new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, options,
                 [new(server, discovery, connection, _ => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()))], elicit: Prompt);
             var tool = projected.Tools.Single();
-            var context = new LocalToolContext([Model], new LocalState(Path.GetTempPath()), "fixture", "voice-chat",
-                (_, _) => throw new InvalidOperationException("MCP elicitation must not request client approval."));
+            var context = new LocalToolContext([Model], new LocalState(Path.GetTempPath()), "fixture", "voice-chat");
             var input = resource ? JsonSerializer.SerializeToElement(new { serverId = server.Id.ToString("D"), uri = "fixture://report", limit = 7 })
                 : JsonSerializer.SerializeToElement(new { id = 7 });
             try
@@ -248,7 +247,7 @@ internal static partial class ChatMcpChecks
         var context = RequestContext.Capture("Fixture", "en", false, null, TimeZoneInfo.Utc);
         var conversation = Chat(ChatTarget.Gateway);
         var state = new LocalState(Path.GetTempPath());
-        var local = new LocalToolContext([Model], state, "fixture", conversation.Id, (_, _) => Task.FromResult(false));
+        var local = new LocalToolContext([Model], state, "fixture", conversation.Id);
         Check(!new ChatMcpTurn(ChatTarget.Gateway, ChatProtocol.ApiChat, settings, []).HasTools, "the clock is opt-in");
         var clock = new ChatMcpTurn(ChatTarget.Direct, ChatProtocol.Responses, settings with { DateTime = new(true) }, []);
         var clockTool = clock.Tools.Single();

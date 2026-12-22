@@ -5,8 +5,9 @@ using Streaik.Vercel.Models;
 namespace Streaik.Client;
 
 public sealed record LocalToolContext(IReadOnlyList<CatalogItem> Catalog, LocalState State, string Profile, string ActiveConversation,
-    Func<Conversation, CancellationToken, Task<bool>> ConfirmDelete, ConversationLibrary? History = null)
+    ConversationLibrary? History = null)
 {
+    public bool AllowHistoryDeletion { get; init; }
     public Func<byte[], string, JsonElement, int, CancellationToken, Task<JsonElement>>? ReadVideo { get; init; }
     public Func<string, JsonElement, CancellationToken, Task<JsonElement>>? RunWindowsTool { get; init; }
     internal bool MemoryImages { get; init; }
@@ -69,12 +70,12 @@ public static class LocalPlugins
                 [Query with { MinLength = 0 }, Provider with { Required = false }, Type, Limit(true)], (a, c) => Models(a, c, true)),
             Tool("local_ai_models_list_by_provider", "List Gateway models by provider, optionally filtered by type.", [Provider, Type, Limit()], (a, c) => Models(a, c, false))
         ]),
-        new("local-conversations", "Chat History", "Allow the selected model to request text from this profile’s active conversation store. Deletion requires confirmation.", [
+        new("local-conversations", "Chat History", "Allow the selected model to read conversation history and delete conversations other than the active one.", [
             Tool("local_conversations_list_all", "List conversation summaries for the current profile.", [], (_, c, ct) => ListHistory(c, ct)),
             Tool("local_conversations_search_text", "Search conversations. All query words must occur in the same text part.",
                 [Query, Limit()], SearchHistory),
             Tool("local_conversations_get_conversation", "Get the text of a conversation by ID.", [ConversationId], GetHistory),
-            Tool("local_conversations_delete_conversation", "Request user confirmation to delete a conversation by ID.", [ConversationId], DeleteHistory)
+            Tool("local_conversations_delete_conversation", "Delete a conversation other than the active conversation by ID.", [ConversationId], DeleteHistory)
         ]) { LabelResource = "ChatHistory" },
         new("local-charts", "Charts", "Teach the model how to include native bar and line charts in Windows replies.", [
             Tool("local_chart_instructions", "Get the format and an example for displaying a native bar or line chart in your reply. Call when a chart would help.",
@@ -239,10 +240,10 @@ public static class LocalPlugins
 
     private static async ValueTask<object> DeleteHistory(JsonElement args, LocalToolContext c, CancellationToken ct)
     {
+        if (!c.AllowHistoryDeletion) throw new ClientFailure("Chat history deletion is not available on this route.");
         var history = History(c);
         var record = await FindHistory(args, history, ct);
         if (record.Id == c.ActiveConversation) throw new ClientFailure("The active conversation cannot be deleted by a tool.");
-        if (!await c.ConfirmDelete(record, ct)) throw new ClientFailure("The user declined to delete this conversation.");
         ct.ThrowIfCancellationRequested();
         await history.DeleteAsync(record, ct);
         return new { deletedId = record.Id, status = "deleted" };

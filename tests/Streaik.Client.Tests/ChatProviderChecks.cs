@@ -61,7 +61,7 @@ internal static class ChatProviderChecks
             Parts = [new FileUIPart { Filename = "fixture.mp4", MediaType = "video/mp4", Url = data }, new TextUIPart { Text = "Read this" }] }] };
         var rounds = 0;
         var reads = 0;
-        var context = new LocalToolContext([], state, "default", conversation.Id, (_, _) => Task.FromResult(false))
+        var context = new LocalToolContext([], state, "default", conversation.Id)
         {
             ReadVideo = (bytes, media, call, _, _) =>
             {
@@ -416,7 +416,7 @@ internal static class ChatProviderChecks
             var api = new StreaikApi(http, new Uri("https://fixture.invalid/"), (_, _, _) => ValueTask.CompletedTask);
             await foreach (var _ in api.StreamChatAsync(protocol, selected, conversation, default, instructions: "test instructions",
                 toolChoice: toolChoice, providerSettings: settings, tools: localTools ? LocalPlugins.Enabled(["local-charts"]) : null,
-                toolContext: localTools ? new([selected], state, profile, conversation.Id, (_, _) => Task.FromResult(false)) : null)) { }
+                toolContext: localTools ? new([selected], state, profile, conversation.Id) : null)) { }
         }
     }
 

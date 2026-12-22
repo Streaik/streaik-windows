@@ -57,7 +57,7 @@ internal static class ChatSkillChecks
         var downloads = 0;
         var approvals = 0;
         var conversation = Chat(ChatTarget.Gateway);
-        var context = new LocalToolContext([Model], state, "profile", conversation.Id, (_, _) => Task.FromResult(false));
+        var context = new LocalToolContext([Model], state, "profile", conversation.Id);
         const ChatProtocol protocol = ChatProtocol.ApiChat;
         using var http = new HttpClient(new FakeHandler(async (request, token) =>
         {
@@ -109,7 +109,7 @@ internal static class ChatSkillChecks
     private static async Task ClientAsync(LocalState state, ChatProtocol protocol, IReadOnlyList<LocalSkill> local, byte[] archive, CancellationToken ct)
     {
         var conversation = Chat(ChatTarget.Gateway);
-        var context = new LocalToolContext([Model], state, "profile", conversation.Id, (_, _) => Task.FromResult(false));
+        var context = new LocalToolContext([Model], state, "profile", conversation.Id);
         var posts = 0;
         var downloads = 0;
         var approvals = 0;

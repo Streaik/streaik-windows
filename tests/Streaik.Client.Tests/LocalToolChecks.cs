@@ -28,7 +28,7 @@ internal static class LocalToolChecks
             {
                 var conversation = Chat(target, "Show a chart");
                 conversation.Messages[0].Parts = await AttachmentChecks.CommonPartsAsync(protocol, CancellationToken.None);
-                var toolContext = new LocalToolContext([model], state, "profile", conversation.Id, (_, _) => Task.FromResult(false));
+                var toolContext = new LocalToolContext([model], state, "profile", conversation.Id);
                 var parts = new ReplyAccumulator(model, target, DateTimeOffset.UtcNow);
                 var toolActivity = new List<bool>();
                 var reviews = 0;
@@ -104,31 +104,36 @@ internal static class LocalToolChecks
             var other = Chat(ChatTarget.Gateway, "Private profile text");
             state.Save("profile", history);
             state.Save("other", other);
-            foreach (var scenario in new[] { "declined", "confirmed", "cancelled", "cross-profile", "active", "truncated", "duplicate", "unapproved", "deny-approval", "cancel-approval", "no-approval-handler" })
+            foreach (var scenario in new[] { "native", "responses", "gateway-approved", "disabled", "cross-profile-read", "cross-profile-delete", "active", "active-approved",
+                "truncated", "duplicate", "unapproved", "deny-approval", "cancel-approval", "no-approval-handler" })
             {
                 state.Save("profile", history);
-                var conversation = scenario == "active" ? history : Chat(ChatTarget.Gateway, "Can you edit my history?");
-                var requested = scenario == "cross-profile" ? other.Id : history.Id;
+                var conversation = scenario is "active" or "active-approved" ? state.Find("profile", history.Id)! : Chat(ChatTarget.Gateway, "Can you edit my history?");
+                var requested = scenario is "cross-profile-read" or "cross-profile-delete" ? other.Id : history.Id;
                 using var cancellation = new CancellationTokenSource();
-                var confirmations = 0;
-                var context = new LocalToolContext([model], state, "profile", conversation.Id, (_, _) =>
-                {
-                    confirmations++;
-                    if (scenario == "cancelled") cancellation.Cancel();
-                    return Task.FromResult(scenario is "confirmed" or "cancelled" or "duplicate");
-                });
+                var context = new LocalToolContext([model], state, "profile", conversation.Id) { AllowHistoryDeletion = scenario != "disabled" };
                 var count = 0;
                 var approvalPrompts = 0;
-                var protocol = scenario is "unapproved" or "deny-approval" or "cancel-approval" or "no-approval-handler" ? ChatProtocol.ApiChat : ChatProtocol.ChatCompletions;
+                var protocol = scenario switch
+                {
+                    "gateway-approved" or "active-approved" or "unapproved" or "deny-approval" or "cancel-approval" or "no-approval-handler" => ChatProtocol.ApiChat,
+                    "responses" => ChatProtocol.Responses,
+                    _ => ChatProtocol.ChatCompletions,
+                };
                 using var http = Http(async request =>
                 {
                     var body = await request.Content!.ReadAsStringAsync();
                     if (++count == 1 || scenario == "duplicate")
-                        return Sse(Call(protocol, scenario == "cross-profile" ? Fetch : Delete, JsonSerializer.Serialize(new { conversationId = requested }),
+                        return Sse(Call(protocol, scenario == "cross-profile-read" ? Fetch : Delete, JsonSerializer.Serialize(new { conversationId = requested }),
                             complete: scenario != "truncated", approved: scenario != "unapproved"));
-                    Require(body.Contains(scenario == "confirmed" ? "deletedId" : scenario == "declined" ? "declined" : scenario == "active" ? "active conversation"
-                        : scenario == "deny-approval" ? "approval-responded" : "Conversation not found"),
-                        "The result does not reflect the safe local outcome.");
+                    Require(body.Contains(scenario switch
+                    {
+                        "native" or "responses" or "gateway-approved" => "deletedId",
+                        "active" or "active-approved" => "active conversation",
+                        "disabled" => "deletion is not available on this route",
+                        "deny-approval" => "approval-responded",
+                        _ => "Conversation not found",
+                    }), "The result does not reflect the safe local outcome.");
                     if (scenario == "deny-approval")
                     {
                         using var json = JsonDocument.Parse(body);
@@ -147,16 +152,17 @@ internal static class LocalToolChecks
                         approveTool: scenario == "no-approval-handler" ? null : (_, _) =>
                         {
                             approvalPrompts++;
+                            Require(state.Find("profile", history.Id) is not null, "The conversation was deleted before the backend approval response.");
                             if (scenario == "cancel-approval") cancellation.Cancel();
-                            return Task.FromResult(scenario == "cancel-approval");
+                            return Task.FromResult(scenario is "gateway-approved" or "active-approved" or "cancel-approval");
                         });
                 }
                 catch (ClientFailure) { failed = true; }
-                catch (OperationCanceledException) when (scenario is "cancelled" or "cancel-approval") { failed = true; }
-                Require(failed == (scenario is "cancelled" or "truncated" or "duplicate" or "unapproved" or "cancel-approval" or "no-approval-handler"), $"Unexpected outcome: {scenario}.");
-                Require(approvalPrompts == (scenario is "deny-approval" or "cancel-approval" ? 1 : 0), $"Wrong approval prompt count: {scenario}.");
-                Require(confirmations == (scenario is "declined" or "confirmed" or "cancelled" or "duplicate" ? 1 : 0), $"Wrong confirmation count: {scenario}.");
-                Require((state.Find("profile", history.Id) is null) == (scenario is "confirmed" or "duplicate"), $"Wrong deletion outcome: {scenario}.");
+                catch (OperationCanceledException) when (scenario == "cancel-approval") { failed = true; }
+                Require(failed == (scenario is "truncated" or "duplicate" or "unapproved" or "cancel-approval" or "no-approval-handler"), $"Unexpected outcome: {scenario}.");
+                Require(approvalPrompts == (scenario is "gateway-approved" or "active-approved" or "deny-approval" or "cancel-approval" ? 1 : 0), $"Wrong approval prompt count: {scenario}.");
+                Require((state.Find("profile", history.Id) is null) == (scenario is "native" or "responses" or "gateway-approved" or "duplicate"), $"Wrong deletion outcome: {scenario}.");
+                Require(state.Find("other", other.Id) is not null, "A tool deleted a conversation from another profile.");
             }
         }
         finally { dir.Delete(recursive: true); }

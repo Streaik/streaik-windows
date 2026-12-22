@@ -172,7 +172,7 @@ internal static class RealtimeProviderParityChecks
                 default: Check(false); break;
             }
         };
-        var context = new LocalToolContext([model], new LocalState(Path.GetTempPath()), "fixture", "chat", (_, _) => throw new InvalidOperationException("Unexpected approval"));
+        var context = new LocalToolContext([model], new LocalState(Path.GetTempPath()), "fixture", "chat");
         await using var chat = new AgentVoiceChat(socket, model, new Dictionary<string, LocalTool> { [tool.Name] = tool }, context, new(), token);
         await chat.StartAsync(token);
         Check(chat.Audio.SampleRate == 24000 && await chat.SendPromptAsync("Hello"));

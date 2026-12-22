@@ -21,7 +21,7 @@ internal static class MemoryChecks
         var state = new LocalState(root.Directory.FullName);
         var provider = ChatProviderSettings.Prepare(ChatTarget.Direct, ChatProtocol.Messages, "anthropic/test", Settings);
         var native = MemoryTools.Native(ChatProtocol.Messages, provider, true)!;
-        var context = new LocalToolContext([], state, "one", "test", (_, _) => Task.FromResult(false));
+        var context = new LocalToolContext([], state, "one", "test");
         Require((await state.ListMemoryPathsAsync("one", default)).Count == 0 && !Directory.Exists(state.MemoryDirectory("one")),
             "Listing unused memory should be empty without creating a folder.");
         var (empty, _) = await Execute(native, context, new { command = "view", path = "/memories" });
@@ -66,7 +66,7 @@ internal static class MemoryChecks
     {
         var model = new CatalogItem(provider + "/memory-test", "Memory", null, [provider], "language");
         var chat = new Conversation { Target = target, Messages = [TextMessage(Role.user, "Read the local image.")] };
-        var context = new LocalToolContext([model], state, missing ? "missing" : "one", chat.Id, (_, _) => Task.FromResult(false));
+        var context = new LocalToolContext([model], state, missing ? "missing" : "one", chat.Id);
         var name = native ? "memory" : "local_memory_view";
         var input = native ? JsonSerializer.Serialize(new { command = "view", path = Image }) : JsonSerializer.Serialize(new { path = Image });
         var frames = LocalToolChecks.Call(protocol, name, input);

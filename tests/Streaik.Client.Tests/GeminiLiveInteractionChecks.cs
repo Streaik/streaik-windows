@@ -37,8 +37,7 @@ internal static class GeminiLiveInteractionChecks
                 Interlocked.Increment(ref invoked);
                 return ValueTask.FromResult<object>(new { found = true });
             });
-            var context = new LocalToolContext([model], new LocalState(Path.GetTempPath()), "fixture", "chat",
-                (_, _) => throw new InvalidOperationException("The Gemini tool must not prompt for approval."));
+            var context = new LocalToolContext([model], new LocalState(Path.GetTempPath()), "fixture", "chat");
             var seed = GeminiLiveInteractionSetup.Build([PortableConversations.TextMessage(Role.user, "earlier message")], "Be concise", [tool]);
             Check(seed["input_mode"]!.GetValue<string>() == "silent" && seed["input"]![0]!["type"]!.GetValue<string>() == "user_input"
                 && seed["tools"]![0]!["name"]!.GetValue<string>() == "lookup", "native setup preserves history and declared tools");

@@ -17,7 +17,7 @@ public sealed partial class MainWindow
         if (mcp is not null) context = mcp.Apply(context);
         var instructions = string.Join("\n\n", new[] { context?.SystemText(), context?.UserText(), context?.McpResourceInstructions }
             .Where(text => !string.IsNullOrWhiteSpace(text)));
-        var local = new LocalToolContext(_models, _state, profile, run.Conversation.Id, (_, _) => Task.FromResult(false), _conversationLibrary);
+        var local = new LocalToolContext(_models, _state, profile, run.Conversation.Id, _conversationLibrary);
         await using var session = await run.Gateway.ConnectFishRealtimeAsync(run.Model, _chatProviderOptions.GetValueOrDefault("fishaudio"),
             instructions, mcp?.Tools ?? [], local, _preferences.ToolOutput, token);
         using var speaker = await WindowsOmnioSpeaker.StartAsync(session.Audio, token);

@@ -134,9 +134,6 @@
   <data name="ChatHistory" xml:space="preserve">
     <value>Chatgeschiedenis</value>
   </data>
-  <data name="ChatHistoryTool" xml:space="preserve">
-    <value>Tool voor chatgeschiedenis</value>
-  </data>
   <data name="ChatMessages" xml:space="preserve">
     <value>Chatberichten</value>
   </data>
@@ -1276,11 +1273,7 @@
   <data name="Text" xml:space="preserve">
     <value>Tekst</value>
   </data>
-  <data name="TheAssistantRequestedDeletionOfFromYourLocalHistoryThisCannotBeUn" xml:space="preserve">
-    <value>De assistent wil ‘{0}’ uit je lokale geschiedenis verwijderen. Dit kan niet ongedaan worden gemaakt.</value>
-  </data>
   <data name="Storage" xml:space="preserve"><value>Opslag</value></data>
-  <data name="DeleteCentralConversationApproval" xml:space="preserve"><value>De assistent wil ‘{0}’ uit je centrale geschiedenis verwijderen. Dit kan niet ongedaan worden gemaakt.</value></data>
   <data name="TheCentralAgentCatalogIsUnavailable" xml:space="preserve">
     <value>De centrale agentcatalogus is niet beschikbaar.</value>
   </data>

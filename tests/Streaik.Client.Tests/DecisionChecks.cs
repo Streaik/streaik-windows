@@ -148,7 +148,7 @@ internal static class DecisionChecks
         var conversation = new Conversation { Messages = [PortableConversations.TextMessage(Role.user, "Choose the best model")] };
         var reply = new ReplyAccumulator(null, ChatTarget.Gateway, DateTimeOffset.UtcNow);
         var tools = LocalPlugins.Enabled(["local-charts"]);
-        var context = new LocalToolContext(Candidates, new LocalState(Path.GetTempPath()), "fixture", conversation.Id, (_, _) => Task.FromResult(false));
+        var context = new LocalToolContext(Candidates, new LocalState(Path.GetTempPath()), "fixture", conversation.Id);
         using var client = new HttpClient(new FakeHandler(async (message, ct) =>
         {
             Check(message.RequestUri?.AbsolutePath == "/" + protocol.Path(), "The protocol must stay fixed through continuation.");
