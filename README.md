@@ -27,9 +27,9 @@ Connect directly to AI providers or run a complete AI gateway and Agent runtime 
 - **Authentication** with BYOK or Microsoft Entra
 - **Native Windows UI** with light, dark and high-contrast themes
 
-## Editions
+## 
 
-| | Standard | Lite | Entra |
+| Edition | [Standard](https://github.com/Streaik/streaik-windows/releases/download/latest/streaik-windows-x64.zip) | [Lite](https://github.com/Streaik/streaik-windows/releases/download/latest/streaik-lite-windows-x64.zip) | Entra |
 |---|---|---|---|
 | Provider direct | ✓ | ✓ | |
 | Cloud gateway | ✓ | ✓ | ✓ |
@@ -53,4 +53,4 @@ Requires Windows 11 x64.
 - [Gateway](https://github.com/Streaik/streaik-gateway)
 - [Agents](https://github.com/Streaik/streaik-agents)
 
-Web app: https://chat.streaik.com
+Web: https://chat.streaik.com
