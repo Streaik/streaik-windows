@@ -13,6 +13,10 @@ public sealed record McpChatTool(string Name, string? Title, string? Description
 public sealed record McpChatDiscovery(McpChatTool[] Tools, JsonElement[] Resources, JsonElement[] Templates, bool HasResources, bool Anonymous)
 {
     public bool ResourcesDeferred { get; init; }
+    public JsonElement[]? ManualResources { get; init; }
+    public JsonElement[]? ManualTemplates { get; init; }
+    public JsonElement[] Prompts { get; init; } = [];
+    public bool HasCompletions { get; init; }
     public McpContextBlock? Context { get; init; }
 }
 
@@ -21,22 +25,31 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
 {
     private const string Revision = "2026-07-28";
     private const int Limit = 256 * 1024;
+    public const int ArgumentLimit = 1024;
     private static readonly Regex NamePattern = new(@"\A[A-Za-z0-9_-]{1,256}\z");
     private static readonly Regex UriPattern = new(@"\A[A-Za-z][A-Za-z0-9+.-]*:[^\s\x00-\x1f\x7f]*\z");
     private static readonly object Client = new { name = "Streaik Windows", version = "1.0.0" };
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
     public static bool ResourceUri(string? value) => value is { Length: <= 8192 } && UriPattern.IsMatch(value);
 
-    public Task<McpChatDiscovery> DiscoverAsync(CancellationToken token, bool includeResources = true) => RunAsync(TimeSpan.FromSeconds(25), async (session, ct) =>
+    public Task<McpChatDiscovery> DiscoverAsync(CancellationToken token, bool includeResources = true, bool includeManualResources = false) => RunAsync(TimeSpan.FromSeconds(25), async (session, ct) =>
     {
         var tools = await List("tools/list", "tools", "name", entry => String(entry, "name", 256) is { } name && NamePattern.IsMatch(name)
-            && Get(entry, "inputSchema").ValueKind == JsonValueKind.Object, session.Tools, optional: session.Resources);
-        var resources = await List("resources/list", "resources", "uri", entry => ResourceUri(String(entry, "uri", 8192)), includeResources && session.Resources, optional: true);
-        var templates = await List("resources/templates/list", "resourceTemplates", "uriTemplate", entry => ResourceUri(String(entry, "uriTemplate", 8192)), includeResources && session.Resources, optional: true);
+            && Get(entry, "inputSchema").ValueKind == JsonValueKind.Object, session.Tools, optional: session.Resources || session.Prompts);
+        var prompts = await List("prompts/list", "prompts", "name", entry => PromptName(String(entry, "name", 512)), session.Prompts, optional: true);
+        var listResources = (includeResources || includeManualResources) && session.Resources;
+        var resources = await List("resources/list", "resources", "uri", entry => ResourceUri(String(entry, "uri", 8192)), listResources, optional: true);
+        var templates = await List("resources/templates/list", "resourceTemplates", "uriTemplate", entry => ResourceUri(String(entry, "uriTemplate", 8192)), listResources, optional: true);
         return new McpChatDiscovery(tools.Select(tool => new McpChatTool(String(tool, "name", 256)!, String(tool, "title", 160),
             String(tool, "description", 4096), Get(tool, "inputSchema"), Get(tool, "annotations"),
-            Get(tool, "outputSchema") is { ValueKind: JsonValueKind.Object } output ? output : null)).ToArray(), resources, templates,
-            session.Resources, session.Anonymous) { ResourcesDeferred = session.Resources && !includeResources, Context = session.Context };
+            Get(tool, "outputSchema") is { ValueKind: JsonValueKind.Object } output ? output : null)).ToArray(), includeResources ? resources : [],
+            includeResources ? templates : [], session.Resources, session.Anonymous)
+        {
+            ResourcesDeferred = session.Resources && !includeResources, Context = session.Context, Prompts = prompts,
+            ManualResources = includeManualResources && !includeResources ? resources : null,
+            ManualTemplates = includeManualResources && !includeResources ? templates : null,
+            HasCompletions = session.Completions
+        };
 
         async Task<JsonElement[]> List(string method, string field, string key, Func<JsonElement, bool> accept, bool enabled, bool optional = false)
         {
@@ -60,6 +73,40 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
             return entries.Values.ToArray();
         }
     }, token);
+
+    public Task<string> GetPromptAsync(string name, IReadOnlyDictionary<string, string> arguments, CancellationToken token,
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null) => RunAsync(TimeSpan.FromSeconds(45), async (session, ct) =>
+    {
+        if (!session.Prompts || !PromptName(name)) throw new ClientFailure("Invalid MCP prompt.");
+        var parameters = new JsonObject { ["name"] = name, ["arguments"] = JsonSerializer.SerializeToNode(arguments) };
+        var result = await SendWithFormsAsync(session, "prompts/get", name, parameters, elicit, null, ct);
+        var text = string.Join("\n\n", Array(result, "messages").Select(message => Get(message, "content")).Select(content =>
+            String(content, "type", 32) switch
+            {
+                "text" => Get(content, "text"),
+                "resource" => Get(Get(content, "resource"), "text"),
+                _ => default
+            }).Where(value => value.ValueKind == JsonValueKind.String).Select(value => value.GetString()));
+        return text.Length > 128 * 1024 ? text[..(128 * 1024)] : text;
+    }, token, elicit);
+
+    public Task<string[]> CompleteAsync(bool prompt, string reference, string argument, string value,
+        IReadOnlyDictionary<string, string> context, CancellationToken token) => RunAsync(TimeSpan.FromSeconds(10), async (session, ct) =>
+    {
+        if (!session.Completions || !(prompt ? PromptName(reference) : ResourceUri(reference))) return [];
+        var parameters = new JsonObject
+        {
+            ["ref"] = new JsonObject { ["type"] = prompt ? "ref/prompt" : "ref/resource", [prompt ? "name" : "uri"] = reference },
+            ["argument"] = new JsonObject { ["name"] = argument, ["value"] = value }
+        };
+        if (context.Count != 0) parameters["context"] = new JsonObject { ["arguments"] = JsonSerializer.SerializeToNode(context) };
+        var result = await session.SendAsync("completion/complete", parameters, null, ct);
+        return Array(Get(result, "completion"), "values").Take(100).Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString()!).Where(item => item.Length <= ArgumentLimit && !string.IsNullOrWhiteSpace(item) && !item.Contains('\r') && !item.Contains('\n'))
+            .Distinct(StringComparer.Ordinal).ToArray();
+    }, token);
+
+    private static bool PromptName(string? name) => name is { Length: > 0 and <= 512 } && !name.Any(char.IsControl);
 
     public Task<JsonElement> CallAsync(string name, JsonElement input, CancellationToken token,
         Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null,
@@ -162,6 +209,8 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
         private int _id;
         public bool Tools { get; private set; }
         public bool Resources { get; private set; }
+        public bool Prompts { get; private set; }
+        public bool Completions { get; private set; }
         public McpContextBlock? Context { get; private set; }
         public bool Anonymous => _headers.Count == 0 && _bearer is null;
         public bool Stateless => _version == Revision;
@@ -223,6 +272,8 @@ public sealed class McpChatConnection(HttpClient http, McpServer server, Func<Ca
                 McpContextBlock.Text(Get(result, "instructions") is { ValueKind: JsonValueKind.String } instructions ? instructions.GetString() : null, 4096));
             Tools = Get(caps, "tools").ValueKind == JsonValueKind.Object;
             Resources = Get(caps, "resources").ValueKind == JsonValueKind.Object;
+            Prompts = Get(caps, "prompts").ValueKind == JsonValueKind.Object;
+            Completions = Get(caps, "completions").ValueKind == JsonValueKind.Object;
             if (legacy)
             {
                 using var ready = await SendHttpAsync("notifications/initialized", null, null, null, token);

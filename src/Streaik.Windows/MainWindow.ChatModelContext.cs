@@ -86,7 +86,7 @@ public sealed partial class MainWindow
             ClientFailure? failure = null;
             if (discover)
             {
-                try { discovery = await connection.DiscoverAsync(request.Token, ChatResourceRead.Allows("client")); }
+                try { discovery = await connection.DiscoverAsync(request.Token, ChatResourceRead.Allows("client"), includeManualResources: true); }
                 catch (ClientFailure error) { failure = error; }
             }
             request.Token.ThrowIfCancellationRequested();

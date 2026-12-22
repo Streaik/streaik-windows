@@ -128,7 +128,7 @@ public sealed partial class MainWindow
                 foreach (var entry in discover)
                 {
                     if (token.IsCancellationRequested || !IsCurrent(preview)) return;
-                    var refreshed = await DiscoverChatPluginMcpAsync(entry, includeResources, token);
+                    var refreshed = await DiscoverChatPluginMcpAsync(entry, includeResources, token, includeManualResources: true);
                     if (token.IsCancellationRequested || !IsCurrent(preview)) return;
                     preview.Entries[entry.Server.Id] = refreshed;
                     if (!refreshed.ClientDiscoveryFailed) NotifyChatPluginPreviewChanged();
@@ -139,11 +139,12 @@ public sealed partial class MainWindow
         }
     }
 
-    private static async Task<ChatMcpServer> DiscoverChatPluginMcpAsync(ChatMcpServer entry, bool includeResources, CancellationToken token)
+    private static async Task<ChatMcpServer> DiscoverChatPluginMcpAsync(ChatMcpServer entry, bool includeResources, CancellationToken token,
+        bool includeManualResources = false)
     {
         try
         {
-            var discovery = await entry.Connection.DiscoverAsync(token, includeResources);
+            var discovery = await entry.Connection.DiscoverAsync(token, includeResources, includeManualResources);
             return entry with { Discovery = discovery };
         }
         catch (Exception error) when (!token.IsCancellationRequested && error is (ClientFailure or HttpRequestException or IOException or JsonException or OperationCanceledException))
@@ -234,7 +235,7 @@ public sealed partial class MainWindow
 
     private void AddPluginsSubmenu(MenuFlyout menu)
     {
-        AddComposerContextMenu(menu, "Plugins", null, null, Choices);
+        AddComposerContextMenu(menu, "Plugins", Icon.PlugConnected, null, Choices);
 
         IEnumerable<MenuFlyoutItem> Choices()
         {

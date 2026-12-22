@@ -41,7 +41,7 @@ public sealed partial class MainWindow
 
     private void AddModelContextSubmenu(MenuFlyout menu)
     {
-        AddComposerContextMenu(menu, "ModelContext", ModelContextIcon, ShowModelContextPickerAsync, Choices);
+        AddComposerContextMenu(menu, "ModelContext", ModelContextIcon, ShowModelContextPickerAsync, Choices, leading: McpComposerActions);
 
         IEnumerable<MenuFlyoutItem> Choices()
         {
@@ -71,7 +71,7 @@ public sealed partial class MainWindow
     }
 
     private static void AddComposerContextMenu(MenuFlyout menu, string title, Icon? icon, Func<Task>? open,
-        Func<IEnumerable<MenuFlyoutItem>> choices, Func<bool>? available = null)
+        Func<IEnumerable<MenuFlyoutItem>> choices, Func<bool>? available = null, Func<IEnumerable<MenuFlyoutItemBase>>? leading = null)
     {
         MenuFlyoutItem OpenItem(string label, Icon? glyph)
         {
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
         menu.Opening += (_, _) =>
         {
             var shortcuts = choices().ToArray();
-            if (shortcuts.Length == 0)
+            if (shortcuts.Length == 0 && leading is null)
             {
                 var direct = OpenItem(title, icon);
                 direct.Visibility = open is null || available?.Invoke() == false ? Visibility.Collapsed : Visibility.Visible;
@@ -93,6 +93,11 @@ public sealed partial class MainWindow
                 return;
             }
             var submenu = new MenuFlyoutSubItem { Icon = icon is { } mark ? FluentIconOf(mark) : null }.Localize(MenuFlyoutSubItem.TextProperty, title);
+            if (leading is not null)
+            {
+                foreach (var action in leading()) submenu.Items.Add(action);
+                if (shortcuts.Length > 0 || open is not null) submenu.Items.Add(new MenuFlyoutSeparator());
+            }
             foreach (var shortcut in shortcuts) submenu.Items.Add(shortcut);
             if (open is not null) submenu.Items.Add(OpenItem("MoreEllipsis", Icon.MoreHorizontal));
             menu.Items[index] = submenu;

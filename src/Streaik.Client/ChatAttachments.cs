@@ -10,6 +10,8 @@ public abstract record ChatAttachment(string Name, string MediaType);
 public sealed record ChatFileAttachment(string Name, string MediaType, long Size, Func<CancellationToken, Task<Stream>> OpenRead)
     : ChatAttachment(Name, MediaType);
 public sealed record ChatLinkAttachment(string Name, string MediaType, string Url) : ChatAttachment(Name, MediaType);
+public sealed record ChatMcpResourceAttachment(string Name, McpChatConnection Connection, string Uri, IReadOnlyList<UIMessagePart> Parts, long Size)
+    : ChatAttachment(Name, "application/octet-stream");
 
 public enum ChatAttachmentLimit { UploadsDisabled, PerFile, Total }
 
@@ -82,7 +84,7 @@ public static class ChatAttachments
     {
         maxFileMb = NormalizeFileLimit(maxFileMb);
         var fileByteLimit = maxFileMb * BytesPerMb;
-        long total = 0;
+        long total = attachments.OfType<ChatMcpResourceAttachment>().Sum(resource => resource.Size);
         foreach (var file in attachments.OfType<ChatFileAttachment>())
         {
             if (!uploadsEnabled) return new(ChatAttachmentLimit.UploadsDisabled);
@@ -107,11 +109,16 @@ public static class ChatAttachments
         ValidateDraft(attachments, uploadsEnabled, maxFileMb);
         var parts = new List<UIMessagePart>();
         if (text.Trim() is { Length: > 0 } prompt) parts.Add(new TextUIPart { Text = prompt });
-        var remaining = TotalByteLimit;
+        var remaining = TotalByteLimit - (int)attachments.OfType<ChatMcpResourceAttachment>().Sum(resource => resource.Size);
         var fileByteLimit = maxFileMb * BytesPerMb;
         foreach (var item in attachments)
         {
             token.ThrowIfCancellationRequested();
+            if (item is ChatMcpResourceAttachment resource)
+            {
+                parts.AddRange(resource.Parts);
+                continue;
+            }
             if (item is ChatLinkAttachment link)
             {
                 parts.Add(new FileUIPart { Filename = link.Name, MediaType = link.MediaType, Url = link.Url });

@@ -12,12 +12,15 @@ public static class AnthropicChatOptions
     public const string ContextManagementBeta = "context-management-2025-06-27";
     public const string CompactionBeta = "compact-2026-09-04";
     public const string AdvisorBeta = "advisor-tool-2026-03-01";
+    public const string McpClientBeta = "mcp-client-2026-11-21";
+    public const string ThinkingTitlesBeta = "thinking-display-titles-2026-12-01";
 
     public static string? ReadHeader(JsonObject saved, string name) => saved
         .Where(entry => entry.Key.Equals(name, StringComparison.OrdinalIgnoreCase))
         .Select(entry => Text(entry.Value)?.Trim()).FirstOrDefault(value => !string.IsNullOrEmpty(value));
 
-    public static string[] SplitBetas(string? value) => value?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [];
+    public static string[] SplitBetas(string? value) => (value ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+        .Select(beta => beta is "mcp-client-2025-11-20" or "mcp-client-2026-09-15" ? McpClientBeta : beta).Distinct(StringComparer.Ordinal).ToArray();
 
     public static IEnumerable<string> RequiredBetas(JsonObject body)
     {
@@ -25,6 +28,9 @@ public static class AnthropicChatOptions
             yield return ContextManagementBeta;
         if (body["compaction"] is JsonObject compaction && Text(compaction["type"]) == "summarize")
             yield return CompactionBeta;
+        if (body["thinking"] is JsonObject thinking && Text(thinking["display"]) == "titles" && Text(thinking["type"]) != "disabled" &&
+            !(body["stream"] is JsonValue stream && stream.TryGetValue<bool>(out var enabled) && !enabled))
+            yield return ThinkingTitlesBeta;
         if (body["tools"] is JsonArray tools && tools.OfType<JsonObject>().Any(tool => Text(tool["name"]) == "advisor"))
             yield return AdvisorBeta;
     }

@@ -417,14 +417,14 @@ public sealed partial class MainWindow
         else if (_realtimeChat is null && _send.IsEnabled && HasComposerDraft) await SendAsync();
     }
 
-    private async Task SendAsync(string? spoken = null)
+    private async Task SendAsync(string? spoken = null, string? resolvedPrompt = null)
     {
-        if (!CanChangeConnection || (spoken is null ? !_send.IsEnabled : !CanSubmitSpokenChat())
+        if (!CanChangeConnection || (spoken is null && resolvedPrompt is null ? !_send.IsEnabled : !CanSubmitSpokenChat())
             || _changingHistory || ActiveChatRoute is not { } route || _edition.Profile is not { } profile
             || _conversationLibrary is not { } library) return;
         var voiceRun = spoken is null ? null : _realtimeChat;
         string? replyToSpeak = null;
-        var input = spoken ?? _prompt.Text.Trim();
+        var input = spoken ?? resolvedPrompt?.Trim() ?? _prompt.Text.Trim();
         var attachments = spoken is null ? _chatAttachments.ToArray() : [];
         if (input.Length == 0 && attachments.Length == 0) return;
         var convert = _preferences.ConvertAttachmentsToText;
@@ -482,7 +482,7 @@ public sealed partial class MainWindow
             if (spoken is null)
             {
                 ClearChatAttachments();
-                _prompt.Text = "";
+                if (resolvedPrompt is null) _prompt.Text = "";
                 _prompt.IsReadOnly = false;
             }
             AppendUserTurn(messageSent);

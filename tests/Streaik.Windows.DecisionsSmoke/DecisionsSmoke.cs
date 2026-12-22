@@ -683,9 +683,11 @@ public sealed partial class MainWindow
 
         var menu = (MenuFlyout)_attachmentMenu.Flyout;
         await OpenPickerAsync(menu, _attachmentMenu);
-        Check(menu.Items[^3] is MenuFlyoutItem { Text: "Model Context" } && menu.Items[^2] is MenuFlyoutItem { Text: "Skills" }
-            && menu.Items[^1].Visibility == Visibility.Collapsed,
-            "With no installed servers or skill favorites, both menu items should open their pickers directly.");
+        Check(menu.Items[^3] is MenuFlyoutSubItem { Text: "Model Context" } context &&
+            context.Items[0] is MenuFlyoutItem { Text: "Prompts", IsEnabled: false } &&
+            context.Items[1] is MenuFlyoutItem { Text: "Resources", IsEnabled: false } && context.Items[2] is MenuFlyoutSeparator &&
+            context.Items[^1] is MenuFlyoutItem { Text: "More…" } && menu.Items[^2] is MenuFlyoutItem { Text: "Skills" } &&
+            menu.Items[^1].Visibility == Visibility.Collapsed, "Model Context shows both disabled actions above More; Skills still opens directly.");
         await ClosePickerAsync(menu);
 
         var opened = ShowChatSkillsPickerAsync();
@@ -743,8 +745,8 @@ public sealed partial class MainWindow
         var menu = (MenuFlyout)_attachmentMenu.Flyout;
         await OpenPickerAsync(menu, _attachmentMenu);
         var submenu = (MenuFlyoutSubItem)menu.Items[^1];
-        Check(submenu is { Text: "Plugins", Visibility: Visibility.Visible, Icon: null } && submenu.Items.Count == 1 &&
-            submenu.Items[0] is MenuFlyoutItem { Text: name, Icon: null }, "The plugin submenu offers an icon-free shortcut for the disabled plugin.");
+        Check(submenu is { Text: "Plugins", Visibility: Visibility.Visible, Icon: not null } && submenu.Items.Count == 1 &&
+            submenu.Items[0] is MenuFlyoutItem { Text: name, Icon: null }, "The plugin icon belongs on the submenu, not its individual shortcut.");
         await ClosePickerAsync(menu);
         var id = ChatPluginCatalog.InstalledId(package);
         Check(SetInstalledChatPlugin(_chatPluginPreview!, package, true), "The composer must enable the installed package.");

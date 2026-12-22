@@ -15,11 +15,11 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
     private static readonly (string, string)[] CacheTtls = [("5m", "5 minutes"), ("1h", "1 hour")];
     private static readonly string[] BetaOptions =
     [
-        "mcp-client-2025-11-20", "interleaved-thinking-2025-05-14", ContextManagementBeta,
+        McpClientBeta, "interleaved-thinking-2025-05-14", ContextManagementBeta,
         "model-context-window-exceeded-2025-08-26", "fast-mode-2026-02-01", "mid-conversation-tool-changes-2026-07-01",
         "managed-agents-2026-04-01", "task-budgets-2026-03-13", "server-side-fallback-2026-07-01", AdvisorBeta,
         "cache-diagnosis-2026-04-07", "thinking-display-updates-2026-08-18", "mid-conversation-system-clear-at-2026-08-21",
-        "mid-conversation-output-config-2026-07-01", "thinking-binding-controls-2026-08-01", CompactionBeta, "inline-tools-2026-09-15"
+        "mid-conversation-output-config-2026-07-01", "thinking-binding-controls-2026-08-01", CompactionBeta, "inline-tools-2026-09-15", ThinkingTitlesBeta
     ];
 
     private readonly ChatProviderFormContext _context;
@@ -133,7 +133,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
                 if (next is not ("adaptive" or "enabled")) thinking.At("block_binding").Write(null);
             }, [("adaptive", "Adaptive"), ("enabled", "Enabled"), ("disabled", "Disabled"), ("between_tools", "Between tools")], optional: false);
             body.When(() => type.Text != "disabled", active => Choice(active, "Thinking display", thinking.At("display"),
-                ("summarized", "Summarized"), ("omitted", "Omitted"), ("updates", "Updates")));
+                ("summarized", "Summarized"), ("omitted", "Omitted"), ("updates", "Updates"), ("titles", "Titles")));
             body.When(() => type.Text is "adaptive" or "enabled", active => Choice(active, "Thinking block prefix mismatch",
                 Child(thinking.At("block_binding"), "prefix_mismatch_behavior"), ("error", "Error"), ("drop_block", "Drop block")));
             body.When(() => type.Text == "enabled", active => active.Integer("Thinking budget", budget, 1024, required: true));

@@ -44,12 +44,17 @@ public sealed partial class MainWindow
         return _attachmentStrip;
     }
 
-    private void UpdateChatAttachmentBadges()
+    private void UpdateChatAttachmentBadges(bool refresh = true)
     {
         _attachmentBadges.Children.Clear();
         foreach (var item in _chatAttachments)
         {
-            var content = AttachmentBadgeContent(item.Name, item is ChatLinkAttachment ? Icon.Link : Icon.Document);
+            var content = AttachmentBadgeContent(item.Name, item switch
+            {
+                ChatMcpResourceAttachment => ModelContextIcon,
+                ChatLinkAttachment => Icon.Link,
+                _ => Icon.Document
+            });
             var dismiss = FluentIconOf(Icon.Dismiss);
             dismiss.FontSize = 12;
             dismiss.VerticalAlignment = VerticalAlignment.Center;
@@ -72,7 +77,7 @@ public sealed partial class MainWindow
             _attachmentBadges.Children.Add(badge);
         }
         _attachmentStrip.Visibility = _chatAttachments.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        RefreshChatControls();
+        if (refresh) RefreshChatControls();
     }
 
     private static StackPanel AttachmentBadgeContent(string name, Icon icon)
@@ -93,6 +98,12 @@ public sealed partial class MainWindow
 
     private bool RefreshChatAttachmentControls()
     {
+        if (_chatAttachments.Any(item => item is ChatMcpResourceAttachment))
+        {
+            var connections = ComposerMcpServers().Select(entry => entry.Connection).ToHashSet();
+            if (_chatAttachments.RemoveAll(item => item is ChatMcpResourceAttachment resource && !connections.Contains(resource.Connection)) != 0)
+                UpdateChatAttachmentBadges(refresh: false);
+        }
         var failure = ChatAttachments.CheckLimits(_chatAttachments, _preferences.ChatFileUploadsEnabled, _preferences.ChatMaxFileSizeMb);
         _attachmentDraftNotice.Message = failure is null ? "" : AttachmentLimitText(failure).ToString();
         _attachmentDraftNotice.IsOpen = failure is not null;

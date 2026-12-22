@@ -88,9 +88,81 @@ internal static partial class ChatMcpChecks
         }
     }
 
+    private static async Task CheckComposerItemsAsync(CancellationToken token)
+    {
+        const string template = "fixture://projects/{region}/{slug}";
+        foreach (var legacy in new[] { false, true })
+        {
+            const string capabilities = """{"resources":{},"prompts":{},"completions":{}}""";
+            const string info = """{"name":"picker","version":"1"}""";
+            var server = new McpServer(Guid.NewGuid(), "Picker", new(Endpoint, []), null, [], []);
+            using var http = new HttpClient(new Handler(async (request, ct) =>
+            {
+                using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+                var json = body.RootElement;
+                var method = json.GetProperty("method").GetString();
+                if (legacy && method == "server/discover") return new(HttpStatusCode.BadRequest);
+                if (method == "notifications/initialized") return new(HttpStatusCode.Accepted);
+                var parameters = PortableConversations.Value(json, "params");
+                var result = method switch
+                {
+                    "server/discover" => $$$"""{"capabilities":{{{capabilities}}},"_meta":{"io.modelcontextprotocol/serverInfo":{{{info}}}}}""",
+                    "initialize" => $$$"""{"protocolVersion":"2025-11-25","capabilities":{{{capabilities}}},"serverInfo":{{{info}}}}""",
+                    "prompts/list" => """{"prompts":[{"name":"report","title":"Report","arguments":[{"name":"region","required":true},{"name":"slug"}]}]}""",
+                    "resources/list" => """{"resources":[{"name":"Assistant only","uri":"fixture://hidden","annotations":{"audience":["assistant"]}}]}""",
+                    "resources/templates/list" => $$"""{"resourceTemplates":[{"name":"Project","uriTemplate":"{{template}}"}]}""",
+                    "completion/complete" => Complete(parameters),
+                    "prompts/get" => parameters.GetProperty("arguments").GetProperty("slug").ValueEquals("own style")
+                        ? """{"messages":[{"role":"assistant","content":{"type":"text","text":"Prompt text"}},{"role":"user","content":{"type":"resource","resource":{"text":"Embedded text"}}}]}"""
+                        : throw new InvalidOperationException("Free-text argument was not forwarded."),
+                    "resources/read" => parameters.GetProperty("uri").ValueEquals("fixture://projects/Europe/road%20map")
+                        ? """{"contents":[{"uri":"fixture://result","text":"Resource text"},{"uri":"fixture://preview","mimeType":"image/png","blob":"aW1hZ2U="}]}"""
+                        : throw new InvalidOperationException("Template was not expanded."),
+                    _ => throw new InvalidOperationException(method)
+                };
+                return Json($$"""{"jsonrpc":"2.0","id":{{json.GetProperty("id").GetInt32()}},"result":{{result}}}""");
+            }));
+            var connection = new McpChatConnection(http, server);
+            var discovery = await connection.DiscoverAsync(token, includeResources: false, includeManualResources: true);
+            var entry = new ChatMcpServer(server, discovery, connection, _ => Task.FromResult<IReadOnlyDictionary<string, string>>(McpCatalog.ResolveHeaders(server)));
+            var prompt = McpComposerItems.For(entry, prompts: true).Single();
+            var resource = McpComposerItems.For(entry, prompts: false).Single();
+            Check(discovery.HasCompletions && discovery.Resources.Length == 0 && discovery.Templates.Length == 0 && discovery.ResourcesDeferred &&
+                prompt.Arguments[0].Required && resource.Arguments.Select(arg => arg.Name).SequenceEqual(new[] { "region", "slug" }),
+                "the manual catalog keeps user-visible templates separate from model resource discovery");
+            var siblings = new Dictionary<string, string> { ["region"] = "Europe" };
+            foreach (var item in new[] { prompt, resource })
+                Check((await connection.CompleteAsync(item.Prompt, item.Reference, "slug", "road", siblings, token)).SequenceEqual(new[] { "road map" }),
+                    "prompt and template completion use the native reference and sibling arguments");
+            Check(await connection.GetPromptAsync(prompt.Reference, new Dictionary<string, string>(siblings) { ["slug"] = "own style" }, token) ==
+                "Prompt text\n\nEmbedded text", "prompt returns plain text for a user turn");
+            var uri = resource.Uri(new Dictionary<string, string>(siblings) { ["slug"] = "road map" });
+            var attachment = McpComposerItems.Attachment(resource, uri, await connection.ReadAsync(uri, null, null, token));
+            var parts = await ChatAttachments.PrepareAsync("Draft", [attachment], false, token, uploadsEnabled: false);
+            Check(parts is [TextUIPart { Text: "Draft" }, TextUIPart text, FileUIPart { MediaType: "image/png" }] &&
+                text.Text.Contains("Resource text", StringComparison.Ordinal), "manual MCP resource text and images are regular draft context, not file uploads");
+        }
+
+        static string Complete(JsonElement parameters)
+        {
+            var reference = parameters.GetProperty("ref");
+            Check(reference.GetProperty("type").GetString() switch
+            {
+                "ref/prompt" => reference.GetProperty("name").ValueEquals("report"),
+                "ref/resource" => reference.GetProperty("uri").ValueEquals(template),
+                _ => false
+            }, "completion references a prompt or unexpanded template");
+            Check(parameters.GetProperty("argument").GetProperty("name").ValueEquals("slug") &&
+                parameters.GetProperty("argument").GetProperty("value").ValueEquals("road") &&
+                parameters.GetProperty("context").GetProperty("arguments").GetProperty("region").ValueEquals("Europe"), "completion context matches sibling fields");
+            return """{"completion":{"values":["road map","road map","", "line\nbreak"]}}""";
+        }
+    }
+
     internal static async Task RunAsync(CancellationToken token)
     {
         CheckLegacyPreferences();
+        await CheckComposerItemsAsync(token);
         await CheckClientFormsAsync(token);
         await CheckClientTimeoutAsync(token);
         await CheckLegacyAgentImport(token);

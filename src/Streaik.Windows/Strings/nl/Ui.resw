@@ -9,6 +9,8 @@
   <data name="ActiveChatContext" xml:space="preserve">
     <value>Actieve chatcontext</value>
   </data>
+  <data name="Prompts" xml:space="preserve"><value>Prompts</value></data>
+  <data name="Resources" xml:space="preserve"><value>Bronnen</value></data>
   <data name="Add" xml:space="preserve">
     <value>Toevoegen</value>
   </data>
