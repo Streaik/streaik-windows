@@ -14,7 +14,7 @@ using Icon = FluentIcons.Common.Icon;
 
 namespace Streaik.Windows;
 
-internal sealed record VideoTileItem(VideoJob Job, string? PendingMessage = null);
+internal sealed record VideoTileItem(VideoJob Job, string? PendingMessage = null, Func<Task>? CheckStatus = null);
 
 public sealed class VideoTile : UserControl
 {
@@ -41,10 +41,16 @@ public sealed class VideoTile : UserControl
         if (DataContext is not VideoTileItem { Job: var job } item) return;
         if (job.Operation is not null || item.PendingMessage is not null)
         {
-            _body.Children.Add(Shimmer());
+            if (item.CheckStatus is null) _body.Children.Add(Shimmer());
             var text = new TextBlock { Text = item.PendingMessage ?? "Generating video…", TextWrapping = TextWrapping.Wrap };
             AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
             _body.Children.Add(text);
+            if (item.CheckStatus is { } check)
+            {
+                var button = new Button { Content = "Check status" };
+                button.Click += async (_, _) => { button.IsEnabled = false; await check(); };
+                _body.Children.Add(button);
+            }
         }
         else if (job.Error is { } error)
             _body.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Error, Message = error });

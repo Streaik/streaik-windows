@@ -9,6 +9,8 @@ namespace Streaik.Client;
 public sealed record VideoAsset(Uri? Url = null, string? MediaType = null, byte[]? Bytes = null, string? Path = null);
 public sealed record VideoResult(IReadOnlyList<VideoAsset>? Videos = null, string? Error = null)
 {
+    public bool WaitingForAction { get; init; }
+    public TimeSpan? PollAfter { get; init; }
     public bool Pending => Videos is null && Error is null;
 }
 
@@ -73,7 +75,7 @@ public sealed partial class StreaikApi
             var value = json.RootElement;
             return Text(value, "status") switch
             {
-                "pending" => new(),
+                "pending" => PendingVideo(value),
                 "error" => new(Error: Text(value, "error").Trim() is { Length: > 0 } error ? error : "Video generation failed."),
                 "completed" => CompletedVideo(value),
                 _ => throw new ClientFailure("The gateway returned an invalid video status.")
@@ -83,6 +85,16 @@ public sealed partial class StreaikApi
         { return new(Error: "This video job is no longer available."); }
         catch (ClientFailure error) when (!preserveUnrecognizedOperation && error.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Gone)
         { return new(Error: "The gateway can no longer check this video job."); }
+    }
+
+    private static VideoResult PendingVideo(JsonElement value)
+    {
+        var task = Property(Property(value, "providerMetadata"), "zebracat");
+        var hint = Property(task, "poll_after_s");
+        TimeSpan? delay = hint.ValueKind == JsonValueKind.Number && hint.TryGetDouble(out var seconds) && double.IsFinite(seconds) && seconds >= 0
+            ? TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 600)) : null;
+        var waiting = Text(task, "phase") switch { "needs_input" => true, "plan_ready" => delay is null, _ => false };
+        return new() { WaitingForAction = waiting, PollAfter = waiting ? null : delay };
     }
 
     private async Task<JsonDocument> ReadVideoReplyAsync(HttpRequestMessage request, ApiAccess access, long maxBytes, CancellationToken token)

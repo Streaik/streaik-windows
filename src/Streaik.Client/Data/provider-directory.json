@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "82f63f3b2cc6da946c8815dba53dc20f205ad73f35ceb3fce6cf13597c7a6872",
+  "sourceManifestSha256": "7acda5e4ff2fd32e7452736fb968ed715d66ead03b1f7262e23c7f98a69dbb16",
   "providers": [
     {
       "id": "openai",
@@ -4734,12 +4734,9 @@
     {
       "id": "zebracat",
       "name": "Zebracat",
-      "description": "Level up your video game with our AI video generator. Utilize powerful AI technology to produce eye-catching videos in minutes with Zebracat.",
+      "description": "Generate videos from ideas, scripts, or URLs, and create AI images and voice-over scripts.",
       "category": "media_voice",
       "country": "DE",
-      "regions": [
-        "World"
-      ],
       "homepageOrigin": "https://www.zebracat.ai",
       "urls": {
         "homepage": "https://www.zebracat.ai/",
@@ -4747,7 +4744,7 @@
         "pricing": "https://www.zebracat.ai/api",
         "termsOfService": "https://www.zebracat.ai/terms-and-conditions",
         "privacyPolicy": "https://www.zebracat.ai/privacy-policy",
-        "console": "https://studio.zebracat.ai/login/"
+        "console": "https://studio.zebracat.ai/developers"
       }
     },
     {
@@ -20563,6 +20560,108 @@
               "mp4",
               "webm"
             ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/zebracat/language.json",
+      "provider": "zebracat",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Zebracat script",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "mood": {
+            "title": "Mood",
+            "type": "string"
+          },
+          "prompt_style": {
+            "title": "Prompt style",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/zebracat/video.json",
+      "provider": "zebracat",
+      "type": "video",
+      "routes": [
+        "/api/videos"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Zebracat video",
+        "type": "object",
+        "properties": {
+          "preset": {
+            "title": "Preset",
+            "type": "string"
+          },
+          "voice_id": {
+            "title": "Voice ID",
+            "type": "string"
+          },
+          "style_id": {
+            "title": "Visual style ID",
+            "type": "string"
+          },
+          "options": {
+            "title": "Video options",
+            "type": "object",
+            "properties": {
+              "language": {
+                "title": "Language",
+                "type": "string"
+              },
+              "media_type": {
+                "title": "Media type",
+                "enum": [
+                  "ai_video",
+                  "ai_image_video",
+                  "brainrot",
+                  "stock",
+                  "motion_graphics",
+                  "animation_3d",
+                  "avatar"
+                ]
+              },
+              "audio_mode": {
+                "title": "Audio mode",
+                "enum": [
+                  "narration",
+                  "dialogue",
+                  "silent"
+                ]
+              },
+              "quality": {
+                "title": "Quality",
+                "enum": [
+                  "quick",
+                  "balanced",
+                  "cinematic",
+                  "auto"
+                ]
+              }
+            }
           }
         }
       }

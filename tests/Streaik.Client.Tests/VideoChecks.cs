@@ -34,7 +34,8 @@ internal static class VideoChecks
                 sent = document.RootElement.Clone();
                 return Reply(startReply, HttpStatusCode.Accepted);
             }
-            Check(request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == $"/prefix/api/videos/{Operation}", "status route");
+            Check(request.Method == HttpMethod.Get && (request.RequestUri.AbsolutePath == $"/prefix/api/videos/{Operation}"
+                || request.RequestUri.AbsolutePath == "/prefix/api/videos/zebracat/Protected_Job-1"), "status route");
             return Reply(statusReply, statusCode);
         }));
         var api = new StreaikApi(http, new("https://gateway.example.test/prefix/"), (_, access, _) =>
@@ -72,6 +73,14 @@ internal static class VideoChecks
         Check(sent.EnumerateObject().Select(item => item.Name).SequenceEqual(["model", "prompt"]), "absent defaults and empty media omitted");
         statusReply = """{"status":"pending"}""";
         Check((await api.GetVideoStatusAsync(Operation, token)).Pending, "pending result");
+        const string zebraOperation = "zebracat/Protected_Job-1";
+        statusReply = """{"status":"pending","providerMetadata":{"zebracat":{"phase":"plan_ready","poll_after_s":null}}}""";
+        var beforePause = calls;
+        var pause = await VideoPolling.WaitAsync(ct => api.GetVideoStatusAsync(zebraOperation, ct), _ => { }, token, TimeSpan.Zero);
+        Check(pause is { Pending: true, WaitingForAction: true } && calls == beforePause + 1, "Zebracat pause stops automatic polling without completing the job");
+        statusReply = """{"status":"pending","providerMetadata":{"zebracat":{"phase":"rendering","poll_after_s":2.5}}}""";
+        var rendering = await api.GetVideoStatusAsync(zebraOperation, token);
+        Check(rendering.Pending && !rendering.WaitingForAction && rendering.PollAfter == TimeSpan.FromSeconds(2.5), "Zebracat resumes on the same operation and retains the polling hint");
         statusReply = """{"status":"error","error":"Provider rejected the prompt."}""";
         Check((await api.GetVideoStatusAsync(Operation, token)).Error == "Provider rejected the prompt.", "terminal error");
         statusReply = """{"status":"completed","videos":[]}""";

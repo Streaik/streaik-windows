@@ -174,6 +174,17 @@ public sealed partial class MainWindow
             }, token);
             if (!CurrentVideoSession(session)) return;
             if (rejected) { SetVideoTile(new(job, result.Error)); _refreshVideoPage?.Invoke(); return; }
+            if (result.WaitingForAction)
+            {
+                SetVideoTile(new(job, "Continue the job in Zebracat, then check its status.", async () =>
+                {
+                    if (!CurrentVideoSession(session)) return;
+                    SetVideoTile(new(job));
+                    await PollVideoAsync(session, job);
+                }));
+                _refreshVideoPage?.Invoke();
+                return;
+            }
             var finished = job with { Operation = null, Videos = result.Videos, Error = result.Error };
             finished = await SaveVideoJobAsync(session, finished, "Windows could not save the video result. It is available for this session.");
             if (CurrentVideoSession(session))
