@@ -89,8 +89,38 @@ internal static class ChatActivityChecks
             && ToolOutputView.From(card.Pages[0].Output).Text.SequenceEqual(["Sunny"]) && ReplyUsage.From(native).Total == 27,
             "Native MCP result display or reported tokens were lost.");
 
+        await VerifyStreamedMarkdownAsync(model, token);
         await VerifyNativeMetricsAsync(model, token);
         await VerifyPreferencesAndReplayAsync(model, token);
+    }
+
+    private static async Task VerifyStreamedMarkdownAsync(CatalogItem model, CancellationToken token)
+    {
+        const string markdown = "| Kenmerk | Anguilla | Antarctica |\r\n| --- | --- | --- |\n| **Hoofdstad** | The Valley | Geen |\n\n**Belangrijkste verschillen:** Antarctica is groter.";
+        string[] chunks = ["| Kenmerk | Anguilla | Antarctica |\r", "\n", "| --- | --- | --- |\n| **Hoofd",
+            "stad** | The Valley | Geen |", "\n\n", "**Belangrijkste verschillen:** Antarctica is groter."];
+        var frames = chunks.Select(delta => JsonSerializer.Serialize(new { type = "text-delta", id = "table", delta }));
+        using var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Sse([
+            """{"type":"text-start","id":"table"}""", .. frames,
+            """{"type":"text-end","id":"table"}""", """{"type":"finish"}"""]))));
+        var chat = new Conversation { Messages = [PortableConversations.TextMessage(Role.user, "Compare Anguilla with Antarctica.")] };
+        var accumulator = new ReplyAccumulator(model, ChatTarget.Gateway, DateTimeOffset.UtcNow);
+        var streamed = new StringBuilder();
+        await foreach (var delta in Api(http).StreamChatAsync(ChatProtocol.ApiChat, model, chat, token, reply: accumulator)) streamed.Append(delta);
+        var completed = accumulator.Snapshot(true);
+        Check(streamed.ToString() == markdown && ChatTranscript.Group(completed, false, false) is [ReplyText { Text: markdown }],
+            "Markdown row boundaries were lost during streaming or transcript grouping.");
+
+        var dir = Directory.CreateTempSubdirectory("streaik-markdown-");
+        try
+        {
+            chat.Messages.Add(completed);
+            new LocalState(dir.FullName).Save("fixture", chat);
+            var reopened = new LocalState(dir.FullName).History("fixture").Single().Messages[^1];
+            Check(ChatTranscript.Group(reopened, false, false) is [ReplyText { Text: markdown }] && PortableConversations.Text(reopened) == markdown,
+                "Reopening or copying the reply did not preserve the original Markdown.");
+        }
+        finally { dir.Delete(recursive: true); }
     }
 
     private static async Task VerifyLyriaReplayAsync(CancellationToken token)

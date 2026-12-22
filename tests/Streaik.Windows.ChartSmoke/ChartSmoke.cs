@@ -45,8 +45,9 @@ public partial class App : Application
             foreach (var invalid in new[] { "```winui-chart\n{broken}\n```", fence[..^3], fence.Replace("winui-chart", "json", StringComparison.Ordinal) })
                 Require(ReplyMarkdown.Render(invalid) is RichTextBlock code && code.Blocks[0] is Paragraph { Inlines.Count: > 0 },
                     "An invalid, unclosed, or unrelated fence did not stay as code.");
+            await CheckMarkdownTableAsync(root);
             await CheckUsageAsync(window, root, capturePixels);
-            File.WriteAllText("chart-smoke-result.txt", $"Native chat and Usage charts {(capturePixels ? "plotted data" : "laid out (pixel capture disabled)")} in light and dark themes; Usage tabs, Agentic, and media loading passed.");
+            File.WriteAllText("chart-smoke-result.txt", $"Native chat and Usage charts {(capturePixels ? "plotted data" : "laid out (pixel capture disabled)")} in light and dark themes; Markdown tables, Usage tabs, Agentic, and media loading passed.");
             Environment.Exit(0);
         }
         catch (Exception error)
@@ -54,6 +55,66 @@ public partial class App : Application
             File.WriteAllText("chart-smoke-result.txt", error.ToString());
             Environment.Exit(1);
         }
+    }
+
+    private static async Task CheckMarkdownTableAsync(Grid root)
+    {
+        const string markdown = """
+            A quick comparison:
+
+            | Kenmerk | Anguilla | Antarctica |
+            | :--- | :---: | ---: |
+            | **Hoofdstad** | [The Valley](https://example.test/) | Geen |
+            | Bevolking | 15.900 | Geen permanente bevolking; het aantal onderzoekers en medewerkers wisselt per seizoen. |
+            | Valuta \| code | `XCD` | Geen officiële valuta |
+
+            Antarctica is much larger.
+            """;
+        var formatted = ReplyMarkdown.Render(markdown) as StackPanel;
+        Require(formatted is { Children.Count: 3 } && formatted.Children[0] is RichTextBlock
+            && formatted.Children[1] is ScrollViewer { Content: Border { Child: Grid } } && formatted.Children[2] is RichTextBlock,
+            "The comparison table did not render between its surrounding paragraphs.");
+        var scroll = (ScrollViewer)formatted!.Children[1];
+        var table = (Grid)((Border)scroll.Content).Child;
+        Require(table.RowDefinitions.Count == 4 && table.ColumnDefinitions.Count == 3 && table.Children.Count == 12,
+            "The table did not keep its rows and columns.");
+        var header = (Border)table.Children[0];
+        Require(TextAt(0).FontWeight.Weight == Microsoft.UI.Text.FontWeights.SemiBold.Weight
+            && TextAt(0).TextAlignment == TextAlignment.Left && TextAt(4).TextAlignment == TextAlignment.Center
+            && TextAt(8).TextAlignment == TextAlignment.Right && TextAt(3).IsTextSelectionEnabled,
+            "Table header styling, column alignment, or selection was lost.");
+        Require(InlinesAt(3).OfType<Bold>().Any() && InlinesAt(4).OfType<Hyperlink>().Single().NavigateUri.Host == "example.test"
+            && string.Concat(InlinesAt(9).OfType<Run>().Select(run => run.Text)) == "Valuta | code"
+            && InlinesAt(10).OfType<Run>().Single().FontFamily.Source == "Consolas", "The cells lost inline formatting or an escaped pipe.");
+
+        root.Children.Clear();
+        root.Children.Add(formatted);
+        foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
+        {
+            root.RequestedTheme = theme;
+            root.MaxWidth = 720;
+            await Task.Delay(300);
+            Require(header.Background is SolidColorBrush && header.BorderBrush is SolidColorBrush && TextAt(8).ActualHeight > TextAt(7).ActualHeight,
+                $"Table styling or long-cell wrapping failed in {theme} mode.");
+
+            root.MaxWidth = 240;
+            await Task.Delay(300);
+            Require(scroll.ViewportWidth <= 201 && scroll.ScrollableWidth > 0 && scroll.ScrollableHeight == 0
+                && ((RichTextBlock)formatted.Children[2]).ActualWidth <= 201, $"The table widened the transcript in {theme} mode.");
+            scroll.ChangeView(scroll.ScrollableWidth, null, null, disableAnimation: true);
+            await Task.Delay(150);
+            Require(scroll.HorizontalOffset > 0, $"The table could not scroll horizontally in {theme} mode.");
+        }
+        root.MaxWidth = double.PositiveInfinity;
+
+        const string incomplete = "| Kenmerk | Anguilla |\n| nog | bezig |";
+        Require(ReplyMarkdown.Render(incomplete) is RichTextBlock, "A paragraph without a separator became a table.");
+        var oversized = "| A | B | C |\n| --- | --- | --- |\n" + string.Join("\n", Enumerable.Repeat("| 1 | 2 | 3 |", 172));
+        Require(ReplyMarkdown.Render(oversized) is RichTextBlock fallback && fallback.Blocks[0] is Paragraph paragraph
+            && paragraph.Inlines[0] is Run run && run.Text == oversized, "An oversized table did not preserve its original text.");
+
+        RichTextBlock TextAt(int index) => (RichTextBlock)((Border)table.Children[index]).Child;
+        InlineCollection InlinesAt(int index) => ((Paragraph)TextAt(index).Blocks[0]).Inlines;
     }
 
     private static async Task CheckUsageAsync(Window window, Grid root, bool capturePixels)
@@ -102,4 +163,10 @@ public partial class App : Application
     }
 
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+}
+
+// The smoke project links UsagePage without the app shell; it only needs the shell's icon factory.
+internal static class MainWindow
+{
+    internal static FluentIcons.WinUI.FluentIcon FluentIconOf(FluentIcons.Common.Icon icon) => new() { Icon = icon, FontSize = 18 };
 }

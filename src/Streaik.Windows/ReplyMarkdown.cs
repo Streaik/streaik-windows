@@ -1,4 +1,5 @@
 using Markdig;
+using Markdig.Extensions.Tables;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Microsoft.UI.Text;
@@ -16,7 +17,8 @@ namespace Streaik.Windows;
 /// <summary>Renders a bounded subset of Markdown as selectable WinUI text, not HTML or remote media.</summary>
 internal static class ReplyMarkdown
 {
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
+        .UsePipeTables(new PipeTableOptions { UseHeaderForColumnCount = true }).DisableHtml().Build();
     private static readonly FontFamily CodeFont = new("Consolas");
 
     public static FrameworkElement? Render(string source)
@@ -27,6 +29,7 @@ internal static class ReplyMarkdown
         var view = TextView();
         StackPanel? layout = null;
         var charts = 0;
+        var remainingTableCells = 512;
         foreach (var block in document) RenderBlock(block, 0);
         if (layout is null) return view.Blocks.Count == 0 ? null : view;
         if (view.Blocks.Count > 0) layout.Children.Add(view);
@@ -68,6 +71,8 @@ internal static class ReplyMarkdown
                 case ParagraphBlock paragraph:
                     AddInlines(paragraph.Inline, AddParagraph(depth, marker, quoted).Inlines);
                     break;
+                case Table table when RenderTable(table, depth, marker, quoted):
+                    break;
                 case FencedCodeBlock fence when charts < 8 && fence.Info == "winui-chart"
                     && string.IsNullOrWhiteSpace(fence.Arguments) && fence.ClosingFencedCharCount >= fence.OpeningFencedCharCount
                     && ChatChartJson.TryCreate(fence.Lines.ToString()) is { } chart:
@@ -78,10 +83,7 @@ internal static class ReplyMarkdown
                     panel.Children.Add(new Expander { Header = "Chart source", HorizontalAlignment = HorizontalAlignment.Stretch,
                         HorizontalContentAlignment = HorizontalAlignment.Stretch,
                         Content = new TextBlock { Text = fence.Lines.ToString(), FontFamily = CodeFont, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap } });
-                    layout ??= new StackPanel();
-                    if (view.Blocks.Count > 0) layout.Children.Add(view);
-                    layout.Children.Add(panel);
-                    view = TextView();
+                    AddVisual(panel);
                     break;
                 case CodeBlock code:
                     var pre = AddParagraph(depth + 1, marker, quoted);
@@ -94,6 +96,71 @@ internal static class ReplyMarkdown
                     AddParagraph(depth, marker, quoted).Inlines.Add(new Run { Text = Original(block) });
                     break;
             }
+        }
+
+        bool RenderTable(Table table, int depth, string? marker, bool quoted)
+        {
+            const int maxColumns = 16;
+            const double maxColumnWidth = 320;
+            var columns = table.ColumnDefinitions.Count;
+            if (columns is < 1 or > maxColumns || table.Count > remainingTableCells / columns) return false;
+            remainingTableCells -= table.Count * columns;
+
+            var grid = new Grid();
+            foreach (var _ in table.ColumnDefinitions)
+                grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto, MinWidth = 92, MaxWidth = maxColumnWidth });
+            var styles = Application.Current.Resources;
+            var cellStyle = (Style)styles["ChatMarkdownCellStyle"];
+            var headerStyle = (Style)styles["ChatMarkdownHeaderCellStyle"];
+            foreach (var (rowIndex, row) in table.OfType<TableRow>().Index())
+            {
+                grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+                foreach (var (column, cell) in row.OfType<TableCell>().Index())
+                {
+                    var text = TextView();
+                    text.VerticalAlignment = VerticalAlignment.Top;
+                    text.TextAlignment = table.ColumnDefinitions[column].Alignment switch
+                    {
+                        TableColumnAlign.Center => TextAlignment.Center,
+                        TableColumnAlign.Right => TextAlignment.Right,
+                        _ => TextAlignment.Left
+                    };
+                    if (row.IsHeader) text.FontWeight = FontWeights.SemiBold;
+                    if (quoted) text.FontStyle = FontStyle.Italic;
+                    foreach (var block in cell)
+                    {
+                        var paragraph = new Paragraph();
+                        if (block is ParagraphBlock content) AddInlines(content.Inline, paragraph.Inlines);
+                        else paragraph.Inlines.Add(new Run { Text = Original(block) });
+                        text.Blocks.Add(paragraph);
+                    }
+                    var container = new Border
+                    {
+                        Child = text, Style = row.IsHeader ? headerStyle : cellStyle, MaxWidth = maxColumnWidth,
+                        BorderThickness = new(0, 0, column < columns - 1 ? 1 : 0, rowIndex < table.Count - 1 ? 1 : 0)
+                    };
+                    Grid.SetRow(container, rowIndex);
+                    Grid.SetColumn(container, column);
+                    grid.Children.Add(container);
+                }
+            }
+            if (marker is not null) AddParagraph(depth, marker, quoted);
+            AddVisual(new ScrollViewer
+            {
+                Content = new Border { Child = grid, Style = (Style)styles["ChatMarkdownTableStyle"] },
+                Margin = new(Math.Min(depth, 4) * 14, 2, 0, 8),
+                HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+            });
+            return true;
+        }
+
+        void AddVisual(FrameworkElement element)
+        {
+            layout ??= new StackPanel();
+            if (view.Blocks.Count > 0) layout.Children.Add(view);
+            layout.Children.Add(element);
+            view = TextView();
         }
 
         Paragraph AddParagraph(int depth, string? marker, bool quoted)
