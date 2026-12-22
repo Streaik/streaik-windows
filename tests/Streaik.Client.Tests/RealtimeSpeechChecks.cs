@@ -46,6 +46,49 @@ internal static class RealtimeSpeechChecks
             "AddisAI MP3 and completion metadata survive the socket");
     }
 
+    private static async Task HasabAsync(CancellationToken token)
+    {
+        var model = new CatalogItem("hasabai/tts/amh/Selam", "Hasab", null, ["hasabai"], "speech") { Tags = ["voice", "realtime"] };
+        var config = new RealtimeSpeechRequest(model, "Read this.", new()
+        {
+            Providers = new() { ["hasabai"] = new() { ["sample_rate"] = 9000 } }
+        });
+        var options = config.Credential["sessionConfig"]!["providerOptions"]!["hasabai"]!;
+        Check(model.SupportsRealtimeSpeech() && SpeechRoute.Automatic.Resolve(model) == SpeechRoute.WebSocket
+            && SpeechRoute.ApiSpeech.Resolve(model) == SpeechRoute.ApiSpeech, "Hasab supports direct speech and retains explicit HTTP speech");
+        Check(config.Path == "api/realtime/token/hasabai/tts/amh/Selam" && options["text"]!.GetValue<string>() == "Read this."
+            && options["speaker_name"]!.GetValue<string>() == "Selam" && options["language"]!.GetValue<string>() == "amh", "Hasab sends speech options to the broker");
+        var now = DateTimeOffset.UtcNow;
+        using var lease = JsonDocument.Parse(JsonSerializer.Serialize(new { url = "wss://api.hasab.ai/ws/stream", token = "one+use", expiresAt = now.AddSeconds(60).ToUnixTimeSeconds() }));
+        var target = config.ReadTarget(lease.RootElement, now);
+        Check(target.Uri.Host == "api.hasab.ai" && target.Uri.Query == "?ticket=one%2Buse" && target.Subprotocols.Length == 0
+            && target.Bearer is null, "Hasab uses only an ephemeral query ticket");
+        try { config.ReadTarget(lease.RootElement, now.AddMinutes(2)); throw new InvalidOperationException("Accepted an expired Hasab ticket."); }
+        catch (ClientFailure) { }
+
+        using var socket = new Socket();
+        socket.OnSend = _ => throw new InvalidOperationException("Hasab must not receive client frames.");
+        socket.Push("""{"type":"start","sample_rate":16000,"channels":1,"bit_depth":16}""", fragment: true);
+        socket.Push(new byte[] { 1, 2, 3, 4 }, WebSocketMessageType.Binary, head: 1);
+        socket.Push("""{"type":"end","chunks_sent":1}""");
+        var preview = new List<SpeechChunk>();
+        var audio = await config.RunAsync(socket, preview.Add, token);
+        Check(audio.Format == "wav" && BinaryPrimitives.ReadInt32LittleEndian(audio.Bytes.AsSpan(24)) == 16000
+            && preview.Single().PcmRate == 16000 && audio.Bytes.AsSpan(44).SequenceEqual(new byte[] { 1, 2, 3, 4 }),
+            "Hasab uses the actual sample rate for preview and the WAV header");
+
+        using var malformed = new Socket();
+        malformed.Push(new byte[] { 1, 2 }, WebSocketMessageType.Binary);
+        try { await config.RunAsync(malformed, null, token); throw new InvalidOperationException("Accepted PCM before Hasab's start event."); }
+        catch (ClientFailure) { }
+        using var stopped = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var idle = new Socket();
+        var pending = config.RunAsync(idle, null, stopped.Token);
+        stopped.Cancel();
+        try { await pending; throw new InvalidOperationException("Hasab speech did not cancel."); }
+        catch (OperationCanceledException) when (stopped.IsCancellationRequested) { }
+    }
+
     private static async Task OpenAIAsync(CancellationToken token)
     {
         const string id = "openai/gpt-realtime";
@@ -116,6 +159,7 @@ internal static class RealtimeSpeechChecks
     public static async Task RunAsync(CancellationToken token)
     {
         await AddisAsync(token);
+        await HasabAsync(token);
         await OpenAIAsync(token);
         await VoiceMakerAsync(token);
         await EvomLabsAndZeligateAsync(token);

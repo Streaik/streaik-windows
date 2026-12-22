@@ -11,6 +11,7 @@ public static class RealtimeSpeechModels
 {
     private static readonly Regex CartesiaModel = new(@"^cartesia/tts/sonic-3\.6/[A-Za-z0-9_-]+\z", RegexOptions.CultureInvariant);
     private static readonly Regex SmallestModel = new(@"^smallestai/lightning_v3\.1(?:_pro)?(?:/[A-Za-z0-9_.-]{1,256})?\z", RegexOptions.CultureInvariant);
+    private static readonly Regex HasabModel = new(@"\Ahasabai/tts(?:/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)?)?\z", RegexOptions.CultureInvariant);
 
     public static bool SupportsRealtimeSpeech(this CatalogItem model) => Provider(model) is not null;
 
@@ -23,6 +24,7 @@ public static class RealtimeSpeechModels
         var id when CartesiaModel.IsMatch(id) => "cartesia",
         var id when SmallestModel.IsMatch(id) => "smallestai",
         var id when AddisRealtime.VoiceModel.IsMatch(id) => "addisai",
+        var id when HasabModel.IsMatch(id) => "hasabai",
         "voicemaker/tts" => "voicemaker",
         "evomlabs/loly-3.5" => "evomlabs",
         "zeligate/zeli-turbo" => "zeligate",
@@ -38,6 +40,7 @@ internal sealed partial class RealtimeSpeechRequest
     private const string MistralSocket = "wss://api.mistral.ai/v1/audio/speech/realtime?model=voxtral-mini-tts-3-0";
     private const string CartesiaSocket = "wss://api.cartesia.ai/tts/websocket?cartesia_version=2026-08-14";
     private const string SmallestSocket = "wss://api.smallest.ai/waves/v1/tts/live";
+    private const string HasabSocket = "wss://api.hasab.ai/ws/stream";
     private readonly string _text;
     private readonly SpeechOptions _options;
     private readonly bool? _optOut;
@@ -49,6 +52,7 @@ internal sealed partial class RealtimeSpeechRequest
     private readonly string? _voiceMakerQuery;
     private readonly JsonObject? _smallestConfig;
     private readonly JsonObject? _palabraInit;
+    private readonly JsonObject? _hasabOptions;
 
     internal string Provider { get; }
     internal string Path { get; }
@@ -56,6 +60,7 @@ internal sealed partial class RealtimeSpeechRequest
     {
         "smallestai" => TokenOptions(new() { ["ttl_seconds"] = 60 }),
         "addisai" => TokenOptions((JsonObject)_addisOptions!.DeepClone()),
+        "hasabai" => TokenOptions((JsonObject)_hasabOptions!.DeepClone()),
         "evomlabs" => TokenOptions(EvomTokenOptions()),
         "zeligate" => TokenOptions(new() { ["voice_id"] = _voice }),
         "palabraai" => TokenOptions(new() { ["connection_type"] = "ws", ["expires_in_seconds"] = 90, ["single_use"] = true }),
@@ -100,6 +105,25 @@ internal sealed partial class RealtimeSpeechRequest
         if (_options.Instructions is not null) throw Unsupported("Instructions");
 
         var providerOptions = settings.Providers.GetValueOrDefault(Provider);
+        if (Provider == "hasabai")
+        {
+            if (text.EnumerateRunes().Count() > 5000) throw Unsupported("Text over 5,000 characters");
+            if (_options.Speed is not null || _options.StreamFormat is not null
+                || providerOptions?.Any(option => option.Key is not ("language" or "speaker_name" or "sample_rate")) == true)
+                throw Unsupported("The selected Hasab speech settings");
+            var parts = model.Id.Split('/');
+            var language = parts.ElementAtOrDefault(2) ?? ProviderText(providerOptions, "language") ?? _options.Language;
+            _voice = parts.ElementAtOrDefault(3) ?? ProviderText(providerOptions, "speaker_name") ?? _options.Voice ?? "";
+            if (string.IsNullOrWhiteSpace(language) || string.IsNullOrWhiteSpace(_voice)) throw Unsupported("Speech without a Hasab language and speaker");
+            _hasabOptions = new() { ["text"] = text, ["language"] = language, ["speaker_name"] = _voice };
+            if (providerOptions?["sample_rate"] is { } sample)
+            {
+                if (sample is not JsonValue json || !TryProviderNumber(json, out var hz) || !double.IsFinite(hz)
+                    || hz != Math.Truncate(hz) || hz < int.MinValue || hz > int.MaxValue) throw Unsupported("The selected sample rate");
+                _hasabOptions["sample_rate"] = (int)hz;
+            }
+            return;
+        }
         if (Provider == "palabraai")
         {
             var nativeVoice = providerOptions?["voice_options"] as JsonObject;
@@ -248,6 +272,8 @@ internal sealed partial class RealtimeSpeechRequest
             return new(new(PalabraSocket + "?token=" + Uri.EscapeDataString(token)), []);
         if (Provider == "smallestai" && url == SmallestSocket && Regex.IsMatch(token, @"\Awat_[A-Za-z0-9_.-]+\z", RegexOptions.CultureInvariant))
             return new(new(SmallestSocket + "?api_key=" + Uri.EscapeDataString(token)), []);
+        if (_hasabOptions is not null && url == HasabSocket && seconds <= now.ToUnixTimeSeconds() + 60 && token.All(c => c is >= '!' and <= '~'))
+            return new(new(HasabSocket + "?ticket=" + Uri.EscapeDataString(token)), []);
         if (Provider == "evomlabs" && url == EvomSocket && seconds <= now.ToUnixTimeSeconds() + 65
             && Regex.IsMatch(token, @"\A[A-Za-z0-9_.~\-]+\z", RegexOptions.CultureInvariant)
             && !token.Contains("_sk_live_", StringComparison.OrdinalIgnoreCase) && !token.Contains("_ak_live_", StringComparison.OrdinalIgnoreCase))
@@ -260,6 +286,7 @@ internal sealed partial class RealtimeSpeechRequest
 
     internal IEnumerable<JsonObject> Input(string? inputToken = null)
     {
+        if (_hasabOptions is not null) yield break;
         if (_palabraInit is not null)
         {
             yield return (JsonObject)_palabraInit.DeepClone();
@@ -333,6 +360,8 @@ internal sealed partial class RealtimeSpeechRequest
         if (Provider == "addisai") return await RunAddisAsync(socket, preview, inputToken, recoverAddisClip, token).ConfigureAwait(false);
         var wave = Provider == "mistral" ? new RealtimePcmWave() : null;
         var mistralPhase = 0;
+        int? hasabRate = null;
+        var hasabChunks = 0;
         if (_voiceMakerQuery is null && wave is null) await SendInputAsync().ConfigureAwait(false);
         bool ready = false;
         byte? pendingZeliSample = null;
@@ -385,6 +414,11 @@ internal sealed partial class RealtimeSpeechRequest
                 {
                     if (!ready || frame.Length == 0 || frame.Length % 2 != 0) throw InvalidAudio();
                 }
+                else if (_hasabOptions is not null)
+                {
+                    if (hasabRate is null || frame.Length == 0 || frame.Length % 2 != 0) throw InvalidAudio();
+                    hasabChunks++;
+                }
                 else if (Provider != "deepgram" && (_voiceMakerQuery is null || chunkIndex is null || frame.Length % 2 != 0)) throw InvalidAudio();
                 Append(frame.ToArray());
             }
@@ -402,6 +436,14 @@ internal sealed partial class RealtimeSpeechRequest
                     if (type == "start" && !ready && IsInteger(data, "channels", 1) && IsInteger(data, "sample_rate", _rate)
                         && ReadString(data, "format") == "pcm16") ready = true;
                     else if (type == "done" && ready) break;
+                    else throw InvalidAudio();
+                }
+                if (_hasabOptions is not null)
+                {
+                    if (type == "start" && hasabRate is null && IsInteger(data, "channels", 1) && IsInteger(data, "bit_depth", 16)
+                        && Field(data, "sample_rate") is { ValueKind: JsonValueKind.Number } rate && rate.TryGetInt32(out var hz)
+                        && hz is 8000 or 16000 or 22500) hasabRate = hz;
+                    else if (type == "end" && hasabRate is not null && hasabChunks > 0 && IsInteger(data, "chunks_sent", hasabChunks)) break;
                     else throw InvalidAudio();
                 }
                 if (Provider == "zeligate" && ReadZeliFrame(data, ref pendingZeliSample, Append)) break;
@@ -506,7 +548,7 @@ internal sealed partial class RealtimeSpeechRequest
         }
         token.ThrowIfCancellationRequested();
         if (pcm.Length == 0 || pcm.Length % 2 != 0) throw InvalidAudio();
-        return new(SpeechWire.PcmWave(pcm.ToArray(), wave?.Rate ?? _rate), "audio/wav", "wav", DateTimeOffset.UtcNow, []);
+        return new(SpeechWire.PcmWave(pcm.ToArray(), hasabRate ?? wave?.Rate ?? _rate), "audio/wav", "wav", DateTimeOffset.UtcNow, []);
 
         ValueTask SendAsync(JsonObject input) => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token);
         async Task SendInputAsync()
@@ -522,7 +564,7 @@ internal sealed partial class RealtimeSpeechRequest
             if (pcm.Length + bytes.Length > SpeechRoutes.MaxAudioBytes) throw new ClientFailure("Speech audio is too large.");
             if (bytes.Length == 0) return;
             pcm.Write(bytes);
-            preview?.Invoke(new(bytes, "audio/pcm", wave?.Rate ?? _rate));
+            preview?.Invoke(new(bytes, "audio/pcm", hasabRate ?? wave?.Rate ?? _rate));
         }
     }
 
