@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "f0e2e17cfcb0455ec37ea3338b9adf78c919bb53649bb32a848b6a089eed06c6",
+  "sourceManifestSha256": "9fb70085c73871af77b1b18ab8c9ea71b377e98c723ebfe92927fb185046e576",
   "providers": [
     {
       "id": "openai",
@@ -15281,6 +15281,65 @@
           "projectId": {
             "type": "string",
             "title": "Project"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/amp/language.json",
+      "provider": "amp",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Amp settings",
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "reasoningEffort": {
+            "type": "string",
+            "title": "Reasoning effort",
+            "enum": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "speed": {
+            "type": "string",
+            "title": "Speed",
+            "enum": [
+              "standard",
+              "fast",
+              "plaid"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "title": "Visibility",
+            "enum": [
+              "private",
+              "group_shared",
+              "workspace_shared",
+              "public_unlisted"
+            ]
+          },
+          "orbSandbox": {
+            "type": "string",
+            "title": "Orb sandbox"
           }
         }
       }
