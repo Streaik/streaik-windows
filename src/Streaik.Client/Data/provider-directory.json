@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "5a6429b0f8836d0878e1ec802ab6be799347a925afff83612da6fcee9a04cbc7",
+  "sourceManifestSha256": "cf005b74771f947ca026a23220ba22400a315ad0c7215979b19840b556c34bbd",
   "providers": [
     {
       "id": "openai",
@@ -7886,11 +7886,11 @@
     {
       "id": "thaura",
       "name": "Thaura",
-      "description": "Thaura connects to your world and expands what you can do—individually or with your team. Experience ethical AI that respects privacy and human rights.",
-      "category": "gateway_router",
+      "description": "Open-weight conversational AI and speech-to-text, hosted in Finland. API data is not used for training.",
+      "category": "model_provider",
       "country": "DE",
       "regions": [
-        "World"
+        "Europe"
       ],
       "homepageOrigin": "https://thaura.ai",
       "urls": {
@@ -8012,6 +8012,9 @@
         "termsOfService": "https://modal.com/legal/terms",
         "privacyPolicy": "https://modal.com/legal/privacy-policy",
         "console": "https://modal.com/apps"
+      },
+      "headers": {
+        "Endpoint": "Modal deployment identifier"
       }
     },
     {
@@ -8715,96 +8718,88 @@
         ]
       },
       "tokenPricing": {
-        "mistral/mistral-large-2512": {
-          "input": 5e-7,
-          "output": 0.0000015
+        "mistral/mistral-5-nano": {
+          "input": 8.925e-8,
+          "output": 2.55e-7,
+          "cacheRead": 1.0625e-8
         },
-        "mistral/mistral-medium-3-5": {
-          "input": 0.0000015,
-          "output": 0.0000075
+        "mistral/mistral-5-0-nano": {
+          "input": 8.925e-8,
+          "output": 2.55e-7,
+          "cacheRead": 1.0625e-8
+        },
+        "mistral/mistral-5-flash": {
+          "input": 1.785e-7,
+          "output": 5.1e-7,
+          "cacheRead": 2.125e-8
+        },
+        "mistral/mistral-5-0-flash": {
+          "input": 1.785e-7,
+          "output": 5.1e-7,
+          "cacheRead": 2.125e-8
+        },
+        "mistral/zai-glm-5-4": {
+          "input": 0.00000119,
+          "output": 0.00000374,
+          "cacheRead": 1.53e-7
+        },
+        "mistral/deepseek-v4-1-flash-1017": {
+          "input": 2.55e-7,
+          "output": 0.00000102,
+          "cacheRead": 5.95e-9
+        },
+        "mistral/mistral-large-4-0": {
+          "input": 5.95e-7,
+          "output": 0.000001785,
+          "cacheRead": 5.95e-8
         },
         "mistral/mistral-large-4": {
-          "input": 0.00000136,
-          "output": 0.00000418,
-          "cacheRead": 1.4e-7
+          "input": 5.95e-7,
+          "output": 0.000001785,
+          "cacheRead": 5.95e-8
         },
         "mistral/mistral-small-2603": {
-          "input": 1.5e-7,
-          "output": 6e-7,
-          "cacheRead": 1.5e-8
+          "input": 1.275e-7,
+          "output": 5.1e-7
         },
         "mistral/ministral-14b-2512": {
-          "input": 2e-7,
-          "output": 2e-7,
-          "cacheRead": 2e-8
+          "input": 1.7e-7,
+          "output": 1.7e-7
         },
         "mistral/ministral-8b-2512": {
-          "input": 1.5e-7,
-          "output": 1.5e-7,
-          "cacheRead": 1.5e-8
+          "input": 1.275e-7,
+          "output": 1.275e-7
         },
         "mistral/ministral-3b-2512": {
-          "input": 1e-7,
-          "output": 1e-7,
-          "cacheRead": 1e-8
+          "input": 8.5e-8,
+          "output": 8.5e-8
         },
         "mistral/zai-glm-5-3": {
-          "input": 0.0000014,
-          "output": 0.0000044,
-          "cacheRead": 1.4e-7
+          "input": 0.00000119,
+          "output": 0.00000374,
+          "cacheRead": 1.19e-7
         },
         "mistral/zai-glm-5-3-flash": {
-          "input": 1.5e-7,
-          "output": 5e-7,
-          "cacheRead": 3e-8
+          "input": 1.275e-7,
+          "output": 4.25e-7,
+          "cacheRead": 2.55e-8
         },
         "mistral/mistral-large-latest": {
-          "input": 4.4e-7,
-          "output": 0.0000013
+          "input": 5.95e-7,
+          "output": 0.000001785,
+          "cacheRead": 5.95e-8
         },
         "mistral/mistral-small-latest": {
-          "input": 1.2e-7,
-          "output": 5e-7
+          "input": 1.275e-7,
+          "output": 5.1e-7
         },
         "mistral/mistral-medium-latest": {
-          "input": 0.00000125,
-          "output": 0.0000064
+          "input": 0.00000127,
+          "output": 0.00000638
         },
         "mistral/mistral-medium-3": {
-          "input": 0.00000125,
-          "output": 0.0000064
-        },
-        "mistral/mistral-medium-2508": {
-          "input": 4e-7,
-          "output": 0.000002
-        },
-        "mistral/mistral-medium-2505": {
-          "input": 4e-7,
-          "output": 0.000002
-        },
-        "mistral/magistral-medium-latest": {
-          "input": 0.000002,
-          "output": 0.000005
-        },
-        "mistral/magistral-medium-2509": {
-          "input": 0.000002,
-          "output": 0.000005
-        },
-        "mistral/magistral-small-latest": {
-          "input": 5e-7,
-          "output": 0.0000015
-        },
-        "mistral/magistral-small-2509": {
-          "input": 5e-7,
-          "output": 0.0000015
-        },
-        "mistral/codestral-latest": {
-          "input": 3e-7,
-          "output": 9e-7
-        },
-        "mistral/codestral-2508": {
-          "input": 3e-7,
-          "output": 9e-7
+          "input": 0.00000127,
+          "output": 0.00000638
         }
       }
     },
@@ -14298,7 +14293,10 @@
       "homepageOrigin": "https://authoric.ai",
       "urls": {
         "homepage": "https://authoric.ai/",
-        "docs": "https://docs.authoric.ai/docs/agents/rest-api"
+        "docs": "https://docs.authoric.ai/",
+        "pricing": "https://authoric.ai/pricing",
+        "privacyPolicy": "https://authoric.ai/privacy",
+        "console": "https://app.authoric.ai/"
       },
       "headers": {
         "AppUid": "App UID"
@@ -15035,6 +15033,28 @@
     }
   ],
   "forms": [
+    {
+      "id": "forms/thaura/language.json",
+      "provider": "thaura",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Thaura chat settings",
+        "type": "object",
+        "properties": {
+          "web_search_options": {
+            "title": "Web search",
+            "type": "object"
+          }
+        }
+      }
+    },
     {
       "id": "forms/mansa/language.json",
       "provider": "mansa",
