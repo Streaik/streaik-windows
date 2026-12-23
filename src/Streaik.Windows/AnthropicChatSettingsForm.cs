@@ -19,7 +19,8 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
         "model-context-window-exceeded-2025-08-26", "fast-mode-2026-02-01", "mid-conversation-tool-changes-2026-07-01",
         "managed-agents-2026-04-01", "task-budgets-2026-03-13", "server-side-fallback-2026-07-01", AdvisorBeta,
         "cache-diagnosis-2026-04-07", "thinking-display-updates-2026-08-18", "mid-conversation-system-clear-at-2026-08-21",
-        "mid-conversation-output-config-2026-07-01", "thinking-binding-controls-2026-08-01", CompactionBeta, "inline-tools-2026-09-15", ThinkingTitlesBeta
+        "mid-conversation-output-config-2026-07-01", "thinking-binding-controls-2026-08-01", CompactionBeta, "inline-tools-2026-09-15", ThinkingTitlesBeta,
+        ResumptionBeta, ThinkingTokenCountBeta
     ];
 
     private readonly ChatProviderFormContext _context;
@@ -37,7 +38,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
 
         _fields.Integer("Maximum output tokens", Option("max_tokens"), 1, int.MaxValue, defaultValue: DefaultMaxTokens);
         Cache(_fields, Option("cache_control"), "Cache", topLevel: true);
-        Compaction(); Thinking(); Output(); Container();
+        Resumption(); Compaction(); Thinking(); Output(); Container();
         Tools(); ContextManagement(); SessionBudget(); Other(); Headers();
     }
 
@@ -102,6 +103,17 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
 
     private bool HasContextEdits() => Option("context_management").At("edits").Array is { Count: > 0 };
     private bool HasCompaction() => Option("compaction").At("type").Text == "summarize";
+
+    private void Resumption()
+    {
+        var option = Option("resumption");
+        bool Enabled() => option.At("type").Text == "enabled";
+        var dutch = L.Language.Split('-')[0] == "nl";
+        var fields = ToggleCard("resumption", dutch ? "Hervatten" : "Resumption", Enabled,
+            on => option.Write(on ? new JsonObject { ["type"] = "enabled" } : null));
+        fields.EditableRegion(Enabled, (body, _) => body.Integer(dutch ? "Maximaal aantal hervattingen" : "Maximum resumptions",
+            Option(MaxResumptionsKey), 0, int.MaxValue, defaultValue: DefaultMaxResumptions));
+    }
 
     private void Compaction()
     {

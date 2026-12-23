@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "cf005b74771f947ca026a23220ba22400a315ad0c7215979b19840b556c34bbd",
+  "sourceManifestSha256": "fe2e970b2cb7f0c148d2a5c5a465a17d47afb1461be6a7a9c8b796a5c450c1f0",
   "providers": [
     {
       "id": "openai",
@@ -15688,6 +15688,18 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 2147483647
+          },
+          "resumption": {
+            "title": "Resumption",
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "enabled"
+              }
+            }
           },
           "cache_control": {
             "$ref": "#/definitions/cache"

@@ -191,7 +191,9 @@ internal static class ChatWire
                     InputSchema = tool.Schema.Deserialize<ToolSchema>(Json) }).ToList() };
         }
 
-        if (localTools.Count != 0 || replayTools && resourceReplayScope is not null)
+        if (localTools.Count != 0 || replayTools && resourceReplayScope is not null || protocol == ChatProtocol.Messages
+            && (replayModel ?? model).StartsWith("anthropic/", StringComparison.Ordinal) && conversation.Messages.Any(message => message.Parts.Any(part =>
+                AnthropicReasoningBlock(part).ValueKind == JsonValueKind.Object)))
         {
             var payload = LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
                 (part, message) => ReplayPart(part, protocol, message, replayModel ?? model, localTools, replayTools, CurrentTurn(message), resourceReplayScope), toolOutput, deferredToolNames,
@@ -345,7 +347,17 @@ internal static class ChatWire
         if (LocalToolWire.IsInvocation(part))
             return replayTools && ChatDecisions.ActivityLabel(PortableConversations.Element(part)) is null
                 && LocalToolWire.Invocation(part) is { } invocation && LocalToolWire.Replay(protocol, message, invocation, model, tools, currentTurn, resourceReplayScope);
-        return protocol == ChatProtocol.ApiChat && part.Type is "reasoning" or "source-url" or "source-document" or "step-start";
+        return protocol == ChatProtocol.ApiChat && part.Type is "reasoning" or "source-url" or "source-document" or "step-start"
+            || protocol == ChatProtocol.Messages && model.StartsWith("anthropic/", StringComparison.Ordinal) && message.Role == Role.assistant
+                && PortableConversations.MetadataString(message, "model") == model && AnthropicReasoningBlock(part).ValueKind == JsonValueKind.Object;
+    }
+
+    internal static JsonElement AnthropicReasoningBlock(UIMessagePart part)
+    {
+        if (part.Type != "reasoning") return default;
+        var metadata = PortableConversations.Value(PortableConversations.Element(part), "providerMetadata");
+        var block = PortableConversations.Value(PortableConversations.Value(metadata, "anthropic"), "nativeBlock");
+        return PortableConversations.String(block, "type") is "thinking" or "redacted_thinking" ? block : default;
     }
 
     public static (string? Text, bool Terminal) Receive(ChatProtocol protocol, JsonElement item, ReplyAccumulator? reply, bool direct = false)
@@ -417,7 +429,11 @@ internal static class ChatWire
                         reply?.Append("text", $"{message.Index}", change.Text);
                         return (change.Text, false);
                     }
-                    if (change.Type == "thinking_delta") reply?.Append("reasoning", $"{message.Index}", change.Thinking);
+                    if (change.Type == "thinking_delta")
+                    {
+                        if (message.Replayed != true && change.EstimatedTokens is >= 0 and { } estimate) reply?.AddAnthropicThinkingEstimate(estimate);
+                        reply?.Append("reasoning", $"{message.Index}", change.Thinking);
+                    }
                 }
                 return (null, message.Type == "message_stop");
             case ChatProtocol.ChatCompletions:

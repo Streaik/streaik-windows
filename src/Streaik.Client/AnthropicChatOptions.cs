@@ -14,6 +14,13 @@ public static class AnthropicChatOptions
     public const string AdvisorBeta = "advisor-tool-2026-03-01";
     public const string McpClientBeta = "mcp-client-2026-11-21";
     public const string ThinkingTitlesBeta = "thinking-display-titles-2026-12-01";
+    public const string ThinkingTokenCountBeta = "thinking-token-count-2026-05-13";
+    public const string ResumptionBeta = "resumption-2026-10-08";
+    public const string MaxResumptionsKey = "max_resumptions";
+    public const int DefaultMaxResumptions = 3;
+
+    internal static int MaxResumptions(JsonObject? saved) => saved?[MaxResumptionsKey] is JsonValue value
+        && value.TryGetValue<int>(out var count) && count >= 0 ? count : DefaultMaxResumptions;
 
     public static string? ReadHeader(JsonObject saved, string name) => saved
         .Where(entry => entry.Key.Equals(name, StringComparison.OrdinalIgnoreCase))
@@ -28,6 +35,8 @@ public static class AnthropicChatOptions
             yield return ContextManagementBeta;
         if (body["compaction"] is JsonObject compaction && Text(compaction["type"]) == "summarize")
             yield return CompactionBeta;
+        if (body["resumption"] is JsonObject resumption && Text(resumption["type"]) == "enabled")
+            yield return ResumptionBeta;
         if (body["thinking"] is JsonObject thinking && Text(thinking["display"]) == "titles" && Text(thinking["type"]) != "disabled" &&
             !(body["stream"] is JsonValue stream && stream.TryGetValue<bool>(out var enabled) && !enabled))
             yield return ThinkingTitlesBeta;
@@ -38,7 +47,7 @@ public static class AnthropicChatOptions
     internal static void ForChat(JsonObject body)
     {
         foreach (var key in body.Select(entry => entry.Key).Where(key => key.Equals(VersionHeader, StringComparison.OrdinalIgnoreCase)
-            || key.Equals(BetaHeader, StringComparison.OrdinalIgnoreCase)).ToArray()) body.Remove(key);
+            || key.Equals(BetaHeader, StringComparison.OrdinalIgnoreCase) || key.Equals(MaxResumptionsKey, StringComparison.OrdinalIgnoreCase)).ToArray()) body.Remove(key);
         body["max_tokens"] ??= DefaultMaxTokens;
     }
 

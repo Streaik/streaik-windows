@@ -400,6 +400,80 @@ internal static class ChatProviderChecks
                 && request.Headers.GetValues("anthropic-version").Single() == "2026-10-21" && !request.Headers.Contains("anthropic-beta"),
                 "Reset did not restore the two request defaults.");
         });
+        foreach (var protocol in new[] { ChatProtocol.Messages, ChatProtocol.ApiChat })
+            foreach (var max in new[] { 0, 1 }) await Resume(protocol, max);
+        await Resume(ChatProtocol.Messages, 1, useDirect: true);
+
+        async Task Resume(ChatProtocol protocol, int max, bool useDirect = false)
+        {
+            const string thinking = """{"type":"thinking","thinking":"","signature":"opaque"}""";
+            const string detail = """{"type":"max_tokens","resumption":{"type":"available","token":"next"}}""";
+            var all = new List<JsonObject>();
+            var compatibility = protocol == ChatProtocol.ApiChat;
+            var conversation = new Conversation { Target = useDirect ? ChatTarget.Direct : ChatTarget.Gateway, Messages = [PortableConversations.TextMessage(Role.user, "test")] };
+            var reply = new ReplyAccumulator(model, conversation.Target, DateTimeOffset.UtcNow);
+            var handler = new Handler(async (request, _) =>
+            {
+                var body = await Body(request);
+                all.Add(body);
+                Require(request.Headers.GetValues(useDirect ? "x-api-key" : "x-fixture-auth").Single() == "authorized",
+                    "A continuation must authenticate once with fresh request headers.");
+                var native = compatibility ? body["providerMetadata"]!["anthropic"]! : body;
+                Require(native["max_resumptions"] is null && request.Headers.GetValues("anthropic-beta").Single()
+                    == "thinking-token-count-2026-05-13,resumption-2026-10-08", "Client limit leaked or a beta header was lost.");
+                if (all.Count > 1)
+                {
+                    Require((string?)native["resumption"]!["token"] == "next" && (string?)native["container"] == "box", "Lost latest continuation token or container.");
+                    var assistant = body["messages"]!.AsArray().Last()!;
+                    var prefix = compatibility ? assistant["parts"]![0]!["providerMetadata"]!["anthropic"]!["resumptionContent"] : assistant["content"];
+                    Require(prefix!.AsArray().Count == 1 && JsonNode.DeepEquals(prefix[0], JsonNode.Parse(thinking)), "Incomplete or altered blocks were replayed.");
+                    return compatibility ? Events("""{"type":"text-start","id":"m2/0"}""", Control("""{"id":"m2/0","replayed":true}"""),
+                        """{"type":"text-delta","id":"m2/0","delta":"Hel"}""", """{"type":"text-delta","id":"m2/0","delta":"lo"}""",
+                        """{"type":"text-end","id":"m2/0"}""", Control("""{"stop_reason":"end_turn","usage":{"input_tokens":8,"output_tokens":2},"content":[{"type":"text","text":"Hello"}]}"""),
+                        """{"type":"finish","finishReason":"stop"}""") : Events("""{"type":"message_start","message":{"id":"m2","content":[],"usage":{"input_tokens":8}}}""",
+                        """{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}""",
+                        """{"type":"content_block_delta","index":0,"replayed":true,"delta":{"type":"text_delta","text":"Hel"}}""",
+                        """{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"lo"}}""",
+                        """{"type":"content_block_stop","index":0}""", """{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}""",
+                        """{"type":"message_stop"}""");
+                }
+                return compatibility ? Events("""{"type":"start","messageId":"m1"}""", """{"type":"text-start","id":"m1/1"}""",
+                    """{"type":"text-delta","id":"m1/1","delta":"Hel"}""", Control("""{"id":"m1/1","incomplete":true}"""),
+                    """{"type":"text-end","id":"m1/1"}""",
+                    Control($$"""{"stop_reason":"max_tokens","stop_details":{{detail}},"container":{"id":"box"},"usage":{"input_tokens":5,"output_tokens":3},"content":[{{thinking}}]}"""),
+                    """{"type":"finish","finishReason":"length"}""") : Events("""{"type":"message_start","message":{"id":"m1","content":[],"usage":{"input_tokens":5}}}""",
+                    $$"""{"type":"content_block_start","index":0,"content_block":{{thinking}} }""", """{"type":"content_block_stop","index":0}""",
+                    """{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}""",
+                    """{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Hel"}}""",
+                    """{"type":"content_block_stop","index":1,"incomplete":true}""",
+                    $$$"""{"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_details":{{{detail}}},"container":{"id":"box"}},"usage":{"output_tokens":3}}""",
+                    """{"type":"message_stop"}""");
+            });
+            using var http = useDirect ? null : new HttpClient(handler);
+            using var direct = useDirect ? new DirectChatClient(_ => "authorized", [new ProviderProfile("anthropic", "Anthropic", null, null, null, null, null)
+            {
+                ApiBaseUrl = "https://fixture.invalid/", Endpoints = new Dictionary<string, IReadOnlyList<string>> { ["language"] = ["/v1/messages"] }
+            }], handler) : null;
+            var api = http is null ? null : new StreaikApi(http, new Uri("https://fixture.invalid/"), (request, _, _) =>
+            {
+                request.Headers.Add("x-fixture-auth", "authorized");
+                return ValueTask.CompletedTask;
+            });
+            var text = new System.Text.StringBuilder();
+            var resumable = JsonNode.Parse($$"""{"resumption":{"type":"enabled"},"max_resumptions":{{max}},"anthropic-beta":"thinking-token-count-2026-05-13"}""")!.AsObject();
+            var settings = new Dictionary<string, JsonObject> { ["anthropic"] = resumable };
+            var stream = direct is null ? api!.StreamChatAsync(protocol, model, conversation, default, reply: reply, providerSettings: settings)
+                : direct.StreamChatAsync(protocol, model, conversation, default, reply: reply, providerSettings: settings);
+            await foreach (var token in stream) text.Append(token);
+            var usage = JsonSerializer.SerializeToElement(reply.Snapshot(true));
+            Require(all.Count == max + 1 && text.ToString() == (max == 0 ? "Hel" : "Hello"), "Unexpected number of resumptions or replayed display text.");
+            Require(usage.GetProperty("metadata").GetProperty("usage").GetProperty("promptTokens").GetInt32() == (max == 0 ? 5 : 13),
+                "Billed usage was not aggregated across Anthropic requests.");
+        }
+
+        static string Control(string payload) => "{\"type\":\"message-metadata\",\"messageMetadata\":{\"providerMetadata\":{\"anthropic\":{\"resumptionEvent\":" + payload + "}}}}";
+        static HttpResponseMessage Events(params string[] values) => new(System.Net.HttpStatusCode.OK)
+        { Content = new StringContent(string.Concat(values.Select(value => $"data: {value}\n\n")), System.Text.Encoding.UTF8, "text/event-stream") };
 
         static async Task<JsonObject> Body(HttpRequestMessage request) => JsonNode.Parse(await request.Content!.ReadAsStringAsync())!.AsObject();
 

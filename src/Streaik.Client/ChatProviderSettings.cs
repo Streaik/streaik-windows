@@ -68,7 +68,8 @@ public static class ChatProviderSettings
         if (ProviderId(modelId) is not { } provider) return null;
         var saved = settings?.GetValueOrDefault(provider);
         var (options, adapter) = RequestOptions(target, protocol, modelId, provider, saved);
-        return options is { Count: > 0 } ? new(provider, JsonSerializer.SerializeToElement(options), adapter?.Headers(saved ?? new(), options)) : null;
+        return options is { Count: > 0 } ? new(provider, JsonSerializer.SerializeToElement(options), adapter?.Headers(saved ?? new(), options),
+            provider == "anthropic" && AnthropicResumption.Enabled(options) ? AnthropicChatOptions.MaxResumptions(saved) : null) : null;
     }
 
     private static (JsonObject? Options, Adapter? Adapter) RequestOptions(ChatTarget target, ChatProtocol protocol, string modelId,
@@ -162,7 +163,7 @@ public sealed record NativeToolBadge(string Provider, int Index, JsonNode Row, s
     public string? NativeType => (Row is JsonObject tool ? tool["type"] : Row) is JsonValue value
         && value.TryGetValue<string>(out var type) && !string.IsNullOrWhiteSpace(type) ? type : null;
 }
-internal sealed record ChatProviderRequest(string Provider, JsonElement Options, IReadOnlyDictionary<string, string>? Headers);
+internal sealed record ChatProviderRequest(string Provider, JsonElement Options, IReadOnlyDictionary<string, string>? Headers, int? MaxResumptions = null);
 
 internal static class OpenAIChatOptions
 {

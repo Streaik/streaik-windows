@@ -18,6 +18,8 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
     public IReadOnlyDictionary<string, McpContextBlock[]> McpContext => _mcpContext;
     private static readonly string[] NativeMetricFields = ["cost", "ttft", "tps"];
     private string _id = Guid.NewGuid().ToString();
+    private long _estimatedThinkingTokens;
+    private bool _aggregatedAnthropicUsage;
     private CatalogItem? _model = model;
     public string? FinishReason { get; private set; }
     public bool IsCallingTool => _live.Any(entry => entry.Key.Type == "tool" &&
@@ -68,6 +70,8 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
     {
         _parts.Clear(); _live.Clear(); _metadata.Clear(); _nativeUsage.Clear(); _nativeGateway.Clear();
         _id = Guid.NewGuid().ToString();
+        _estimatedThinkingTokens = 0;
+        _aggregatedAnthropicUsage = false;
         FinishReason = null;
     }
 
@@ -133,6 +137,7 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
 
     internal void RecordNativeUsage(JsonElement usage, string input, string output)
     {
+        if (_aggregatedAnthropicUsage) return;
         Record(input, "promptTokens");
         Record(output, "completionTokens");
         Record("total_tokens", "totalTokens");
@@ -144,6 +149,27 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
             if (PortableConversations.Value(usage, source) is { ValueKind: JsonValueKind.Number or JsonValueKind.String } value)
                 _nativeUsage[target] = value.Clone();
         }
+    }
+
+    internal void RecordAnthropicUsage(long input, long output)
+    {
+        RecordNativeUsage(JsonSerializer.SerializeToElement(new { input_tokens = input, output_tokens = output, total_tokens = input + output }),
+            "input_tokens", "output_tokens");
+        _aggregatedAnthropicUsage = true;
+    }
+
+    internal void AddAnthropicThinkingEstimate(int count)
+    {
+        _estimatedThinkingTokens += count;
+        _metadata["estimatedThinkingTokens"] = _estimatedThinkingTokens;
+    }
+
+    internal void CompleteAnthropicReasoning(int index, JsonObject block)
+    {
+        var part = TextPart("reasoning", index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        part.Ended = true;
+        part.Cached = null;
+        part.Value["providerMetadata"] = new JsonObject { ["anthropic"] = new JsonObject { ["nativeBlock"] = block.DeepClone() } };
     }
 
     internal void RecordNativeGatewayMetrics(JsonElement gateway)
@@ -189,7 +215,12 @@ public sealed class ReplyAccumulator(CatalogItem? model, ChatTarget target, Date
             if (type == "start" && PortableConversations.String(chunk, "messageId") is { Length: > 0 } id) _id = id;
             if (type == "finish") FinishReason = PortableConversations.String(chunk, "finishReason");
             if (PortableConversations.Value(chunk, "messageMetadata") is { ValueKind: JsonValueKind.Object } metadata)
+            {
+                var anthropic = PortableConversations.Value(PortableConversations.Value(metadata, "providerMetadata"), "anthropic");
+                if (PortableConversations.Value(anthropic, "estimatedThinkingTokens") is { ValueKind: JsonValueKind.Number } estimate
+                    && estimate.TryGetInt64(out var count) && count >= 0) _metadata["estimatedThinkingTokens"] = count;
                 foreach (var property in metadata.EnumerateObject()) _metadata[property.Name] = property.Value.Clone();
+            }
             return;
         }
         if (type is "text-start" or "text-delta" or "text-end" or "reasoning-start" or "reasoning-delta" or "reasoning-end")

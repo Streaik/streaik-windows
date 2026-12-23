@@ -85,6 +85,12 @@ internal static class LocalToolWire
             }
             if (calls.Length == 0)
             {
+                if (protocol == ChatProtocol.Messages && parts.Any(part => ChatWire.AnthropicReasoningBlock(part).ValueKind == JsonValueKind.Object))
+                {
+                    messages.Add(new { role, content = parts.Select(part => ChatWire.AnthropicReasoningBlock(part) is { ValueKind: JsonValueKind.Object } thought
+                        ? (object)thought : new { type = "text", text = PartText(part) }).ToArray() });
+                    continue;
+                }
                 if (content.HasContent) messages.Add(new { role, content = content.ForProtocol(protocol) });
                 continue;
             }
@@ -100,6 +106,7 @@ internal static class LocalToolWire
                 case ChatProtocol.Messages:
                     var blocks = parts.Select<UIMessagePart, object>(part => Invocation(part) is { } call
                         ? new { type = "tool_use", id = call.ToolCallId, name = Name(call), input = call.Input }
+                        : ChatWire.AnthropicReasoningBlock(part) is { ValueKind: JsonValueKind.Object } thought ? thought
                         : new { type = "text", text = PartText(part) }).ToArray();
                     messages.Add(new { role, content = blocks });
                     messages.Add(new { role = "user", content = calls.Select(call => new

@@ -547,9 +547,15 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             : new(ApiOperation.Decision, Provider: ChatDecisions.QualifiedProvider(hosted.Request.Model), CandidateProviders: hosted.Candidates
                 .Select(candidate => ChatDecisions.QualifiedProvider(candidate.Id)!).Distinct(StringComparer.Ordinal).ToArray(), SkillProviders: skillProviders,
                 SearchProviders: modelContext?.SearchProviders, DiscoverSkills: modelContext?.DiscoversSkills == true);
+        var limit = conversation.Target == ChatTarget.Gateway && hosted is null && inlineAgent is null
+            && protocol is ChatProtocol.Messages or ChatProtocol.ApiChat
+            ? providers.FirstOrDefault(provider => provider.Provider == "anthropic")?.MaxResumptions : null;
+        var resume = limit is not null ? AnthropicResumption.Sender(request, (next, ct) => SendAsync(next, access, ct)) : null;
         using var response = conversation.Target == ChatTarget.Gateway && hosted is null && sciSpace is null
             ? await SendGatewayChatAsync(request, access, model.Id.StartsWith("moonshot/agent/", StringComparison.Ordinal), onRetryWait, token)
             : await SendAsync(request, access, token);
+        var projected = resume is not null && limit is { } count
+            ? AnthropicResumption.RunAsync(response, protocol, payload, count, resume, reply, token) : null;
         await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply, item =>
         {
             if (hosted?.ReportedWinner(protocol, item) is { } winner) onModelSelected(winner);
@@ -560,7 +566,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             if (reply is not null) sciSpace?.Observe(reply, protocol, item);
             if (observeHosted)
                 reply?.ObserveHostedTool(item);
-        }, onProgress, token, lyria: lyria, sciSpace: sciSpace is not null)) yield return delta;
+        }, onProgress, token, lyria: lyria, sciSpace: sciSpace is not null, projected: projected)) yield return delta;
     }
 
     public async Task<bool?> StopSciSpaceAsync(ChatProtocol protocol, CatalogItem model, ReplyAccumulator reply, CancellationToken token)

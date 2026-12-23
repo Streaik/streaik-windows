@@ -309,14 +309,18 @@ public sealed class DirectChatClient : IDisposable
                 ChatWire.AddAnthropicSearchHeader(request);
             AddAuth(request, target.Profile.Id, protocol, options?.Headers);
             var metrics = reply is null ? null : new DirectChatMetrics(protocol, target.Profile, model.Id, _clock);
+            var limit = protocol == ChatProtocol.Messages ? options?.MaxResumptions : null;
+            var resume = limit is not null ? AnthropicResumption.Sender(request, SendAsync) : null;
             using var response = await SendAsync(request, ct);
+            var projected = resume is not null && limit is { } count
+                ? AnthropicResumption.RunAsync(response, protocol, payload, count, resume, reply, ct) : null;
             await foreach (var delta in ChatEventStream.ReadAsync(response, protocol, reply, item =>
             {
                 metrics?.Observe(item);
                 mcp?.Observe(item);
                 native?.Apply(item);
                 if (reply is not null) video?.Observe(reply, item);
-            }, onProgress, ct, direct: true)) yield return delta;
+            }, onProgress, ct, direct: true, projected: projected)) yield return delta;
             if (reply is not null) metrics!.Complete(reply);
         }
     }
