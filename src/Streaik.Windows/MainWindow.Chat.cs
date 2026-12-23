@@ -330,7 +330,7 @@ public sealed partial class MainWindow
         _turns.Children.Clear();
         _replyViews.Clear();
         _messageTimes.Clear();
-        var messages = _conversation.Messages;
+        var messages = _conversation.Messages.Where(message => message.Parts.Count != 0 || !PortableConversations.HasRealtimeUsage(message)).ToList();
         ReplyView? previousRound = null;
         for (var i = 0; i < messages.Count; i++)
         {

@@ -47,7 +47,7 @@ public sealed partial class StreaikApi
             var target = await OpenAIRealtimeTargetAsync(model, credential, new(ApiOperation.Chat, model, "openai"), startup.Token).ConfigureAwait(false);
             socket.Options.SetRequestHeader("Authorization", "Bearer " + target.Bearer);
             await socket.ConnectAsync(target.Uri, RealtimeSocketHttp, startup.Token).ConfigureAwait(false);
-            var chat = new OpenAIRealtimeChat(socket, model.Id, token);
+            var chat = new OpenAIRealtimeChat(socket, model.Id, token) { Pricing = model.Pricing };
             await chat.StartAsync(settings, history, startup.Token).ConfigureAwait(false);
             connected = true;
             return chat;
@@ -70,10 +70,15 @@ public sealed class OpenAIRealtimeChat(WebSocket socket, string model, Cancellat
     private readonly byte[] receiveBuffer = new byte[16384];
     private readonly Dictionary<string, UIMessage> input = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Output> output = new(StringComparer.Ordinal);
+    private readonly HashSet<string> terminalResponses = new(StringComparer.Ordinal);
+    private readonly HashSet<(string Item, long Index)> transcriptionUsage = [];
+    private string? transcriptionModel;
+    internal JsonElement? Pricing { get; init; }
     private int sequence, responding;
     private sealed class Output(int audioIndex)
     {
         internal int AudioIndex { get; } = audioIndex;
+        internal DateTimeOffset Timestamp { get; } = DateTimeOffset.UtcNow;
         internal string? RowId;
         internal string Text = "";
         internal bool Interrupted;
@@ -102,6 +107,7 @@ public sealed class OpenAIRealtimeChat(WebSocket socket, string model, Cancellat
 
     internal async Task StartAsync(JsonObject settings, IEnumerable<UIMessage> history, CancellationToken token)
     {
+        transcriptionModel = settings["audio"]?["input"]?["transcription"]?["model"]?.GetValue<string>();
         await SendAsync(new() { ["type"] = "session.update", ["session"] = settings }, token).ConfigureAwait(false);
         while (true)
         {
@@ -177,6 +183,14 @@ public sealed class OpenAIRealtimeChat(WebSocket socket, string model, Cancellat
         var response = Field(item, "response");
         var responseId = ReadString(item, "response_id") ?? ReadString(response, "id");
         var id = ReadString(item, "item_id");
+        if (kind == "conversation.item.input_audio_transcription.completed" && id is not null && Field(item, "usage") is var usage && RealtimeUsage.Has(usage)
+            && transcriptionUsage.Add((id, RealtimeUsage.Count(Field(item, "content_index")) ?? 0)))
+        {
+            var measured = PortableConversations.Message(Role.assistant, [], timestamp: DateTimeOffset.UtcNow);
+            if (transcriptionModel is { } asr) measured.Metadata!["model"] = asr.StartsWith("openai/", StringComparison.Ordinal) ? asr : "openai/" + asr;
+            RealtimeUsage.Apply(measured, usage, "openai", "transcription");
+            updates.Report(new() { Message = measured });
+        }
         switch (kind)
         {
             case "input_audio_buffer.speech_started":
@@ -200,7 +214,7 @@ public sealed class OpenAIRealtimeChat(WebSocket socket, string model, Cancellat
             case "conversation.item.input_audio_transcription.failed" when id is not null:
                 input.Remove(id);
                 break;
-            case "response.created" when responseId is not null && !output.ContainsKey(responseId):
+            case "response.created" when responseId is not null && !output.ContainsKey(responseId) && !terminalResponses.Contains(responseId):
                 Interlocked.Exchange(ref responding, 1);
                 var index = ++sequence;
                 Audio.Start(index);
@@ -217,14 +231,17 @@ public sealed class OpenAIRealtimeChat(WebSocket socket, string model, Cancellat
                     : reply.Text + ReadString(item, "delta"));
                 if (!string.IsNullOrWhiteSpace(reply.Text)) Publish(reply, true, updates);
                 break;
-            case "response.done" when responseId is not null && output.Remove(responseId, out var done):
+            case "response.done" when (responseId ?? ReadString(item, "event_id")) is { } responseKey && terminalResponses.Add(responseKey):
+                output.Remove(responseKey, out var done);
+                var responseUsage = Field(response, "usage");
                 var status = ReadString(response, "status");
-                var complete = status == "completed" && !done.Interrupted;
-                if (complete) Audio.End(done.AudioIndex); else Audio.Cancel(done.AudioIndex);
-                if (done.RowId is not null)
+                var complete = status == "completed" && done?.Interrupted != true;
+                if (done is not null) { if (complete) Audio.End(done.AudioIndex); else Audio.Cancel(done.AudioIndex); }
+                if (done?.RowId is not null || RealtimeUsage.Has(responseUsage))
                 {
+                    done ??= new Output(0);
                     if (!complete) done.Text = "";
-                    Publish(done, false, updates);
+                    Publish(done, false, updates, responseUsage);
                 }
                 Interlocked.Exchange(ref responding, output.Count == 0 ? 0 : 1);
                 updates.Report(new(TurnComplete: true) { Notice = status == "failed" ? "The OpenAI Realtime response failed." : null });
@@ -235,12 +252,13 @@ public sealed class OpenAIRealtimeChat(WebSocket socket, string model, Cancellat
         }
     }
 
-    private void Publish(Output reply, bool provisional, IProgress<RealtimeChatUpdate> updates)
+    private void Publish(Output reply, bool provisional, IProgress<RealtimeChatUpdate> updates, JsonElement usage = default)
     {
         var row = PortableConversations.Message(Role.assistant, reply.Text.Length == 0 ? [] : [new TextUIPart { Text = reply.Text }],
-            reply.RowId ??= Guid.NewGuid().ToString(), DateTimeOffset.UtcNow);
+            reply.RowId ??= Guid.NewGuid().ToString(), reply.Timestamp);
         row.Metadata!["model"] = model;
         row.Metadata["provider"] = "openai";
+        if (RealtimeUsage.Has(usage)) RealtimeUsage.Apply(row, usage, "openai", "response", RealtimeUsage.TextCost(usage, Pricing));
         updates.Report(new() { Message = row, Provisional = provisional });
     }
 

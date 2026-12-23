@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text.Json;
+using Streaik.Vercel.Models;
 using static Streaik.Client.RealtimeTranscriptionRequest;
 
 namespace Streaik.Client;
@@ -43,7 +44,7 @@ public sealed partial class StreaikApi
             if (length == bytes.Length) throw new ClientFailure("The gateway returned an oversized realtime credential.");
             using var document = JsonDocument.Parse(bytes.AsMemory(0, length));
             await socket.ConnectAsync(GeminiLiveChat.ReadTarget(document.RootElement, DateTimeOffset.UtcNow), RealtimeSocketHttp, startup.Token).ConfigureAwait(false);
-            var session = new GeminiLiveChat(socket, cancellationToken, model.SupportsCamera());
+            var session = new GeminiLiveChat(socket, cancellationToken, model.SupportsCamera()) { Pricing = model.Pricing };
             await session.StartAsync(new { setup }, startup.Token).ConfigureAwait(false);
             connected = true;
             return session;
@@ -80,6 +81,7 @@ public sealed class GeminiLiveChat : IRealtimeChatSession
     private readonly CancellationToken lifetime;
     private readonly bool video;
     private readonly SemaphoreSlim sending = new(1, 1);
+    internal JsonElement? Pricing { get; init; }
     private long lastFrame;
     private int waiting;
 
@@ -189,6 +191,9 @@ public sealed class GeminiLiveChat : IRealtimeChatSession
 
     public async Task ReceiveTurnsAsync(IProgress<RealtimeChatUpdate> updates)
     {
+        JsonElement usage = default, unassignedUsage = default;
+        var betweenTurns = false;
+        UIMessage? unassigned = null;
         try
         {
             while (!lifetime.IsCancellationRequested)
@@ -199,6 +204,26 @@ public sealed class GeminiLiveChat : IRealtimeChatSession
                 var content = Field(frame.RootElement, "serverContent");
                 if (ReadString(Field(content, "inputTranscription"), "text") is { Length: > 0 } input) updates.Report(new(Input: input));
                 var interrupted = Field(content, "interrupted").ValueKind == JsonValueKind.True;
+                var completed = Field(content, "turnComplete").ValueKind == JsonValueKind.True;
+                if (interrupted || Field(content, "generationComplete").ValueKind == JsonValueKind.True ||
+                    new[] { "inputTranscription", "outputTranscription", "modelTurn" }.Any(name => Field(content, name).ValueKind == JsonValueKind.Object))
+                {
+                    betweenTurns = false;
+                    unassigned = null;
+                    unassignedUsage = default;
+                }
+                var sample = Field(frame.RootElement, "usageMetadata");
+                if (betweenTurns && !completed && RealtimeUsage.Has(sample))
+                {
+                    // This frame has no turn ID or completion marker. Preserve it without billing another turn.
+                    var row = PortableConversations.Message(Role.assistant, [], unassigned?.Id, DateTimeOffset.UtcNow);
+                    if (unassigned is not null) row.Metadata!["timestamp"] = unassigned.Metadata!["timestamp"];
+                    unassigned = row;
+                    unassignedUsage = RealtimeUsage.Merge(unassignedUsage, sample);
+                    row.Metadata!["providerMetadata"] = JsonSerializer.SerializeToElement(RealtimeUsage.ProviderMetadata("google", unassignedUsage, "turn", final: false));
+                    updates.Report(new() { Message = unassigned });
+                }
+                else usage = RealtimeUsage.Merge(usage, sample);
                 var parts = Field(Field(content, "modelTurn"), "parts");
                 if (!interrupted && ReadString(Field(content, "outputTranscription"), "text") is { Length: > 0 } output)
                     updates.Report(new(Text: output));
@@ -206,15 +231,38 @@ public sealed class GeminiLiveChat : IRealtimeChatSession
                     foreach (var part in parts.EnumerateArray())
                         if (Field(part, "thought").ValueKind != JsonValueKind.True && ReadString(part, "text") is { Length: > 0 } delta)
                             updates.Report(new(Text: delta));
-                if (interrupted || Field(content, "turnComplete").ValueKind == JsonValueKind.True)
+                if (interrupted || completed)
                 {
                     Volatile.Write(ref waiting, 0);
-                    updates.Report(new(TurnComplete: true));
+                    // Interrupted output is followed by turnComplete. Keep the same billing boundary.
+                    if (!completed)
+                    {
+                        updates.Report(new(TurnComplete: true));
+                        continue;
+                    }
+                    UIMessage? billing = null;
+                    if (RealtimeUsage.Has(usage))
+                    {
+                        billing = PortableConversations.Message(Role.assistant, [], timestamp: DateTimeOffset.UtcNow);
+                        RealtimeUsage.Apply(billing, usage, "google-live", "turn", RealtimeUsage.TextCost(usage, Pricing, google: true));
+                    }
+                    updates.Report(new(TurnComplete: true) { Message = billing });
+                    usage = default;
+                    betweenTurns = true;
                 }
             }
         }
         catch (Exception error) when (error is JsonException or WebSocketException)
         { throw new ClientFailure("The Gemini Live session disconnected."); }
+        finally
+        {
+            if (RealtimeUsage.Has(usage))
+            {
+                var row = PortableConversations.Message(Role.assistant, [], timestamp: DateTimeOffset.UtcNow);
+                row.Metadata!["providerMetadata"] = JsonSerializer.SerializeToElement(RealtimeUsage.ProviderMetadata("google", usage, "turn", final: false));
+                updates.Report(new() { Message = row });
+            }
+        }
     }
 
     private async Task<JsonDocument?> ReceiveAsync(CancellationToken token)

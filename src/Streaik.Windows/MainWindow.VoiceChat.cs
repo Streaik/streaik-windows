@@ -1,4 +1,5 @@
 using Streaik.Client;
+using Streaik.Vercel.Models;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 
@@ -23,6 +24,11 @@ public sealed partial class MainWindow
                 run.Listening = true;
                 SetStatus("");
                 RefreshChatControls();
+            }), new Progress<UIMessage>(row =>
+            {
+                if (!CurrentRealtime(run)) return;
+                run.Conversation.Messages.Add(row);
+                SaveRealtimeConversation(run);
             }));
     }
 

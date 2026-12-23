@@ -12,6 +12,13 @@ internal sealed class OpenAIRealtimeSpeech(string model, string text, string voi
     private int _offset, _bytes;
     private bool _ready;
     private string? _request, _response;
+    private readonly Dictionary<string, JsonElement> _usage = new(StringComparer.Ordinal);
+
+    internal JsonElement? UsageResponse() => _usage.Count == 0 ? null : JsonSerializer.SerializeToElement(new
+    {
+        usage = RealtimeUsage.Sum(_usage.Values, "openai"),
+        providerMetadata = new { openai = new { responses = _usage.Select(entry => new { id = entry.Key, usage = entry.Value }) } }
+    });
 
     internal string NativeModel => RealtimeChatModels.OpenAIRealtimeIdentity(model)?.Model ?? throw new ClientFailure("Choose an OpenAI Realtime model.");
 
@@ -68,6 +75,7 @@ internal sealed class OpenAIRealtimeSpeech(string model, string text, string voi
         else if (_response is not null && type == "response.done" && ReadString(response, "id") == _response)
         {
             if (ReadString(response, "status") != "completed" || _bytes == 0 || _bytes % 2 != 0) throw Invalid();
+            if (Field(response, "usage") is var usage && RealtimeUsage.Has(usage)) _usage.TryAdd(_response, usage.Clone());
             return await NextAsync(send).ConfigureAwait(false);
         }
         return false;

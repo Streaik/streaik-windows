@@ -160,6 +160,10 @@ public sealed class GeminiLiveInteraction : IRealtimeChatSession
         var transcripts = new Dictionary<string, (Role Role, string Text)>(StringComparer.Ordinal);
         var finished = new HashSet<string>(StringComparer.Ordinal);
         var calls = new HashSet<string>(StringComparer.Ordinal);
+        var usageEvents = new HashSet<string>(StringComparer.Ordinal);
+        var stepUsage = new Dictionary<int, JsonElement>();
+        JsonElement usage = default;
+        var usageFinal = false;
         try
         {
             while (socket is { } current)
@@ -167,7 +171,20 @@ public sealed class GeminiLiveInteraction : IRealtimeChatSession
                 using var document = await ReadAsync(current, token).ConfigureAwait(false);
                 if (document is null) break;
                 var frame = document.RootElement;
-                switch (ReadString(frame, "event_type"))
+                var kind = ReadString(frame, "event_type");
+                if (kind is "interaction.status_update" or "interaction.completed" or "interaction.cancelled" or "step.stop" or "step.delta")
+                {
+                    var sample = kind == "step.delta" ? Field(Field(frame, "metadata"), "total_usage") : Field(frame, "usage");
+                    var step = kind == "step.stop" ? Field(frame, "step_usage") : default;
+                    if ((RealtimeUsage.Has(sample) || RealtimeUsage.Has(step)) && (ReadString(frame, "event_id") is not { } eventId || usageEvents.Add(eventId)))
+                    {
+                        usage = RealtimeUsage.Merge(usage, sample);
+                        if (RealtimeUsage.Has(step) && Field(frame, "index") is { ValueKind: JsonValueKind.Number } index && index.TryGetInt32(out var number) && number >= 0)
+                            stepUsage[number] = step.Clone();
+                        usageFinal |= (kind is "interaction.completed" or "interaction.cancelled") && RealtimeUsage.Has(sample);
+                    }
+                }
+                switch (kind)
                 {
                     case "interaction.requires_reconnection" when Volatile.Read(ref stopping) == 0:
                         await ReconnectAsync(current).ConfigureAwait(false);
@@ -213,6 +230,13 @@ public sealed class GeminiLiveInteraction : IRealtimeChatSession
             media.Cancel();
             await pacing.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             foreach (var transcript in transcripts.Keys.ToArray()) Publish(transcript);
+            if (RealtimeUsage.Has(usage) || stepUsage.Count > 0)
+            {
+                var row = PortableConversations.Message(Role.assistant, [], timestamp: DateTimeOffset.UtcNow);
+                row.Metadata!["model"] = model.Id;
+                RealtimeUsage.Apply(row, usage, "google-interaction", "session", final: usageFinal, steps: stepUsage);
+                updates.Report(new() { Message = row });
+            }
         }
 
         void Publish(string key)

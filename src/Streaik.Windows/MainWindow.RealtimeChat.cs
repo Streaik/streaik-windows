@@ -323,7 +323,27 @@ public sealed partial class MainWindow
             UpdateReply(run.Reply!, run.Output, live: true, foldTrailing: false);
             FollowTranscript();
         }
-        if (update.TurnComplete) { CompleteRealtimeTurn(run); RefreshChatControls(); }
+        if (update.TurnComplete)
+        {
+            if (update.Message is { } billing && PortableConversations.HasRealtimeUsage(billing))
+            {
+                if (run.Output is { } output)
+                {
+                    foreach (var (key, value) in billing.Metadata!)
+                        if (key != "timestamp") output.Metadata![key] = value;
+                }
+                else
+                {
+                    billing.Metadata!["model"] = run.Model.Id;
+                    run.Conversation.Messages.Add(billing);
+                    if (run.Input is null) SaveRealtimeConversation(run);
+                }
+            }
+            CompleteRealtimeTurn(run);
+            RefreshChatControls();
+        }
+        else if (update.Message is { } measured && PortableConversations.HasRealtimeUsage(measured))
+            OnRealtimeMessageUpdate(run, update);
 
         static void Extend(UIMessage message, string delta)
         {

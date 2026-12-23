@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Streaik.Vercel.Models;
 
 namespace Streaik.Client;
 
@@ -18,16 +19,16 @@ public sealed partial class StreaikApi
             language, utterances: null, region, native).ConfigureAwait(false);
 
     public async Task ListenForChatTurnsAsync(ChatTranscriber transcriber, IPcmAudioSource source, IProgress<string> utterances,
-        CancellationToken cancellationToken, Action? onListening = null)
+        CancellationToken cancellationToken, Action? onListening = null, IProgress<UIMessage>? usage = null)
     {
         if (!RealtimeTranscriptionModels.SupportsChatTurns(transcriber.Model)) throw new ClientFailure("Choose a compatible voice chat transcription model.");
         await RunRealtimeTranscriptionAsync(transcriber.Model, source, cancellationToken, cancellationToken, preview: null,
-            onListening, transcriber.Language, utterances, native: transcriber.Native).ConfigureAwait(false);
+            onListening, transcriber.Language, utterances, native: transcriber.Native, usage: usage).ConfigureAwait(false);
     }
 
     private async Task<Transcript> RunRealtimeTranscriptionAsync(CatalogItem model, IPcmAudioSource source, CancellationToken stop,
         CancellationToken cancellationToken, IProgress<RealtimeTranscriptionUpdate>? preview, Action? onListening, string? language,
-        IProgress<string>? utterances, string? region = null, JsonObject? native = null)
+        IProgress<string>? utterances, string? region = null, JsonObject? native = null, IProgress<UIMessage>? usage = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (RealtimeTranscriptionModels.Provider(model) is not { } provider)
@@ -47,7 +48,8 @@ public sealed partial class StreaikApi
             foreach (var protocol in target.Subprotocols) socket.Options.AddSubProtocol(protocol);
             if (target.Bearer is { } bearer) socket.Options.SetRequestHeader("Authorization", "Bearer " + bearer);
             await socket.ConnectAsync(target.Uri, RealtimeSocketHttp, startup.Token).ConfigureAwait(false);
-            return await new RealtimeTranscriptionSession(socket, request, target.InputToken).RunAsync(source, stop, cancellationToken, startup.Token, preview, Listening, utterances).ConfigureAwait(false);
+            var session = new RealtimeTranscriptionSession(socket, request, target.InputToken) { ReportUsage = usage is null ? null : ReportUsage };
+            return await session.RunAsync(source, stop, cancellationToken, startup.Token, preview, Listening, utterances).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) when (stop.IsCancellationRequested && !listening)
@@ -62,6 +64,13 @@ public sealed partial class StreaikApi
         }
 
         void Listening() { listening = true; onListening?.Invoke(); }
+        void ReportUsage(JsonElement sample, string shape)
+        {
+            var row = PortableConversations.Message(Role.assistant, [], timestamp: DateTimeOffset.UtcNow);
+            row.Metadata!["model"] = model.Id;
+            RealtimeUsage.Apply(row, sample, shape, "transcription");
+            usage?.Report(row);
+        }
     }
 
     internal async Task<RealtimeSocketTarget> RequestRealtimeTargetAsync(CatalogItem model, RealtimeTranscriptionRequest config, CancellationToken token)

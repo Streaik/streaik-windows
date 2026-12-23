@@ -40,7 +40,8 @@ internal static class RealtimeChatChecks
             // Spoken input and assistant text may arrive in independent packets, before any audioStreamEnd.
             socket.Push("""{"serverContent":{"inputTranscription":{"text":"spoken "}}}""");
             socket.Push("""{"serverContent":{"inputTranscription":{"text":"turn"}}}""");
-            socket.Push("""{"serverContent":{"outputTranscription":{"text":"heard"},"modelTurn":{"parts":[{"text":"duplicate"}]},"turnComplete":true}}""");
+            socket.Push("""{"usageMetadata":{"promptTokenCount":7,"cachedContentTokenCount":3,"cacheTokensDetails":[{"modality":"TEXT","tokenCount":3}]}}""");
+            socket.Push("""{"serverContent":{"outputTranscription":{"text":"heard"},"modelTurn":{"parts":[{"text":"duplicate"}]},"turnComplete":true},"usageMetadata":{"responseTokenCount":2,"thoughtsTokenCount":1,"totalTokenCount":10}}""");
             await next.WaitAsync(token);
         }
         await session.SendPcmAsync(new byte[] { 0, 1 }, token);
@@ -52,6 +53,9 @@ internal static class RealtimeChatChecks
         Check(string.Concat(replies.Select(update => update.Input)) == "spoken turnspoken turn"
             && string.Concat(replies.Select(update => update.Text)) == "Live replyLive replyheardheard",
             "two typed and two spoken turns on one socket; no duplicate assistant text");
+        Check(replies.Where(update => update.Message is not null).Select(update =>
+            ((JsonElement)update.Message!.Metadata!["usage"]).GetProperty("totalTokens").GetInt32()).SequenceEqual([10, 10]),
+            "Gemini usage snapshots are booked once at each turn boundary, even when counts match across turns");
         await CheckChatTranscriptionAsync();
         using var invalid = JsonDocument.Parse("""{"url":"wss://example.com/","token":"auth_tokens/short-lived","expiresAt":4102444800}""");
         try { GeminiLiveChat.ReadTarget(invalid.RootElement, DateTimeOffset.UtcNow); }

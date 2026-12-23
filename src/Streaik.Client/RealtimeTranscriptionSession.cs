@@ -31,6 +31,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly StringBuilder confirmed = new();
     private readonly StringBuilder partial = new();
     private readonly List<TranscriptSegment> voiceMakerSegments = [];
+    private readonly Dictionary<(string Item, long Index), JsonElement> openAIUsage = [];
     private readonly MorphTranscript? morph = request.Provider == "morph" ? new(request.ManualCommit) : null;
     private readonly GoogleLiveTranscriptionMeter? googleMeter = request.GooglePricing();
     private readonly BinaryNativeTranscript? native = request.Provider is "speechmatics" or "smallestai" or "cartesia" ? new(request) : null;
@@ -98,7 +99,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 try { await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, run.Token).ConfigureAwait(false); }
                 catch (WebSocketException) { /* Already disconnected after the final result. */ }
             }
-            return morph?.Result() ?? addisCompletion ?? streamingStt?.Snapshot() ?? Snapshot() with { ProviderMetadata = TranscriptionWire.CostMetadata(googleMeter?.Finish()) };
+            return morph?.Result() ?? addisCompletion ?? streamingStt?.Snapshot() ?? Snapshot();
         }
         finally
         {
@@ -410,11 +411,16 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 native.Finish(preview);
                 return;
             }
+            if (IsOpenAI && type == "conversation.item.input_audio_transcription.completed" && Field(root, "usage") is var sample && RealtimeUsage.Has(sample) &&
+                (ReadString(root, "item_id") ?? ReadString(root, "event_id")) is { } key &&
+                openAIUsage.TryAdd((key, RealtimeUsage.Count(Field(root, "content_index")) ?? 0), sample.Clone()))
+                ReportUsage?.Invoke(sample, "openai");
+            if (IsGoogle && googleMeter?.Observe(root, Field(root, "serverContent"), Ending) is { } measured && RealtimeUsage.Has(measured))
+                ReportUsage?.Invoke(measured, "google-live");
             if (utterances is not null) { utterances.Receive(root); continue; }
             if (IsGoogle)
             {
                 var content = Field(root, "serverContent");
-                googleMeter?.Observe(root, content, Ending);
                 var finalPart = Field(content, "inputTranscription");
                 var final = ReadString(finalPart, "text");
                 var interim = ReadString(Field(content, "interimInputTranscription"), "text");
@@ -510,7 +516,17 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         partial.Append(text);
     }
 
-    private Transcript Snapshot() => liveText?.Snapshot() ?? native?.Snapshot() ?? new(confirmed.ToString(), voiceMakerSegments.ToArray(), Language: googleLanguage);
+    private Transcript Snapshot()
+    {
+        var transcript = liveText?.Snapshot() ?? native?.Snapshot() ?? new(confirmed.ToString(), voiceMakerSegments.ToArray(), Language: googleLanguage);
+        if (googleMeter?.Metadata() is { } google) return transcript with { ProviderMetadata = google };
+        if (openAIUsage.Count == 0) return transcript;
+        var usage = RealtimeUsage.Sum(openAIUsage.Values, "openai");
+        var turns = openAIUsage.Select(entry => new { item_id = entry.Key.Item, content_index = entry.Key.Index, usage = entry.Value });
+        return transcript with { DurationInSeconds = usage.GetValueOrDefault("durationInSeconds") as double?,
+            ProviderMetadata = JsonSerializer.SerializeToElement(new { openai = new { usage, turns } }) };
+    }
+    internal Action<JsonElement, string>? ReportUsage { get; init; }
     private void Publish(IProgress<RealtimeTranscriptionUpdate>? preview) => preview?.Report(new(Snapshot(), partial.ToString().Trim()));
 
     private async ValueTask SendAsync(JsonObject json, CancellationToken token)

@@ -62,6 +62,23 @@ internal static class OpenAIRealtimeChatChecks
         Feed("""{"type":"response.output_audio.delta","response_id":"b","delta":"/38="}""");
         chat.Audio.Render(pcm);
         Check(pcm[0] == 0, "barge-in drops interrupted audio");
+        const string billed = """{"type":"response.done","response":{"id":"b","status":"cancelled","usage":{"input_tokens":8,"output_tokens":2,"total_tokens":10,"input_token_details":{"audio_tokens":8,"cached_tokens":1,"cached_tokens_details":{"audio_tokens":1}},"output_token_details":{"reasoning_tokens":1}}}}""";
+        Feed(billed);
+        Feed(billed);
+        const string asr = """{"type":"conversation.item.input_audio_transcription.completed","item_id":"late","content_index":0,"usage":{"type":"duration","seconds":2.25}}""";
+        Feed(asr);
+        Feed(asr);
+        var saved = new Conversation();
+        saved.Messages.AddRange(updates.Where(update => update.Message is { } row && PortableConversations.HasRealtimeUsage(row)).Select(update => update.Message!));
+        var reloaded = PortableConversations.Parse(PortableConversations.Write(saved)).Messages;
+        Check(reloaded.Count == 2 && reloaded.All(row => row.Parts.Count == 0), "interrupted response and auxiliary ASR usage survive replay without a transcript or duplicate");
+        var usage = (JsonElement)reloaded[0].Metadata!["usage"];
+        var native = (JsonElement)reloaded[0].Metadata!["providerMetadata"];
+        Check(usage.GetProperty("totalTokens").GetInt32() == 10 && !native.TryGetProperty("gateway", out _) && native.GetProperty("openai")
+            .GetProperty("usage").GetProperty("input_token_details").GetProperty("cached_tokens_details").GetProperty("audio_tokens").GetInt32() == 1,
+            "cache modality survives without booking audio at text rates");
+        Check(((JsonElement)reloaded[1].Metadata!["usage"]).GetProperty("durationInSeconds").GetDouble() == 2.25 &&
+            PortableConversations.MetadataString(reloaded[1], "model") == "openai/gpt-4o-mini-transcribe", "ASR uses its actual model and reports duration");
         socket.CloseFromServer();
         try { await chat.ReceiveTurnsAsync(progress); }
         catch (ClientFailure error) when (error.Message.Contains("disconnected", StringComparison.Ordinal)) { return; }

@@ -548,7 +548,8 @@ internal sealed partial class RealtimeSpeechRequest
         }
         token.ThrowIfCancellationRequested();
         if (pcm.Length == 0 || pcm.Length % 2 != 0) throw InvalidAudio();
-        return new(SpeechWire.PcmWave(pcm.ToArray(), hasabRate ?? wave?.Rate ?? _rate), "audio/wav", "wav", DateTimeOffset.UtcNow, []);
+        return new(SpeechWire.PcmWave(pcm.ToArray(), hasabRate ?? wave?.Rate ?? _rate), "audio/wav", "wav", DateTimeOffset.UtcNow, [])
+        { SpeechResponse = _openAI?.UsageResponse() };
 
         ValueTask SendAsync(JsonObject input) => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token);
         async Task SendInputAsync()

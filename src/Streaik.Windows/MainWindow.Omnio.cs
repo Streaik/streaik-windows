@@ -49,9 +49,10 @@ public sealed partial class MainWindow
         }
         if (update.Notice is { } notice) SetStatus(notice);
         if (update.Message is not { } row) return;
+        var measured = PortableConversations.HasRealtimeUsage(row);
 
         var index = run.OmnioRows.IndexOf(row.Id);
-        if (index < 0 && (row.Parts.Count > 0 || row.Role == Role.user && update.Provisional))
+        if (index < 0 && (row.Parts.Count > 0 || measured || row.Role == Role.user && update.Provisional))
         { index = run.OmnioRows.Count; run.OmnioRows.Add(row.Id); }
         if (row.Role == Role.user) { if (row.Parts.Count > 0) AppendUserTurn(row); }
         else if (row.Parts.Count > 0)
@@ -72,9 +73,10 @@ public sealed partial class MainWindow
         if (!update.Provisional && index >= 0)
         {
             var existing = messages.FindIndex(item => item.Id == row.Id);
-            if (row.Parts.Count == 0) { if (existing >= 0) { messages.RemoveAt(existing); SaveRealtimeConversation(run); } }
+            if (row.Parts.Count == 0 && !measured) { if (existing >= 0) { messages.RemoveAt(existing); SaveRealtimeConversation(run); } }
             else
             {
+                if (measured && !row.Metadata!.ContainsKey("model")) row.Metadata["model"] = run.Model.Id;
                 if (existing >= 0) { messages[existing] = row; }
                 else
                 {

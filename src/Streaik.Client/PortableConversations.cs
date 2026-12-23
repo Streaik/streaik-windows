@@ -159,6 +159,9 @@ public static class PortableConversations
         || message.Metadata?.GetValueOrDefault("streaikWindows") is JsonElement hints && Value(hints, "partial").ValueKind == JsonValueKind.True;
     public static string? MetadataString(UIMessage message, string name) => message.Metadata?.TryGetValue(name, out var value) == true
         ? value as string ?? (value is JsonElement { ValueKind: JsonValueKind.String } json ? json.GetString() : null) : null;
+    public static bool HasRealtimeUsage(UIMessage message) => message.Role == Role.assistant &&
+        message.Metadata?.GetValueOrDefault("providerMetadata") is JsonElement provider &&
+        (String(Value(provider, "openai"), "usageScope") is not null || String(Value(provider, "google"), "usageScope") is not null);
     public static JsonElement Element(UIMessagePart part) => part is RawPart raw ? raw.Value : JsonSerializer.SerializeToElement(part, part.GetType(), Json);
     internal static UIMessagePart Part(JsonElement part) => new RawPart(part.Clone());
     internal static JsonElement Value(JsonElement json, string key) => json.ValueKind == JsonValueKind.Object && json.TryGetProperty(key, out var value) ? value : default;
