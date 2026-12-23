@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "bb1b5d1613649584c95032e6d37117cfc57236795a7971e9c189cdf4f77ffd86",
+  "sourceManifestSha256": "a4d3d47418598799ed9a6f92f96d91e4c9ce21fc21099fd8ccc981262e146bd0",
   "providers": [
     {
       "id": "openai",
@@ -14027,13 +14027,6 @@
         "termsOfService": "https://everlit.audio/legal/tos",
         "privacyPolicy": "https://everlit.audio/legal/privacy",
         "console": "https://studio.everlit.audio/"
-      },
-      "apiBaseUrl": "https://api.everlit.audio",
-      "endpoints": {
-        "speech": [
-          "/v1/speech",
-          "/v1/audio/speech"
-        ]
       }
     },
     {
@@ -20447,6 +20440,105 @@
           "voice_isolation": {
             "title": "Isolate voice",
             "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/everlit/speech.json",
+      "provider": "everlit",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Everlit speech settings",
+        "type": "object",
+        "properties": {
+          "bitrate": {
+            "title": "Bitrate (kbps)",
+            "type": "integer",
+            "enum": [
+              32,
+              48,
+              64,
+              96,
+              128,
+              192,
+              256,
+              320
+            ]
+          },
+          "paragraph_pause": {
+            "title": "Paragraph pause (s)",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "pronunciations": {
+            "title": "Pronunciations",
+            "type": "object",
+            "maxProperties": 50
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/tabbly/speech.json",
+      "provider": "tabbly",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Tabbly speech settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "enum": [
+              "as",
+              "bn",
+              "en",
+              "gu",
+              "hi",
+              "kn",
+              "ml",
+              "mr",
+              "or",
+              "pa",
+              "ta",
+              "te"
+            ]
+          },
+          "normalize": {
+            "title": "Normalize text",
+            "type": "boolean"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "number"
+          },
+          "top_k": {
+            "title": "Top K",
+            "type": "integer"
+          },
+          "repetition_penalty": {
+            "title": "Repetition penalty",
+            "type": "number"
           }
         }
       }

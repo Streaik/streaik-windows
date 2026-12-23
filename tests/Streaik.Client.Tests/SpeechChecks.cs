@@ -13,6 +13,20 @@ internal static class SpeechChecks
     public static async Task RunAsync(CancellationToken token)
     {
         CheckGoogleSpeech();
+        var tabbly = new CatalogItem("tabbly/tabbly-tts-1/My clone", "My clone", null, ["tabbly"], "speech") { Tags = ["voice"] };
+        Check(SpeechRoute.Automatic.Resolve(tabbly) == SpeechRoute.ApiSpeech && !tabbly.SupportsRealtimeSpeech(), "Tabbly discovery works with the generic HTTP defaults");
+        var tabblySettings = new SpeechSettings { Route = SpeechRoute.AudioSpeech,
+            Providers = new() { ["tabbly"] = new() { ["language"] = "hi", ["normalize"] = false, ["seed"] = 0 } } };
+        var tabblyBody = StreaikApi.SpeechBody(tabbly.Id, "tabbly", "[whispers] Hi", tabblySettings);
+        Check(tabblyBody["model"]?.GetValue<string>() == tabbly.Id && tabblyBody["input"]?.GetValue<string>() == "[whispers] Hi"
+            && tabblyBody["language"]?.GetValue<string>() == "hi" && tabblyBody["normalize"]?.GetValue<bool>() == false
+            && tabblyBody["seed"]?.GetValue<int>() == 0 && !tabblyBody.ContainsKey("stream_format"), "Tabbly native request keeps voice identity, language and sampling controls");
+        using (var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent("RIFFtest"u8.ToArray()) })
+        {
+            response.Content.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+            var clip = await SpeechWire.ReadAsync(response, SpeechRoute.AudioSpeech, "tabbly", null, null, token);
+            Check(clip.MediaType == "audio/wav" && clip.Bytes.AsSpan().SequenceEqual("RIFFtest"u8), "Tabbly WAV uses the existing client playback path");
+        }
         var whissle = new CatalogItem("whissle/tts/fixture", "Whissle voice", null, ["whissle"], "speech") { Tags = ["voice"] };
         var httpRoute = SpeechRoute.Automatic.Resolve(whissle);
         Check(httpRoute == SpeechRoute.ApiSpeech && !whissle.SupportsRealtimeSpeech(), "Whissle voice slugs use buffered HTTP speech");
