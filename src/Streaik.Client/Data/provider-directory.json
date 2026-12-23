@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "fe2e970b2cb7f0c148d2a5c5a465a17d47afb1461be6a7a9c8b796a5c450c1f0",
+  "sourceManifestSha256": "bd04350effafb453af67b6b66f482c7a9d94731659b2b7ed8c9050cf310f7b75",
   "providers": [
     {
       "id": "openai",
@@ -14366,6 +14366,9 @@
         "termsOfService": "https://getrush.ai/legal/terms",
         "privacyPolicy": "https://getrush.ai/legal/privacy",
         "console": "https://cloud.getrush.ai/"
+      },
+      "headers": {
+        "Org": "Organization"
       }
     },
     {
