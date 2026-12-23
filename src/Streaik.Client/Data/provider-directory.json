@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "a4d3d47418598799ed9a6f92f96d91e4c9ce21fc21099fd8ccc981262e146bd0",
+  "sourceManifestSha256": "f0e2e17cfcb0455ec37ea3338b9adf78c919bb53649bb32a848b6a089eed06c6",
   "providers": [
     {
       "id": "openai",
@@ -20539,6 +20539,66 @@
           "repetition_penalty": {
             "title": "Repetition penalty",
             "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/openspeech/speech.json",
+      "provider": "openspeech",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenSpeech speech settings",
+        "type": "object",
+        "properties": {
+          "catalogVersion": {
+            "title": "Catalog version",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicely/speech.json",
+      "provider": "voicely",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Voicely speech settings",
+        "type": "object",
+        "properties": {
+          "language_code": {
+            "title": "Language code",
+            "type": "string",
+            "minLength": 1
+          },
+          "output_format": {
+            "title": "Audio format",
+            "type": "string",
+            "enum": [
+              "mp3_44100_128",
+              "pcm_24000",
+              "pcm_16000",
+              "ulaw_8000"
+            ]
+          },
+          "webhook": {
+            "title": "Send webhook",
+            "type": "boolean"
           }
         }
       }

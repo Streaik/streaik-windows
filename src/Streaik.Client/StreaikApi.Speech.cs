@@ -153,7 +153,8 @@ internal static class SpeechWire
         JsonNode rawWarnings = new JsonArray();
         using var audio = new MemoryStream();
         var native = route == SpeechRoute.AudioSpeech;
-        var nativeAudio = provider is "mayaresearch" or "navana";
+        var voicely = provider == "voicely";
+        var nativeAudio = provider is "mayaresearch" or "navana" or "voicely";
         bool IsPcm() => mediaType == "audio/pcm" || (mediaType == "audio/l16" && provider is "google" or "mayaresearch")
             || (mediaType == Binary && format?.ToLowerInvariant() is ("pcm" or "pcm16" or "pcm_s16le"));
         int? PcmRate() => IsPcm() ? rate ?? (provider is "openai" or "google" or "evomlabs" ? 24000 : (int?)null) : null;
@@ -164,7 +165,14 @@ internal static class SpeechWire
             var actual = Property(Property(root, "providerMetadata"), provider);
             if (Property(actual, "sampleRate") is { ValueKind: JsonValueKind.Number } number && number.TryGetInt32(out var hz)
                 && hz is 8000 or 16000 or 24000) rate = hz;
-            if (Text(actual, "audioFormat") is { } output) (mediaType, format) = (TypeFor(output), output);
+            if (Text(actual, "audioFormat") is { } output) (mediaType, format) = (voicely && output == "pcm" ? "audio/pcm" : TypeFor(output), output);
+        }
+
+        void ReadAudioRate()
+        {
+            var rateValue = response.Headers.TryGetValues("X-Sample-Rate", out var rates) ? rates.FirstOrDefault()
+                : response.Content.Headers.ContentType?.Parameters.FirstOrDefault(parameter => parameter.Name.Equals("rate", StringComparison.OrdinalIgnoreCase))?.Value?.Trim('"');
+            if (int.TryParse(rateValue, out var hz) && hz is 8000 or 16000 or 24000) rate = hz;
         }
 
         void Append(byte[] bytes, bool streaming = false)
@@ -197,6 +205,11 @@ internal static class SpeechWire
         {
             if (contentType != Sse) throw new ClientFailure("The gateway did not return a speech event stream.");
             if (native) mediaType = TypeFor(format ?? "mp3");
+            if (native && voicely)
+            {
+                ReadAudioRate();
+                (mediaType, format) = rate switch { 8000 => ("audio/basic", "mulaw"), 16000 or 24000 => ("audio/pcm", "pcm"), _ => ("audio/mpeg", "mp3") };
+            }
             var done = false;
             await foreach (var (eventName, data) in ServerEvents.ReadAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false),
                 "A speech stream event is too large.", token).ConfigureAwait(false))
@@ -235,7 +248,7 @@ internal static class SpeechWire
                         {
                             var audioFormat = Property(item, "audioFormat");
                             var next = Text(audioFormat, "type") ?? format;
-                            var nextType = TypeFor(next);
+                            var nextType = voicely && next == "pcm" ? "audio/pcm" : TypeFor(next);
                             var nextRate = Property(audioFormat, "rate") is { ValueKind: JsonValueKind.Number } n && n.TryGetInt32(out var hz) && hz is >= 8000 and <= 192000 ? hz : (int?)null;
                             if (audio.Length > 0 && (nextType != mediaType || nextRate is not null && rate is not null && nextRate != rate
                                 || nextType == Binary && !string.Equals(next, format, StringComparison.OrdinalIgnoreCase)))
@@ -254,12 +267,8 @@ internal static class SpeechWire
         {
             mediaType = AudioType(contentType) ?? throw new ClientFailure("The gateway did not return speech audio.");
             if (mediaType == Binary) mediaType = TypeFor(format);
-            if (nativeAudio)
-            {
-                var rateValue = response.Headers.TryGetValues("X-Sample-Rate", out var rates) ? rates.FirstOrDefault()
-                    : response.Content.Headers.ContentType?.Parameters.FirstOrDefault(parameter => parameter.Name.Equals("rate", StringComparison.OrdinalIgnoreCase))?.Value?.Trim('"');
-                if (int.TryParse(rateValue, out var hz) && hz is 8000 or 16000 or 24000) rate = hz;
-            }
+            if (nativeAudio) ReadAudioRate();
+            if (voicely) format = mediaType switch { "audio/pcm" => "pcm", "audio/basic" => "mulaw", "audio/mpeg" => "mp3", _ => format };
             if (response.Content.Headers.ContentLength > SpeechRoutes.MaxAudioBytes) throw new ClientFailure("Speech audio is too large.");
             await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             var buffer = new byte[16384];
@@ -270,6 +279,7 @@ internal static class SpeechWire
         token.ThrowIfCancellationRequested();
         if (audio.Length == 0) throw new ClientFailure("The gateway did not return speech audio.");
         var bytes = audio.ToArray();
+        var (originalType, originalFormat) = (mediaType, format);
         var offset = 0;
         if (bytes.Length >= 12 && bytes.AsSpan().StartsWith("RIFF"u8) && bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8))
             (mediaType, format) = ("audio/wav", "wav");
@@ -277,12 +287,12 @@ internal static class SpeechWire
         {
             bytes = PcmWave(bytes, codecRate, mediaType == "audio/basic" ? 7 : 3);
             (mediaType, format) = ("audio/wav", "wav");
-            if (route == SpeechRoute.ApiSpeech) offset = 58;
+            if (route == SpeechRoute.ApiSpeech || voicely) offset = 58;
         }
         else if (PcmRate() is { } sampleRate && bytes.Length % 2 == 0)
         {
             (bytes, mediaType, format) = (PcmWave(bytes, sampleRate), "audio/wav", "wav");
-            if (route == SpeechRoute.ApiSpeech) offset = 44;
+            if (route == SpeechRoute.ApiSpeech || voicely) offset = 44;
         }
         else if (mediaType == Binary || native && contentType == Sse && format is null)
         {
@@ -296,7 +306,12 @@ internal static class SpeechWire
             MediaResponseHeaders.RetainSafe(metadata);
             saved["response"] ??= metadata;
             saved["warnings"] ??= rawWarnings;
-            saved["audio"] = new JsonObject { ["mediaType"] = mediaType, ["format"] = format };
+            if (voicely && offset != 0)
+            {
+                saved["providerMetadata"] ??= new JsonObject { [provider] = new JsonObject { ["audioFormat"] = originalFormat, ["sampleRate"] = rate } };
+                saved["audio"] = new JsonObject { ["mediaType"] = originalType, ["format"] = originalFormat };
+            }
+            else saved["audio"] = new JsonObject { ["mediaType"] = mediaType, ["format"] = format };
         }
         return new(bytes, mediaType, format, timestamp, warnings.ToArray())
         {
@@ -329,7 +344,7 @@ internal static class SpeechWire
         if (bytes.Length is 0 or > SpeechRoutes.MaxAudioBytes + 59) throw new ClientFailure("Invalid saved speech audio size.");
         if (bytes.Length >= 12 && bytes.AsSpan().StartsWith("RIFF"u8) && bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8)) return ("audio/wav", bytes);
         var provider = ChatDecisions.QualifiedProvider(model);
-        if (provider is "mayaresearch" or "navana")
+        if (provider is "mayaresearch" or "navana" or "voicely")
         {
             var native = Property(Property(result, "providerMetadata"), provider);
             var (codec, width) = Text(native, "audioFormat") switch { "pcm" => (1, 2), "mulaw" => (7, 1), "float32" => (3, 4), _ => (0, 0) };

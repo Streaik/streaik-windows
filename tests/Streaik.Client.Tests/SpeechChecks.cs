@@ -13,6 +13,7 @@ internal static class SpeechChecks
     public static async Task RunAsync(CancellationToken token)
     {
         CheckGoogleSpeech();
+        await CheckGatewaySpeechProvidersAsync(token);
         var tabbly = new CatalogItem("tabbly/tabbly-tts-1/My clone", "My clone", null, ["tabbly"], "speech") { Tags = ["voice"] };
         Check(SpeechRoute.Automatic.Resolve(tabbly) == SpeechRoute.ApiSpeech && !tabbly.SupportsRealtimeSpeech(), "Tabbly discovery works with the generic HTTP defaults");
         var tabblySettings = new SpeechSettings { Route = SpeechRoute.AudioSpeech,
@@ -181,6 +182,36 @@ internal static class SpeechChecks
                 && longClip.TextPreview == prefix + "…", "full searchable text and Unicode-safe legacy previews survive reload");
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+    }
+
+    private static async Task CheckGatewaySpeechProvidersAsync(CancellationToken token)
+    {
+        var open = new CatalogItem("openspeech/inworld-realtime-tts-2/preset", "Ashley", null, ["openspeech"], "speech") { Tags = ["voice"] };
+        var voicely = new CatalogItem("voicely/voicely-tts-narration-v1/vly_f02", "Female 02", null, ["voicely"], "speech") { Tags = ["voice"] };
+        foreach (var model in new[] { open, voicely })
+            Check(SpeechRoute.Automatic.Resolve(model) == SpeechRoute.ApiSpeech && !model.SupportsRealtimeSpeech(), "Both speech catalogs use HTTP only");
+
+        var settings = new SpeechSettings { Route = SpeechRoute.AudioSpeech,
+            Providers = new() { ["voicely"] = new() { ["language_code"] = "vly-lang:swedish", ["output_format"] = "ulaw_8000", ["webhook"] = false } } };
+        var body = StreaikApi.SpeechBody(voicely.Id, "voicely", "Hello", settings);
+        Check((string?)body["model"] == voicely.Id && (string?)body["language_code"] == "vly-lang:swedish"
+            && (string?)body["output_format"] == "ulaw_8000" && (bool?)body["webhook"] == false, "Voicely sends native options unchanged");
+
+        using var pcm = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3, 4]) };
+        pcm.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("audio/pcm; rate=16000");
+        var preview = new List<SpeechChunk>();
+        var clip = await SpeechWire.ReadAsync(pcm, SpeechRoute.AudioSpeech, "voicely", null, preview.Add, token, voicely.Id);
+        Check(clip.MediaType == "audio/wav" && preview.Single().PcmRate == 16000 && clip.OriginalAudioOffset == 44
+            && BinaryPrimitives.ReadInt32LittleEndian(clip.Bytes.AsSpan(24)) == 16000
+            && clip.Bytes.AsSpan(44).SequenceEqual(new byte[] { 1, 2, 3, 4 }), "Voicely PCM uses the upstream sample rate and keeps raw bytes");
+
+        const string frames = "data: {\"type\":\"audio\",\"audio\":\"AQID\",\"audioFormat\":{\"type\":\"mulaw\",\"rate\":8000}}\n\n"
+            + "data: {\"type\":\"finish\",\"providerMetadata\":{\"voicely\":{\"audioFormat\":\"mulaw\",\"sampleRate\":8000}}}\n\n";
+        using var stream = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(frames, Encoding.UTF8, "text/event-stream") };
+        var mulaw = await SpeechWire.ReadAsync(stream, SpeechRoute.ApiStream, "voicely", null, null, token, voicely.Id);
+        Check(mulaw.MediaType == "audio/wav" && mulaw.OriginalAudioOffset == 58
+            && BinaryPrimitives.ReadUInt16LittleEndian(mulaw.Bytes.AsSpan(20)) == 7
+            && BinaryPrimitives.ReadInt32LittleEndian(mulaw.Bytes.AsSpan(54)) == 3, "Voicely µ-law uses a WAV wrapper with the original sample count");
     }
 
     private static void CheckGoogleSpeech()
