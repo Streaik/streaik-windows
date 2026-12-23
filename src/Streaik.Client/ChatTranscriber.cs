@@ -1,10 +1,13 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using static Streaik.Client.RealtimeTranscriptionRequest;
 
 namespace Streaik.Client;
 
 public sealed record ChatTranscriber(CatalogItem Model, string? Language)
 {
+    internal JsonObject? Native { get; init; }
+
     public static ChatTranscriber? Choose(IEnumerable<CatalogItem> catalog, AppAgentDefinition? agent, AppAgentDefinition? fallback)
     {
         var candidates = new List<AppAgentModel>();
@@ -24,7 +27,11 @@ public sealed record ChatTranscriber(CatalogItem Model, string? Language)
             var input = Field(Field(Field(Field(settings, "session"), "audio"), "input"), "transcription");
             var language = ReadString(input, "language") ?? FirstLanguage(Field(input, "languages")) ?? ReadString(settings, "language")
                 ?? FirstLanguage(Field(Field(Field(settings, "bidiGenerateContentSetup"), "inputAudioTranscription"), "languageCodes"));
-            return new(model, language);
+            return new(model, language)
+            {
+                Native = RealtimeTranscriptionModels.Provider(model) == "morph" && Field(settings, "session") is { ValueKind: JsonValueKind.Object } session
+                    ? JsonNode.Parse(session.GetRawText())?.AsObject() : null
+            };
         }
         return null;
     }

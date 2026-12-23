@@ -13,7 +13,7 @@ public static class RealtimeTranscriptionModels
 
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
-    internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai" or "breadtts" or "deepgram" or "deepl"
+    internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai" or "morph" or "breadtts" or "deepgram" or "deepl"
         or "assemblyai" or "elevenlabs" or "soniox" or "gladia"
         || Provider(model) == "cartesia" && model.Id.StartsWith("cartesia/transcription/realtime/auto/", StringComparison.Ordinal);
 
@@ -26,6 +26,7 @@ public static class RealtimeTranscriptionModels
         "mistral/voxtral-mini-transcribe-realtime-2602" or "mistral/voxtral-mini-transcribe-realtime-3"
             or "mistral/voxtral-mini-transcribe-realtime-3-0" => "mistral",
         var id when OpenAI.IsMatch(id) => "openai",
+        "morph/morph-transcribe" or "morph/morph-transcribe-live" => "morph",
         "fishaudio/transcribe-stream-2" or "fishaudio/transcribe-stream-1" => "fishaudio",
         "breadtts/bread-stt-1" => "breadtts",
         "deepgram/nova-2" or "deepgram/nova-3" => "deepgram",
@@ -67,6 +68,18 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     }
     private static string? Text(JsonNode? value) => value is JsonValue text && text.TryGetValue<string>(out var result) ? result : null;
     internal string Provider => provider;
+    internal bool IsOpenAIWire => provider is "openai" or "morph";
+    private JsonObject? MorphInput => (native?["audio"] as JsonObject)?["input"] as JsonObject;
+    internal bool ManualCommit => provider != "morph" || MorphInput?["turn_detection"] is null;
+    internal int SampleRate => provider switch
+    {
+        "openai" => 24000,
+        "morph" when (MorphInput?["format"] as JsonObject)?["rate"] is null => 24000,
+        "morph" when (MorphInput?["format"] as JsonObject)?["rate"] is JsonValue value
+            && value.TryGetValue<int>(out var rate) && rate is 16000 or 24000 => rate,
+        "morph" => throw new ClientFailure("Morph requires 16 or 24 kHz PCM audio."),
+        _ => 16000
+    };
     internal string VoiceMakerLanguage => Language?.ToLowerInvariant() switch
     {
         null or "auto" => "en",
@@ -143,7 +156,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         return setup;
     }
     internal GoogleLiveTranscriptionMeter? GooglePricing() => GoogleLiveTranscriptionMeter.Create(model);
-    internal string Path => provider == "openai" ? "v1/realtime/client_secrets"
+    internal string Path => IsOpenAIWire ? "v1/realtime/client_secrets"
         : $"api/realtime/token/{provider}/{string.Join('/', NativeModel.Split('/').Select(Uri.EscapeDataString))}";
 
     internal JsonObject GoogleSetup()
@@ -183,26 +196,41 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         if (provider == "voicemaker") { _ = VoiceMakerLanguage; return new(); }
         if (provider == "smallestai" && NativeModel == "pulse-2" && Locale is not (null or "en"))
             throw new ClientFailure("Smallest AI Pulse 2 supports English only.");
-        if (provider == "openai")
+        if (IsOpenAIWire)
         {
             var session = Options();
             var audio = session["audio"] as JsonObject ?? new();
             var input = audio["input"] as JsonObject ?? new();
             var transcription = input["transcription"] as JsonObject ?? new();
             transcription["model"] = model.Id;
-            if (Language is { } lang)
+            if (provider == "morph")
             {
-                if (model.Id.StartsWith("openai/gpt-live-transcribe", StringComparison.Ordinal)) transcription["languages"] = new JsonArray(lang);
-                else transcription["language"] = lang;
+                if (!transcription.ContainsKey("language") && !transcription.ContainsKey("languages") && language?.Trim() is { Length: > 0 } hint)
+                    transcription["language"] = hint;
+                var format = input["format"] as JsonObject ?? new();
+                format["type"] = "audio/pcm";
+                format["rate"] = SampleRate;
+                if (format.Parent is null) input["format"] = format;
+                if (ManualCommit) input["turn_detection"] = null;
             }
-            input["format"] = new JsonObject { ["type"] = "audio/pcm", ["rate"] = 24000 };
-            input["turn_detection"] = null;
+            else
+            {
+                if (Language is { } lang)
+                {
+                    if (model.Id.StartsWith("openai/gpt-live-transcribe", StringComparison.Ordinal)) transcription["languages"] = new JsonArray(lang);
+                    else transcription["language"] = lang;
+                }
+                input["format"] = new JsonObject { ["type"] = "audio/pcm", ["rate"] = 24000 };
+                input["turn_detection"] = null;
+            }
             if (transcription.Parent is null) input["transcription"] = transcription;
             if (input.Parent is null) audio["input"] = input;
             if (audio.Parent is null) session["audio"] = audio;
             session["type"] = "transcription";
             session.Remove("model");
-            return new() { ["session"] = session };
+            var result = new JsonObject { ["session"] = session };
+            if (provider == "morph") result["expires_after"] = new JsonObject { ["anchor"] = "created_at", ["seconds"] = 60 };
+            return result;
         }
         var options = provider switch
         {
@@ -232,6 +260,11 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
         }
         if (provider == "openai" && ReadString(payload, "value") is { } secret && IsProtocolToken(secret))
             return new(new("wss://api.openai.com/v1/realtime?intent=transcription"), ["realtime", $"openai-insecure-api-key.{secret}"]);
+        if (provider == "morph" && Field(payload, "expires_at") is { ValueKind: JsonValueKind.Number } morphExpiration
+            && morphExpiration.TryGetInt64(out var morphExpiry) && morphExpiry > now.ToUnixTimeSeconds()
+            && ReadString(payload, "value") is { Length: 35 } ephemeral && ephemeral.StartsWith("ek_", StringComparison.Ordinal)
+            && ephemeral[3..].All(Uri.IsHexDigit))
+            return new(new($"wss://api.morphllm.com/v1/realtime?intent=transcription&model={NativeModel}"), ["realtime", $"openai-insecure-api-key.{ephemeral}"]);
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");

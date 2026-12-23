@@ -22,7 +22,7 @@ public sealed partial class StreaikApi
     {
         if (!RealtimeTranscriptionModels.SupportsChatTurns(transcriber.Model)) throw new ClientFailure("Choose a compatible voice chat transcription model.");
         await RunRealtimeTranscriptionAsync(transcriber.Model, source, cancellationToken, cancellationToken, preview: null,
-            onListening, transcriber.Language, utterances).ConfigureAwait(false);
+            onListening, transcriber.Language, utterances, native: transcriber.Native).ConfigureAwait(false);
     }
 
     private async Task<Transcript> RunRealtimeTranscriptionAsync(CatalogItem model, IPcmAudioSource source, CancellationToken stop,

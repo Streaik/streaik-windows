@@ -40,6 +40,9 @@ internal static class RealtimeTranscriptionChecks
         Check(JsonNode.DeepEquals(native["inputAudioTranscription"], configured.Body()["sessionConfig"]?["providerOptions"]?["google"]?["bidiGenerateContentSetup"]?["inputAudioTranscription"]),
             "Google credential request and socket setup use the same native draft");
         await OpenAIAsync(token);
+        await MorphAsync(manual: true, token);
+        await MorphAsync(manual: false, token);
+        await MorphStopWithoutCommitAsync(token);
         await GoogleAsync(Google, false, token);
         await GoogleAsync(GoogleLive1, true, token);
         await GoogleAsync(GoogleLive1, false, token);
@@ -85,6 +88,33 @@ internal static class RealtimeTranscriptionChecks
         await Fetch(Whisper, "nl");
         Check(body.GetProperty("session").GetProperty("audio").GetProperty("input").GetProperty("transcription").GetProperty("language").ValueEquals("nl"),
             "Whisper language is scalar");
+
+        const string morphSecret = "ek_0123456789abcdef0123456789abcdef";
+        foreach (var id in new[] { "morph-transcribe-live", "morph-transcribe" })
+        {
+            var morph = Model("morph/" + id);
+            var draft = JsonNode.Parse(id.EndsWith("-live", StringComparison.Ordinal)
+                ? """{"audio":{"input":{"format":{"rate":16000},"transcription":{"language":"nl-NL","chunk_ms":320},"turn_detection":{"type":"server_vad","threshold":0.7}}}}"""
+                : """{"audio":{"input":{"format":{"rate":16000},"transcription":{"language":null,"style":"clean","keyterms":["Morph"]},"turn_detection":null}}}""")!.AsObject();
+            var morphConfig = new RealtimeTranscriptionRequest(morph, "morph", "en", native: draft);
+            reply = $$"""{"value":"{{morphSecret}}","expires_at":{{expiry}},"url":"wss://untrusted.invalid/"}""";
+            target = await api.RequestRealtimeTargetAsync(morph, morphConfig, token);
+            Check(path == "/base/v1/realtime/client_secrets" && auth?.Provider == "morph" && auth.Item == morph
+                && morph.SupportsRealtime() && !Model("morph/morph-transcribe/translate").SupportsRealtime(), "Morph uses the same broker with model-scoped authentication");
+            Check(target.Uri.AbsoluteUri == "wss://api.morphllm.com/v1/realtime?intent=transcription&model=" + id
+                && target.Subprotocols.SequenceEqual(["realtime", "openai-insecure-api-key." + morphSecret]) && target.Bearer is null,
+                "Morph ignores supplied destinations and only sends its ephemeral credential");
+            var wire = body.GetProperty("session").GetProperty("audio").GetProperty("input");
+            var actual = JsonNode.Parse(wire.GetRawText())!.AsObject();
+            var actualOptions = actual["transcription"]!.AsObject();
+            Check(actualOptions["model"]?.GetValue<string>() == morph.Id && actual["format"]?["rate"]?.GetValue<int>() == 16000, "Morph keeps the requested PCM rate");
+            actualOptions.Remove("model");
+            actual["format"]!.AsObject().Remove("type");
+            Check(JsonNode.DeepEquals(actual, draft["audio"]!["input"]), "Morph retains the complete native settings");
+            if (validateForms) ProviderFormSchemas.AssertOutput("morph", "transcription", morph.Id, draft, route: "websocket", tags: morph.Tags);
+            reply = $$"""{"value":"{{morphSecret}}","expires_at":1}""";
+            await Fails(() => api.RequestRealtimeTargetAsync(morph, morphConfig, token), "expired Morph secret");
+        }
 
         reply = $$"""{"url":"{{GoogleUrl}}","token":"auth_tokens/test+value=","expiresAt":{{expiry}}}""";
         target = await Fetch(Google, "nl-NL");
@@ -154,6 +184,68 @@ internal static class RealtimeTranscriptionChecks
             && original.SequenceEqual(new byte[] { 1, 2 }) && padding.Length == 4798 && padding.All(b => b == 0), "OpenAI pads short PCM16 buffers to 100 ms");
         Check(previews[0] is { Partial: "Draft", Confirmed.Text: "" } && result.Text == "Final." && previews[^1].Partial == "",
             "OpenAI shows interim text but returns only the committed transcript");
+    }
+
+    private static async Task MorphAsync(bool manual, CancellationToken token)
+    {
+        using var stop = new CancellationTokenSource();
+        using var socket = new ScriptedSocket();
+        var source = new AudioSource([1, 2]);
+        var frames = new List<string>();
+        var model = Model(manual ? "morph/morph-transcribe" : "morph/morph-transcribe-live");
+        var native = JsonNode.Parse(manual ? """{"audio":{"input":{"format":{"rate":16000}}}}"""
+            : """{"audio":{"input":{"turn_detection":{"type":"server_vad"}}}}""")!.AsObject();
+        var session = new RealtimeTranscriptionSession(socket, new(model, "morph", null, native: native));
+        socket.OnSend = packet =>
+        {
+            var type = packet.GetProperty("type").GetString()!;
+            frames.Add(type);
+            if (type == "input_audio_buffer.append")
+            {
+                Check(packet.GetProperty("audio").ValueEquals("AQI="), "Morph sends unpadded PCM");
+                if (!manual)
+                {
+                    socket.Push("""{"type":"input_audio_buffer.committed","item_id":"failed"}""");
+                    socket.Push("""{"type":"conversation.item.input_audio_transcription.failed","item_id":"failed","error":{"code":"rate_limit_exceeded"}}""");
+                    socket.Push("""{"type":"input_audio_buffer.committed","item_id":"first"}""");
+                    socket.Push("""{"type":"input_audio_buffer.committed","item_id":"second","previous_item_id":"first"}""");
+                    socket.Push("""{"type":"conversation.item.input_audio_transcription.completed","item_id":"second","transcript":"two","usage":{"type":"duration","seconds":1}}""");
+                    socket.Push("""{"type":"conversation.item.input_audio_transcription.completed","item_id":"first","transcript":"one","usage":{"type":"duration","seconds":2}}""");
+                }
+                stop.Cancel();
+            }
+            else if (type == "input_audio_buffer.commit")
+            {
+                Check(source.Disposed, "Morph flushes and disposes capture before committing");
+                socket.Push("""{"type":"input_audio_buffer.committed","item_id":"dictation"}""");
+                socket.Push("""{"type":"conversation.item.input_audio_transcription.completed","item_id":"dictation","transcript":"one two","usage":{"type":"tokens","input_tokens":12}}""");
+            }
+        };
+        var result = await session.RunAsync(source, stop.Token, token, token);
+        Check(frames.SequenceEqual(manual ? ["input_audio_buffer.append", "input_audio_buffer.commit"] : ["input_audio_buffer.append"]), "Morph only commits nonempty audio in manual mode");
+        Check(source.SampleRate == (manual ? 16000 : 24000) && result.Text == "one two"
+            && result.ProviderMetadata is { } metadata && !metadata.TryGetProperty("gateway", out _)
+            && metadata.GetProperty("morph").GetProperty("turns")[0].GetProperty("usage").GetProperty("type").ValueEquals(manual ? "tokens" : "duration"),
+            "Morph returns commit-ordered text and native usage without a gateway charge");
+    }
+
+    private static async Task MorphStopWithoutCommitAsync(CancellationToken token)
+    {
+        var model = Model("morph/morph-transcribe");
+        using var stop = new CancellationTokenSource();
+        using var emptySocket = new ScriptedSocket { OnSend = _ => throw new InvalidOperationException("Empty Morph session sent a frame.") };
+        var result = await Session(emptySocket, model).RunAsync(new AudioSource(), stop.Token, token, token, onListening: stop.Cancel);
+        Check(result.Text == "" && result.ProviderMetadata is null, "Stopping before audio yields no Morph turn or usage");
+
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var cancelSocket = new ScriptedSocket { OnSend = frame =>
+        {
+            Check(frame.GetProperty("type").ValueEquals("input_audio_buffer.append"), "Abandoning Morph dictation does not commit");
+            cancel.Cancel();
+        } };
+        try { await Session(cancelSocket, model).RunAsync(new AudioSource([1, 2]), CancellationToken.None, cancel.Token, token); }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return; }
+        throw new InvalidOperationException("Morph canceled dictation returned a result.");
     }
 
     private static async Task GoogleAsync(CatalogItem model, bool metered, CancellationToken token)

@@ -41,7 +41,8 @@ internal sealed class RealtimeChatUtterances(string provider, IProgress<string> 
             pending.Add(id);
             committed.Enqueue(id);
         }
-        else if (ReadString(root, "type") == "conversation.item.input_audio_transcription.completed" && pending.Contains(id))
+        else if ((ReadString(root, "type") == "conversation.item.input_audio_transcription.completed"
+            || provider == "morph" && ReadString(root, "type") == "conversation.item.input_audio_transcription.failed") && pending.Contains(id))
         {
             var text = ReadString(root, "transcript") ?? "";
             finals.TryAdd(id, text[..Math.Min(text.Length, MaxUtterance)]);
@@ -65,9 +66,9 @@ internal sealed class RealtimeChatUtterances(string provider, IProgress<string> 
 
 // OpenAI's transcription socket uses explicit commits. The standalone dictation
 // flow commits on stop; chat needs a silence boundary while capture stays open.
-internal sealed class OpenAIChatAudio
+internal sealed class OpenAIChatAudio(int sampleRate = 24000)
 {
-    private const int BytesPerMillisecond = 48; // 24 kHz mono PCM16
+    private readonly int bytesPerMillisecond = sampleRate * 2 / 1000;
     private readonly Queue<byte[]> preroll = new();
     private int bytes, buffered, loud, quiet;
 
@@ -78,9 +79,9 @@ internal sealed class OpenAIChatAudio
         {
             preroll.Enqueue(frame.ToArray());
             buffered += frame.Length;
-            while (buffered > 320 * BytesPerMillisecond && preroll.Count > 1) buffered -= preroll.Dequeue().Length;
+            while (buffered > 320 * bytesPerMillisecond && preroll.Count > 1) buffered -= preroll.Dequeue().Length;
             loud = speaking ? loud + frame.Length : 0;
-            if (loud < 100 * BytesPerMillisecond) return;
+            if (loud < 100 * bytesPerMillisecond) return;
             bytes = buffered;
             while (preroll.TryDequeue(out var chunk)) await send(chunk).ConfigureAwait(false);
             buffered = loud = 0;
@@ -90,7 +91,7 @@ internal sealed class OpenAIChatAudio
             await send(frame).ConfigureAwait(false);
             bytes += frame.Length;
             quiet = speaking ? 0 : quiet + frame.Length;
-            if (quiet < 650 * BytesPerMillisecond && bytes < 20_000 * BytesPerMillisecond) return;
+            if (quiet < 650 * bytesPerMillisecond && bytes < 20_000 * bytesPerMillisecond) return;
             await commit().ConfigureAwait(false);
             bytes = quiet = 0;
         }

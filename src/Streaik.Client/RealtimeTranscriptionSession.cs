@@ -31,6 +31,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly StringBuilder confirmed = new();
     private readonly StringBuilder partial = new();
     private readonly List<TranscriptSegment> voiceMakerSegments = [];
+    private readonly MorphTranscript? morph = request.Provider == "morph" ? new(request.ManualCommit) : null;
     private readonly GoogleLiveTranscriptionMeter? googleMeter = request.GooglePricing();
     private readonly BinaryNativeTranscript? native = request.Provider is "speechmatics" or "smallestai" or "cartesia" ? new(request) : null;
     private readonly NovaDeepLTranscript? liveText = request.Provider is "deepgram" or "deepl" ? new(request) : null;
@@ -58,7 +59,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             preview?.Report(new(replay, ""));
             return replay;
         }
-        var capture = await source.StartAsync(IsOpenAI ? 24000 : 16000, startup).ConfigureAwait(false);
+        var capture = await source.StartAsync(request.SampleRate, startup).ConfigureAwait(false);
         using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var onStop = stop.Register(() => run.CancelAfter(TimeSpan.FromSeconds(15)));
         var receive = ReceiveAsync(preview, run.Token, utterances);
@@ -72,7 +73,12 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             }
             if (await send.ConfigureAwait(false))
             {
-                if (IsGoogle)
+                if (morph is not null)
+                {
+                    if (await Task.WhenAny(receive, morph.Drained).WaitAsync(run.Token).ConfigureAwait(false) == receive)
+                        await receive.ConfigureAwait(false);
+                }
+                else if (IsGoogle)
                 {
                     // Google finals can arrive independently from turnComplete. Give the final tail time to arrive.
                     try { await receive.WaitAsync(TimeSpan.FromMilliseconds(2500), run.Token).ConfigureAwait(false); }
@@ -86,7 +92,13 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 else await receive.ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            return addisCompletion ?? streamingStt?.Snapshot() ?? Snapshot() with { ProviderMetadata = TranscriptionWire.CostMetadata(googleMeter?.Finish()) };
+            if (morph is not null && socket.State == WebSocketState.Open)
+            {
+                // Close the provider session normally, including sessions that never committed a turn.
+                try { await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, run.Token).ConfigureAwait(false); }
+                catch (WebSocketException) { /* Already disconnected after the final result. */ }
+            }
+            return morph?.Result() ?? addisCompletion ?? streamingStt?.Snapshot() ?? Snapshot() with { ProviderMetadata = TranscriptionWire.CostMetadata(googleMeter?.Finish()) };
         }
         finally
         {
@@ -114,7 +126,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 throw new ClientFailure($"Addis Scribe rejected the session. Request ID: {request.AddisRequestId}.");
             return;
         }
-        if (IsOpenAI || liveText is not null) return; // These protocols are configured before the socket opens.
+        if (request.IsOpenAIWire || liveText is not null) return; // These protocols are configured before the socket opens.
         if (streamingStt is not null)
         {
             if (request.Provider == "soniox") { await SendAsync(request.SonioxSetup(), token).ConfigureAwait(false); return; }
@@ -206,7 +218,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         var sent = 0;
         var sentLimit = request.Provider == "elevenlabs" ? ScribeMinimumBytes : OpenAIMinimumBytes;
         var lastHeartbeat = Environment.TickCount64;
-        var chatAudio = chat && IsOpenAI ? new OpenAIChatAudio() : null;
+        var chatAudio = chat && request.IsOpenAIWire && request.ManualCommit ? new OpenAIChatAudio(request.SampleRate) : null;
         var pcmChunk = request.Provider is "deepl" or "assemblyai" or "elevenlabs" or "addisai" ? new byte[3200] : null; // 100 ms at 16 kHz
         var buffered = 0;
         ValueTask Send(ReadOnlyMemory<byte> frame) => SendFrameAsync(frame, token);
@@ -279,6 +291,13 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             return true;
         }
         if (sent == 0 && !IsVoiceMaker && native is null) return false;
+        if (morph is not null)
+        {
+            if (!request.ManualCommit) await Task.Delay(TimeSpan.FromMilliseconds(500), token).ConfigureAwait(false);
+            morph.BeginDrain();
+            if (request.ManualCommit) await Commit().ConfigureAwait(false);
+            return true;
+        }
         if (IsOpenAI && sent < OpenAIMinimumBytes)
             await SendFrameAsync(new byte[OpenAIMinimumBytes - sent], token).ConfigureAwait(false);
         Volatile.Write(ref ending, 1);
@@ -321,7 +340,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
         {
             ["audio"] = new JsonObject { ["data"] = audio, ["mimeType"] = "audio/pcm;rate=16000" }
-        } } : new() { ["type"] = IsOpenAI ? "input_audio_buffer.append" : "input_audio.append", ["audio"] = audio }, token);
+        } } : new() { ["type"] = request.IsOpenAIWire ? "input_audio_buffer.append" : "input_audio.append", ["audio"] = audio }, token);
     }
 
     private async Task ReceiveAsync(IProgress<RealtimeTranscriptionUpdate>? preview, CancellationToken token, IProgress<string>? turns)
@@ -361,6 +380,13 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 continue;
             }
             var type = ReadString(root, "type");
+            if (morph is not null)
+            {
+                if (!MorphTranscript.IsTurnError(root)) CheckError(root);
+                if (utterances is not null) utterances.Receive(root);
+                else morph.Receive(root, preview);
+                continue;
+            }
             if (IsFish && type == "error" && Field(root, "recoverable").ValueKind == JsonValueKind.True && ReadString(root, "error_type") != "server_restarting") continue;
             CheckError(root);
             if (liveText is not null)

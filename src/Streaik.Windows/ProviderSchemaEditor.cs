@@ -87,7 +87,10 @@ internal sealed class ProviderSchemaEditor : IChatProviderForm
             }
             else
             {
-                var stringField = simple && type == "string" && (!exists || initial?.GetValueKind() == JsonValueKind.String);
+                var nullableString = Property(field, "type") is { ValueKind: JsonValueKind.Array } types && types.GetArrayLength() == 2
+                    && types.EnumerateArray().Any(item => item.ValueEquals("string")) && types.EnumerateArray().Any(item => item.ValueEquals("null"));
+                var stringField = simple && (type == "string" || nullableString)
+                    && (!exists || initial?.GetValueKind() == JsonValueKind.String || nullableString && initial is null);
                 var numberField = simple && type is "integer" or "number" && (!exists || initial?.GetValueKind() == JsonValueKind.Number);
                 var box = new TextBox { Header = label, AcceptsReturn = !stringField && !numberField,
                     Text = stringField ? initial?.GetValue<string>() ?? "" : exists ? initial?.ToJsonString() ?? "null" : "",
