@@ -313,7 +313,7 @@ public sealed partial class MainWindow
             foreach (var (id, skill) in selection.Skills(plugin)) skills.TryAdd(id, skill);
         var pending = packages.SelectMany(plugin => selection.Servers(plugin).Select(item => item.Value)).ToArray();
         if (pending.Length > ClientChatPlugin.EndpointLimit) throw new ClientFailure("A turn supports at most 32 plugin MCP endpoints.");
-        var includeResources = (run.Definition is null ? ChatMcpOptions.ResourceRead : ResourceReadSettings.ForAgent(run.Definition)).Allows("client");
+        var includeResources = (run.Definition is null ? ChatResourceRead : ResourceReadSettings.ForAgent(run.Definition)).Allows("client");
         foreach (var server in pending)
         {
             var entry = DescribeChatPluginMcp(server);

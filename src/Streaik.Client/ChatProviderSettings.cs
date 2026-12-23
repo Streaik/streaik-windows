@@ -41,12 +41,22 @@ public static class ChatProviderSettings
             ? new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase) { [provider] = JsonNode.Parse(options.GetRawText())!.AsObject() } : null;
     }
 
+    // The request only carries one document per provider, so unresolved candidates must agree.
+    public static IReadOnlyDictionary<string, JsonObject> WithAgentDefaults(AppAgentDefinition? agent,
+        IReadOnlyDictionary<string, JsonObject> saved, IReadOnlyList<string> candidates)
+    {
+        if (candidates.Count == 0 || ProviderId(candidates[0]) is not { } provider || saved.ContainsKey(provider) ||
+            AgentOptions(agent, candidates[0])?.GetValueOrDefault(provider) is not { } options ||
+            candidates.Skip(1).Any(id => !JsonNode.DeepEquals(options, AgentOptions(agent, id)?.GetValueOrDefault(provider)))) return saved;
+        return new Dictionary<string, JsonObject>(saved, StringComparer.OrdinalIgnoreCase) { [provider] = options };
+    }
+
     internal static Dictionary<string, JsonObject> Persistent(Dictionary<string, JsonObject>? source)
     {
         var result = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
         if (source is not null)
             foreach (var (provider, options) in source)
-                if (options is { Count: > 0 })
+                if (options is not null)
                     result[provider.ToLowerInvariant()] = Adapters.TryGetValue(provider, out var adapter)
                         ? adapter.Persist(options) : (JsonObject)options.DeepClone();
         return result;

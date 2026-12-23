@@ -22,12 +22,19 @@ public sealed partial class MainWindow
         _chatProviderProfile = profile;
     }
 
-    private IReadOnlyDictionary<string, JsonObject>? ModelChatOptions(string profile, AgentChatRoute route, string modelId, bool forRouteDecision)
+    private IReadOnlyDictionary<string, JsonObject>? ModelChatOptions(string profile, AgentChatRoute route, string[] candidates)
     {
-        if (_agentMode || route.Target == ChatTarget.Agents || ChatProviderSettings.ProviderId(modelId) is not { } provider
-            || route.Target == ChatTarget.Gateway && !ChatProviderSettings.Supports(provider, forRouteDecision ? ChatProtocol.ApiChat : route.Protocol)) return null;
+        if (_agentMode || route.Target == ChatTarget.Agents) return null;
         LoadChatProviderSettings(profile);
-        return _chatProviderOptions;
+        return ChatProviderSettings.WithAgentDefaults(DefaultChatAgent, _chatProviderOptions, candidates);
+    }
+
+    private IReadOnlyDictionary<string, JsonObject> ChatToolProviderOptions(IEnumerable<string> modelIds)
+    {
+        IReadOnlyDictionary<string, JsonObject> options = _chatProviderOptions;
+        foreach (var group in modelIds.GroupBy(ChatProviderSettings.ProviderId))
+            options = ChatProviderSettings.WithAgentDefaults(DefaultChatAgent, options, group.ToArray());
+        return options;
     }
 
     private bool RefreshNativeToolBadges(AgentChatRoute? route)
@@ -42,7 +49,7 @@ public sealed partial class MainWindow
                 try
                 {
                     LoadChatProviderSettings(profile);
-                    active = ChatProviderSettings.ToolBadges(current.Target, current.Protocol, models, _chatProviderOptions);
+                    active = ChatProviderSettings.ToolBadges(current.Target, current.Protocol, models, ChatToolProviderOptions(models));
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             }
@@ -86,7 +93,10 @@ public sealed partial class MainWindow
     {
         if (_closed || _agentMode || !CanChangeConnection || !_nativeToolBadges.ContainsKey(badge)
             || _edition.Profile is not { } profile || profile != _chatProviderProfile
-            || ChatProviderSettings.WithoutTool(_chatProviderOptions, badge) is not { } options) return false;
+            || ChatProviderSettings.WithoutTool(ChatToolProviderOptions(ModelChoices().Where(model => !model.SupportsChat())
+                .Select(model => model.Id)), badge) is not { } changed) return false;
+        var options = new Dictionary<string, JsonObject>(_chatProviderOptions, StringComparer.OrdinalIgnoreCase)
+        { [badge.Provider] = changed.GetValueOrDefault(badge.Provider) ?? new() };
         try { _state.SaveChatProviderSettings(profile, options); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -191,11 +201,13 @@ public sealed partial class MainWindow
         ContentDialog? dialog = null;
         var dirty = false;
         var busy = false;
+        var resetToDefault = false;
+        var defaults = ChatProviderSettings.AgentOptions(DefaultChatAgent, model.Id)?.GetValueOrDefault(provider);
         bool Current() => !_closed && CanChangeConnection && !_agentMode && profile == _edition.Profile
             && ActiveChatRoute == route && SelectedChatItem(route)?.Id == model.Id;
-        IChatProviderForm Create(JsonObject options) => registration.Create(new(model, options, () => { dirty = true; Refresh(); },
+        IChatProviderForm Create(JsonObject options) => registration.Create(new(model, options, () => { resetToDefault = false; dirty = true; Refresh(); },
             editorLife.Token, catalog, value => { busy = value; Refresh(); }));
-        var form = Create(_chatProviderOptions.GetValueOrDefault(provider) ?? new());
+        var form = Create(_chatProviderOptions.GetValueOrDefault(provider) ?? defaults ?? new());
         host.Content = form.View;
         reset.Click += (_, _) =>
         {
@@ -203,8 +215,9 @@ public sealed partial class MainWindow
             editorLife.Cancel();
             editorLife.Dispose();
             editorLife = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-            form = Create(new());
+            form = Create(defaults ?? new());
             host.Content = form.View;
+            resetToDefault = true;
             dirty = true;
             feedback.IsOpen = false;
             Refresh();
@@ -220,7 +233,7 @@ public sealed partial class MainWindow
                 {
                     if (!Current() || busy || !dirty) { args.Cancel = true; return; }
                     var options = new Dictionary<string, JsonObject>(_chatProviderOptions, StringComparer.OrdinalIgnoreCase);
-                    if (form.Draft.Count == 0) options.Remove(provider);
+                    if (resetToDefault) options.Remove(provider);
                     else options[provider] = (JsonObject)form.Draft.DeepClone();
                     try { _state.SaveChatProviderSettings(profile, options); }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException)

@@ -36,10 +36,7 @@ public sealed record DateTimeToolSettings(bool Enabled = false, bool Hosted = fa
     public bool IsActiveOn(ChatTarget target) => Enabled && (target == ChatTarget.Gateway || target == ChatTarget.Direct && !Hosted);
 
     public static DateTimeToolSettings ForAgent(AppAgentDefinition? agent) =>
-        agent?.Extra?.GetValueOrDefault("tools") is { ValueKind: JsonValueKind.Array } tools &&
-        tools.EnumerateArray().FirstOrDefault(tool => PortableConversations.String(tool, "type") == "date_time") is { ValueKind: JsonValueKind.Object } clock &&
-        (PortableConversations.String(clock, "execution") == "server" || PortableConversations.Value(clock, "allowed_callers") is not { ValueKind: JsonValueKind.Array } callers ||
-            callers.EnumerateArray().Any(caller => caller.ValueKind == JsonValueKind.String && caller.ValueEquals("direct")))
+        ChatMcpSettings.AgentTool(agent, "date_time") is { } clock && ChatMcpSettings.AllowsChatCaller(clock)
         ? new(true, PortableConversations.String(clock, "execution") == "server")
         {
             ToolOptions = HostedToolOptions.FromAgent(clock), RequireApproval = ChatMcpSettings.HostedApproval(PortableConversations.String(clock, "require_approval"))
@@ -50,20 +47,15 @@ public sealed record McpSearchSettings(bool Enabled = false, bool Hosted = false
 {
     public HostedToolOptions? ToolOptions { get; init; }
     public string? RequireApproval { get; init; }
-    public static McpSearchSettings SkillDiscoveryForAgent(AppAgentDefinition? agent)
-    {
-        if (agent?.Extra?.GetValueOrDefault("tools") is not { ValueKind: JsonValueKind.Array } tools)
-            return new();
-        foreach (var tool in tools.EnumerateArray())
-            if (PortableConversations.String(tool, "type") == "skill_discovery" &&
-                (PortableConversations.String(tool, "execution") == "server" || !tool.TryGetProperty("allowed_callers", out var callers) || callers.ValueKind == JsonValueKind.Null ||
-                    callers.ValueKind == JsonValueKind.Array && callers.EnumerateArray().Any(value => value.ValueKind == JsonValueKind.String && value.ValueEquals("direct"))))
-                return new(true, PortableConversations.String(tool, "execution") == "server", PortableConversations.String(tool, "model"))
-                {
-                    ToolOptions = HostedToolOptions.FromAgent(tool), RequireApproval = ChatMcpSettings.HostedApproval(PortableConversations.String(tool, "require_approval"))
-                };
-        return new();
-    }
+    public static McpSearchSettings SkillDiscoveryForAgent(AppAgentDefinition? agent) => ForAgent(agent, "skill_discovery");
+
+    internal static McpSearchSettings ForAgent(AppAgentDefinition? agent, string type) =>
+        ChatMcpSettings.AgentTool(agent, type) is { } tool && ChatMcpSettings.AllowsChatCaller(tool)
+            ? new(true, String(tool, "execution") == "server", String(tool, "model"))
+            {
+                ToolOptions = HostedToolOptions.FromAgent(tool),
+                RequireApproval = ChatMcpSettings.HostedApproval(String(tool, "require_approval"))
+            } : new();
 }
 public sealed record McpServerOptions(string[]? AllowedTools = null, bool ReadOnly = false, string? Approval = null,
     string[]? AllowedCallers = null, bool? DeferLoading = null,
@@ -87,9 +79,7 @@ public sealed record ResourceReadSettings(bool Enabled = false, string Execution
     public const string Kind = "resource_read";
     public bool Allows(string execution) => Enabled && Execution == execution;
     public static ResourceReadSettings ForAgent(AppAgentDefinition? agent) =>
-        agent?.Extra?.GetValueOrDefault("tools") is { ValueKind: JsonValueKind.Array } tools &&
-        tools.EnumerateArray().FirstOrDefault(tool => String(tool, "type") == Kind) is { ValueKind: JsonValueKind.Object } descriptor &&
-        !descriptor.TryGetProperty("enabled", out _)
+        ChatMcpSettings.AgentTool(agent, Kind) is { } descriptor && !descriptor.TryGetProperty("enabled", out _)
             ? new(true, NormalizeExecution(String(descriptor, "execution"))) : new();
 
     internal static string NormalizeExecution(string? value) => value == "server" ? "server" : "client";
@@ -105,28 +95,56 @@ public sealed record ChatMcpSettings
     public bool FormElicitation { get; init; } = true;
     public int ToolTimeoutMinutes { get; init; } = DefaultToolTimeoutMinutes;
     public bool ResetTimeoutOnProgress { get; init; } = true;
-    public DateTimeToolSettings DateTime { get; init; } = new();
     public WaitToolSettings Wait { get; init; } = new();
-    public McpSearchSettings ToolSearch { get; init; } = new();
-    public McpSearchSettings ResourceSearch { get; init; } = new();
-    public ResourceReadSettings ResourceRead { get; init; } = new();
-    public McpSearchSettings SkillDiscovery { get; init; } = new();
+    // Missing preferences inherit; an explicitly saved disabled tool does not.
+    [JsonInclude, JsonPropertyName("dateTime"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private DateTimeToolSettings? SavedDateTime { get; init; }
+    [JsonInclude, JsonPropertyName("toolSearch"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private McpSearchSettings? SavedToolSearch { get; init; }
+    [JsonInclude, JsonPropertyName("resourceSearch"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private McpSearchSettings? SavedResourceSearch { get; init; }
+    [JsonInclude, JsonPropertyName("resourceRead"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private ResourceReadSettings? SavedResourceRead { get; init; }
+    [JsonInclude, JsonPropertyName("skillDiscovery"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private McpSearchSettings? SavedSkillDiscovery { get; init; }
+    [JsonIgnore] public DateTimeToolSettings DateTime { get => SavedDateTime ?? new(); init => SavedDateTime = value; }
+    [JsonIgnore] public McpSearchSettings ToolSearch { get => SavedToolSearch ?? new(); init => SavedToolSearch = value; }
+    [JsonIgnore] public McpSearchSettings ResourceSearch { get => SavedResourceSearch ?? new(); init => SavedResourceSearch = value; }
+    [JsonIgnore] public ResourceReadSettings ResourceRead { get => SavedResourceRead ?? new(); init => SavedResourceRead = value; }
+    [JsonIgnore] public McpSearchSettings SkillDiscovery { get => SavedSkillDiscovery ?? new(); init => SavedSkillDiscovery = value; }
     public Dictionary<string, McpServerOptions> Servers { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, McpToolOptions> Tools { get; init; } = new(StringComparer.Ordinal);
     public bool UseNamespaces { get; init; }
 
     internal static string? HostedApproval(string? value) => value is "always" or "never" ? value : null;
 
+    internal static JsonElement? AgentTool(AppAgentDefinition? agent, string type) =>
+        agent?.Extra?.GetValueOrDefault("tools") is { ValueKind: JsonValueKind.Array } tools &&
+        tools.EnumerateArray().FirstOrDefault(tool => String(tool, "type") == type) is { ValueKind: JsonValueKind.Object } descriptor ? descriptor : null;
+
+    internal static bool AllowsChatCaller(JsonElement tool) => String(tool, "execution") == "server" ||
+        PortableConversations.Value(tool, "allowed_callers") is not { ValueKind: JsonValueKind.Array } callers ||
+        callers.EnumerateArray().Any(caller => caller.ValueKind == JsonValueKind.String && caller.ValueEquals("direct"));
+
+    public ChatMcpSettings WithAgentDefaults(AppAgentDefinition? agent) => agent is null ? this : this with
+    {
+        DateTime = SavedDateTime ?? DateTimeToolSettings.ForAgent(agent),
+        ToolSearch = SavedToolSearch ?? McpSearchSettings.ForAgent(agent, "tool_search"),
+        ResourceSearch = SavedResourceSearch ?? McpSearchSettings.ForAgent(agent, "resource_search"),
+        ResourceRead = SavedResourceRead ?? ResourceReadSettings.ForAgent(agent),
+        SkillDiscovery = SavedSkillDiscovery ?? McpSearchSettings.SkillDiscoveryForAgent(agent)
+    };
+
     internal ChatMcpSettings Normalized() => this with
     {
         Execution = Enum.IsDefined(Execution) ? Execution : McpExecution.Client,
         ToolTimeoutMinutes = Math.Clamp(ToolTimeoutMinutes, MinToolTimeoutMinutes, MaxToolTimeoutMinutes),
-        DateTime = DateTime is { } clock ? clock with { RequireApproval = HostedApproval(clock.RequireApproval) } : new(),
+        SavedDateTime = SavedDateTime is { } clock ? clock with { RequireApproval = HostedApproval(clock.RequireApproval) } : null,
         Wait = Wait ?? new(),
-        ToolSearch = ToolSearch is { } tools ? tools with { RequireApproval = null } : new(),
-        ResourceSearch = ResourceSearch is { } resources ? resources with { RequireApproval = HostedApproval(resources.RequireApproval) } : new(),
-        ResourceRead = ResourceRead is { } read ? read with { Execution = ResourceReadSettings.NormalizeExecution(read.Execution) } : new(),
-        SkillDiscovery = SkillDiscovery is { } skills ? skills with { RequireApproval = HostedApproval(skills.RequireApproval) } : new(),
+        SavedToolSearch = SavedToolSearch is { } tools ? tools with { RequireApproval = null } : null,
+        SavedResourceSearch = SavedResourceSearch is { } resources ? resources with { RequireApproval = HostedApproval(resources.RequireApproval) } : null,
+        SavedResourceRead = SavedResourceRead is { } read ? read with { Execution = ResourceReadSettings.NormalizeExecution(read.Execution) } : null,
+        SavedSkillDiscovery = SavedSkillDiscovery is { } skills ? skills with { RequireApproval = HostedApproval(skills.RequireApproval) } : null,
         Servers = (Servers ?? []).Where(pair => (Endpoint(pair.Key) is not null || IsPluginServerKey(pair.Key)) && pair.Value is not null).Take(64)
             .ToDictionary(pair => pair.Key, pair => pair.Value with
             {

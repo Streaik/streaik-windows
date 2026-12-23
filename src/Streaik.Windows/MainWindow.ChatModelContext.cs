@@ -62,7 +62,9 @@ public sealed partial class MainWindow
         var options = settings ?? ChatMcpOptions;
         return (_agentMode ? options with { Execution = McpExecution.Client } : options).ForRoute(active.Target, active.Protocol, server, fromPlugin);
     }
-    private ResourceReadSettings ChatResourceRead => _agentMode ? ResourceReadSettings.ForAgent(SelectedAgentDefinition) : ChatMcpOptions.ResourceRead;
+    private AppAgentDefinition? DefaultChatAgent => ResolveAppAgent(AppAgentRole.Chat)?.Definition;
+    private ResourceReadSettings ChatResourceRead => _agentMode ? ResourceReadSettings.ForAgent(SelectedAgentDefinition)
+        : ChatMcpOptions.WithAgentDefaults(DefaultChatAgent).ResourceRead;
 
     private async Task ConnectChatMcpAsync(string chat, McpServer server, Func<bool> current, CancellationToken token)
     {
@@ -198,20 +200,20 @@ public sealed partial class MainWindow
             ? ChatMcpTurn.SearchAvailability(chatRoute.Target, chatRoute.Protocol, options, entries.Concat(pluginEntries), EnabledChatLocalTools(),
                 PreviewClientDiscovery(options)) : default;
         ShowToolBadge("DateTimeTool", Icon.Clock, active && !_agentMode && route is { } clockRoute && options.DateTime.IsActiveOn(clockRoute.Target),
-            value => value with { DateTime = value.DateTime with { Enabled = false } });
+            (value, effective) => value with { DateTime = effective.DateTime with { Enabled = false } });
         ShowToolBadge("Wait", Icon.Clock, active && !_agentMode && options.Wait.Enabled && (!options.Wait.Hosted || route?.Target == ChatTarget.Gateway),
-            value => value with { Wait = value.Wait with { Enabled = false } });
+            (value, _) => value with { Wait = value.Wait with { Enabled = false } });
         ShowToolBadge("ToolSearch", Icon.Search, available.ToolSearch && options.ToolSearch.Enabled,
-            value => value with { ToolSearch = value.ToolSearch with { Enabled = false } });
+            (value, effective) => value with { ToolSearch = effective.ToolSearch with { Enabled = false } });
         ShowToolBadge("ReadResources", Icon.Wrench, active && !_agentMode && options.ResourceRead.Enabled && RealtimeChatChoice() is null,
-            value => value with { ResourceRead = value.ResourceRead with { Enabled = false } });
+            (value, effective) => value with { ResourceRead = effective.ResourceRead with { Enabled = false } });
         ShowToolBadge("ResourceSearch", Icon.Search, available.ResourceSearch && options.ResourceSearch.Enabled,
-            value => value with { ResourceSearch = value.ResourceSearch with { Enabled = false } });
+            (value, effective) => value with { ResourceSearch = effective.ResourceSearch with { Enabled = false } });
         ShowToolBadge("SkillDiscovery", Icon.Search, active && options.SkillDiscovery.Enabled && (!options.SkillDiscovery.Hosted || route?.Target == ChatTarget.Gateway),
-            value => value with { SkillDiscovery = value.SkillDiscovery with { Enabled = false } });
+            (value, effective) => value with { SkillDiscovery = effective.SkillDiscovery with { Enabled = false } });
         return connected.Count != 0 || _mcpToolBadges.Count != 0;
 
-        void ShowToolBadge(string resource, Icon icon, bool visible, Func<ChatMcpSettings, ChatMcpSettings> disable)
+        void ShowToolBadge(string resource, Icon icon, bool visible, Func<ChatMcpSettings, ChatMcpSettings, ChatMcpSettings> disable)
         {
             if (!visible)
             {
@@ -221,7 +223,11 @@ public sealed partial class MainWindow
             var text = L.Text(resource);
             if (!_mcpToolBadges.TryGetValue(resource, out var badge))
             {
-                badge = ContextBadge(text, icon, () => SaveChatMcpOptions(disable(ChatMcpOptions)));
+                badge = ContextBadge(text, icon, () =>
+                {
+                    var saved = ChatMcpOptions;
+                    return SaveChatMcpOptions(disable(saved, _agentMode ? saved : saved.WithAgentDefaults(DefaultChatAgent)));
+                });
                 _mcpToolBadges.Add(resource, badge);
                 _contextBadges.Children.Add(badge.Button);
             }
@@ -304,14 +310,15 @@ public sealed partial class MainWindow
             discover: discover, includeConfigured: false, packaged: packaged) : null;
     }
 
-    private ChatMcpSettings ProjectChatMcpOptions(AgentChatRoute route, ChatMcpSettings settings, DateTimeToolSettings? clock = null) => settings with
+    private ChatMcpSettings ProjectChatMcpOptions(AgentChatRoute route, ChatMcpSettings settings, DateTimeToolSettings? clock = null) => !_agentMode
+        ? settings.WithAgentDefaults(DefaultChatAgent) : settings with
     {
-        Execution = _agentMode ? McpExecution.Client : settings.Execution,
-        Servers = _agentMode ? settings.Servers.ToDictionary(pair => pair.Key, pair => ChatMcpSettings.IsPluginServerKey(pair.Key)
-            ? pair.Value : pair.Value with { Execution = null }, StringComparer.Ordinal) : settings.Servers,
-        DateTime = clock ?? (_agentMode ? DateTimeToolSettings.ForAgent(SelectedAgentDefinition) : settings.DateTime),
-        SkillDiscovery = _agentMode ? McpSearchSettings.SkillDiscoveryForAgent(SelectedAgentDefinition) : settings.SkillDiscovery,
-        ResourceRead = _agentMode ? ResourceReadSettings.ForAgent(SelectedAgentDefinition) : settings.ResourceRead
+        Execution = McpExecution.Client,
+        Servers = settings.Servers.ToDictionary(pair => pair.Key, pair => ChatMcpSettings.IsPluginServerKey(pair.Key)
+            ? pair.Value : pair.Value with { Execution = null }, StringComparer.Ordinal),
+        DateTime = clock ?? DateTimeToolSettings.ForAgent(SelectedAgentDefinition),
+        SkillDiscovery = McpSearchSettings.SkillDiscoveryForAgent(SelectedAgentDefinition),
+        ResourceRead = ResourceReadSettings.ForAgent(SelectedAgentDefinition)
     };
 
     private ChatMcpTurn? CaptureChatMcp(AgentChatRoute? route, DateTimeToolSettings? clock = null, ChatSkillTurn? skills = null, bool preview = false,
@@ -609,16 +616,17 @@ public sealed partial class MainWindow
             search.Children.Clear();
             enabledHostedCount = 0;
             var available = SearchUiAvailability(current);
+            var effective = _agentMode ? current : current.WithAgentDefaults(DefaultChatAgent);
             if (!_agentMode)
             {
-                var dateTime = AddToolRow(L.Text("DateTimeTool"), current.DateTime.Enabled,
-                    enabled => Update(current with { DateTime = current.DateTime with { Enabled = enabled } }, true));
-                if (current.DateTime.Enabled)
+                var dateTime = AddToolRow(L.Text("DateTimeTool"), effective.DateTime.Enabled,
+                    enabled => Update(current with { DateTime = effective.DateTime with { Enabled = enabled } }, true));
+                if (effective.DateTime.Enabled)
                 {
-                    AddChoice(dateTime, 0, Choice(L.Text("Execution"), ExecutionModes(current.DateTime.Hosted), current.DateTime.Hosted ? 1 : 0,
-                        index => Update(current with { DateTime = current.DateTime with { Hosted = index == 1 } }, true)));
-                    AddApproval(dateTime, 1, current.DateTime.RequireApproval, active.Target == ChatTarget.Gateway && current.DateTime.Hosted,
-                        value => Update(current with { DateTime = current.DateTime with { RequireApproval = value } }));
+                    AddChoice(dateTime, 0, Choice(L.Text("Execution"), ExecutionModes(effective.DateTime.Hosted), effective.DateTime.Hosted ? 1 : 0,
+                        index => Update(current with { DateTime = effective.DateTime with { Hosted = index == 1 } }, true)));
+                    AddApproval(dateTime, 1, effective.DateTime.RequireApproval, active.Target == ChatTarget.Gateway && effective.DateTime.Hosted,
+                        value => Update(current with { DateTime = effective.DateTime with { RequireApproval = value } }));
                 }
                 var wait = AddToolRow(L.Text("Wait"), current.Wait.Enabled,
                     enabled => Update(current with { Wait = current.Wait with { Enabled = enabled } }, true));
@@ -626,21 +634,21 @@ public sealed partial class MainWindow
                     AddChoice(wait, 0, Choice(L.Text("Execution"), ExecutionModes(current.Wait.Hosted), current.Wait.Hosted ? 1 : 0,
                         index => Update(current with { Wait = current.Wait with { Hosted = index == 1 } }, true)));
             }
-            AddSearchToolRow(L.Text("ToolSearch"), current.ToolSearch, available.ToolSearch,
+            AddSearchToolRow(L.Text("ToolSearch"), effective.ToolSearch, available.ToolSearch,
                 value => Update(current with { ToolSearch = value }, true), alternateAvailable: available.AlternateToolSearch);
             if (!_agentMode)
             {
-                var read = AddToolRow(L.Text("ReadResources"), current.ResourceRead.Enabled,
-                    enabled => Update(current with { ResourceRead = current.ResourceRead with { Enabled = enabled } }, true), count: false);
-                if (current.ResourceRead.Enabled)
-                    AddChoice(read, 0, Choice(L.Text("Execution"), ExecutionModes(current.ResourceRead.Execution == "server"),
-                        current.ResourceRead.Execution == "server" ? 1 : 0,
-                        index => Update(current with { ResourceRead = current.ResourceRead with { Execution = index == 1 ? "server" : "client" } }, true)));
+                var read = AddToolRow(L.Text("ReadResources"), effective.ResourceRead.Enabled,
+                    enabled => Update(current with { ResourceRead = effective.ResourceRead with { Enabled = enabled } }, true), count: false);
+                if (effective.ResourceRead.Enabled)
+                    AddChoice(read, 0, Choice(L.Text("Execution"), ExecutionModes(effective.ResourceRead.Execution == "server"),
+                        effective.ResourceRead.Execution == "server" ? 1 : 0,
+                        index => Update(current with { ResourceRead = effective.ResourceRead with { Execution = index == 1 ? "server" : "client" } }, true)));
             }
-            AddSearchToolRow(L.Text("ResourceSearch"), current.ResourceSearch, available.ResourceSearch,
+            AddSearchToolRow(L.Text("ResourceSearch"), effective.ResourceSearch, available.ResourceSearch,
                 value => Update(current with { ResourceSearch = value }, true), alternateAvailable: available.AlternateResourceSearch, approval: true);
             if (!_agentMode)
-                AddSearchToolRow(L.Text("SkillDiscovery"), current.SkillDiscovery, true,
+                AddSearchToolRow(L.Text("SkillDiscovery"), effective.SkillDiscovery, true,
                     value => Update(current with { SkillDiscovery = value }, true), decisions: true, approval: true);
             setHostedCount(enabledHostedCount);
         }

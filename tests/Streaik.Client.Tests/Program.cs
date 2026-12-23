@@ -402,13 +402,25 @@ using (var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Sse(s
 
 using var sampleStream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "app-agents.json"));
 var samples = AppAgentCatalog.Read(sampleStream);
-Check(samples.Defaults.Length == 14 && samples.Roles.Count(role => role.RunsOnWindows) == 11
+Check(samples.Roles.Length == samples.Defaults.Length && samples.Roles.Any(role => role.Id == "structured-output")
+    && samples.Roles.Count(role => role.RunsOnWindows) == 11
     && samples.Roles.Single(role => role.Id == AppAgentRole.Video).RunsOnWindows
     && samples.Roles.Single(role => role.Id == AppAgentRole.Speech).RunsOnWindows
     && samples.Roles.Single(role => role.Id == AppAgentRole.Transcription).RunsOnWindows
     && samples.Resolve(AppAgentRole.SkillDiscovery, new Dictionary<string, AppAgentChoice>())?.Definition.Name == "SkillDiscoveryAgent"
     && samples.Resolve(AppAgentRole.Welcome, new Dictionary<string, AppAgentChoice>())?.Definition.Name == "WelcomeMessageAgent"
     && samples.Defaults.Single(a => a.Id == "chat").Definition.Extra!.ContainsKey("speech"), "The Windows sample catalog lost web defaults or extension fields.");
+var bundledChat = samples.Defaults.Single(a => a.Id == AppAgentRole.Chat).Definition;
+var bundledIds = bundledChat.ConfiguredModels.Select(model => model.Id).ToArray();
+var inheritedChatOptions = ChatProviderSettings.WithAgentDefaults(bundledChat, new Dictionary<string, JsonObject>(), bundledIds);
+Check(bundledIds.Distinct().Count() == 3 && new ChatMcpSettings().WithAgentDefaults(bundledChat).DateTime is { Enabled: true, Hosted: false }
+    && (string?)inheritedChatOptions["openai"]["prompt_cache_options"]?["mode"] == "implicit"
+    && (string?)inheritedChatOptions["openai"]["prompt_cache_options"]?["ttl"] == "30m"
+    && ChatProviderSettings.Prepare(ChatTarget.Gateway, ChatProtocol.ApiChat, bundledIds[0], inheritedChatOptions) is not null
+    && ChatProviderSettings.Prepare(ChatTarget.Gateway, ChatProtocol.Messages, bundledIds[0], inheritedChatOptions) is null,
+    "The bundled Chat defaults are missing or ignored their route.");
+Check(ChatProviderSettings.WithAgentDefaults(bundledChat, new Dictionary<string, JsonObject>(), [bundledIds[0], "openai/unconfigured"]).Count == 0,
+    "Hosted selection inherited options for an unconfigured candidate.");
 using var customStream = new MemoryStream(Encoding.UTF8.GetBytes("""
     {"defaults":[{"id":"custom","definition":{"name":"Custom welcome","description":"Fixture","instructions":"Be brief","models":[{"id":"missing"},{"id":"echo/test","type":"decision"},{"id":"echo/test"}]}}],
     "roles":[{"id":"welcome-message","label":"Welcome","defaultAgentId":"custom"},{"id":"future","label":"Future workflow","defaultAgentId":"custom"}]}
@@ -437,6 +449,29 @@ var directory = Directory.CreateTempSubdirectory("streaik-tests-");
 try
 {
     var state = new LocalState(directory.FullName);
+    var portableChat = AgentFields.ToDefinition(JsonNode.Parse("""
+        {"name":"Custom Chat","description":"Fixture","instructions":"Chat",
+         "model":{"id":"anthropic/fixture","providerMetadata":{"temperature":0}},
+         "tools":[{"type":"resource_read","execution":"client"},
+                  {"type":"resource_search","execution":"server","require_approval":"always"}]}
+        """)!.AsObject());
+    const string defaultsProfile = "app-agent-defaults";
+    state.SaveChatMcpSettings(defaultsProfile, new ChatMcpSettings { FormElicitation = false });
+    var stored = state.ReadChatMcpSettings(defaultsProfile);
+    Check(stored.WithAgentDefaults(bundledChat).DateTime.Enabled && !stored.DateTime.Enabled
+        && stored.WithAgentDefaults(portableChat).ResourceRead.Allows("client")
+        && stored.WithAgentDefaults(portableChat).ResourceSearch is { Hosted: true, RequireApproval: "always" },
+        "An unrelated saved setting blocked inherited built-in tools or changed their approval.");
+    state.SaveChatMcpSettings(defaultsProfile, stored with { DateTime = new(false), ResourceRead = new(false) });
+    stored = state.ReadChatMcpSettings(defaultsProfile);
+    Check(!stored.WithAgentDefaults(bundledChat).DateTime.Enabled && !stored.WithAgentDefaults(portableChat).ResourceRead.Enabled,
+        "An explicit off value failed to survive persistence.");
+    var native = ChatProviderSettings.WithAgentDefaults(portableChat, state.ReadChatProviderSettings(defaultsProfile), ["anthropic/fixture"]);
+    Check((int?)native["anthropic"]["temperature"] == 0 && state.ReadChatProviderSettings(defaultsProfile).Count == 0,
+        "Native options must inherit without changing stored preferences.");
+    state.SaveChatProviderSettings(defaultsProfile, new() { ["anthropic"] = new() });
+    native = ChatProviderSettings.WithAgentDefaults(portableChat, state.ReadChatProviderSettings(defaultsProfile), ["anthropic/fixture"]);
+    Check(native.TryGetValue("anthropic", out var cleared) && cleared.Count == 0, "An empty provider override did not survive a reload.");
     var settingsPath = Path.Combine(directory.FullName, "settings.json");
     File.WriteAllText(settingsPath, """{"theme":"Dark","enterToSend":false,"chatDelayMilliseconds":40}""");
     var legacy = state.ReadPreferences();

@@ -83,7 +83,7 @@ public sealed partial class MainWindow
             if (Direct?.Supports(model, route.Protocol) != true)
                 throw new ClientFailure("This model does not support the selected Direct route.");
             var options = _agentMode ? ChatProviderSettings.AgentOptions(definition, model.Id, direct: true)
-                : ModelChatOptions(profile, route, model.Id, false);
+                : ModelChatOptions(profile, route, [model.Id]);
             token.ThrowIfCancellationRequested();
             return new(route, route.Protocol, model, _agentMode ? _selectedAgentKey : null,
                 _agentMode ? definition?.Instructions : ActiveChatInstructions(model), null, options, null,
@@ -174,9 +174,7 @@ public sealed partial class MainWindow
         var routeSelector = route.Target == ChatTarget.Gateway && execution == DecisionExecution.Client && _preferences.RouteDecision
             && AgentChatRoute.ParseTransport(agent?.Transport) is null ? SelectorFor(AppAgentRole.SelectRoute) : null;
         var settings = _agentMode ? ChatProviderSettings.AgentOptions(agent, selected.Id)
-            : ModelChatOptions(profile, route, selected.Id, routeSelector is not null);
-        if (hosted is not null && settings is null)
-            settings = hosted.Candidates.Select(item => ModelChatOptions(profile, route, item.Id, false)).FirstOrDefault(options => options is not null);
+            : ModelChatOptions(profile, route, hosted?.Candidates.Select(item => item.Id).ToArray() ?? [selected.Id]);
         if (routeSelector is not null && ChatDecisions.RouteRequest(endpoint, routeSelector.Model, routeSelector.Instructions,
             route.Protocol, selected.Id, history, settings, hasTools) is { } routeRequest)
         {

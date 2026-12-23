@@ -444,7 +444,8 @@ public sealed partial class MainWindow
     {
         if (route.Target is not (ChatTarget.Gateway or ChatTarget.Direct)) return null;
         var gateway = _edition.Gateway;
-        var discovery = _agentMode ? McpSearchSettings.SkillDiscoveryForAgent(agent ?? SelectedAgentDefinition) : ChatMcpOptions.SkillDiscovery;
+        var discovery = _agentMode ? McpSearchSettings.SkillDiscoveryForAgent(agent ?? SelectedAgentDefinition)
+            : ChatMcpOptions.WithAgentDefaults(DefaultChatAgent).SkillDiscovery;
         var discover = discovery is { Enabled: true, Hosted: false };
         var configured = !_agentMode && route.Target == ChatTarget.Gateway && gateway is not null;
         if (!configured && !discover) return packaged is { Count: > 0 }
