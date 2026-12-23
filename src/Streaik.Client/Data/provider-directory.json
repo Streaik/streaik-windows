@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "bd04350effafb453af67b6b66f482c7a9d94731659b2b7ed8c9050cf310f7b75",
+  "sourceManifestSha256": "bb1b5d1613649584c95032e6d37117cfc57236795a7971e9c189cdf4f77ffd86",
   "providers": [
     {
       "id": "openai",
@@ -1720,19 +1720,6 @@
         "termsOfService": "https://voice.botnoi.ai/terms",
         "privacyPolicy": "https://voice.botnoi.ai/privacy",
         "console": "https://voice.botnoi.ai/developer/api"
-      },
-      "apiBaseUrl": "https://api-voice.botnoi.ai",
-      "endpoints": {
-        "speech": [
-          "/openapi/v1/generate_audio",
-          "/openapi/v1/generate_audio_v2",
-          "/openapi/v1/generate_audio_v4"
-        ],
-        "transcription": [
-          "/api/genai/gensub_json",
-          "/api/genai/gensub_upload",
-          "/api/genai/ws/asr"
-        ]
       }
     },
     {
@@ -14456,6 +14443,10 @@
         "termsOfService": "https://musher.dev/terms",
         "privacyPolicy": "https://musher.dev/privacy",
         "console": "https://console.musher.dev/"
+      },
+      "headers": {
+        "Slug": "Gateway slug",
+        "Hash": "Gateway hostname hash"
       }
     },
     {
@@ -16320,6 +16311,37 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/spero/transcription.json",
+      "provider": "spero",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Spero transcription settings",
+        "type": "object",
+        "properties": {
+          "transcription_mode": {
+            "title": "Mode",
+            "type": "string",
+            "enum": [
+              "verbatim",
+              "clean",
+              "verbatim_latin"
+            ]
+          },
+          "smart_format": {
+            "title": "Smart formatting",
+            "type": "boolean"
           }
         }
       }
