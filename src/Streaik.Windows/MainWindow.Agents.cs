@@ -92,7 +92,12 @@ public sealed partial class MainWindow
         _welcome.Text = showHeading ? _welcomeResult ?? L.Text("Welcome") : "";
         _welcome.Visibility = showHeading ? Visibility.Visible : Visibility.Collapsed;
         _welcomeSkeleton.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+        UpdateWelcomeHeaderVisibility();
     }
+
+    private void UpdateWelcomeHeaderVisibility() => _welcomeHeader.Visibility =
+        _conversation.Messages.Count == 0 && (_welcome.Visibility == Visibility.Visible || _welcomeSkeleton.Visibility == Visibility.Visible)
+            ? Visibility.Visible : Visibility.Collapsed;
 
     private void CancelAppAgentRequests()
     {

@@ -62,7 +62,7 @@ public partial class App : Application
             window.Close();
             File.WriteAllText(result, favoritePickerOnly ? "Windows favorites picker reflow and close passed."
                 : composerSkillsOnly ? "Windows composer Skills and Plugins passed." : modelContextOnly ? "Windows Model Context settings passed."
-                : chatParityOnly ? "Windows native tool badges and reply attachments passed."
+                : chatParityOnly ? "Windows welcome spacing, native tool badges and reply attachments passed."
                 : providersOnly ? "Windows provider details passed."
                 : filesOnly ? "Windows Files tabs, cards and folder affordance passed."
                 : previewOnly ? "Windows speech previews and settings passed."
@@ -300,6 +300,14 @@ public sealed partial class MainWindow
     {
         await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);
         _appAgentChoices[AppAgentRole.Welcome] = new(false);
+        ResetWelcome();
+        SetStatus("");
+        await WaitFor(() => _prompt.IsLoaded && _prompt.ActualHeight > 0);
+        var toolChoice = _preferences.ToolChoice;
+        _preferences.ToolChoice = ChatToolChoice.None;
+        RefreshComposerMetadata(ActiveChatRoute);
+        CheckWelcomeRows(_welcomeHeader);
+        _preferences.ToolChoice = toolChoice;
         _state.SaveChatProviderSettings(_edition.Profile, new()
         {
             ["openai"] = JsonNode.Parse("""
@@ -320,6 +328,7 @@ public sealed partial class MainWindow
         Check(badges.All(badge => badge.Button.Content is StackPanel content && content.Children[0] is Grid mark &&
             mark.Children[0] is IconElement && mark.Children[1] is ProviderLogo),
             "Native tool badges should use the provider logo with the wrench as a fallback.");
+        await CheckWelcomeSpacingAsync();
         Invoke(badges[0].Button);
         await WaitFor(() => _nativeToolBadges.Count == 3);
         var saved = _state.ReadChatProviderSettings(_edition.Profile)["openai"];
@@ -341,6 +350,11 @@ public sealed partial class MainWindow
               {"id":"final","role":"assistant","parts":[{"type":"file","mediaType":"image/png","filename":"plot.png","url":"data:image/png;base64,Yg=="}]}]}
             """);
         RenderTurns();
+        SetChatProgress(Responding);
+        Check(_welcomeHeader.Visibility == Visibility.Collapsed && _transcript.Visibility == Visibility.Visible
+            && _chatProgress.Visibility == Visibility.Visible && Grid.GetRow(_dock) == 1,
+            "Active chat should still place the composer below the transcript and show progress.");
+        SetChatProgress(null);
         Check(_replyViews[0].Attachments.Visibility == Visibility.Collapsed, "The tool round should share the final reply's attachment menu.");
         var reply = _replyViews[1];
         Check(reply.Root.Visibility == Visibility.Visible && reply.Copy.Visibility == Visibility.Collapsed && reply.Body.Children.Count == 0
@@ -354,6 +368,51 @@ public sealed partial class MainWindow
         Check(menu.Items.OfType<MenuFlyoutItem>().Select(item => item.Text).SequenceEqual(new[] { "report.docx", "plot.png" }),
             "The reply menu should list filenames from the MCP result and the file UI part.");
         menu.Hide();
+    }
+
+    private async Task CheckWelcomeSpacingAsync()
+    {
+        CheckWelcomeRows(_welcomeHeader, _composerMeta);
+        SetStatus(Problem(new HttpRequestException()));
+        CheckWelcomeRows(_welcomeHeader, _notice, _composerMeta);
+
+        var viewport = AppWindow.Size;
+        var wide = _dock.ActualWidth;
+        AppWindow.Resize(new((int)(480 * Shell.XamlRoot.RasterizationScale), viewport.Height));
+        await WaitFor(() => _dock.ActualWidth < wide);
+        CheckWelcomeRows(_welcomeHeader, _notice, _composerMeta);
+
+        using var request = new CancellationTokenSource();
+        _welcomeRequest = request;
+        RefreshWelcomeHeader();
+        Check(_welcomeSkeleton.Visibility == Visibility.Visible, "The loading skeleton should keep the heading row.");
+        CheckWelcomeRows(_welcomeHeader, _notice, _composerMeta);
+        CancelPendingWelcome();
+        SetStatus("");
+
+        _chatAttachments.Add(new ChatFileAttachment("oversized.txt", "text/plain",
+            (ChatAttachments.MaxFileMb + 1L) * ChatAttachments.BytesPerMb, _ => Task.FromResult(Stream.Null)));
+        UpdateChatAttachmentBadges();
+        CheckWelcomeRows(_welcomeHeader, _composerMeta, _attachmentStrip, _attachmentDraftNotice);
+        _chatAttachments.Clear();
+        UpdateChatAttachmentBadges();
+        CheckWelcomeRows(_welcomeHeader, _composerMeta);
+        AppWindow.Resize(viewport);
+    }
+
+    private void CheckWelcomeRows(params FrameworkElement[] abovePrompt)
+    {
+        Shell.UpdateLayout();
+        FrameworkElement[] rows = [.. abovePrompt, _prompt, (FrameworkElement)_dock.Children.Last()];
+        Check(Grid.GetRow(_dock) == 0 && _dock.VerticalAlignment == VerticalAlignment.Center &&
+            rows.All(row => row.Visibility == Visibility.Visible && row.ActualHeight > 0), "Expected visible rows in the centered welcome dock.");
+        for (var i = 1; i < rows.Length; i++)
+        {
+            var gap = Top(rows[i]) - Top(rows[i - 1]) - rows[i - 1].ActualHeight;
+            Check(Math.Abs(gap - _dock.Spacing) < 1, $"Gap from {rows[i - 1].GetType().Name} to {rows[i].GetType().Name}: {gap}, expected {_dock.Spacing}.");
+        }
+
+        double Top(FrameworkElement row) => row.TransformToVisual(_dock).TransformPoint(new(0, 0)).Y;
     }
 
     internal async Task RunFavoritePickerSmokeAsync()

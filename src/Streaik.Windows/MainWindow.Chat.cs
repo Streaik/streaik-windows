@@ -116,7 +116,7 @@ public sealed partial class MainWindow
         _chatBody.Children.Add(_transcript);
 
         _dock = new StackPanel { Spacing = 8, Margin = new(0, 4, ChatScrollGutter, 8) };
-        _welcomeHeader = new Grid { MinHeight = 38, Margin = new(0, 0, 0, 16) };
+        _welcomeHeader = new Grid { MinHeight = 38 };
         _welcome = BodyText("");
         _welcome.Style = (Style)Application.Current.Resources["TitleTextBlockStyle"];
         _welcome.TextAlignment = TextAlignment.Center;
@@ -303,6 +303,7 @@ public sealed partial class MainWindow
         {
             _notice.Message = message;
             _notice.IsOpen = message.Length > 0;
+            UpdateChatNoticeVisibility(_notice);
         }
     }
 
@@ -393,12 +394,18 @@ public sealed partial class MainWindow
     private void PlaceComposer()
     {
         var empty = _conversation.Messages.Count == 0;
-        _welcomeHeader.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        UpdateWelcomeHeaderVisibility();
+        UpdateChatNoticeVisibility(_notice);
+        UpdateChatNoticeVisibility(_attachmentDraftNotice);
         _transcript.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         _dock.VerticalAlignment = empty ? VerticalAlignment.Center : VerticalAlignment.Bottom;
         Grid.SetRow(_dock, empty ? 0 : 1);
         RefreshChatProgress();
     }
+
+    // A closed InfoBar hides its contents, but still counts as a StackPanel child unless collapsed.
+    private void UpdateChatNoticeVisibility(InfoBar notice) => notice.Visibility =
+        notice.IsOpen || _conversation.Messages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     private void FollowTranscript()
     {

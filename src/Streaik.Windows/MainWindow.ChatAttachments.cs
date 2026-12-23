@@ -107,6 +107,7 @@ public sealed partial class MainWindow
         var failure = ChatAttachments.CheckLimits(_chatAttachments, _preferences.ChatFileUploadsEnabled, _preferences.ChatMaxFileSizeMb);
         _attachmentDraftNotice.Message = failure is null ? "" : AttachmentLimitText(failure).ToString();
         _attachmentDraftNotice.IsOpen = failure is not null;
+        UpdateChatNoticeVisibility(_attachmentDraftNotice);
         _attachmentMenu.IsEnabled = CanEditChatAttachments;
         foreach (var badge in _attachmentBadges.Children.OfType<Button>()) badge.IsEnabled = CanEditChatAttachments;
         return failure is null;
