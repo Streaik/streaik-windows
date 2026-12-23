@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "965abce2107d591e55ebd2ef14d7cc886be11e37b5341cb9f78d3d0553211621",
+  "sourceManifestSha256": "5a6429b0f8836d0878e1ec802ab6be799347a925afff83612da6fcee9a04cbc7",
   "providers": [
     {
       "id": "openai",
@@ -14958,27 +14958,6 @@
         "termsOfService": "https://incord.ai/terms",
         "privacyPolicy": "https://incord.ai/privacy",
         "console": "https://incord.ai/dashboard"
-      },
-      "apiBaseUrl": "https://api.incord.ai",
-      "endpoints": {
-        "language": [
-          "/v1/cloud/chat/completions"
-        ],
-        "embedding": [
-          "/v1/cloud/embeddings"
-        ],
-        "reranking": [
-          "/v1/cloud/rerank"
-        ],
-        "speech": [
-          "/v1/cloud/audio/speech"
-        ],
-        "transcription": [
-          "/v1/cloud/audio/transcriptions"
-        ],
-        "video": [
-          "/v1/cloud/video/generate"
-        ]
       }
     },
     {
@@ -17738,6 +17717,204 @@
             "title": "Language",
             "type": "string",
             "pattern": "^[a-z]{2}$"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/morph/transcription/model/morph-transcribe-live.json",
+      "provider": "morph",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "morph/morph-transcribe-live"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Morph Live transcription settings",
+        "type": "object",
+        "properties": {
+          "audio": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "object",
+                "properties": {
+                  "format": {
+                    "type": "object",
+                    "properties": {
+                      "rate": {
+                        "title": "Sample rate (Hz)",
+                        "enum": [
+                          16000,
+                          24000
+                        ]
+                      }
+                    }
+                  },
+                  "transcription": {
+                    "type": "object",
+                    "properties": {
+                      "language": {
+                        "title": "Language",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "chunk_ms": {
+                        "title": "Chunk size (ms)",
+                        "enum": [
+                          320,
+                          560,
+                          1120
+                        ]
+                      }
+                    }
+                  },
+                  "turn_detection": {
+                    "title": "Turn detection",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "type": {
+                        "title": "Mode",
+                        "enum": [
+                          "server_vad"
+                        ]
+                      },
+                      "threshold": {
+                        "title": "Threshold",
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "prefix_padding_ms": {
+                        "title": "Prefix padding (ms)",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2000
+                      },
+                      "silence_duration_ms": {
+                        "title": "Silence duration (ms)",
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 10000
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/morph/transcription/model/morph-transcribe.json",
+      "provider": "morph",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "morph/morph-transcribe"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Morph Dictation settings",
+        "type": "object",
+        "properties": {
+          "audio": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "object",
+                "properties": {
+                  "format": {
+                    "type": "object",
+                    "properties": {
+                      "rate": {
+                        "title": "Sample rate (Hz)",
+                        "enum": [
+                          16000,
+                          24000
+                        ]
+                      }
+                    }
+                  },
+                  "transcription": {
+                    "type": "object",
+                    "properties": {
+                      "language": {
+                        "title": "Language",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "prompt": {
+                        "title": "Prompt",
+                        "type": "string"
+                      },
+                      "keyterms": {
+                        "title": "Keyterms",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "style": {
+                        "title": "Style",
+                        "enum": [
+                          "verbatim",
+                          "clean"
+                        ]
+                      }
+                    }
+                  },
+                  "turn_detection": {
+                    "title": "Turn detection",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "type": {
+                        "title": "Mode",
+                        "enum": [
+                          "server_vad"
+                        ]
+                      },
+                      "threshold": {
+                        "title": "Threshold",
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "prefix_padding_ms": {
+                        "title": "Prefix padding (ms)",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2000
+                      },
+                      "silence_duration_ms": {
+                        "title": "Silence duration (ms)",
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 10000
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
