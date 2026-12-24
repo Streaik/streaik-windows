@@ -62,5 +62,6 @@ public sealed partial class MainWindow
     }
 
     private static bool ChatOptionsForGateway(CatalogItem model) => string.IsNullOrEmpty(model.Type)
+        || model.Id.StartsWith("audome/", StringComparison.Ordinal) && model.Type is "music" or "sfx"
         || model.Type is "language" or "chat" || model.Id.Contains("/agent/", StringComparison.Ordinal);
 }

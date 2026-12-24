@@ -59,7 +59,7 @@ public sealed partial class StreaikApi
             var stream = settings.Route == SpeechRoute.ApiStream;
             body["text"] = stream ? new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }) : JsonValue.Create(text);
             if (options.Language is { } language) body["language"] = language;
-            if (options.OutputFormat is { } format)
+            if ((options.OutputFormat ?? (provider == "raya" && stream ? "pcm" : null)) is { } format)
                 body["outputFormat"] = stream ? new JsonObject { ["type"] = format } : JsonValue.Create(format);
             if (extensions is not null) body["providerOptions"] = new JsonObject { [provider] = extensions };
         }
@@ -165,8 +165,9 @@ internal static class SpeechWire
         var native = route == SpeechRoute.AudioSpeech;
         var voicely = provider == "voicely";
         var pyai = provider == "pyai";
-        var nativeAudio = provider is "mayaresearch" or "navana" or "voicely" or "pyai";
-        bool ValidRate(int hz) => pyai ? hz is >= 8000 and <= 48000 : hz is 8000 or 16000 or 24000;
+        var raya = provider == "raya";
+        var nativeAudio = provider is "mayaresearch" or "navana" or "voicely" or "pyai" or "raya";
+        bool ValidRate(int hz) => pyai ? hz is >= 8000 and <= 48000 : hz is 8000 or 16000 or 24000 || raya && hz == 22050;
         bool IsPcm() => mediaType == "audio/pcm" || (mediaType == "audio/l16" && provider is "google" or "mayaresearch")
             || (mediaType == Binary && format?.ToLowerInvariant() is ("pcm" or "pcm16" or "pcm_s16le"));
         int? PcmRate() => IsPcm() ? rate ?? (provider is "openai" or "google" or "evomlabs" ? 24000 : (int?)null) : null;
@@ -177,12 +178,13 @@ internal static class SpeechWire
             var actual = Property(Property(root, "providerMetadata"), provider);
             if (Property(actual, "sampleRate") is { ValueKind: JsonValueKind.Number } number && number.TryGetInt32(out var hz)
                 && ValidRate(hz)) rate = hz;
-            if (Text(actual, "audioFormat") is { } output) (mediaType, format) = ((voicely || pyai) && output == "pcm" ? "audio/pcm" : TypeFor(output), output);
+            if (Text(actual, "audioFormat") is { } output && !(raya && mediaType == "audio/wav"))
+                (mediaType, format) = ((voicely || pyai || raya) && output == "pcm" ? "audio/pcm" : TypeFor(output), output);
         }
 
         void ReadAudioRate()
         {
-            var rateValue = response.Headers.TryGetValues("X-Sample-Rate", out var rates) ? rates.FirstOrDefault()
+            var rateValue = response.Headers.TryGetValues(raya ? "X-Audio-Sample-Rate" : "X-Sample-Rate", out var rates) ? rates.FirstOrDefault()
                 : response.Content.Headers.ContentType?.Parameters.FirstOrDefault(parameter => parameter.Name.Equals("rate", StringComparison.OrdinalIgnoreCase))?.Value?.Trim('"');
             if (int.TryParse(rateValue, out var hz) && ValidRate(hz)) rate = hz;
         }
@@ -267,6 +269,7 @@ internal static class SpeechWire
                                 throw new ClientFailure("The speech stream changed audio formats.");
                             (mediaType, format, rate) = (nextType, next, nextRate ?? rate);
                         }
+                        if (raya) ApplyNativeFormat(item);
                         Append(Decode(item, "audio"), streaming: true);
                         break;
                 }
@@ -280,6 +283,12 @@ internal static class SpeechWire
             mediaType = AudioType(contentType) ?? throw new ClientFailure("The gateway did not return speech audio.");
             if (mediaType == Binary) mediaType = TypeFor(format);
             if (nativeAudio) ReadAudioRate();
+            if (raya && mediaType != "audio/wav" && response.Headers.TryGetValues("X-Audio-Format", out var encodings))
+            {
+                format = encodings.FirstOrDefault() switch { "pcm_s16le" => "pcm", "pcm_f32le" => "float32",
+                    "pcm_mulaw" => "g711_ulaw", "pcm_alaw" => "g711_alaw", "mp3" => "mp3", _ => format };
+                mediaType = format == "pcm" ? "audio/pcm" : TypeFor(format);
+            }
             if (voicely) format = mediaType switch { "audio/pcm" => "pcm", "audio/basic" => "mulaw", "audio/mpeg" => "mp3", _ => format };
             if (pyai && mediaType == "audio/pcm") { format = "pcm"; rate ??= requestedRate ?? 24000; }
             if (pyai && mediaType == "audio/basic") { format = format == "g711_alaw" ? format : "g711_ulaw"; rate = 8000; }

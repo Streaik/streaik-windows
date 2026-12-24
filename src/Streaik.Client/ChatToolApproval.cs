@@ -49,7 +49,9 @@ internal static class ApiChatApprovals
         // These are gateway-protected provider session references, not local tool results.
         if (call is { State: "output-available", Approval: null, Preliminary: not true, Output: JsonElement receipt }
             && PortableConversations.String(receipt, "receipt") is { Length: > 0 }
-            && (model.StartsWith("everruns/", StringComparison.Ordinal) && LocalToolWire.Name(call) == "everruns_session"
+            && (model == "audome/agent" && LocalToolWire.Name(call) == "audome_conversation"
+                && call.ToolCallId.StartsWith("audome-conversation-", StringComparison.Ordinal)
+                || model.StartsWith("everruns/", StringComparison.Ordinal) && LocalToolWire.Name(call) == "everruns_session"
                 && call.ToolCallId.StartsWith("everruns-session-", StringComparison.Ordinal)
                 || model.StartsWith("t0/", StringComparison.Ordinal) && LocalToolWire.Name(call) == "t0_session"
                 && call.ToolCallId.StartsWith("t0-session-", StringComparison.Ordinal))) return part;

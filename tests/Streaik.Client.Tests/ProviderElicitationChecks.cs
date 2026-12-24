@@ -69,11 +69,11 @@ internal static class ProviderElicitationChecks
 
     internal static async Task ReplayProviderSessionsAsync(CancellationToken token)
     {
-        foreach (var (provider, id) in new[] { ("everruns", "agent_fixture"), ("t0", "core") })
+        foreach (var (provider, id) in new[] { ("everruns", "agent_fixture"), ("t0", "core"), ("audome", "agent") })
         {
             var model = new CatalogItem($"{provider}/{id}", provider, null, [], "language");
-            var toolName = $"{provider}_session";
-            var toolCallId = $"{provider}-session-fixture";
+            var toolName = provider == "audome" ? "audome_conversation" : $"{provider}_session";
+            var toolCallId = provider == "audome" ? "audome-conversation-fixture" : $"{provider}-session-fixture";
             var calls = 0;
             using var http = new HttpClient(new Handler(async (request, ct) =>
             {
@@ -81,7 +81,8 @@ internal static class ProviderElicitationChecks
                 if (++calls == 1)
                     return Stream("""{"type":"start","messageId":"first"}""", """{"type":"start-step"}""",
                         JsonSerializer.Serialize(new { type = "tool-input-available", toolCallId, toolName, input = new { }, providerExecuted = true, dynamic = true }),
-                        JsonSerializer.Serialize(new { type = "tool-output-available", toolCallId, output = new { session_id = "session_fixture", receipt = "opaque-fixture-session" }, providerExecuted = true, dynamic = true }),
+                        JsonSerializer.Serialize(new { type = "tool-output-available", toolCallId, output = provider == "audome"
+                            ? (object)new { receipt = "opaque-fixture-session" } : new { session_id = "session_fixture", receipt = "opaque-fixture-session" }, providerExecuted = true, dynamic = true }),
                         """{"type":"finish","finishReason":"stop"}""");
                 Check(body.Contains("opaque-fixture-session", StringComparison.Ordinal) == (calls == 2), $"{provider}: only the same gateway and model replay the protected session");
                 return Stream("""{"type":"finish","finishReason":"stop"}""");

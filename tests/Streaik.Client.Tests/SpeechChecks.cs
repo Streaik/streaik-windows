@@ -203,6 +203,18 @@ internal static class SpeechChecks
 
     private static async Task CheckGatewaySpeechProvidersAsync(CancellationToken token)
     {
+        var raya = new CatalogItem("raya/bakbak-tts/m1/mr/voice_001", "Bakbak", null, ["raya"], "speech") { Tags = ["voice"] };
+        Check(SpeechRoute.Automatic.Resolve(raya) == SpeechRoute.ApiStream && !raya.SupportsRealtimeSpeech(), "Raya defaults to HTTP streaming");
+        var rayaBody = StreaikApi.SpeechBody(raya.Id, "raya", "नमस्कार", new SpeechSettings { Route = SpeechRoute.ApiStream });
+        Check((string?)rayaBody["outputFormat"]?["type"] == "pcm", "Raya requests PCM for progressive playback");
+        using var rayaResponse = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+            "data: {\"type\":\"audio\",\"audio\":\"AQIDBA==\",\"audioFormat\":{\"type\":\"pcm\",\"rate\":22050}}\n\n"
+            + "data: {\"type\":\"finish\"}\n\n", Encoding.UTF8, "text/event-stream") };
+        var rayaPreview = new List<SpeechChunk>();
+        var rayaClip = await SpeechWire.ReadAsync(rayaResponse, SpeechRoute.ApiStream, "raya", "pcm", rayaPreview.Add, token, raya.Id);
+        Check(rayaPreview.Single().PcmRate == 22050 && rayaClip.MediaType == "audio/wav" && rayaClip.GatewayCost is null
+            && BinaryPrimitives.ReadInt32LittleEndian(rayaClip.Bytes.AsSpan(24)) == 22050
+            && rayaClip.Bytes.AsSpan(44).SequenceEqual(new byte[] { 1, 2, 3, 4 }), "Raya PCM reaches the preview and final WAV without a synthetic cost");
         var open = new CatalogItem("openspeech/inworld-realtime-tts-2/preset", "Ashley", null, ["openspeech"], "speech") { Tags = ["voice"] };
         var voicely = new CatalogItem("voicely/voicely-tts-narration-v1/vly_f02", "Female 02", null, ["voicely"], "speech") { Tags = ["voice"] };
         foreach (var model in new[] { open, voicely })

@@ -100,12 +100,13 @@ public sealed record SpeechSettings
 public static class SpeechRoutes
 {
     public static SpeechRoute ForPreview(CatalogItem model) => RealtimeChatModels.IsOpenAIRealtime(model.Id) || model.Id == "palabraai/tts"
-        ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech;
+        ? SpeechRoute.WebSocket : model.Id.StartsWith("raya/", StringComparison.Ordinal) ? SpeechRoute.ApiStream : SpeechRoute.ApiSpeech;
 
     public const int MaxAudioBytes = 25 * 1024 * 1024;
     public const int MaxTextBytes = 10 * 1024 * 1024;
     public static SpeechRoute Resolve(this SpeechRoute route, CatalogItem model) => RealtimeSpeechModels.Provider(model) == "openai"
-        ? SpeechRoute.WebSocket : route == SpeechRoute.Automatic
+        ? SpeechRoute.WebSocket : model.Id.StartsWith("raya/", StringComparison.Ordinal) && route is SpeechRoute.Automatic or SpeechRoute.WebSocket
+        ? SpeechRoute.ApiStream : route == SpeechRoute.Automatic
         ? model.SupportsRealtimeSpeech() && !model.Id.StartsWith("fishaudio/", StringComparison.Ordinal) ? SpeechRoute.WebSocket : SpeechRoute.ApiSpeech : route;
 
     public static string Path(this SpeechRoute route) => route switch

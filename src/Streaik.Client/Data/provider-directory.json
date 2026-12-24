@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "a74c5cf0ec7583d997f4600413dd43609d007750f6416991ca0ac7f020d6d863",
+  "sourceManifestSha256": "81c062e008326a47b98da622bb2d751d9ed1236213a070217260376908149144",
   "providers": [
     {
       "id": "openai",
@@ -358,6 +358,21 @@
         "language": [
           "/v1/chat/completions"
         ]
+      }
+    },
+    {
+      "id": "openpaths",
+      "name": "OpenPaths",
+      "description": "OpenAI- and Anthropic-compatible model gateway with unified routing across language, image, video, audio, embedding, and 3D models.",
+      "category": "gateway_router",
+      "country": "NZ",
+      "homepageOrigin": "https://openpaths.io",
+      "urls": {
+        "homepage": "https://openpaths.io/",
+        "docs": "https://openpaths.io/docs",
+        "pricing": "https://openpaths.io/pricing",
+        "termsOfService": "https://openpaths.io/terms",
+        "privacyPolicy": "https://openpaths.io/privacy"
       }
     },
     {
@@ -13832,6 +13847,22 @@
       }
     },
     {
+      "id": "sonnalabs",
+      "name": "SonnaLabs",
+      "description": "All-in-one creative AI studio and API for speech, image, video, and music generation across multiple upstream model providers.",
+      "category": "gateway_router",
+      "country": "ID",
+      "homepageOrigin": "https://sonnalabs.app",
+      "urls": {
+        "homepage": "https://sonnalabs.app/",
+        "docs": "https://docs.sonnalabs.app/",
+        "pricing": "https://sonnalabs.app/pricing",
+        "termsOfService": "https://sonnalabs.app/legal/terms-of-service",
+        "privacyPolicy": "https://sonnalabs.app/legal/privacy-policy",
+        "console": "https://ai.sonnalabs.app/app/console"
+      }
+    },
+    {
       "id": "storkai",
       "name": "StorkAI",
       "description": "Talking photo video and voiceover API with prepaid credits, plus related media generation endpoints.",
@@ -14968,7 +14999,7 @@
     {
       "id": "audome",
       "name": "Audome",
-      "description": "OpenAI-compatible gateway for language, image, voice, music, sound effects, transcription, video, and Audome-first models on a prepaid credit balance.",
+      "description": "OpenAI-compatible gateway for language, embeddings, images, speech, transcription, music, and sound effects, with a stateful creative agent.",
       "category": "gateway_router",
       "country": "BH",
       "homepageOrigin": "https://audome.io",
@@ -15201,7 +15232,7 @@
     {
       "id": "raya",
       "name": "Raya",
-      "description": "Voice AI platform for phone-based customer conversations across Indian languages, including outbound campaigns, call analytics, and integrations.",
+      "description": "Bakbak speech synthesis, streaming audio, and batch transcription for Indian languages.",
       "category": "media_voice",
       "country": "IN",
       "regions": [
@@ -15679,6 +15710,25 @@
       }
     },
     {
+      "id": "vatistech",
+      "name": "VatisTech",
+      "description": "Speech-to-text API for batch and real-time transcription, optimized for Romanian and multilingual batch audio.",
+      "category": "media_voice",
+      "country": "RO",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://vatis.tech",
+      "urls": {
+        "homepage": "https://vatis.tech/",
+        "docs": "https://platform.vatis.tech/docs",
+        "pricing": "https://vatis.tech/pricing",
+        "termsOfService": "https://vatis.tech/terms",
+        "privacyPolicy": "https://vatis.tech/privacy",
+        "console": "https://platform.vatis.tech/"
+      }
+    },
+    {
       "id": "superagentslabs",
       "name": "SuperAgentsLabs",
       "description": "Voice platform for text-to-speech, speech-to-text, voice conversion, and conversational voice agents for web, telephony, and API integrations.",
@@ -15692,6 +15742,228 @@
         "termsOfService": "https://superagentslabs.co/legal/terminos",
         "privacyPolicy": "https://superagentslabs.co/legal/privacidad",
         "console": "https://superagentslabs.co/panel/desarrolladores"
+      }
+    },
+    {
+      "id": "ocrrouter",
+      "name": "OCRRouter",
+      "description": "OCR API and online tools that route documents across multiple OCR models and return structured text outputs.",
+      "category": "app_tools",
+      "country": "CN",
+      "homepageOrigin": "https://ocrrouter.ai",
+      "urls": {
+        "homepage": "https://ocrrouter.ai/",
+        "docs": "https://ocrrouter.ai/docs",
+        "pricing": "https://ocrrouter.ai/pricing",
+        "termsOfService": "https://ocrrouter.ai/terms",
+        "privacyPolicy": "https://ocrrouter.ai/privacy",
+        "console": "https://ocrrouter.ai/app"
+      }
+    },
+    {
+      "id": "theparsercompany",
+      "name": "TheParserCompany",
+      "description": "Document parsing API that extracts text and tables from PDFs and scans into structured JSON or Markdown with source traceability.",
+      "category": "app_tools",
+      "homepageOrigin": "https://parser.company",
+      "urls": {
+        "homepage": "https://parser.company/",
+        "docs": "https://parser.company/docs",
+        "pricing": "https://parser.company/pricing"
+      }
+    },
+    {
+      "id": "parserkit",
+      "name": "parserkit",
+      "description": "Document parsing API for invoices, receipts, bank statements, and tables with math-checked extraction to JSON, Excel, CSV, QuickBooks, and Xero formats.",
+      "category": "app_tools",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://parserkit.com",
+      "urls": {
+        "homepage": "https://parserkit.com/",
+        "docs": "https://parserkit.com/docs",
+        "pricing": "https://parserkit.com/pricing",
+        "console": "https://parserkit.com/app"
+      },
+      "apiBaseUrl": "https://api.parserkit.com",
+      "endpoints": {
+        "language": [
+          "/v1/parse",
+          "/v1/jobs",
+          "/v1/jobs/{id}",
+          "/v1/uploads",
+          "/v1/schemas",
+          "/v1/schemas/{id}"
+        ]
+      }
+    },
+    {
+      "id": "simplyparse",
+      "name": "SimplyParse",
+      "description": "Document parsing API that extracts structured JSON with validation from invoices, receipts, resumes, GST tax invoices, delivery challans, and custom document schemas.",
+      "category": "app_tools",
+      "country": "IN",
+      "regions": [
+        "Asia"
+      ],
+      "homepageOrigin": "https://www.simplyparse.com",
+      "urls": {
+        "homepage": "https://www.simplyparse.com/",
+        "docs": "https://docs.simplyparse.com/docs/guides",
+        "pricing": "https://www.simplyparse.com/pricing",
+        "termsOfService": "https://www.simplyparse.com/terms",
+        "privacyPolicy": "https://www.simplyparse.com/privacy",
+        "console": "https://app.simplyparse.com/"
+      }
+    },
+    {
+      "id": "cantogen",
+      "name": "CantoGen",
+      "description": "Cantonese-first speech platform for text-to-speech and speech-to-text APIs, plus voice cloning and realtime dictation.",
+      "category": "media_voice",
+      "country": "HK",
+      "homepageOrigin": "https://canto-gen.com",
+      "urls": {
+        "homepage": "https://canto-gen.com/",
+        "docs": "https://canto-gen.com/v1/docs",
+        "pricing": "https://canto-gen.com/pricing",
+        "termsOfService": "https://canto-gen.com/terms",
+        "privacyPolicy": "https://canto-gen.com/privacy",
+        "console": "https://canto-gen.com/creator"
+      }
+    },
+    {
+      "id": "voizum",
+      "name": "Voizum",
+      "description": "AI voice platform for text-to-speech, voice cloning, subtitles, avatar videos, and short AI videos through Voizum APIs.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://voizum.com",
+      "urls": {
+        "homepage": "https://voizum.com/",
+        "docs": "https://voizum.com/en/docs",
+        "pricing": "https://voizum.com/en/pricing",
+        "termsOfService": "https://voizum.com/en/terms",
+        "privacyPolicy": "https://voizum.com/en/privacy"
+      }
+    },
+    {
+      "id": "fluxions",
+      "name": "Fluxions",
+      "description": "Voice AI platform for transcription, reasoning, and expressive speech with hosted API and on-device products.",
+      "category": "media_voice",
+      "country": "GB",
+      "homepageOrigin": "https://fluxions.ai",
+      "urls": {
+        "homepage": "https://fluxions.ai/",
+        "docs": "https://fluxions.ai/docs",
+        "pricing": "https://fluxions.ai/pricing",
+        "termsOfService": "https://fluxions.ai/terms",
+        "privacyPolicy": "https://fluxions.ai/terms",
+        "console": "https://fluxions.ai/account"
+      },
+      "apiBaseUrl": "https://api.fluxions.ai",
+      "endpoints": {
+        "transcription": [
+          "/transcriptions",
+          "/transcriptions/{id}"
+        ],
+        "speech": [
+          "/vui/voices",
+          "/vui/v1/tts",
+          "/vui/v1/tts/ws",
+          "/vui/v1/voices",
+          "/vui/v1/voices/mine",
+          "/vui/v1/voices/delete"
+        ]
+      }
+    },
+    {
+      "id": "makuai",
+      "name": "MakuAI",
+      "description": "Cloud agent platform from Inference Shell that runs agents, flows, and tool/model calls on a shared pay-per-use balance.",
+      "category": "app_tools",
+      "country": "US",
+      "regions": [
+        "Europe",
+        "Americas"
+      ],
+      "homepageOrigin": "https://maku.ai",
+      "urls": {
+        "homepage": "https://maku.ai/",
+        "docs": "https://maku.ai/docs",
+        "pricing": "https://maku.ai/pricing",
+        "console": "https://app.inference.sh/"
+      }
+    },
+    {
+      "id": "inferenceportai",
+      "name": "InferencePortAI",
+      "description": "Unified AI platform offering an OpenAI-compatible multi-model API, managed agents, deployments, storage, and abuse screening.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://inferenceport.ai",
+      "urls": {
+        "homepage": "https://inferenceport.ai/",
+        "docs": "https://docs.inferenceport.ai/en/latest/api/p2g-api.html",
+        "pricing": "https://inferenceport.ai/pricing.html",
+        "termsOfService": "https://inferenceport.ai/security.html#terms",
+        "privacyPolicy": "https://inferenceport.ai/security.html#privacy",
+        "console": "https://console.inferenceport.ai/"
+      }
+    },
+    {
+      "id": "meetwave",
+      "name": "MeetWave",
+      "description": "Bot-free meeting notes and transcription platform, with meeting summaries, action items, and a speech-to-text API.",
+      "category": "app_tools",
+      "country": "GE",
+      "homepageOrigin": "https://meetwave.io",
+      "urls": {
+        "homepage": "https://meetwave.io/",
+        "docs": "https://developers.meetwave.io/docs/authentication",
+        "pricing": "https://meetwave.io/pricing",
+        "termsOfService": "https://meetwave.io/terms",
+        "privacyPolicy": "https://meetwave.io/privacy",
+        "console": "https://app.meetwave.io/"
+      }
+    },
+    {
+      "id": "sataves",
+      "name": "Sataves",
+      "description": "Unified AI gateway with OpenAI- and Anthropic-compatible model endpoints plus AI studio and tool APIs.",
+      "category": "gateway_router",
+      "country": "IR",
+      "homepageOrigin": "https://sataveslabs.com",
+      "urls": {
+        "homepage": "https://sataveslabs.com/en",
+        "docs": "https://sataveslabs.com/en/developers",
+        "pricing": "https://sataveslabs.com/en/pricing",
+        "termsOfService": "https://sataveslabs.com/en/legal",
+        "privacyPolicy": "https://sataveslabs.com/en/legal",
+        "console": "https://sataveslabs.com/account?tab=api"
+      }
+    },
+    {
+      "id": "castreader",
+      "name": "CastReader",
+      "description": "Text-to-speech API with private voice cloning, queued jobs, MP3/WAV output, and optional English word timestamps.",
+      "category": "media_voice",
+      "country": "US",
+      "regions": [
+        "Americas",
+        "Asia"
+      ],
+      "homepageOrigin": "https://voice.castreader.com",
+      "urls": {
+        "homepage": "https://voice.castreader.com/",
+        "docs": "https://voice.castreader.com/docs",
+        "pricing": "https://voice.castreader.com/pricing",
+        "termsOfService": "https://castreader.com/terms-of-service",
+        "privacyPolicy": "https://castreader.com/privacy-policy",
+        "console": "https://voice.castreader.com/console"
       }
     }
   ],
@@ -16887,6 +17159,31 @@
           "orbSandbox": {
             "type": "string",
             "title": "Orb sandbox"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/audome/language.json",
+      "provider": "audome",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/responses"
+      ],
+      "models": [
+        "audome/agent"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Audome settings",
+        "type": "object",
+        "properties": {
+          "confirm_above": {
+            "type": "number",
+            "minimum": 0,
+            "title": "Approval threshold (credits)"
           }
         }
       }
@@ -21566,6 +21863,34 @@
       }
     },
     {
+      "id": "forms/openpaths/language.json",
+      "provider": "openpaths",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "OpenPaths chat",
+        "type": "object",
+        "properties": {
+          "reasoning_effort": {
+            "title": "Reasoning effort",
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "auto"
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "forms/palabraai/speech/model/tts.json",
       "provider": "palabraai",
       "type": "speech",
@@ -22202,6 +22527,27 @@
             "title": "Catalog version",
             "type": "string",
             "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/castreader/speech.json",
+      "provider": "castreader",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "CastReader speech settings",
+        "type": "object",
+        "properties": {
+          "return_timestamps": {
+            "title": "Return timestamps",
+            "type": "boolean"
           }
         }
       }
@@ -23223,6 +23569,131 @@
           },
           "zero_retention": {
             "title": "Zero transcript retention",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/vatistech/transcription.json",
+      "provider": "vatistech",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VatisTech file transcription settings",
+        "type": "object",
+        "properties": {
+          "multichannel": {
+            "title": "Multichannel input",
+            "type": "boolean"
+          },
+          "remove_fillers": {
+            "title": "Remove filler words",
+            "type": "boolean"
+          },
+          "numbers": {
+            "title": "Number formatting",
+            "enum": [
+              "digits",
+              "words"
+            ]
+          },
+          "vocabulary_id": {
+            "title": "Vocabulary ID",
+            "type": "string"
+          },
+          "vocabulary_strength": {
+            "title": "Vocabulary strength",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "store": {
+            "title": "Store transcript",
+            "type": "boolean"
+          },
+          "improve_model": {
+            "title": "Improve model",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/vatistech/transcription/tag/realtime.json",
+      "provider": "vatistech",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VatisTech real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "commit": {
+            "title": "Segment commit mode",
+            "enum": [
+              "vad",
+              "manual",
+              "turn"
+            ]
+          },
+          "vad_silence_s": {
+            "title": "VAD silence threshold (s)",
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 3
+          },
+          "turn_sensitivity": {
+            "title": "Turn sensitivity",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "speaker_updates": {
+            "title": "Delayed speaker updates",
+            "type": "boolean"
+          },
+          "entities": {
+            "title": "Entity extraction",
+            "type": "boolean"
+          },
+          "multichannel": {
+            "title": "Multichannel input",
+            "type": "boolean"
+          },
+          "numbers": {
+            "title": "Number formatting",
+            "enum": [
+              "digits",
+              "words"
+            ]
+          },
+          "vocabulary_id": {
+            "title": "Vocabulary ID",
+            "type": "string"
+          },
+          "vocabulary_strength": {
+            "title": "Vocabulary strength",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "store": {
+            "title": "Store session metadata",
+            "type": "boolean"
+          },
+          "improve_model": {
+            "title": "Improve model",
             "type": "boolean"
           }
         }
