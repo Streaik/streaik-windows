@@ -19,6 +19,7 @@ public static class RealtimeSpeechModels
     internal static string? Provider(CatalogItem model) => model.Type == "speech" && model.Tags.Contains("realtime") ? model.Id switch
     {
         var id when RealtimeChatModels.IsOpenAIRealtime(id) => "openai",
+        var id when id == GiggyRealtime.Speech || GiggyRealtime.Voice(id) is not null => "giggy",
         "palabraai/tts" => "palabraai",
         "deepgram/aura-2-asteria-en" => "deepgram",
         "mistral/voxtral-mini-tts-3-0" => "mistral",
@@ -56,6 +57,8 @@ internal sealed partial class RealtimeSpeechRequest
     private readonly JsonObject? _smallestConfig;
     private readonly JsonObject? _palabraInit;
     private readonly JsonObject? _hasabOptions;
+    private readonly JsonObject? _giggyInput;
+    private readonly string? _giggyQuery;
 
     internal string Provider { get; }
     internal string Path { get; }
@@ -64,6 +67,7 @@ internal sealed partial class RealtimeSpeechRequest
         "smallestai" => TokenOptions(new() { ["ttl_seconds"] = 60 }),
         "addisai" => TokenOptions((JsonObject)_addisOptions!.DeepClone()),
         "hasabai" => TokenOptions((JsonObject)_hasabOptions!.DeepClone()),
+        "giggy" => TokenOptions(new() { ["voice_id"] = _voice }),
         "evomlabs" => TokenOptions(EvomTokenOptions()),
         "zeligate" => TokenOptions(new() { ["voice_id"] = _voice }),
         "palabraai" => TokenOptions(new() { ["connection_type"] = "ws", ["expires_in_seconds"] = 90, ["single_use"] = true }),
@@ -108,6 +112,40 @@ internal sealed partial class RealtimeSpeechRequest
         if (_options.Instructions is not null) throw Unsupported("Instructions");
 
         var providerOptions = settings.Providers.GetValueOrDefault(Provider);
+        if (Provider == "giggy")
+        {
+            if (text.EnumerateRunes().Count() > 8000 || _options.Speed is < .25 or > 4 || _options.StreamFormat is not null ||
+                providerOptions?.Any(field => field.Value is not null && field.Key is not ("voice_id" or "output_format" or "language_code" or "inactivity_timeout"
+                    or "voice_settings" or "pronunciation_rules" or "pronunciation_dictionary_locators")) == true) throw Unsupported("These Giggy speech settings");
+            _voice = GiggyRealtime.Voice(model.Id) ?? GiggyRealtime.Uuid(ProviderText(providerOptions, "voice_id") ?? _options.Voice)
+                ?? throw Unsupported("The selected Giggy voice UUID");
+            var format = ProviderText(providerOptions, "output_format") ?? "pcm_24000";
+            _rate = format switch { "pcm_8000" => 8000, "pcm_16000" => 16000, "pcm_24000" => 24000, _ => throw Unsupported("The selected PCM format") };
+            _giggyQuery = "?output_format=" + format;
+            if ((ProviderText(providerOptions, "language_code") ?? _options.Language) is { } language)
+            {
+                if (!Regex.IsMatch(language, @"\A[a-z]{2,3}(?:-[a-z0-9]{2,8})?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) throw Unsupported("Language");
+                _giggyQuery += "&language_code=" + Uri.EscapeDataString(language);
+            }
+            if (providerOptions?["inactivity_timeout"] is { } inactivity)
+            {
+                if (inactivity is not JsonValue json || !json.TryGetValue<int>(out var seconds) || seconds is < 1 or > 180) throw Unsupported("Inactivity timeout");
+                _giggyQuery += FormattableString.Invariant($"&inactivity_timeout={seconds}");
+            }
+            _giggyInput = new() { ["text"] = text };
+            var voiceSettings = providerOptions?["voice_settings"]?.DeepClone();
+            if (voiceSettings is not (null or JsonObject)) throw Unsupported("Voice settings");
+            if (_options.Speed is { } speed)
+            {
+                voiceSettings ??= new JsonObject();
+                voiceSettings["speed"] ??= speed;
+            }
+            if (voiceSettings is not null) _giggyInput["voice_settings"] = voiceSettings;
+            foreach (var name in new[] { "pronunciation_rules", "pronunciation_dictionary_locators" })
+                if (providerOptions?[name] is { } value) _giggyInput[name] = value.DeepClone();
+            if (JsonSerializer.SerializeToUtf8Bytes(_giggyInput).Length > 64 * 1024) throw Unsupported("The speech request size");
+            return;
+        }
         if (Provider == "readaloudai")
         {
             var identity = RealtimeSpeechModels.ReadAloudModel.Match(model.Id);
@@ -298,6 +336,8 @@ internal sealed partial class RealtimeSpeechRequest
             && readAloud.AbsolutePath == "/tts" && readAloud.UserInfo.Length == 0 && readAloud.Query.Length == 0 && readAloud.Fragment.Length == 0
             && readAloud.AbsoluteUri == url)
             return new(new(url + "?token=" + Uri.EscapeDataString(token)), []);
+        if (_giggyQuery is not null && url == GiggyRealtime.TtsSocket(_voice) && GiggyRealtime.ValidToken(token, seconds, now))
+            return GiggyRealtime.Target(url + _giggyQuery, token);
         if (Provider == "mistral" && url == MistralSocket && token.Length > 3 && token.StartsWith("rt_", StringComparison.Ordinal) && IsProtocolToken(token))
             return new(new(MistralSocket), ["realtime", token]);
         if (Provider == "cartesia" && url == CartesiaSocket)
@@ -321,6 +361,12 @@ internal sealed partial class RealtimeSpeechRequest
     internal IEnumerable<JsonObject> Input(string? inputToken = null)
     {
         if (_hasabOptions is not null) yield break;
+        if (_giggyInput is not null)
+        {
+            yield return (JsonObject)_giggyInput.DeepClone();
+            yield return new() { ["text"] = "" };
+            yield break;
+        }
         if (_readAloudInput is not null)
         {
             yield return (JsonObject)_readAloudInput.DeepClone();
@@ -412,6 +458,7 @@ internal sealed partial class RealtimeSpeechRequest
         using var pcm = new MemoryStream();
         using var frame = new MemoryStream();
         var buffer = new byte[16384];
+        var giggySegments = _giggyInput is null ? null : new Dictionary<int, string>();
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -419,7 +466,7 @@ internal sealed partial class RealtimeSpeechRequest
             using var drain = wavesDraining ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
             drain?.CancelAfter(wavesQuietPeriod ?? TimeSpan.FromSeconds(5));
             ValueWebSocketReceiveResult packet;
-            try { packet = _readAloudInput is not null ? await ReceiveReadAloudAsync().ConfigureAwait(false)
+            try { packet = _readAloudInput is not null || _giggyInput is not null ? await ReceiveWithCancelAsync().ConfigureAwait(false)
                     : await socket.ReceiveAsync(buffer.AsMemory(), drain?.Token ?? token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (drain?.IsCancellationRequested == true && !token.IsCancellationRequested) { break; }
             if (packet.MessageType == WebSocketMessageType.Close)
@@ -477,6 +524,20 @@ internal sealed partial class RealtimeSpeechRequest
                 if (type is "error" or "Error" || ReadString(data, "status") == "error" || ReadString(data, "message_type") == "error"
                     || (Field(data, "status_code") is { ValueKind: JsonValueKind.Number } status && status.GetDouble() >= 400))
                     throw new ClientFailure("The provider reported a WebSocket speech error. Check the selected model and settings.");
+                if (giggySegments is not null)
+                {
+                    if (type == "cancelled" || Field(data, "error").ValueKind == JsonValueKind.Object) throw InvalidAudio();
+                    if (Field(data, "audio") is { ValueKind: not (JsonValueKind.Undefined or JsonValueKind.Null) } encoded)
+                    {
+                        if (encoded.ValueKind != JsonValueKind.String || !encoded.TryGetBytesFromBase64(out var bytes) || bytes.Length == 0 ||
+                            GiggyRealtime.Uuid(ReadString(data, "generation_uuid")) is not { } id ||
+                            Field(data, "segment") is not { ValueKind: JsonValueKind.Number } number || !number.TryGetInt32(out var index) || index < 0 ||
+                            (giggySegments.TryGetValue(index, out var previous) ? previous != id : index != giggySegments.Count)) throw InvalidAudio();
+                        giggySegments[index] = id;
+                        Append(bytes);
+                    }
+                    if (Field(data, "isFinal").ValueKind == JsonValueKind.True) break;
+                }
                 if (_readAloudInput is not null)
                 {
                     if (readAloudChunk || type == "cancelled") throw InvalidAudio();
@@ -608,10 +669,11 @@ internal sealed partial class RealtimeSpeechRequest
         token.ThrowIfCancellationRequested();
         if (pcm.Length == 0 || pcm.Length % 2 != 0) throw InvalidAudio();
         return new(SpeechWire.PcmWave(pcm.ToArray(), hasabRate ?? wave?.Rate ?? _rate), "audio/wav", "wav", DateTimeOffset.UtcNow, [])
-        { SpeechResponse = _openAI?.UsageResponse() };
+        { SpeechResponse = _openAI?.UsageResponse() ?? (giggySegments is null ? null : JsonSerializer.SerializeToElement(new
+            { providerMetadata = new { giggy = new { input_characters = _text.EnumerateRunes().Count(), segments = giggySegments.Count, output_audio_ms = pcm.Length * 500d / _rate } } })) };
 
         ValueTask SendAsync(JsonObject input) => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token);
-        async Task<ValueWebSocketReceiveResult> ReceiveReadAloudAsync()
+        async Task<ValueWebSocketReceiveResult> ReceiveWithCancelAsync()
         {
             using var receiveCancellation = new CancellationTokenSource();
             var receive = socket.ReceiveAsync(buffer.AsMemory(), receiveCancellation.Token).AsTask();
@@ -622,7 +684,8 @@ internal sealed partial class RealtimeSpeechRequest
                 if (socket.State == WebSocketState.Open)
                 {
                     using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
-                    try { await socket.SendAsync("{\"type\":\"stop\"}"u8.ToArray().AsMemory(), WebSocketMessageType.Text, true, stop.Token).ConfigureAwait(false); }
+                    var message = _giggyInput is null ? "{\"type\":\"stop\"}"u8.ToArray() : "{\"type\":\"cancel\"}"u8.ToArray();
+                    try { await socket.SendAsync(message.AsMemory(), WebSocketMessageType.Text, true, stop.Token).ConfigureAwait(false); }
                     catch (Exception error) when (error is WebSocketException or OperationCanceledException or InvalidOperationException) { }
                 }
                 receiveCancellation.Cancel();

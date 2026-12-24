@@ -210,6 +210,7 @@ internal static class RealtimeSpeechChecks
 
     public static async Task RunAsync(CancellationToken token)
     {
+        await GiggyRealtimeChecks.RunAsync(token);
         await AddisAsync(token);
         await HasabAsync(token);
         await ReadAloudAsync(token);

@@ -38,6 +38,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly NovaDeepLTranscript? liveText = request.Provider is "deepgram" or "deepl" ? new(request) : null;
     private readonly StreamingSttTranscript? streamingStt = request.Provider is "assemblyai" or "elevenlabs" or "soniox" or "gladia" ? new(request) : null;
     private readonly AirCapsTranscript? airCaps = request.Provider == "aircapsai" ? new(request.NativeModel) : null;
+    private readonly GiggyLiveTranscript? giggy = request.Provider == "giggy" ? new() : null;
     private string? googleLanguage;
     private string? committedOpenAIItem;
     private string? completedOpenAIItem;
@@ -117,6 +118,15 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ConfigureAsync(CancellationToken token)
     {
+        if (giggy is not null)
+        {
+            await SendAsync(request.GiggySetup(), token).ConfigureAwait(false);
+            while (true)
+            {
+                using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
+                if (giggy.Ready(packet.RootElement)) return;
+            }
+        }
         if (airCaps is not null)
         {
             await SendAsync(request.AirCapsSetup(), token).ConfigureAwait(false);
@@ -309,7 +319,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             }
             return true;
         }
-        if (sent == 0 && !IsVoiceMaker && native is null) return false;
+        if (sent == 0 && !IsVoiceMaker && native is null && giggy is null) return false;
         if (morph is not null)
         {
             if (!request.ManualCommit) await Task.Delay(TimeSpan.FromMilliseconds(500), token).ConfigureAwait(false);
@@ -320,6 +330,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         if (IsOpenAI && sent < OpenAIMinimumBytes)
             await SendFrameAsync(new byte[OpenAIMinimumBytes - sent], token).ConfigureAwait(false);
         Volatile.Write(ref ending, 1);
+        if (giggy is not null)
+        {
+            await SendAsync(new() { ["type"] = "stop" }, token).ConfigureAwait(false);
+            return true;
+        }
         if (liveText is not null)
         {
             if (pcmChunk is not null)
@@ -344,6 +359,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private ValueTask SendFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
     {
+        if (giggy is not null)
+        {
+            giggy.SendingFrame(frame.Length);
+            return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
+        }
         if (IsFish) return FishAudioWire.SendPcmAsync(socket, frame, token);
         if (streamingStt is not null)
             return request.Provider == "elevenlabs" ? SendAsync(StreamingSttTranscript.ScribeAudio(frame), token)
@@ -376,6 +396,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 throw Disconnected();
             }
             var root = packet.RootElement;
+            if (giggy is not null)
+            {
+                if (giggy.Receive(root, Ending, preview)) return;
+                continue;
+            }
             if (airCaps is not null)
             {
                 if (airCaps.Receive(root, Ending, preview, turns)) return;
@@ -541,6 +566,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private Transcript Snapshot()
     {
+        if (giggy?.Result is { } completed) return completed;
         var transcript = liveText?.Snapshot() ?? native?.Snapshot() ?? new(confirmed.ToString(), voiceMakerSegments.ToArray(), Language: googleLanguage);
         if (googleMeter?.Metadata() is { } google) return transcript with { ProviderMetadata = google };
         if (openAIUsage.Count == 0) return transcript;

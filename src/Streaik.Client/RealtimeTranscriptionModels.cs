@@ -30,6 +30,7 @@ public static class RealtimeTranscriptionModels
         "morph/morph-transcribe" or "morph/morph-transcribe-live" => "morph",
         "fishaudio/transcribe-stream-2" or "fishaudio/transcribe-stream-1" => "fishaudio",
         "breadtts/bread-stt-1" => "breadtts",
+        GiggyRealtime.Stt => "giggy",
         "deepgram/nova-2" or "deepgram/nova-3" => "deepgram",
         "assemblyai/assemblyai-stt-3-7-realtime" or "assemblyai/assemblyai-stt-3-7-realtime-agent" or "assemblyai/universal-3-6-pro" => "assemblyai",
         "elevenlabs/scribe_v2_realtime" or "elevenlabs/scribe_v2_realtime_turbo" or "elevenlabs/scribe_v2_realtime_lite" or "elevenlabs/scribe_v3_live" => "elevenlabs",
@@ -70,6 +71,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     }
     private static string? Text(JsonNode? value) => value is JsonValue text && text.TryGetValue<string>(out var result) ? result : null;
     internal string Provider => provider;
+    internal JsonObject GiggySetup() => GiggyLiveTranscript.Setup(TranscriptionLanguage, Options());
     internal JsonObject AirCapsSetup() => AirCapsTranscript.Setup(NativeModel, Language, chat, Options());
     internal bool IsOpenAIWire => provider is "openai" or "morph";
     private JsonObject? MorphInput => (native?["audio"] as JsonObject)?["input"] as JsonObject;
@@ -271,6 +273,8 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "giggy" && url == GiggyRealtime.SttSocket && GiggyRealtime.ValidToken(token, expiry.GetInt64(), now))
+            return GiggyRealtime.Target(url, token!);
         if (provider == "aircapsai")
         {
             if (url != "wss://api.aircaps.com/v1/realtime" || token is null || !Regex.IsMatch(token, @"\Aaircaps_rt_[A-Za-z0-9_-]{1,1024}\z")
