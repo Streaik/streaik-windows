@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "67736e290acc77730aea0eb7a24fc04741c9d4475dc220058016b7be906ce826",
+  "sourceManifestSha256": "e6d0f0e25be208a9b04e755b38664160facf6d9735963c880fefc4bd988d468c",
   "providers": [
     {
       "id": "openai",
@@ -4521,6 +4521,27 @@
         "docs": "https://preapi.net/docs",
         "termsOfService": "https://preapi.net/terms",
         "privacyPolicy": "https://preapi.net/privacy"
+      }
+    },
+    {
+      "id": "prevps",
+      "name": "PreVPS",
+      "description": "PreVPS provides prepaid AI Credits for open-weight models through an OpenAI-compatible API and Anthropic Messages compatibility.",
+      "category": "inference_compute",
+      "country": "GI",
+      "regions": [
+        "Americas",
+        "Europe",
+        "Asia"
+      ],
+      "homepageOrigin": "https://prevps.com",
+      "urls": {
+        "homepage": "https://prevps.com/",
+        "docs": "https://prevps.com/ai-inference/",
+        "pricing": "https://prevps.com/ai-inference/#pv-ai-pricing-title",
+        "termsOfService": "https://prevps.com/terms-conditions/",
+        "privacyPolicy": "https://prevps.com/privacy-policy/",
+        "console": "https://prevps.com/clients/clientarea.php"
       }
     },
     {
@@ -12827,6 +12848,36 @@
       }
     },
     {
+      "id": "decisionnode",
+      "name": "DecisionNode",
+      "description": "Decision model and inference API for deterministic typed decisions from text, JSON, and images.",
+      "category": "model_provider",
+      "country": "US",
+      "homepageOrigin": "https://decisionnode.com",
+      "urls": {
+        "homepage": "https://decisionnode.com/",
+        "docs": "https://decisionnode.com/docs",
+        "pricing": "https://decisionnode.com/#pricing",
+        "termsOfService": "https://decisionnode.com/legal/terms",
+        "privacyPolicy": "https://decisionnode.com/legal/privacy",
+        "console": "https://decisionnode.com/console"
+      }
+    },
+    {
+      "id": "decisionsapi",
+      "name": "DecisionsAPI",
+      "description": "Independent playground and API that unifies multiple decision models for structured classification, scoring, and routing.",
+      "category": "gateway_router",
+      "homepageOrigin": "https://decisions-api.dev",
+      "urls": {
+        "homepage": "https://decisions-api.dev/",
+        "docs": "https://decisions-api.dev/docs",
+        "pricing": "https://decisions-api.dev/pricing",
+        "termsOfService": "https://decisions-api.dev/terms-of-service",
+        "privacyPolicy": "https://decisions-api.dev/privacy-policy"
+      }
+    },
+    {
       "id": "subq",
       "name": "SubQ",
       "description": "Snap is a long-context decision model that handles the context-heavy, structured decisions in your agentic workflows.",
@@ -14525,6 +14576,33 @@
       }
     },
     {
+      "id": "proto",
+      "name": "Proto",
+      "description": "Trusted AI workflow platform with external APIs for teamspace automation, text-to-speech, and speech recognition.",
+      "category": "app_tools",
+      "country": "CA",
+      "homepageOrigin": "https://proto.cx",
+      "urls": {
+        "homepage": "https://proto.cx/",
+        "docs": "https://docs.proto.cx/developers/external-api/",
+        "pricing": "https://proto.cx/pricing/",
+        "termsOfService": "https://proto.cx/legal/terms-of-use/",
+        "privacyPolicy": "https://proto.cx/legal/privacy-policy/",
+        "console": "https://v3.proto.cx/login/sign-in/"
+      },
+      "apiBaseUrl": "https://v3-api.proto.cx",
+      "endpoints": {
+        "speech": [
+          "/api/platform/v1/voice/{teamspaceId}/tts"
+        ],
+        "transcription": [
+          "/api/platform/v1/voice/{teamspaceId}/asr",
+          "/api/platform/v1/voice/{teamspaceId}/asr-async",
+          "/api/platform/v1/voice/{teamspaceId}/asr-async/{jobId}"
+        ]
+      }
+    },
+    {
       "id": "protoface",
       "name": "Protoface",
       "description": "Unified AI inference platform for frontier LLM, media, and realtime avatar models.",
@@ -14552,6 +14630,21 @@
         "pricing": "https://app.openspeech.dev/pricing",
         "privacyPolicy": "https://app.openspeech.dev/privacy",
         "console": "https://app.openspeech.dev/studio"
+      }
+    },
+    {
+      "id": "cognariai",
+      "name": "CognariAI",
+      "description": "African voice AI APIs for speech-to-text, text-to-speech, voice agents, voice cloning, slang processing, and airtime payments.",
+      "category": "media_voice",
+      "homepageOrigin": "https://www.cognariai.com",
+      "urls": {
+        "homepage": "https://www.cognariai.com/",
+        "docs": "https://www.cognariai.com/docs",
+        "pricing": "https://www.cognariai.com/pricing",
+        "termsOfService": "https://www.cognariai.com/terms",
+        "privacyPolicy": "https://www.cognariai.com/privacy",
+        "console": "https://www.cognariai.com/api-dashboard"
       }
     },
     {
@@ -15259,9 +15352,431 @@
         "termsOfService": "https://radius.earendil.com/terms",
         "privacyPolicy": "https://radius.earendil.com/privacy"
       }
+    },
+    {
+      "id": "inferway",
+      "name": "Inferway",
+      "description": "OpenAI-compatible multimodal model gateway with chat, image, video, and decision APIs.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://inferway.ai",
+      "urls": {
+        "homepage": "https://inferway.ai/",
+        "docs": "https://inferway.ai/docs",
+        "pricing": "https://inferway.ai/models",
+        "termsOfService": "https://inferway.ai/terms",
+        "privacyPolicy": "https://inferway.ai/privacy"
+      }
+    },
+    {
+      "id": "suissespeech",
+      "name": "SuisseSpeech",
+      "description": "Swiss-focused speech-to-text, text-to-speech, and realtime voice agent APIs.",
+      "category": "media_voice",
+      "country": "CH",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://suisse-speech.ch",
+      "urls": {
+        "homepage": "https://suisse-speech.ch/",
+        "docs": "https://suisse-speech.ch/docs/",
+        "pricing": "https://suisse-speech.ch/pricing/",
+        "termsOfService": "https://suisse-speech.ch/terms/",
+        "privacyPolicy": "https://suisse-speech.ch/privacy/",
+        "console": "https://console.suisse-speech.ch/"
+      }
+    },
+    {
+      "id": "tako",
+      "name": "Tako",
+      "description": "Web and premium data search for AI agents, returning cited answers, structured knowledge cards, and deep research results.",
+      "category": "search_data",
+      "country": "US",
+      "homepageOrigin": "https://tako.com",
+      "urls": {
+        "homepage": "https://tako.com/",
+        "docs": "https://docs.tako.com/",
+        "pricing": "https://tako.com/pricing/",
+        "termsOfService": "https://tako.com/tos/",
+        "privacyPolicy": "https://tako.com/privacy/",
+        "console": "https://tako.com/console"
+      }
+    },
+    {
+      "id": "hindsight",
+      "name": "Hindsight",
+      "description": "Agent memory platform with managed cloud, self-hosted OSS, and hosted inference models for embeddings, reranking, and decision APIs.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://hindsight.ai",
+      "urls": {
+        "homepage": "https://hindsight.ai/",
+        "docs": "https://docs.hindsight.ai/",
+        "pricing": "https://hindsight.ai/pricing",
+        "termsOfService": "https://hindsight.ai/terms",
+        "privacyPolicy": "https://hindsight.ai/privacy",
+        "console": "https://ui.hindsight.vectorize.io/"
+      }
+    },
+    {
+      "id": "xpander",
+      "name": "xpander",
+      "description": "Vendor-neutral control plane for building, running, and governing AI agents across models, tools, and deployment environments.",
+      "category": "app_tools",
+      "country": "IL",
+      "regions": [
+        "World"
+      ],
+      "homepageOrigin": "https://xpander.ai",
+      "urls": {
+        "homepage": "https://xpander.ai/",
+        "docs": "https://docs.xpander.ai/",
+        "pricing": "https://xpander.ai/pricing",
+        "termsOfService": "https://xpander.ai/terms-of-service",
+        "privacyPolicy": "https://xpander.ai/privacy-policy",
+        "console": "https://chat.xpander.ai/"
+      }
+    },
+    {
+      "id": "speechall",
+      "name": "Speechall",
+      "description": "Unified speech-to-text API with model routing, OpenAI-compatible transcription endpoints, and centralized billing.",
+      "category": "gateway_router",
+      "country": "DE",
+      "homepageOrigin": "https://speechall.com",
+      "urls": {
+        "homepage": "https://speechall.com/",
+        "docs": "https://speechall.com/docs",
+        "pricing": "https://speechall.com/docs/pricing-and-billing",
+        "termsOfService": "https://speechall.com/terms",
+        "privacyPolicy": "https://speechall.com/privacy-policy",
+        "console": "https://speechall.com/console"
+      }
+    },
+    {
+      "id": "fastinfra",
+      "name": "FastInfra",
+      "description": "OpenAI-compatible AI inference API with model routing, plus GPU cloud, CPU cloud, and dedicated bare-metal infrastructure.",
+      "category": "inference_compute",
+      "country": "AE",
+      "regions": [
+        "Europe",
+        "Asia",
+        "Americas"
+      ],
+      "homepageOrigin": "https://www.fastinfra.ai",
+      "urls": {
+        "homepage": "https://www.fastinfra.ai/",
+        "docs": "https://www.fastinfra.ai/docs",
+        "pricing": "https://www.fastinfra.ai/pricing",
+        "termsOfService": "https://www.fastinfra.ai/terms",
+        "privacyPolicy": "https://www.fastinfra.ai/privacy",
+        "console": "https://www.fastinfra.ai/apikeys"
+      }
+    },
+    {
+      "id": "parse",
+      "name": "Parse",
+      "description": "AI-powered document APIs that extract, structure, and return predictable JSON from invoices, receipts, purchase orders, statements, resumes, RFPs, trade documents, and trust-seal workflows.",
+      "category": "app_tools",
+      "country": "GB",
+      "homepageOrigin": "https://www.cparse.com",
+      "urls": {
+        "homepage": "https://www.cparse.com/",
+        "docs": "https://www.cparse.com/docs",
+        "pricing": "https://www.cparse.com/#pricing",
+        "termsOfService": "https://www.cparse.com/terms",
+        "console": "https://www.cparse.com/dashboard"
+      }
+    },
+    {
+      "id": "xantly",
+      "name": "Xantly",
+      "description": "OpenAI-compatible AI gateway with intelligent routing, semantic caching, persistent memory, and automatic fallback across 10,000+ models.",
+      "category": "gateway_router",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://xantly.com",
+      "urls": {
+        "homepage": "https://xantly.com/",
+        "docs": "https://docs.xantly.com/docs",
+        "pricing": "https://xantly.com/pricing",
+        "termsOfService": "https://xantly.com/terms",
+        "privacyPolicy": "https://xantly.com/privacy",
+        "console": "https://app.xantly.com/"
+      }
+    },
+    {
+      "id": "altare",
+      "name": "Altare",
+      "description": "The agentic cloud for anyone, anywhere. Compute, storage, networking and AI in one account, free to start.",
+      "category": "inference_compute",
+      "country": "US",
+      "homepageOrigin": "https://altare.gg",
+      "urls": {
+        "homepage": "https://altare.gg/",
+        "docs": "https://docs.altare.gg/",
+        "pricing": "https://altare.gg/pricing",
+        "termsOfService": "https://altare.gg/terms",
+        "privacyPolicy": "https://altare.gg/privacy",
+        "console": "https://console.altare.gg/"
+      }
+    },
+    {
+      "id": "linkeai",
+      "name": "LinkeAI",
+      "description": "Unified AI gateway platform for chat, image, video, and audio generation with OpenAI-, Anthropic-, and Gemini-compatible APIs.",
+      "category": "gateway_router",
+      "country": "SG",
+      "homepageOrigin": "https://cc888.ai",
+      "urls": {
+        "homepage": "https://cc888.ai/",
+        "docs": "https://cc888.ai/doc/api",
+        "termsOfService": "https://cc888.ai/terms",
+        "privacyPolicy": "https://cc888.ai/privacy",
+        "console": "https://cc888.ai/api/console"
+      }
+    },
+    {
+      "id": "lynxtts",
+      "name": "LynxTTS",
+      "description": "Khmer-first text-to-speech API and studio with multilingual voices across Khmer, Chinese, and English.",
+      "category": "media_voice",
+      "homepageOrigin": "https://lynxtts.com",
+      "urls": {
+        "homepage": "https://lynxtts.com/",
+        "docs": "https://lynxtts.com/developers",
+        "pricing": "https://lynxtts.com/pricing",
+        "termsOfService": "https://lynxtts.com/terms",
+        "privacyPolicy": "https://lynxtts.com/privacy"
+      }
     }
   ],
   "forms": [
+    {
+      "id": "forms/aircapsai/transcription/model/a5s-async-v1.json",
+      "provider": "aircapsai",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions"
+      ],
+      "models": [
+        "aircapsai/a5s-async-v1"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "language_code": {
+            "title": "Language",
+            "enum": [
+              "en",
+              "en-US",
+              "en-GB",
+              "en-IN",
+              "es",
+              "fr",
+              "de",
+              "pt",
+              "hi",
+              "ja",
+              "ko",
+              "zh"
+            ]
+          },
+          "smart_format": {
+            "type": "boolean",
+            "title": "Written forms"
+          },
+          "accurate_timestamping": {
+            "type": "boolean",
+            "title": "Accurate timings"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/aircapsai/transcription/model/a5s-streaming-v1.json",
+      "provider": "aircapsai",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "aircapsai/a5s-streaming-v1"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "enum": [
+              "en",
+              "en-US",
+              "en-GB",
+              "en-IN",
+              "es",
+              "fr",
+              "de",
+              "pt",
+              "hi",
+              "ja",
+              "ko",
+              "zh"
+            ]
+          },
+          "diarization": {
+            "type": "boolean",
+            "title": "Speaker labels"
+          },
+          "smart_format": {
+            "type": "boolean",
+            "title": "Written forms"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/aircapsai/transcription/model/aircaps-live-1.json",
+      "provider": "aircapsai",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "aircapsai/aircaps-live-1"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "end_of_turn": {
+            "type": "boolean",
+            "title": "Turn detection"
+          },
+          "end_of_turn_mode": {
+            "title": "Turn mode",
+            "enum": [
+              "min_latency",
+              "balanced",
+              "max_accuracy"
+            ]
+          },
+          "word_timestamps": {
+            "type": "boolean",
+            "title": "Word timings"
+          },
+          "background_suppression": {
+            "type": "boolean",
+            "title": "Background suppression"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/suissespeech/audio.json",
+      "provider": "suissespeech",
+      "type": "audio",
+      "routes": [
+        "suissespeech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "voice": {
+            "type": "string",
+            "title": "Voice"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "dialect": {
+            "type": "string",
+            "title": "Dialect"
+          },
+          "greeting": {
+            "type": "string",
+            "title": "Greeting"
+          },
+          "turn_taking": {
+            "type": "object",
+            "title": "Turn taking",
+            "properties": {
+              "mode": {
+                "title": "Mode",
+                "enum": [
+                  "auto",
+                  "manual"
+                ]
+              },
+              "interruptions": {
+                "title": "Interruptions",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/suissespeech/speech.json",
+      "provider": "suissespeech",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "dialect": {
+            "type": "string",
+            "title": "Dialect"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/suissespeech/transcription.json",
+      "provider": "suissespeech",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "lang": {
+            "type": "string",
+            "title": "Language"
+          },
+          "swiss_german_detection": {
+            "type": "boolean",
+            "title": "Swiss German detection"
+          }
+        }
+      }
+    },
     {
       "id": "forms/thaura/language.json",
       "provider": "thaura",
@@ -21174,6 +21689,85 @@
                 "type": "boolean"
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/cognariai/speech.json",
+      "provider": "cognariai",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "CognariAI speech settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "format": {
+            "title": "Format",
+            "enum": [
+              "mp3",
+              "wav",
+              "ogg"
+            ]
+          },
+          "slang_mode": {
+            "title": "Slang mode",
+            "type": "boolean"
+          },
+          "speed": {
+            "title": "Speed",
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 2
+          },
+          "emotion": {
+            "title": "Emotion",
+            "enum": [
+              "neutral",
+              "friendly",
+              "excited",
+              "calm"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/cognariai/transcription.json",
+      "provider": "cognariai",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "CognariAI transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "diarize": {
+            "title": "Diarize",
+            "type": "boolean"
+          },
+          "timestamps": {
+            "title": "Timestamps",
+            "type": "boolean"
           }
         }
       }
