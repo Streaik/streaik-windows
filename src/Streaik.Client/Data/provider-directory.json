@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "0c65fe599650619f246e67bc702fdf6fe307be8fb46355047073225c035abd5e",
+  "sourceManifestSha256": "a74c5cf0ec7583d997f4600413dd43609d007750f6416991ca0ac7f020d6d863",
   "providers": [
     {
       "id": "openai",
@@ -15661,9 +15661,298 @@
         "privacyPolicy": "https://seclai.com/privacy",
         "console": "https://seclai.com/auth/login"
       }
+    },
+    {
+      "id": "wavetranscribe",
+      "name": "WaveTranscribe",
+      "description": "Speaker-diarized speech-to-text API with synchronous and asynchronous transcription workflows.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://transcribe.wave.co",
+      "urls": {
+        "homepage": "https://transcribe.wave.co/",
+        "docs": "https://transcribe.wave.co/docs",
+        "pricing": "https://transcribe.wave.co/pricing",
+        "termsOfService": "https://wave.co/terms",
+        "privacyPolicy": "https://transcribe.wave.co/privacy",
+        "console": "https://transcribe.wave.co/dashboard"
+      }
+    },
+    {
+      "id": "superagentslabs",
+      "name": "SuperAgentsLabs",
+      "description": "Voice platform for text-to-speech, speech-to-text, voice conversion, and conversational voice agents for web, telephony, and API integrations.",
+      "category": "media_voice",
+      "country": "CO",
+      "homepageOrigin": "https://superagentslabs.co",
+      "urls": {
+        "homepage": "https://superagentslabs.co/",
+        "docs": "https://superagentslabs.co/docs-api",
+        "pricing": "https://superagentslabs.co/precios",
+        "termsOfService": "https://superagentslabs.co/legal/terminos",
+        "privacyPolicy": "https://superagentslabs.co/legal/privacidad",
+        "console": "https://superagentslabs.co/panel/desarrolladores"
+      }
     }
   ],
   "forms": [
+    {
+      "id": "forms/giggy/speech.json",
+      "provider": "giggy",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Giggy speech",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "title": "Mode",
+            "enum": [
+              "batch",
+              "fast",
+              "streaming"
+            ]
+          },
+          "voice_id": {
+            "title": "Voice UUID",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+          },
+          "output_format": {
+            "title": "Format",
+            "enum": [
+              "mp3_24000_160",
+              "pcm_24000",
+              "pcm_16000",
+              "pcm_8000",
+              "ulaw_8000",
+              "alaw_8000"
+            ]
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "privacy": {
+            "title": "Privacy",
+            "type": "object",
+            "properties": {
+              "content_retention_12h": {
+                "title": "12-hour retention",
+                "type": "boolean"
+              },
+              "compute_eea_adequate_only": {
+                "title": "EEA/adequate only",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/giggy/speech/tag/realtime.json",
+      "provider": "giggy",
+      "type": "speech",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Giggy realtime speech",
+        "type": "object",
+        "properties": {
+          "voice_id": {
+            "title": "Voice UUID",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+          },
+          "output_format": {
+            "title": "PCM format",
+            "enum": [
+              "pcm_24000",
+              "pcm_16000",
+              "pcm_8000"
+            ]
+          },
+          "inactivity_timeout": {
+            "title": "Idle timeout (s)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 180
+          },
+          "voice_settings": {
+            "title": "Voice settings",
+            "type": "object",
+            "properties": {
+              "speed": {
+                "title": "Speed",
+                "type": "number",
+                "minimum": 0.25,
+                "maximum": 4
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/giggy/transcription.json",
+      "provider": "giggy",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Giggy transcription",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "title": "Mode",
+            "enum": [
+              "batch",
+              "fast"
+            ]
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "timestamps": {
+            "title": "Word timestamps",
+            "type": "boolean"
+          },
+          "privacy": {
+            "title": "Privacy",
+            "type": "object",
+            "properties": {
+              "content_retention_12h": {
+                "title": "12-hour retention",
+                "type": "boolean"
+              },
+              "compute_eea_adequate_only": {
+                "title": "EEA/adequate only",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/giggy/transcription/tag/realtime.json",
+      "provider": "giggy",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Giggy live transcription",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "options": {
+            "title": "Recognition",
+            "type": "object",
+            "properties": {
+              "endpointing": {
+                "title": "External endpointing",
+                "enum": [
+                  "external"
+                ]
+              }
+            }
+          },
+          "privacy": {
+            "title": "Privacy",
+            "type": "object",
+            "properties": {
+              "content_retention_12h": {
+                "title": "12-hour retention",
+                "type": "boolean"
+              },
+              "compute_eea_adequate_only": {
+                "title": "EEA/adequate only",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/modulate/transcription.json",
+      "provider": "modulate",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Modulate transcription",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "pattern": "^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$"
+          },
+          "speaker_diarization": {
+            "title": "Diarization",
+            "type": "boolean"
+          },
+          "medical_domain": {
+            "title": "Medical",
+            "type": "boolean"
+          },
+          "emotion_signal": {
+            "title": "Emotion",
+            "type": "boolean"
+          },
+          "accent_signal": {
+            "title": "Accent",
+            "type": "boolean"
+          },
+          "deepfake_signal": {
+            "title": "Deepfake",
+            "type": "boolean"
+          },
+          "pii_phi_tagging": {
+            "title": "PII/PHI",
+            "type": "boolean"
+          },
+          "config": {
+            "title": "Config",
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
     {
       "id": "forms/audiopodai/speech/model/audiosonic.json",
       "provider": "audiopodai",
@@ -22896,6 +23185,45 @@
               "srt",
               "vtt"
             ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/wavetranscribe/transcription.json",
+      "provider": "wavetranscribe",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "WaveTranscribe file transcription settings",
+        "type": "object",
+        "properties": {
+          "diarize": {
+            "title": "Speaker diarization",
+            "type": "boolean"
+          },
+          "include_words": {
+            "title": "Include word timestamps",
+            "type": "boolean"
+          },
+          "allow_zh": {
+            "title": "Allow Chinese fallback",
+            "type": "boolean"
+          },
+          "speaker_similarity": {
+            "title": "Speaker merge similarity",
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 0.95
+          },
+          "zero_retention": {
+            "title": "Zero transcript retention",
+            "type": "boolean"
           }
         }
       }
