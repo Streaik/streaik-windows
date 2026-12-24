@@ -90,10 +90,13 @@ public sealed partial class StreaikApi
             settings = settings with { Route = SpeechRoute.ApiSpeech };
         }
         var options = settings.ForProvider(provider);
+        var body = SpeechBody(model.Id, provider, text, settings);
+        var pyaiRate = provider == "pyai" && body["sample_rate"] is JsonValue value && value.TryGetValue<int>(out var hz) && hz is >= 8000 and <= 48000
+            ? hz : (int?)null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(5));
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, settings.Route.Path()))
-        { Content = JsonContent.Create(SpeechBody(model.Id, provider, text, settings)) };
+        { Content = JsonContent.Create(body) };
         request.Headers.Accept.ParseAdd(settings.Route switch
         {
             SpeechRoute.ApiSpeech => "application/json",
@@ -105,7 +108,7 @@ public sealed partial class StreaikApi
         try
         {
             using var response = await SendAsync(request, new(ApiOperation.Speech, model, provider), deadline.Token).ConfigureAwait(false);
-            return await SpeechWire.ReadAsync(response, settings.Route, provider, options.OutputFormat, preview, deadline.Token, model.Id).ConfigureAwait(false);
+            return await SpeechWire.ReadAsync(response, settings.Route, provider, options.OutputFormat, preview, deadline.Token, model.Id, pyaiRate).ConfigureAwait(false);
         }
         catch (JsonException) { throw new ClientFailure("The gateway returned an unreadable speech response."); }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new ClientFailure("Speech generation timed out."); }
@@ -128,7 +131,8 @@ internal static class SpeechWire
     {
         ["mp3"] = "audio/mpeg", ["mpeg"] = "audio/mpeg", ["wav"] = "audio/wav", ["x-wav"] = "audio/wav", ["wave"] = "audio/wav",
         ["opus"] = "audio/ogg", ["ogg"] = "audio/ogg", ["aac"] = "audio/aac", ["flac"] = "audio/flac", ["webm"] = "audio/webm",
-        ["m4a"] = "audio/mp4", ["mp4"] = "audio/mp4", ["zip"] = "application/zip", ["pcm"] = Binary, ["pcm16"] = Binary, ["pcm_s16le"] = Binary
+        ["m4a"] = "audio/mp4", ["mp4"] = "audio/mp4", ["zip"] = "application/zip", ["pcm"] = Binary, ["pcm16"] = Binary, ["pcm_s16le"] = Binary,
+        ["g711_ulaw"] = "audio/basic", ["g711_alaw"] = "audio/basic"
     };
 
     private static string? AudioType(string? value)
@@ -146,7 +150,7 @@ internal static class SpeechWire
         && time.TryGetDateTimeOffset(out var stamp) ? stamp : null;
 
     internal static async Task<SpeechAudio> ReadAsync(HttpResponseMessage response, SpeechRoute route, string provider, string? format,
-        Action<SpeechChunk>? preview, CancellationToken token, string? model = null)
+        Action<SpeechChunk>? preview, CancellationToken token, string? model = null, int? requestedRate = null)
     {
         var contentType = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant();
         var mediaType = Binary;
@@ -160,7 +164,9 @@ internal static class SpeechWire
         using var audio = new MemoryStream();
         var native = route == SpeechRoute.AudioSpeech;
         var voicely = provider == "voicely";
-        var nativeAudio = provider is "mayaresearch" or "navana" or "voicely";
+        var pyai = provider == "pyai";
+        var nativeAudio = provider is "mayaresearch" or "navana" or "voicely" or "pyai";
+        bool ValidRate(int hz) => pyai ? hz is >= 8000 and <= 48000 : hz is 8000 or 16000 or 24000;
         bool IsPcm() => mediaType == "audio/pcm" || (mediaType == "audio/l16" && provider is "google" or "mayaresearch")
             || (mediaType == Binary && format?.ToLowerInvariant() is ("pcm" or "pcm16" or "pcm_s16le"));
         int? PcmRate() => IsPcm() ? rate ?? (provider is "openai" or "google" or "evomlabs" ? 24000 : (int?)null) : null;
@@ -170,15 +176,15 @@ internal static class SpeechWire
             if (!nativeAudio) return;
             var actual = Property(Property(root, "providerMetadata"), provider);
             if (Property(actual, "sampleRate") is { ValueKind: JsonValueKind.Number } number && number.TryGetInt32(out var hz)
-                && hz is 8000 or 16000 or 24000) rate = hz;
-            if (Text(actual, "audioFormat") is { } output) (mediaType, format) = (voicely && output == "pcm" ? "audio/pcm" : TypeFor(output), output);
+                && ValidRate(hz)) rate = hz;
+            if (Text(actual, "audioFormat") is { } output) (mediaType, format) = ((voicely || pyai) && output == "pcm" ? "audio/pcm" : TypeFor(output), output);
         }
 
         void ReadAudioRate()
         {
             var rateValue = response.Headers.TryGetValues("X-Sample-Rate", out var rates) ? rates.FirstOrDefault()
                 : response.Content.Headers.ContentType?.Parameters.FirstOrDefault(parameter => parameter.Name.Equals("rate", StringComparison.OrdinalIgnoreCase))?.Value?.Trim('"');
-            if (int.TryParse(rateValue, out var hz) && hz is 8000 or 16000 or 24000) rate = hz;
+            if (int.TryParse(rateValue, out var hz) && ValidRate(hz)) rate = hz;
         }
 
         void Append(byte[] bytes, bool streaming = false)
@@ -254,7 +260,7 @@ internal static class SpeechWire
                         {
                             var audioFormat = Property(item, "audioFormat");
                             var next = Text(audioFormat, "type") ?? format;
-                            var nextType = voicely && next == "pcm" ? "audio/pcm" : TypeFor(next);
+                            var nextType = (voicely || pyai) && next == "pcm" ? "audio/pcm" : TypeFor(next);
                             var nextRate = Property(audioFormat, "rate") is { ValueKind: JsonValueKind.Number } n && n.TryGetInt32(out var hz) && hz is >= 8000 and <= 192000 ? hz : (int?)null;
                             if (audio.Length > 0 && (nextType != mediaType || nextRate is not null && rate is not null && nextRate != rate
                                 || nextType == Binary && !string.Equals(next, format, StringComparison.OrdinalIgnoreCase)))
@@ -275,6 +281,8 @@ internal static class SpeechWire
             if (mediaType == Binary) mediaType = TypeFor(format);
             if (nativeAudio) ReadAudioRate();
             if (voicely) format = mediaType switch { "audio/pcm" => "pcm", "audio/basic" => "mulaw", "audio/mpeg" => "mp3", _ => format };
+            if (pyai && mediaType == "audio/pcm") { format = "pcm"; rate ??= requestedRate ?? 24000; }
+            if (pyai && mediaType == "audio/basic") { format = format == "g711_alaw" ? format : "g711_ulaw"; rate = 8000; }
             if (response.Content.Headers.ContentLength > SpeechRoutes.MaxAudioBytes) throw new ClientFailure("Speech audio is too large.");
             await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             var buffer = new byte[16384];
@@ -291,14 +299,14 @@ internal static class SpeechWire
             (mediaType, format) = ("audio/wav", "wav");
         else if (nativeAudio && rate is { } codecRate && (mediaType == "audio/basic" || mediaType == "audio/pcm-f32le" && bytes.Length % 4 == 0))
         {
-            bytes = PcmWave(bytes, codecRate, mediaType == "audio/basic" ? 7 : 3);
+            bytes = PcmWave(bytes, codecRate, mediaType == "audio/basic" ? format == "g711_alaw" ? 6 : 7 : 3);
             (mediaType, format) = ("audio/wav", "wav");
-            if (route == SpeechRoute.ApiSpeech || voicely) offset = 58;
+            if (route == SpeechRoute.ApiSpeech || voicely || pyai) offset = 58;
         }
         else if (PcmRate() is { } sampleRate && bytes.Length % 2 == 0)
         {
             (bytes, mediaType, format) = (PcmWave(bytes, sampleRate), "audio/wav", "wav");
-            if (route == SpeechRoute.ApiSpeech || voicely) offset = 44;
+            if (route == SpeechRoute.ApiSpeech || voicely || pyai) offset = 44;
         }
         else if (mediaType == Binary || native && contentType == Sse && format is null)
         {
@@ -312,7 +320,7 @@ internal static class SpeechWire
             MediaResponseHeaders.RetainSafe(metadata);
             saved["response"] ??= metadata;
             saved["warnings"] ??= rawWarnings;
-            if (voicely && offset != 0)
+            if ((voicely || pyai) && offset != 0)
             {
                 saved["providerMetadata"] ??= new JsonObject { [provider] = new JsonObject { ["audioFormat"] = originalFormat, ["sampleRate"] = rate } };
                 saved["audio"] = new JsonObject { ["mediaType"] = originalType, ["format"] = originalFormat };
@@ -350,12 +358,13 @@ internal static class SpeechWire
         if (bytes.Length is 0 or > SpeechRoutes.MaxAudioBytes + 59) throw new ClientFailure("Invalid saved speech audio size.");
         if (bytes.Length >= 12 && bytes.AsSpan().StartsWith("RIFF"u8) && bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8)) return ("audio/wav", bytes);
         var provider = ChatDecisions.QualifiedProvider(model);
-        if (provider is "mayaresearch" or "navana" or "voicely")
+        if (provider is "mayaresearch" or "navana" or "voicely" or "pyai")
         {
             var native = Property(Property(result, "providerMetadata"), provider);
-            var (codec, width) = Text(native, "audioFormat") switch { "pcm" => (1, 2), "mulaw" => (7, 1), "float32" => (3, 4), _ => (0, 0) };
+            var (codec, width) = Text(native, "audioFormat") switch
+                { "pcm" => (1, 2), "mulaw" or "g711_ulaw" => (7, 1), "g711_alaw" => (6, 1), "float32" => (3, 4), _ => (0, 0) };
             if (codec > 0 && bytes.Length % width == 0 && Property(native, "sampleRate") is { ValueKind: JsonValueKind.Number } sampleRate
-                && sampleRate.TryGetInt32(out var hz) && hz is 8000 or 16000 or 24000)
+                && sampleRate.TryGetInt32(out var hz) && (provider == "pyai" ? hz is >= 8000 and <= 48000 : hz is 8000 or 16000 or 24000))
                 return ("audio/wav", PcmWave(bytes, hz, codec));
         }
         var pcm = type == "audio/pcm" || type == "audio/l16" && provider == "google" || type == Binary && format is "pcm" or "pcm16" or "pcm_s16le";
@@ -364,7 +373,7 @@ internal static class SpeechWire
 
     internal static byte[] PcmWave(byte[] pcm, int rate, int codec = 1)
     {
-        var width = codec == 7 ? 1 : codec == 3 ? 4 : 2;
+        var width = codec is 6 or 7 ? 1 : codec == 3 ? 4 : 2;
         var pad = pcm.Length & 1;
         var overhead = codec == 1 ? 44 : 58;
         using var result = new MemoryStream(pcm.Length + overhead + pad);

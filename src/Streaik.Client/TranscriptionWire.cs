@@ -118,6 +118,7 @@ internal static partial class TranscriptionWire
         var addis = Property(metadata, "addisai");
         var readAloud = native && model == "readaloudai/speech-to-text" ? item : Property(metadata, "readaloudai");
         var moses = Property(metadata, "moses");
+        var pyai = native && model == "pyai/pyai-hear" ? item : Property(metadata, "pyai");
         var nativeWhissle = native && model?.StartsWith("whissle/", StringComparison.Ordinal) == true;
         var whissle = nativeWhissle ? item : Property(metadata, "whissle");
         var diarized = Property(whissle, "diarized").ValueKind == JsonValueKind.True;
@@ -133,14 +134,17 @@ internal static partial class TranscriptionWire
         var google = Property(metadata, "google");
         if (!native && providerSegments.Length == 0) providerSegments = GoogleSegments(Property(google, "annotations"));
         return new(text, providerSegments.Length > 0 ? providerSegments : Segments(Property(item, "segments"), native && (!nativeWhissle || diarized)),
-            Number(item, "duration") ?? Number(item, "durationInSeconds") ?? Number(whissle, "duration_seconds") ?? Number(readAloud, "audio_duration_secs"),
+            Number(item, "duration") ?? Number(item, "durationInSeconds") ?? Number(whissle, "duration_seconds") ?? Number(readAloud, "audio_duration_secs")
+                ?? Number(pyai, "duration_seconds"),
             Text(item, "language") ?? Text(readAloud, "language_code"))
         { Words = Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() :
               Property(scribe, "words") is { ValueKind: JsonValueKind.Array } scribeWords ? scribeWords.Clone() :
               Property(readAloud, "words") is { ValueKind: JsonValueKind.Array } readAloudWords ? readAloudWords.Clone() :
-              Property(moses, "words") is { ValueKind: JsonValueKind.Array } mosesWords ? mosesWords.Clone() : null,
+              Property(moses, "words") is { ValueKind: JsonValueKind.Array } mosesWords ? mosesWords.Clone() :
+              Property(pyai, "words") is { ValueKind: JsonValueKind.Array } pyaiWords ? pyaiWords.Clone() : null,
           ProviderMetadata = addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
-              || !native && (whissle.ValueKind == JsonValueKind.Object || readAloud.ValueKind == JsonValueKind.Object || moses.ValueKind == JsonValueKind.Object) ? metadata.Clone() :
+              || !native && (whissle.ValueKind == JsonValueKind.Object || readAloud.ValueKind == JsonValueKind.Object || moses.ValueKind == JsonValueKind.Object
+                  || pyai.ValueKind == JsonValueKind.Object) ? metadata.Clone() :
               CostMetadata(GatewayAudioCost.Read(metadata) ?? (native && Property(item, "cost") is { ValueKind: JsonValueKind.Number } price
                   && price.TryGetDecimal(out var cost) && cost >= 0 ? cost : null)) };
     }

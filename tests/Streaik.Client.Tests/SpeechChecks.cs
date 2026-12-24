@@ -91,6 +91,23 @@ internal static class SpeechChecks
         replyBody = replyBody.Replace("\"cost\":0", "\"cost\":-1", StringComparison.Ordinal);
         Check((await api.GenerateSpeechAsync(Model, "Invalid cost", settings, token)).GatewayCost is null, "invalid costs are not prices");
 
+        var pyai = Model with { Id = "pyai/pyai-speak/stock_fixture" };
+        var speak = await api.GenerateSpeechAsync(pyai, "Hello", new SpeechSettings
+        {
+            Route = SpeechRoute.ApiSpeech, Providers = new() { ["pyai"] = new() { ["emotion"] = "happy" } }
+        }, token);
+        Check(authorization is { Operation: ApiOperation.Speech, Provider: "pyai" } && authorization.Item == pyai
+            && sent.GetProperty("model").ValueEquals(pyai.Id) && sent.GetProperty("providerOptions").GetProperty("pyai").GetProperty("emotion").ValueEquals("happy")
+            && speak.Bytes.SequenceEqual(new byte[] { 1, 2, 3 }), "PyAI voice catalog model uses the existing HTTP speech flow");
+        using var pyaiPcm = new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent([1, 0, 3, 0]) { Headers = { ContentType = new MediaTypeHeaderValue("audio/pcm") } }
+        };
+        var pyaiWave = await SpeechWire.ReadAsync(pyaiPcm, SpeechRoute.AudioSpeech, "pyai", "pcm", null, token, pyai.Id, 22050);
+        Check(pyaiWave.MediaType == "audio/wav" && pyaiWave.OriginalAudioOffset == 44
+            && BinaryPrimitives.ReadInt32LittleEndian(pyaiWave.Bytes.AsSpan(24)) == 22050
+            && pyaiWave.Bytes.AsSpan(44).SequenceEqual(new byte[] { 1, 0, 3, 0 }), "PyAI PCM playback preserves the native samples and sample rate");
+
         endpoint = "api/speech/stream";
         replyType = "text/event-stream";
         replyBody = ": heartbeat\r\n\r\ndata: {\"type\":\"stream-start\",\"warnings\":[\"notice\"]}\r\n\r\n"

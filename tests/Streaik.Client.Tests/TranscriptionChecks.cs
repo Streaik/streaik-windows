@@ -103,6 +103,14 @@ internal static class TranscriptionChecks
             && sent.GetProperty("model").ValueEquals(valmiki.Id) && !sent.TryGetProperty("providerOptions", out _)
             && sonex is { Text: "Valmiki transcript", DurationInSeconds: 2.5 }, "catalog-driven SonexLabs transcription over the common gateway route");
 
+        var hear = Model("pyai/pyai-hear");
+        responseBody = """{"text":"PyAI transcript","durationInSeconds":2.5,"segments":[],"providerMetadata":{"pyai":{"words":[{"word":"PyAI"}]}}}""";
+        var pyai = await api.TranscribeAsync(hear, "interview.WAV", Audio, batch, token);
+        Check(auth is { Operation: ApiOperation.Transcription, Provider: "pyai" } && auth.Item == hear
+            && sent.GetProperty("model").ValueEquals(hear.Id) && !sent.TryGetProperty("providerOptions", out _)
+            && pyai.Text == "PyAI transcript" && pyai.ProviderMetadata?.GetProperty("pyai").GetProperty("words")[0].GetProperty("word").ValueEquals("PyAI") == true,
+            "PyAI Hear batch preserves the existing transcript contract and provider metadata");
+
         var whissle = Model("whissle/stt");
         responseBody = """{"text":"Hi","providerMetadata":{"whissle":{"duration_seconds":2,"diarized":true,"warnings":["test"],"segments":[{"text":"Hi","start":0,"end":2,"speaker":0}]}}}""";
         var whissleBatch = await api.TranscribeAsync(whissle, "interview.WAV", Audio, batch, token);

@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "c1e5d135990c224a92fcec45640ce6ff7a001614ec89c753a5aa35d43354f469",
+  "sourceManifestSha256": "67736e290acc77730aea0eb7a24fc04741c9d4475dc220058016b7be906ce826",
   "providers": [
     {
       "id": "openai",
@@ -15104,6 +15104,161 @@
         "privacyPolicy": "https://moses-ai.com/privacy_policy.html",
         "console": "https://moses-ai.com/console"
       }
+    },
+    {
+      "id": "raya",
+      "name": "Raya",
+      "description": "Voice AI platform for phone-based customer conversations across Indian languages, including outbound campaigns, call analytics, and integrations.",
+      "category": "media_voice",
+      "country": "IN",
+      "regions": [
+        "Asia"
+      ],
+      "homepageOrigin": "https://litwizlabs.com",
+      "urls": {
+        "homepage": "https://litwizlabs.com/",
+        "docs": "https://docs.litwizlabs.com/",
+        "pricing": "https://litwizlabs.com/pricing",
+        "termsOfService": "https://litwizlabs.com/terms-of-service",
+        "privacyPolicy": "https://litwizlabs.com/privacy-policy",
+        "console": "https://bakbak.getraya.app/"
+      }
+    },
+    {
+      "id": "modulate",
+      "name": "Modulate",
+      "description": "Audio-native voice AI APIs for transcription, synthetic voice detection, redaction, and conversation analysis.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://www.modulate.ai",
+      "urls": {
+        "homepage": "https://www.modulate.ai/",
+        "docs": "https://docs.modulate.ai/",
+        "pricing": "https://platform.modulate.ai/pricing",
+        "termsOfService": "https://www.modulate.ai/velma-terms",
+        "privacyPolicy": "https://www.modulate.ai/privacy-policy",
+        "console": "https://platform.modulate.ai/"
+      }
+    },
+    {
+      "id": "pyai",
+      "name": "PyAI",
+      "description": "Voice agents and speech APIs for telephony, synthesis, and transcription.",
+      "category": "media_voice",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://pyai.com",
+      "urls": {
+        "homepage": "https://pyai.com/",
+        "docs": "https://docs.pyai.com/",
+        "pricing": "https://pyai.com/pricing",
+        "termsOfService": "https://pyai.com/legal/terms",
+        "privacyPolicy": "https://pyai.com/legal/privacy",
+        "console": "https://console.pyai.com/"
+      }
+    },
+    {
+      "id": "naralens",
+      "name": "NaraLens",
+      "description": "Reframe landscape videos into 9:16 clips that follow the active speaker through an asynchronous API pipeline.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://naralens.com",
+      "urls": {
+        "homepage": "https://naralens.com/",
+        "docs": "https://naralens.com/docs",
+        "pricing": "https://naralens.com/pricing",
+        "termsOfService": "https://naralens.com/terms",
+        "privacyPolicy": "https://naralens.com/privacy",
+        "console": "https://naralens.com/dashboard/api-keys"
+      }
+    },
+    {
+      "id": "flymyai",
+      "name": "FlyMyAI",
+      "description": "Vibe infrastructure for building and running AI agents with MCP tools, model routing, and frozen HTTPS APIs.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://flymy.ai",
+      "urls": {
+        "homepage": "https://flymy.ai/",
+        "docs": "https://docs.flymy.ai/",
+        "pricing": "https://flymy.ai/pricing",
+        "termsOfService": "https://app.flymy.ai/terms",
+        "privacyPolicy": "https://app.flymy.ai/privacy",
+        "console": "https://app.flymy.ai/"
+      }
+    },
+    {
+      "id": "audiopodai",
+      "name": "AudioPodAI",
+      "description": "All-in-one audio API and studio for text-to-speech, transcription, speaker separation, stem splitting, music generation, and voice cloning.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://audiopod.ai",
+      "urls": {
+        "homepage": "https://audiopod.ai/",
+        "docs": "https://docs.audiopod.ai/",
+        "pricing": "https://audiopod.ai/developers/pricing",
+        "termsOfService": "https://audiopod.ai/terms",
+        "privacyPolicy": "https://audiopod.ai/privacy",
+        "console": "https://audiopod.ai/dashboard"
+      }
+    },
+    {
+      "id": "broadrouter",
+      "name": "BroadRouter",
+      "description": "BroadNet's model access portal and API gateway for chat, transcription, translation, and decision models.",
+      "category": "gateway_router",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://broadrouter.com",
+      "urls": {
+        "homepage": "https://broadrouter.com/",
+        "docs": "https://broadrouter.com/developers/",
+        "pricing": "https://broadrouter.com/pricing/",
+        "termsOfService": "https://broadrouter.com/terms/",
+        "privacyPolicy": "https://broadrouter.com/privacy/",
+        "console": "https://inference.broadnet.ai/account/"
+      }
+    },
+    {
+      "id": "aircapsai",
+      "name": "AirCapsAI",
+      "description": "Speech-to-text, speaker diarization, and speaker identification APIs for live and recorded audio.",
+      "category": "media_voice",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://aircaps.ai",
+      "urls": {
+        "homepage": "https://aircaps.ai/",
+        "docs": "https://aircaps.ai/docs",
+        "pricing": "https://aircaps.ai/pricing",
+        "termsOfService": "https://aircaps.ai/terms",
+        "privacyPolicy": "https://aircaps.ai/privacy",
+        "console": "https://console.aircaps.ai/"
+      }
+    },
+    {
+      "id": "earendil",
+      "name": "Earendil",
+      "description": "Builds Pi, Radius, and Lefos to help people harness AI with open, user-shaped tools.",
+      "category": "app_tools",
+      "country": "AT",
+      "homepageOrigin": "https://earendil.com",
+      "urls": {
+        "homepage": "https://earendil.com/",
+        "docs": "https://radius.earendil.com/docs",
+        "pricing": "https://radius.earendil.com/pricing",
+        "termsOfService": "https://radius.earendil.com/terms",
+        "privacyPolicy": "https://radius.earendil.com/privacy"
+      }
     }
   ],
   "forms": [
@@ -18315,6 +18470,40 @@
           },
           "parse_number": {
             "title": "Parse numbers",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/naralens/video.json",
+      "provider": "naralens",
+      "type": "video",
+      "routes": [
+        "/api/videos"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "NaraLens video settings",
+        "type": "object",
+        "properties": {
+          "start_time": {
+            "title": "Start time (seconds)",
+            "type": "number",
+            "minimum": 0
+          },
+          "end_time": {
+            "title": "End time (seconds)",
+            "type": "number",
+            "minimum": 0
+          },
+          "llm": {
+            "title": "Enable hybrid LLM reframe",
+            "type": "boolean"
+          },
+          "diarization": {
+            "title": "Enable speaker diarization",
             "type": "boolean"
           }
         }
