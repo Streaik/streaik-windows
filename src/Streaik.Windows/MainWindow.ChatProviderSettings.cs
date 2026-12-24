@@ -146,6 +146,32 @@ public sealed partial class MainWindow
             if (pluginExecution is { } settings) settings.Refresh();
         };
         _refreshSettingsConnectionActions = refreshTools;
+        if (profile is not null && RealtimeChatChoice() is { } suisseModel && suisseModel.SupportsSuisseSpeech() &&
+            ProviderDirectory.Form(suisseModel, "audio", "suissespeech") is { } suisseForm)
+        {
+            const string suisseProvider = "suissespeech";
+            var editor = new ProviderSchemaEditor(suisseForm.Schema, _chatProviderOptions.GetValueOrDefault(suisseProvider) ?? new(), () => { });
+            sections.Add((ModelPickerPresentation.ProviderLabel(suisseProvider), editor.View, null));
+            try
+            {
+                await ShowSettingsDialogAsync(L.Text("Settings"), BuildSections(), 550, 420, dialog =>
+                {
+                    dialog.PrimaryButtonText = L.Text("Save");
+                    dialog.CloseButtonText = L.Text("Cancel");
+                    dialog.PrimaryButtonClick += (_, args) =>
+                    {
+                        if (!CanChangeConnection || _edition.Profile != profile || RealtimeChatChoice()?.Id != suisseModel.Id) { args.Cancel = true; return; }
+                        var options = new Dictionary<string, JsonObject>(_chatProviderOptions, StringComparer.OrdinalIgnoreCase) { [suisseProvider] = editor.Draft };
+                        try { _state.SaveChatProviderSettings(profile, options); }
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                        { args.Cancel = true; SetStatus(L.Ref("WindowsCouldNotSaveProviderSettingsTryAgain")); return; }
+                        _chatProviderOptions = options;
+                    };
+                });
+            }
+            finally { lifetime.Cancel(); }
+            return;
+        }
         if (RealtimeChatChoice() is { } liveModel && liveModel.SupportsGeminiLiveInteraction() &&
             ProviderDirectory.Form(liveModel, "audio", "google-interactions") is not null)
         {

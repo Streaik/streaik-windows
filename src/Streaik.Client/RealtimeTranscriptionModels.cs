@@ -15,6 +15,7 @@ public static class RealtimeTranscriptionModels
 
     internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai" or "morph" or "breadtts" or "deepgram" or "deepl"
         or "assemblyai" or "elevenlabs" or "soniox" or "gladia"
+        || Provider(model) == "aircapsai" && model.Id == "aircapsai/aircaps-live-1"
         || Provider(model) == "cartesia" && model.Id.StartsWith("cartesia/transcription/realtime/auto/", StringComparison.Ordinal);
 
     internal static bool IsGoogleLive(string model) => model is "google/gemini-3.5-transcribe-live" or GoogleLiveTranscriptionMeter.Model;
@@ -36,6 +37,7 @@ public static class RealtimeTranscriptionModels
         "gladia/solaria-3" => "gladia",
         var id when id.Length <= 96 && id.StartsWith("deepl/", StringComparison.Ordinal) && DeepL.IsMatch(id) => "deepl",
         "voicemaker/transcribe" => "voicemaker",
+        "aircapsai/aircaps-live-1" or "aircapsai/a5s-streaming-v1" => "aircapsai",
         "speechmatics/standard" or "speechmatics/enhanced" or "speechmatics/melia-1" or "speechmatics/oak-1" or "speechmatics/linden-1" => "speechmatics",
         "smallestai/pulse" or "smallestai/pulse-2" => "smallestai",
         var id when Cartesia.IsMatch(id) => "cartesia",
@@ -68,6 +70,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     }
     private static string? Text(JsonNode? value) => value is JsonValue text && text.TryGetValue<string>(out var result) ? result : null;
     internal string Provider => provider;
+    internal JsonObject AirCapsSetup() => AirCapsTranscript.Setup(NativeModel, Language, chat, Options());
     internal bool IsOpenAIWire => provider is "openai" or "morph";
     private JsonObject? MorphInput => (native?["audio"] as JsonObject)?["input"] as JsonObject;
     internal bool ManualCommit => provider != "morph" || MorphInput?["turn_detection"] is null;
@@ -237,7 +240,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
             "addisai" => AddisOptions(),
             "google" => new JsonObject { ["uses"] = 1, ["bidiGenerateContentSetup"] = GoogleSetup() },
             "speechmatics" => new JsonObject { ["ttl"] = 60, ["region"] = SpeechmaticsRegion },
-            "cartesia" => new JsonObject { ["expires_in"] = 60 },
+            "cartesia" or "aircapsai" => new JsonObject { ["expires_in"] = 60 },
             "assemblyai" or "soniox" => new JsonObject { ["expires_in_seconds"] = 60 },
             "elevenlabs" => new JsonObject(),
             "gladia" => GladiaOptions(),
@@ -268,6 +271,12 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "aircapsai")
+        {
+            if (url != "wss://api.aircaps.com/v1/realtime" || token is null || !Regex.IsMatch(token, @"\Aaircaps_rt_[A-Za-z0-9_-]{1,1024}\z")
+                || expiry.GetInt64() > now.ToUnixTimeSeconds() + 65) throw InvalidCredential();
+            return new(new Uri(url + "?token=" + Uri.EscapeDataString(token)), []);
+        }
         if (provider == "gladia" && url is { Length: > 0 and <= 8192 } && expiry.GetInt64() <= now.ToUnixTimeSeconds() + 65
             && Uri.TryCreate(url, UriKind.Absolute, out var gladia) && gladia.Scheme == "wss" && gladia.IsDefaultPort
             && gladia.IdnHost is "eu.api.gladia.io" or "us.api.gladia.io" && gladia.UserInfo.Length == 0 && !url.Contains('#'))

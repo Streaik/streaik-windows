@@ -83,6 +83,15 @@ public sealed class OmnioAudio(int sampleRate)
         }
     }
 
+    internal void Drop(int index)
+    {
+        lock (gate) if (outputs.TryGetValue(index, out var output))
+        {
+            output.Cancelled = true;
+            Complete(index, output);
+        }
+    }
+
     internal void Stop()
     {
         lock (gate) foreach (var (index, output) in outputs.ToArray()) Cancel(index, output);

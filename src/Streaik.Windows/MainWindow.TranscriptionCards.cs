@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using System.Text.Json;
 using Streaik.Client;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
@@ -51,6 +52,15 @@ public sealed partial class MainWindow
         var card = new StackPanel { Spacing = 8 };
         card.Children.Add(header);
         card.Children.Add(text);
+        if (entry.Transcript.ProviderMetadata is { ValueKind: JsonValueKind.Object } metadata && metadata.TryGetProperty("aircapsai", out var airCaps)
+            && airCaps.ValueKind == JsonValueKind.Object)
+        {
+            if (airCaps.TryGetProperty("cleanup", out var cleanup) && cleanup.ValueKind == JsonValueKind.Object
+                && cleanup.TryGetProperty("deleted", out var deleted) && deleted.ValueKind == JsonValueKind.False)
+                card.Children.Add(BodyText(L.Text("AirCaps transcript deletion could not be confirmed.")));
+            if (airCaps.TryGetProperty("billed_ms", out var usage) && usage.ValueKind == JsonValueKind.Number && usage.TryGetInt64(out var billed))
+                card.Children.Add(BodyText($"{L.Text("Billed audio")}: {billed / 1000d:0.###} s"));
+        }
         card.Children.Add(MediaCardFooter(actions));
         return TranscriptionCard(card);
 

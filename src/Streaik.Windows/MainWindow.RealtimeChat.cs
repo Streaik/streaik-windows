@@ -41,6 +41,7 @@ public sealed partial class MainWindow
 
     private RealtimeRun? _realtimeChat;
     private Button _realtimeMicButton = null!, _realtimeCameraButton = null!, _realtimeTextButton = null!;
+    private Button _suisseInterruptButton = null!, _suisseCommitButton = null!;
     private Image _realtimeCameraPreview = null!;
     private FluentIcon _composerActionIcon = null!;
     private ProgressRing _voiceStartupSpinner = null!;
@@ -77,9 +78,13 @@ public sealed partial class MainWindow
             else await ToggleRealtimeDeviceAsync(camera: false);
         });
         _realtimeCameraButton = IconButton("Enable camera", Icon.Video, async (_, _) => await ToggleRealtimeDeviceAsync(camera: true));
+        _suisseInterruptButton = IconButton("Interrupt", Icon.Stop, async (_, _) => await SuisseVoiceActionAsync(session => session.InterruptAsync()));
+        _suisseCommitButton = IconButton("Submit turn", Icon.Send, async (_, _) => await SuisseVoiceActionAsync(session => session.CommitAsync()));
         _realtimeTextButton = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await SendRealtimePromptAsync());
         toolbar.Children.Add(_realtimeMicButton);
         toolbar.Children.Add(_realtimeCameraButton);
+        toolbar.Children.Add(_suisseInterruptButton);
+        toolbar.Children.Add(_suisseCommitButton);
         toolbar.Children.Add(_realtimeTextButton);
     }
 
@@ -127,6 +132,8 @@ public sealed partial class MainWindow
         if (run is { Native: false }) _prompt.IsReadOnly = true;
         _realtimeMicButton.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
         _realtimeCameraButton.Visibility = run?.Session?.SupportsVideo == true ? Visibility.Visible : Visibility.Collapsed;
+        _suisseInterruptButton.Visibility = run is { Session: SuisseSpeechChat, Stopping: false } ? Visibility.Visible : Visibility.Collapsed;
+        _suisseCommitButton.Visibility = run is { Session: SuisseSpeechChat { ManualTurns: true }, Stopping: false } ? Visibility.Visible : Visibility.Collapsed;
         var muted = run?.TranscriptionMic?.IsMuted ?? run?.Microphone is null;
         SetAction(_realtimeMicButton, muted ? "Unmute microphone" : "Mute microphone", muted ? Icon.MicOff : Icon.Mic);
         var camera = run?.Camera is not null;
@@ -145,6 +152,15 @@ public sealed partial class MainWindow
 
     private async Task InvokeComposerActionAsync()
     {
+        if (_realtimeChat is { Session: SuisseSpeechChat } suisseRun)
+        {
+            if (suisseRun.Stopping) return;
+            suisseRun.Stopping = true;
+            suisseRun.Microphone?.Cancel();
+            RefreshChatControls();
+            await SuisseVoiceActionAsync(session => session.StopAsync());
+            return;
+        }
         if (_realtimeChat is { Session: AgentVoiceChat agent } voiceRun)
         {
             if (voiceRun.Stopping) return;
@@ -192,6 +208,7 @@ public sealed partial class MainWindow
             if (model.SupportsGeminiLiveInteraction()) { await RunGeminiLiveInteractionAsync(run); return; }
             if (model.SupportsOpenAIRealtime()) { await RunOpenAIRealtimeChatAsync(run); return; }
             if (model.SupportsTelenow()) { await RunTelenowChatAsync(run); return; }
+            if (model.SupportsSuisseSpeech()) { await RunSuisseSpeechChatAsync(run); return; }
             if (model.SupportsAgentVoice()) { await RunAgentVoiceChatAsync(run); return; }
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
             if (!CurrentRealtime(run)) return;
@@ -271,7 +288,7 @@ public sealed partial class MainWindow
             if (!await session.SendPromptAsync(text)) { run.Waiting = false; RefreshChatControls(); return; }
             if (!CurrentRealtime(run)) return;
             if (_prompt.Text.Trim() == text) _prompt.Text = "";
-            if (session is OmnioChat || session is AgentVoiceChat && !run.Model.Id.StartsWith("opperai/", StringComparison.Ordinal))
+            if (session is OmnioChat or SuisseSpeechChat || session is AgentVoiceChat && !run.Model.Id.StartsWith("opperai/", StringComparison.Ordinal))
             {
                 // These providers publish the authoritative input transcript.
                 run.Waiting = false;

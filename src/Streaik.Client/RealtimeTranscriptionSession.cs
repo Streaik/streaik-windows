@@ -37,6 +37,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly BinaryNativeTranscript? native = request.Provider is "speechmatics" or "smallestai" or "cartesia" ? new(request) : null;
     private readonly NovaDeepLTranscript? liveText = request.Provider is "deepgram" or "deepl" ? new(request) : null;
     private readonly StreamingSttTranscript? streamingStt = request.Provider is "assemblyai" or "elevenlabs" or "soniox" or "gladia" ? new(request) : null;
+    private readonly AirCapsTranscript? airCaps = request.Provider == "aircapsai" ? new(request.NativeModel) : null;
     private string? googleLanguage;
     private string? committedOpenAIItem;
     private string? completedOpenAIItem;
@@ -71,6 +72,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             {
                 await receive.ConfigureAwait(false);
                 if (addisCompletion is { } completed) return completed;
+                if (airCaps is not null) return airCaps.Snapshot();
             }
             if (await send.ConfigureAwait(false))
             {
@@ -99,7 +101,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 try { await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, run.Token).ConfigureAwait(false); }
                 catch (WebSocketException) { /* Already disconnected after the final result. */ }
             }
-            return morph?.Result() ?? addisCompletion ?? streamingStt?.Snapshot() ?? Snapshot();
+            return morph?.Result() ?? addisCompletion ?? airCaps?.Snapshot() ?? streamingStt?.Snapshot() ?? Snapshot();
         }
         finally
         {
@@ -115,6 +117,15 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ConfigureAsync(CancellationToken token)
     {
+        if (airCaps is not null)
+        {
+            await SendAsync(request.AirCapsSetup(), token).ConfigureAwait(false);
+            while (true)
+            {
+                using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
+                if (airCaps.Ready(packet.RootElement)) return;
+            }
+        }
         if (IsAddis)
         {
             await SendAsync(AddisRealtime.Authenticate(inputToken), token).ConfigureAwait(false);
@@ -220,7 +231,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         var sentLimit = request.Provider == "elevenlabs" ? ScribeMinimumBytes : OpenAIMinimumBytes;
         var lastHeartbeat = Environment.TickCount64;
         var chatAudio = chat && request.IsOpenAIWire && request.ManualCommit ? new OpenAIChatAudio(request.SampleRate) : null;
-        var pcmChunk = request.Provider is "deepl" or "assemblyai" or "elevenlabs" or "addisai" ? new byte[3200] : null; // 100 ms at 16 kHz
+        var pcmChunk = airCaps is not null ? new byte[640] : request.Provider is "deepl" or "assemblyai" or "elevenlabs" or "addisai" ? new byte[3200] : null;
         var buffered = 0;
         ValueTask Send(ReadOnlyMemory<byte> frame) => SendFrameAsync(frame, token);
         ValueTask Commit() => SendAsync(new() { ["type"] = "input_audio_buffer.commit" }, token);
@@ -259,8 +270,15 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             }
         }
         token.ThrowIfCancellationRequested();
-        if (chat && stop.IsCancellationRequested) return false;
+        if (chat && stop.IsCancellationRequested && airCaps is null) return false;
         if (!stop.IsCancellationRequested) throw new ClientFailure("The microphone stopped unexpectedly.");
+        if (airCaps is not null)
+        {
+            Volatile.Write(ref ending, 1);
+            if (buffered > 0) await Send(pcmChunk!.AsMemory(0, buffered)).ConfigureAwait(false);
+            await SendAsync(new() { ["type"] = "finish" }, token).ConfigureAwait(false);
+            return true;
+        }
         if (IsAddis)
         {
             if (buffered > 0) await Send(pcmChunk!.AsMemory(0, buffered)).ConfigureAwait(false);
@@ -335,7 +353,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (request.Provider == "speechmatics") native.SendingFrame();
             return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         }
-        if (IsVoiceMaker || IsAddis || request.Provider == "deepgram") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
+        if (airCaps is not null || IsVoiceMaker || IsAddis || request.Provider == "deepgram") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         var audio = Convert.ToBase64String(frame.Span);
         if (request.Provider == "deepl") return SendAsync(new() { ["source_media_chunk"] = new JsonObject { ["data"] = audio } }, token);
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
@@ -346,7 +364,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ReceiveAsync(IProgress<RealtimeTranscriptionUpdate>? preview, CancellationToken token, IProgress<string>? turns)
     {
-        var utterances = turns is null || native is not null || liveText is not null || streamingStt is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
+        var utterances = turns is null || airCaps is not null || native is not null || liveText is not null || streamingStt is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
         while (true)
         {
             using var packet = await ReceivePacketAsync(token).ConfigureAwait(false);
@@ -358,6 +376,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 throw Disconnected();
             }
             var root = packet.RootElement;
+            if (airCaps is not null)
+            {
+                if (airCaps.Receive(root, Ending, preview, turns)) return;
+                continue;
+            }
             if (IsAddis)
             {
                 var kind = ReadString(root, "type");
