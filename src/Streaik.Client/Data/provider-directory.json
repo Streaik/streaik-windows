@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "e6d0f0e25be208a9b04e755b38664160facf6d9735963c880fefc4bd988d468c",
+  "sourceManifestSha256": "0c65fe599650619f246e67bc702fdf6fe307be8fb46355047073225c035abd5e",
   "providers": [
     {
       "id": "openai",
@@ -15163,7 +15163,7 @@
     {
       "id": "murmel",
       "name": "Murmel",
-      "description": "Dutch speech-to-text platform and API for transcription with diarization, webhooks, and in-country processing.",
+      "description": "Dutch speech API with file transcription, speaker diarization, and text-to-speech voices.",
       "category": "media_voice",
       "country": "NL",
       "regions": [
@@ -15553,9 +15553,385 @@
         "termsOfService": "https://lynxtts.com/terms",
         "privacyPolicy": "https://lynxtts.com/privacy"
       }
+    },
+    {
+      "id": "modellix",
+      "name": "Modellix",
+      "description": "Unified API gateway for image, video, audio, and LLM models.",
+      "category": "gateway_router",
+      "country": "SG",
+      "homepageOrigin": "https://www.modellix.ai",
+      "urls": {
+        "homepage": "https://www.modellix.ai/",
+        "docs": "https://docs.modellix.ai/",
+        "pricing": "https://www.modellix.ai/pricing",
+        "termsOfService": "https://www.modellix.ai/service-policy",
+        "privacyPolicy": "https://www.modellix.ai/privacy",
+        "console": "https://www.modellix.ai/console"
+      }
+    },
+    {
+      "id": "boboykavoice",
+      "name": "BoboykaVoice",
+      "description": "Pay-as-you-go text-to-speech and speech-to-text API with 75 TTS voices across 11 languages.",
+      "category": "media_voice",
+      "homepageOrigin": "https://voice.boboyka.com",
+      "urls": {
+        "homepage": "https://voice.boboyka.com/",
+        "docs": "https://voice.boboyka.com/account.html",
+        "pricing": "https://voice.boboyka.com/#pricing",
+        "console": "https://voice.boboyka.com/account.html"
+      }
+    },
+    {
+      "id": "varmir",
+      "name": "Varmir",
+      "description": "Multilingual speech-to-text with optional real-time translation for file and live audio transcription.",
+      "category": "media_voice",
+      "country": "UA",
+      "homepageOrigin": "https://varmir.com",
+      "urls": {
+        "homepage": "https://varmir.com/",
+        "docs": "https://varmir.com/docs",
+        "pricing": "https://varmir.com/#pricing",
+        "termsOfService": "https://varmir.com/legal/terms",
+        "privacyPolicy": "https://varmir.com/legal/privacy",
+        "console": "https://varmir.com/account/api-keys"
+      }
+    },
+    {
+      "id": "suprsonic",
+      "name": "suprsonic",
+      "description": "Unified agent API that routes capability calls (search, scraping, enrichment, media, and execution tools) through one key with automatic provider failover.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://suprsonic.ai",
+      "urls": {
+        "homepage": "https://suprsonic.ai/",
+        "docs": "https://suprsonic.ai/docs/api",
+        "pricing": "https://suprsonic.ai/plans",
+        "termsOfService": "https://suprsonic.ai/terms",
+        "privacyPolicy": "https://suprsonic.ai/privacy"
+      }
+    },
+    {
+      "id": "sttai",
+      "name": "STTAI",
+      "description": "Speech-to-text platform with hosted Whisper models, speaker diarization, and realtime streaming API.",
+      "category": "media_voice",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://stt.ai",
+      "urls": {
+        "homepage": "https://stt.ai/",
+        "docs": "https://stt.ai/api/",
+        "pricing": "https://stt.ai/pricing/",
+        "termsOfService": "https://stt.ai/terms/",
+        "privacyPolicy": "https://stt.ai/privacy/"
+      }
+    },
+    {
+      "id": "extella",
+      "name": "Extella",
+      "description": "Platform for building and running AI agents and applications using reusable container-specific languages and handlers, including on-premises deployments.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://www.extella.ai",
+      "urls": {
+        "homepage": "https://www.extella.ai/",
+        "docs": "https://extella.dev/docs/",
+        "termsOfService": "https://www.extella.ai/terms",
+        "privacyPolicy": "https://www.extella.ai/privacy"
+      }
+    },
+    {
+      "id": "seclai",
+      "name": "Seclai",
+      "description": "Production infrastructure for AI applications with workflow orchestration, evaluation, governance, and multi-model portability.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://seclai.com",
+      "urls": {
+        "homepage": "https://seclai.com/",
+        "docs": "https://seclai.com/docs",
+        "pricing": "https://seclai.com/pricing",
+        "termsOfService": "https://seclai.com/terms",
+        "privacyPolicy": "https://seclai.com/privacy",
+        "console": "https://seclai.com/auth/login"
+      }
     }
   ],
   "forms": [
+    {
+      "id": "forms/audiopodai/speech/model/audiosonic.json",
+      "provider": "audiopodai",
+      "type": "speech",
+      "routes": [
+        "/api/chat",
+        "/api/speech",
+        "/v1/audio/speech"
+      ],
+      "models": [
+        "audiopodai/audiosonic",
+        "audiopodai/audiosonic",
+        "audiopodai/tts"
+      ],
+      "modelPrefixes": [
+        "audiopodai/audiosonic/",
+        "audiopodai/tts/"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "AudioPodAI speech settings",
+        "type": "object",
+        "properties": {
+          "generation_params": {
+            "title": "Delivery",
+            "type": "object",
+            "properties": {
+              "delivery_mode": {
+                "title": "Mode",
+                "enum": [
+                  "stable",
+                  "balanced",
+                  "creative"
+                ]
+              },
+              "timestamp_type": {
+                "title": "Timestamps",
+                "enum": [
+                  "word",
+                  "character"
+                ]
+              },
+              "text_normalization": {
+                "title": "Normalize text",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/audiopodai/speech/model/gemini_tts.json",
+      "provider": "audiopodai",
+      "type": "speech",
+      "routes": [
+        "/api/chat",
+        "/api/speech",
+        "/v1/audio/speech"
+      ],
+      "models": [
+        "audiopodai/gemini_tts",
+        "audiopodai/gemini_tts"
+      ],
+      "modelPrefixes": [
+        "audiopodai/gemini_tts/"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "AudioPodAI Gemini speech settings",
+        "type": "object",
+        "properties": {
+          "style": {
+            "title": "Style",
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/audiopodai/transcription.json",
+      "provider": "audiopodai",
+      "type": "transcription",
+      "routes": [
+        "/api/chat",
+        "/api/transcriptions",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "AudioPodAI transcription settings",
+        "type": "object",
+        "properties": {
+          "enable_speaker_diarization": {
+            "title": "Speaker labels",
+            "type": "boolean"
+          },
+          "min_speakers": {
+            "title": "Min. speakers",
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_speakers": {
+            "title": "Max. speakers",
+            "type": "integer",
+            "minimum": 1
+          },
+          "enable_word_timestamps": {
+            "title": "Word timestamps",
+            "type": "boolean"
+          },
+          "enable_confidence_scores": {
+            "title": "Confidence scores",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/broadrouter/transcription/model/broadnet/cohere-transcribe.json",
+      "provider": "broadrouter",
+      "type": "transcription",
+      "routes": [
+        "/api/chat"
+      ],
+      "models": [
+        "broadrouter/broadnet/cohere-transcribe"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "BroadRouter transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "pattern": "^[a-z]{2}$"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/fastinfra/language.json",
+      "provider": "fastinfra",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "enable_thinking": {
+            "type": "boolean",
+            "title": "Enable thinking"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/fastinfra/speech/model/resembleai/chatterbox-multilingual.json",
+      "provider": "fastinfra",
+      "type": "speech",
+      "routes": [
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "models": [
+        "fastinfra/resembleai/chatterbox-multilingual"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "title": "Language"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/fastinfra/video/model/lightricks/ltx-2.5.json",
+      "provider": "fastinfra",
+      "type": "video",
+      "routes": [
+        "/api/videos",
+        "/api/chat"
+      ],
+      "models": [
+        "fastinfra/lightricks/ltx-2.5"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "image_strength": {
+            "type": "number",
+            "title": "Image strength",
+            "minimum": 0.1,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/murmel/speech.json",
+      "provider": "murmel",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Job name",
+            "maxLength": 255
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/murmel/transcription.json",
+      "provider": "murmel",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "identify_speakers": {
+            "type": "boolean",
+            "title": "Identify speakers"
+          },
+          "hotwords": {
+            "type": "string",
+            "title": "Hotwords",
+            "maxLength": 500
+          },
+          "store": {
+            "type": "boolean",
+            "title": "Store in history"
+          }
+        }
+      }
+    },
     {
       "id": "forms/aircapsai/transcription/model/a5s-async-v1.json",
       "provider": "aircapsai",
@@ -22410,6 +22786,116 @@
                 "type": "boolean"
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/varmir/transcription.json",
+      "provider": "varmir",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Varmir file transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "pattern": "^[a-z]{2}$"
+          },
+          "translate_to": {
+            "title": "Translate to",
+            "type": "string",
+            "pattern": "^[a-z]{2}$"
+          },
+          "punctuate": {
+            "title": "Punctuation",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/varmir/transcription/tag/realtime.json",
+      "provider": "varmir",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Varmir real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "pattern": "^[a-z]{2}$"
+          },
+          "translate_to": {
+            "title": "Translate to",
+            "type": "string",
+            "pattern": "^[a-z]{2}$"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/sttai/transcription.json",
+      "provider": "sttai",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "STTAI transcription settings",
+        "type": "object",
+        "properties": {
+          "model": {
+            "title": "Model",
+            "enum": [
+              "large-v3-turbo",
+              "large-v3",
+              "stt-ai-enhanced",
+              "medium",
+              "small"
+            ]
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "diarize": {
+            "title": "Speaker diarization",
+            "type": "boolean"
+          },
+          "speakers": {
+            "title": "Expected speakers",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "response_format": {
+            "title": "Response format",
+            "enum": [
+              "json",
+              "txt",
+              "srt",
+              "vtt"
+            ]
           }
         }
       }
