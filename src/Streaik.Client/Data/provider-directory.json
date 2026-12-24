@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "17e2694b5c26578b0e7c06dc5ee6852a4759d79ca5aee5a4942a64ef45389250",
+  "sourceManifestSha256": "c1e5d135990c224a92fcec45640ce6ff7a001614ec89c753a5aa35d43354f469",
   "providers": [
     {
       "id": "openai",
@@ -21067,6 +21067,7 @@
       "provider": "moses",
       "type": "speech",
       "routes": [
+        "/api/chat",
         "/api/speech",
         "/api/speech/stream",
         "/v1/audio/speech"
@@ -21160,95 +21161,11 @@
       }
     },
     {
-      "id": "forms/moses/speech/route/websocket.json",
-      "provider": "moses",
-      "type": "speech",
-      "routes": [
-        "websocket"
-      ],
-      "priority": 1,
-      "schema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
-        "title": "Moses real-time speech settings",
-        "type": "object",
-        "properties": {
-          "voice": {
-            "title": "Voice",
-            "type": "string"
-          },
-          "language": {
-            "title": "Language",
-            "enum": [
-              "en",
-              "de",
-              "fr",
-              "it",
-              "pt",
-              "es",
-              "nl"
-            ]
-          },
-          "first_chunk_chars": {
-            "title": "First chunk threshold",
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 300
-          },
-          "normalize": {
-            "title": "Normalize text",
-            "type": "boolean"
-          },
-          "markup": {
-            "title": "Read markup tags",
-            "type": "boolean"
-          },
-          "trim": {
-            "title": "Trim silences",
-            "type": "boolean"
-          },
-          "acronyms": {
-            "title": "Acronyms",
-            "enum": [
-              "spell",
-              "keep"
-            ]
-          },
-          "pauses": {
-            "title": "Pause durations",
-            "type": "object",
-            "properties": {
-              "sentence_ms": {
-                "title": "Sentence pause (ms)",
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3000
-              },
-              "clause_ms": {
-                "title": "Clause pause (ms)",
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3000
-              },
-              "paragraph_ms": {
-                "title": "Paragraph pause (ms)",
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3000
-              }
-            }
-          },
-          "lexicon": {
-            "title": "Pronunciation lexicon",
-            "type": "object"
-          }
-        }
-      }
-    },
-    {
       "id": "forms/moses/transcription.json",
       "provider": "moses",
       "type": "transcription",
       "routes": [
+        "/api/chat",
         "/api/transcriptions",
         "/api/transcriptions/stream",
         "/v1/audio/transcriptions"
@@ -21303,63 +21220,70 @@
       }
     },
     {
-      "id": "forms/moses/transcription/route/websocket.json",
-      "provider": "moses",
-      "type": "transcription",
+      "id": "forms/readaloudai/speech/model/live.json",
+      "provider": "readaloudai",
+      "type": "speech",
       "routes": [
         "websocket"
       ],
-      "priority": 1,
+      "models": [
+        "readaloudai/live"
+      ],
+      "modelPrefixes": [
+        "readaloudai/live/"
+      ],
+      "priority": 3,
       "schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "title": "Moses real-time transcription settings",
+        "title": "ReadAloud Live speech settings",
         "type": "object",
         "properties": {
-          "language": {
-            "title": "Language",
-            "type": "string"
-          },
-          "sample_rate": {
-            "title": "Sample rate",
+          "format": {
+            "title": "PCM format",
             "enum": [
-              8000,
-              16000,
-              24000,
-              32000,
-              48000
+              "pcm_24000",
+              "pcm_8000"
             ]
           },
-          "endpoint_ms": {
-            "title": "End-of-utterance pause (ms)",
-            "type": "integer",
-            "minimum": 100,
-            "maximum": 3000
-          },
-          "interim": {
-            "title": "Interim transcripts",
+          "first_chunk_split": {
+            "title": "Split first chunk",
             "type": "boolean"
-          },
-          "words": {
-            "title": "Word timings",
-            "type": "boolean"
-          },
-          "vad_events": {
-            "title": "Speech start/end events",
-            "type": "boolean"
-          },
-          "ai_detection": {
-            "title": "AI speech detection",
-            "type": "boolean"
-          },
-          "diarization": {
-            "title": "Speaker diarization",
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/readaloudai/transcription.json",
+      "provider": "readaloudai",
+      "type": "transcription",
+      "routes": [
+        "/api/chat",
+        "/api/transcriptions",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "ReadAloud transcription settings",
+        "type": "object",
+        "properties": {
+          "diarize": {
+            "title": "Speakers",
             "type": "boolean"
           },
           "max_speakers": {
-            "title": "Maximum speakers",
+            "title": "Speaker limit",
             "type": "integer",
             "minimum": 1,
-            "maximum": 20
+            "maximum": 8
+          },
+          "keyterm": {
+            "title": "Keyterms",
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

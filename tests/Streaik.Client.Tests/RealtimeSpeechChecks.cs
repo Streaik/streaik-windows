@@ -156,10 +156,63 @@ internal static class RealtimeSpeechChecks
             && pcm.SequenceEqual(new byte[] { 1, 2 }), "only the requested speech response supplies audio");
     }
 
+    private static async Task ReadAloudAsync(CancellationToken token)
+    {
+        const string url = "wss://api.readaloudai.org/tts";
+        var model = new CatalogItem("readaloudai/live/aria", "Aria", null, ["readaloudai"], "speech") { Tags = ["voice", "realtime"] };
+        var studio = model with { Id = "readaloudai/studio", Tags = ["realtime"] };
+        var moses = model with { Id = "moses/tts/alba", Tags = ["voice"] };
+        Check(model.SupportsRealtimeSpeech() && studio.SupportsRealtimeSpeech() && !moses.SupportsRealtimeSpeech()
+            && SpeechRoute.Automatic.Resolve(model) == SpeechRoute.WebSocket && SpeechRoute.ApiSpeech.Resolve(model) == SpeechRoute.ApiSpeech,
+            "ReadAloud supports explicit HTTP and direct speech while Moses is HTTP only");
+        var request = new RealtimeSpeechRequest(model, "Read this.", new()
+        {
+            Vercel = new(Voice: "other", Speed: 1.2),
+            Providers = new() { ["readaloudai"] = new() { ["format"] = "pcm_8000", ["first_chunk_split"] = false } }
+        });
+        Check(request.Path == "api/realtime/token/readaloudai/live/aria" && request.Credential.Count == 0, "ReadAloud broker takes only the model");
+        var now = DateTimeOffset.UtcNow;
+        using var lease = Lease(url, "one+use", now.AddSeconds(60));
+        var target = request.ReadTarget(lease.RootElement, now);
+        Check(target.Uri.AbsoluteUri == url + "?token=one%2Buse" && target.Bearer is null, "ReadAloud uses just the ephemeral query token");
+        foreach (var address in new[] { url + "?a=b", "wss://api.readaloudai.org.invalid/tts", "wss://api.readaloudai.org@invalid.test/tts" })
+        {
+            using var invalid = Lease(address, "secret", now.AddSeconds(60));
+            try { request.ReadTarget(invalid.RootElement, now); throw new InvalidOperationException("Accepted an untrusted ReadAloud socket."); }
+            catch (ClientFailure) { }
+        }
+
+        using var socket = new Socket();
+        socket.OnSend = input => Check(input.GetProperty("type").GetString() == "synthesize"
+            && input.GetProperty("voice").GetString() == "aria" && input.GetProperty("first_chunk_split").ValueKind == JsonValueKind.False,
+            "ReadAloud sends native realtime settings and selects the preset voice");
+        socket.Push("""{"type":"chunk_meta","format":"pcm_8000","sample_rate":8000}""", fragment: true);
+        socket.Push(new byte[] { 1, 2, 3, 4 }, WebSocketMessageType.Binary, head: 1);
+        socket.Push("""{"type":"done"}""");
+        var preview = new List<SpeechChunk>();
+        var audio = await request.RunAsync(socket, preview.Add, token);
+        CheckWav(audio, 8000, [1, 2, 3, 4]);
+        Check(preview.Count == 1, "ReadAloud streams completed PCM frames for playback");
+
+        using var interrupted = new Socket();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var sent = new List<string>();
+        interrupted.OnSend = input => sent.Add(input.GetProperty("type").GetString()!);
+        var speaking = new RealtimeSpeechRequest(studio, "Read this.", new()).RunAsync(interrupted, null, cancellation.Token);
+        cancellation.Cancel();
+        try { await speaking; throw new InvalidOperationException("ReadAloud speech did not cancel."); }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        Check(sent.SequenceEqual(["synthesize", "stop"]), "ReadAloud sends a native stop before closing");
+
+        static JsonDocument Lease(string url, string token, DateTimeOffset expiry) => JsonDocument.Parse(JsonSerializer.Serialize(
+            new { url, token, expiresAt = expiry.ToUnixTimeSeconds() }));
+    }
+
     public static async Task RunAsync(CancellationToken token)
     {
         await AddisAsync(token);
         await HasabAsync(token);
+        await ReadAloudAsync(token);
         await OpenAIAsync(token);
         await VoiceMakerAsync(token);
         await EvomLabsAndZeligateAsync(token);

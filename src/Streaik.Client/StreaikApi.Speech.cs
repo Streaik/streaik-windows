@@ -26,6 +26,12 @@ public sealed partial class StreaikApi
         }
         var transcript = GoogleSpeechTranscript.Parse(text);
         var extensions = settings.Extensions(provider);
+        if (provider == "readaloudai" && extensions is not null)
+        {
+            extensions.Remove("format");
+            extensions.Remove("first_chunk_split");
+            if (extensions.Count == 0) extensions = null;
+        }
         var transcriptOptions = transcript?.Options(provider, settings.GoogleSpeakers);
         var speech = transcript is not null ? transcriptOptions?["generation_config"]?["speech_config"]?.DeepClone()
             : provider == "google" ? settings.GoogleSpeech?.SpeechConfig(options.Voice) : null;

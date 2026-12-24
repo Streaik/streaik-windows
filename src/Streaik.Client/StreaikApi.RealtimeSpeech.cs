@@ -20,7 +20,7 @@ public sealed partial class StreaikApi
                 target = await RequestRealtimeSpeechTargetAsync(model, config, credential.Token).ConfigureAwait(false);
             }
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-            deadline.CancelAfter(TimeSpan.FromSeconds(config.Provider == "addisai" ? 620 : 60));
+            deadline.CancelAfter(TimeSpan.FromSeconds(config.Provider switch { "addisai" => 620, "readaloudai" => 120, _ => 60 }));
             if (target.Bearer is { } bearer) socket.Options.SetRequestHeader("Authorization", "Bearer " + bearer);
             foreach (var protocol in target.Subprotocols) socket.Options.AddSubProtocol(protocol);
             await socket.ConnectAsync(target.Uri, RealtimeSocketHttp, deadline.Token).ConfigureAwait(false);

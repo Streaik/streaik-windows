@@ -116,22 +116,31 @@ internal static partial class TranscriptionWire
         var text = Text(item, "text") ?? throw new ClientFailure("The gateway returned an unreadable transcript.");
         var metadata = Property(item, "providerMetadata");
         var addis = Property(metadata, "addisai");
+        var readAloud = native && model == "readaloudai/speech-to-text" ? item : Property(metadata, "readaloudai");
+        var moses = Property(metadata, "moses");
         var nativeWhissle = native && model?.StartsWith("whissle/", StringComparison.Ordinal) == true;
         var whissle = nativeWhissle ? item : Property(metadata, "whissle");
         var diarized = Property(whissle, "diarized").ValueKind == JsonValueKind.True;
         var scribe = Property(Property(addis, "response"), "data");
         var providerSegments = whissle.ValueKind == JsonValueKind.Object ? Segments(Property(whissle, "segments"), diarized)
             : addis.ValueKind == JsonValueKind.Object ? AddisRealtime.Segments(Property(scribe, "segments"))
+            : readAloud.ValueKind == JsonValueKind.Object && Property(readAloud, "speakers") is { ValueKind: JsonValueKind.Object } speakers
+                ? Segments(Property(speakers, "utterances"), true)
+            : readAloud.ValueKind == JsonValueKind.Object ? Segments(Property(readAloud, "segments"), true)
+            : moses.ValueKind == JsonValueKind.Object ? Segments(Property(moses, "segments"), true)
             : native ? [] : Segments(Property(Property(metadata, "gladia"), "utterances"), true);
         if (!native && providerSegments.Length == 0) providerSegments = Segments(Property(Property(metadata, "openai"), "segments"), true);
         var google = Property(metadata, "google");
         if (!native && providerSegments.Length == 0) providerSegments = GoogleSegments(Property(google, "annotations"));
         return new(text, providerSegments.Length > 0 ? providerSegments : Segments(Property(item, "segments"), native && (!nativeWhissle || diarized)),
-            Number(item, "duration") ?? Number(item, "durationInSeconds") ?? Number(whissle, "duration_seconds"), Text(item, "language"))
+            Number(item, "duration") ?? Number(item, "durationInSeconds") ?? Number(whissle, "duration_seconds") ?? Number(readAloud, "audio_duration_secs"),
+            Text(item, "language") ?? Text(readAloud, "language_code"))
         { Words = Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() :
-              Property(scribe, "words") is { ValueKind: JsonValueKind.Array } scribeWords ? scribeWords.Clone() : null,
+              Property(scribe, "words") is { ValueKind: JsonValueKind.Array } scribeWords ? scribeWords.Clone() :
+              Property(readAloud, "words") is { ValueKind: JsonValueKind.Array } readAloudWords ? readAloudWords.Clone() :
+              Property(moses, "words") is { ValueKind: JsonValueKind.Array } mosesWords ? mosesWords.Clone() : null,
           ProviderMetadata = addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
-              || !native && whissle.ValueKind == JsonValueKind.Object ? metadata.Clone() :
+              || !native && (whissle.ValueKind == JsonValueKind.Object || readAloud.ValueKind == JsonValueKind.Object || moses.ValueKind == JsonValueKind.Object) ? metadata.Clone() :
               CostMetadata(GatewayAudioCost.Read(metadata) ?? (native && Property(item, "cost") is { ValueKind: JsonValueKind.Number } price
                   && price.TryGetDecimal(out var cost) && cost >= 0 ? cost : null)) };
     }

@@ -12,6 +12,7 @@ public static class RealtimeSpeechModels
     private static readonly Regex CartesiaModel = new(@"^cartesia/tts/sonic-3\.6/[A-Za-z0-9_-]+\z", RegexOptions.CultureInvariant);
     private static readonly Regex SmallestModel = new(@"^smallestai/lightning_v3\.1(?:_pro)?(?:/[A-Za-z0-9_.-]{1,256})?\z", RegexOptions.CultureInvariant);
     private static readonly Regex HasabModel = new(@"\Ahasabai/tts(?:/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)?)?\z", RegexOptions.CultureInvariant);
+    internal static readonly Regex ReadAloudModel = new(@"\Areadaloudai/(live|studio)(?:/([A-Za-z0-9_-]{1,128}))?\z", RegexOptions.CultureInvariant);
 
     public static bool SupportsRealtimeSpeech(this CatalogItem model) => Provider(model) is not null;
 
@@ -23,6 +24,7 @@ public static class RealtimeSpeechModels
         "mistral/voxtral-mini-tts-3-0" => "mistral",
         var id when CartesiaModel.IsMatch(id) => "cartesia",
         var id when SmallestModel.IsMatch(id) => "smallestai",
+        var id when ReadAloudModel.IsMatch(id) => "readaloudai",
         var id when AddisRealtime.VoiceModel.IsMatch(id) => "addisai",
         var id when HasabModel.IsMatch(id) => "hasabai",
         "voicemaker/tts" => "voicemaker",
@@ -49,6 +51,7 @@ internal sealed partial class RealtimeSpeechRequest
     private readonly int _rate = 24000;
     private readonly JsonObject? _fishConfig;
     private readonly OpenAIRealtimeSpeech? _openAI;
+    private readonly JsonObject? _readAloudInput;
     private readonly string? _voiceMakerQuery;
     private readonly JsonObject? _smallestConfig;
     private readonly JsonObject? _palabraInit;
@@ -105,6 +108,30 @@ internal sealed partial class RealtimeSpeechRequest
         if (_options.Instructions is not null) throw Unsupported("Instructions");
 
         var providerOptions = settings.Providers.GetValueOrDefault(Provider);
+        if (Provider == "readaloudai")
+        {
+            var identity = RealtimeSpeechModels.ReadAloudModel.Match(model.Id);
+            var live = identity.Groups[1].Value == "live";
+            if (text.EnumerateRunes().Count() > 5000) throw Unsupported("Text over 5,000 characters");
+            if (_options.Language is not null || _options.StreamFormat is not null || _options.Speed is < .25 or > 4
+                || providerOptions?.Any(field => field.Value is not null && field.Key is not ("format" or "first_chunk_split")) == true)
+                throw Unsupported("The selected ReadAloud speech settings");
+            _voice = identity.Groups[2].Success ? identity.Groups[2].Value : _options.Voice ?? "default";
+            if (!Regex.IsMatch(_voice, @"\A[A-Za-z0-9_-]{1,128}\z", RegexOptions.CultureInvariant) || _voice.StartsWith("clone-", StringComparison.Ordinal))
+                throw Unsupported("The selected ReadAloud voice");
+            var format = !live || providerOptions?["format"] is null ? "pcm_24000" : ProviderText(providerOptions, "format");
+            if (format != "pcm_24000" && !(live && format == "pcm_8000")) throw Unsupported("The selected PCM format");
+            _rate = format == "pcm_8000" ? 8000 : 24000;
+            _readAloudInput = new() { ["type"] = "synthesize", ["text"] = text,
+                ["voice"] = _voice == "readaloud-default" ? "default" : _voice, ["speed"] = _options.Speed ?? 1 };
+            if (live) _readAloudInput["format"] = format;
+            if (live && providerOptions?["first_chunk_split"] is { } split)
+            {
+                if (split is not JsonValue json || !json.TryGetValue<bool>(out var enabled)) throw Unsupported("First chunk split");
+                _readAloudInput["first_chunk_split"] = enabled;
+            }
+            return;
+        }
         if (Provider == "hasabai")
         {
             if (text.EnumerateRunes().Count() > 5000) throw Unsupported("Text over 5,000 characters");
@@ -264,6 +291,13 @@ internal sealed partial class RealtimeSpeechRequest
             if (_optOut is { } optOut) target += optOut ? "&mip_opt_out=true" : "&mip_opt_out=false";
             return new(new(target), ["bearer", token]);
         }
+        if (Provider == "readaloudai" && seconds <= now.ToUnixTimeSeconds() + 65 && token.All(c => c is >= '!' and <= '~')
+            && !token.StartsWith("rtts_", StringComparison.OrdinalIgnoreCase) && url is { Length: > 0 and <= 512 }
+            && Uri.TryCreate(url, UriKind.Absolute, out var readAloud) && readAloud.Scheme == "wss" && readAloud.IsDefaultPort
+            && readAloud.HostNameType == UriHostNameType.Dns && (readAloud.IdnHost == "readaloudai.org" || readAloud.IdnHost.EndsWith(".readaloudai.org", StringComparison.Ordinal))
+            && readAloud.AbsolutePath == "/tts" && readAloud.UserInfo.Length == 0 && readAloud.Query.Length == 0 && readAloud.Fragment.Length == 0
+            && readAloud.AbsoluteUri == url)
+            return new(new(url + "?token=" + Uri.EscapeDataString(token)), []);
         if (Provider == "mistral" && url == MistralSocket && token.Length > 3 && token.StartsWith("rt_", StringComparison.Ordinal) && IsProtocolToken(token))
             return new(new(MistralSocket), ["realtime", token]);
         if (Provider == "cartesia" && url == CartesiaSocket)
@@ -287,6 +321,11 @@ internal sealed partial class RealtimeSpeechRequest
     internal IEnumerable<JsonObject> Input(string? inputToken = null)
     {
         if (_hasabOptions is not null) yield break;
+        if (_readAloudInput is not null)
+        {
+            yield return (JsonObject)_readAloudInput.DeepClone();
+            yield break;
+        }
         if (_palabraInit is not null)
         {
             yield return (JsonObject)_palabraInit.DeepClone();
@@ -364,6 +403,7 @@ internal sealed partial class RealtimeSpeechRequest
         var hasabChunks = 0;
         if (_voiceMakerQuery is null && wave is null) await SendInputAsync().ConfigureAwait(false);
         bool ready = false;
+        bool readAloudChunk = false;
         byte? pendingZeliSample = null;
         int? chunkIndex = null;
         var pendingWaves = new HashSet<string>();
@@ -379,7 +419,8 @@ internal sealed partial class RealtimeSpeechRequest
             using var drain = wavesDraining ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
             drain?.CancelAfter(wavesQuietPeriod ?? TimeSpan.FromSeconds(5));
             ValueWebSocketReceiveResult packet;
-            try { packet = await socket.ReceiveAsync(buffer.AsMemory(), drain?.Token ?? token).ConfigureAwait(false); }
+            try { packet = _readAloudInput is not null ? await ReceiveReadAloudAsync().ConfigureAwait(false)
+                    : await socket.ReceiveAsync(buffer.AsMemory(), drain?.Token ?? token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (drain?.IsCancellationRequested == true && !token.IsCancellationRequested) { break; }
             if (packet.MessageType == WebSocketMessageType.Close)
             {
@@ -410,7 +451,12 @@ internal sealed partial class RealtimeSpeechRequest
             }
             else if (packet.MessageType == WebSocketMessageType.Binary)
             {
-                if (Provider == "evomlabs")
+                if (_readAloudInput is not null)
+                {
+                    if (!readAloudChunk || frame.Length == 0 || frame.Length % 2 != 0) throw InvalidAudio();
+                    readAloudChunk = false;
+                }
+                else if (Provider == "evomlabs")
                 {
                     if (!ready || frame.Length == 0 || frame.Length % 2 != 0) throw InvalidAudio();
                 }
@@ -431,6 +477,19 @@ internal sealed partial class RealtimeSpeechRequest
                 if (type is "error" or "Error" || ReadString(data, "status") == "error" || ReadString(data, "message_type") == "error"
                     || (Field(data, "status_code") is { ValueKind: JsonValueKind.Number } status && status.GetDouble() >= 400))
                     throw new ClientFailure("The provider reported a WebSocket speech error. Check the selected model and settings.");
+                if (_readAloudInput is not null)
+                {
+                    if (readAloudChunk || type == "cancelled") throw InvalidAudio();
+                    if (type == "done") break;
+                    if (type == "chunk_meta")
+                    {
+                        var format = ProviderText(_readAloudInput, "format");
+                        if ((format is not null || Field(data, "sample_rate").ValueKind != JsonValueKind.Undefined) && !IsInteger(data, "sample_rate", _rate)
+                            || (format is not null || Field(data, "format").ValueKind != JsonValueKind.Undefined) && ReadString(data, "format") != (format ?? "pcm_24000"))
+                            throw InvalidAudio();
+                        readAloudChunk = true;
+                    }
+                }
                 if (Provider == "evomlabs")
                 {
                     if (type == "start" && !ready && IsInteger(data, "channels", 1) && IsInteger(data, "sample_rate", _rate)
@@ -552,6 +611,27 @@ internal sealed partial class RealtimeSpeechRequest
         { SpeechResponse = _openAI?.UsageResponse() };
 
         ValueTask SendAsync(JsonObject input) => socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(input).AsMemory(), WebSocketMessageType.Text, true, token);
+        async Task<ValueWebSocketReceiveResult> ReceiveReadAloudAsync()
+        {
+            using var receiveCancellation = new CancellationTokenSource();
+            var receive = socket.ReceiveAsync(buffer.AsMemory(), receiveCancellation.Token).AsTask();
+            try { return await receive.WaitAsync(token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // Cancelling ClientWebSocket.ReceiveAsync aborts the connection. Send stop before cancelling the read.
+                if (socket.State == WebSocketState.Open)
+                {
+                    using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+                    try { await socket.SendAsync("{\"type\":\"stop\"}"u8.ToArray().AsMemory(), WebSocketMessageType.Text, true, stop.Token).ConfigureAwait(false); }
+                    catch (Exception error) when (error is WebSocketException or OperationCanceledException or InvalidOperationException) { }
+                }
+                receiveCancellation.Cancel();
+                try { await receive.ConfigureAwait(false); }
+                catch (Exception error) when (error is WebSocketException or OperationCanceledException or InvalidOperationException) { }
+                throw;
+            }
+        }
+
         async Task SendInputAsync()
         {
             foreach (var input in Input(inputToken))

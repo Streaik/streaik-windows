@@ -109,7 +109,8 @@ public sealed record OpenAITranscriptionSettings
     public string[] Timestamps { get; init; } = [];
 
     public static bool IsDiarized(string model) => model.Contains("transcribe-diarize", StringComparison.Ordinal);
-    public static string[] Formats(string model) => model == "openai/whisper-1" || model.StartsWith("breadtts/", StringComparison.Ordinal) ? ["verbose_json", "json", "text", "srt", "vtt"]
+    public static string[] Formats(string model) => model is "openai/whisper-1" or "moses/stt" || model.StartsWith("breadtts/", StringComparison.Ordinal) ? ["verbose_json", "json", "text", "srt", "vtt"]
+        : model == "readaloudai/speech-to-text" ? ["verbose_json", "json", "text"]
         : IsDiarized(model) ? ["diarized_json", "json", "text"] : ["json", "text"];
 
     public string FormatFor(string model)
