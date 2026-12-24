@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
@@ -8,7 +9,7 @@ internal static class SuisseSpeechAirCapsChecks
 {
     public static async Task RunAsync(CancellationToken token)
     {
-        CheckAirCaps();
+        await CheckAirCapsAsync(token);
         const string model = "suissespeech/voice-agent-realtime", url = "wss://api.suisse-speech.ch/v1/agent/stream";
         const string ephemeral = "sat_0123456789_abcdefghijklmnopqrstu";
         var catalog = new CatalogItem(model, "SuisseSpeech", null, ["suissespeech"], "audio") { Tags = ["realtime", "agent"] };
@@ -61,7 +62,7 @@ internal static class SuisseSpeechAirCapsChecks
         Check(samples.All(sample => sample == 0), "interruption clears queued audio");
     }
 
-    private static void CheckAirCaps()
+    private static async Task CheckAirCapsAsync(CancellationToken token)
     {
         const string id = "aircapsai/aircaps-live-1", url = "wss://api.aircaps.com/v1/realtime";
         var model = new CatalogItem(id, "AirCaps", null, ["aircapsai"], "transcription") { Tags = ["realtime"] };
@@ -83,6 +84,35 @@ internal static class SuisseSpeechAirCapsChecks
         var transcript = state.Snapshot();
         Check(transcript.DurationInSeconds == .72 && transcript.Words is not null && transcript.ProviderMetadata?.GetProperty("aircapsai").GetProperty("billed_ms").GetInt32() == 800,
             "keep word timings and billed duration separately");
+
+        const string warning = "AirCaps transcript deletion could not be confirmed.";
+        const string batchModel = "aircapsai/a5s-async-v1";
+        using var response = new HttpResponseMessage { Content = new StringContent($$"""
+            { "text": "Uploaded transcript", "segments": [], "language": "en", "durationInSeconds": 2,
+              "providerMetadata": { "aircapsai": { "cleanup": { "deleted": false } } },
+              "warnings": [{ "type": "other", "message": "{{warning}}" }] }
+            """, Encoding.UTF8, "application/json") };
+        var uploaded = await TranscriptionWire.ReadAsync(response, TranscriptionRoute.ApiTranscriptions, null, null, token, batchModel);
+        var source = uploaded.TranscriptionResponse ?? throw new Exception("Missing original upload result");
+        var folder = Directory.CreateTempSubdirectory("streaik-aircaps-details-");
+        try
+        {
+            var library = new TranscriptionLibrary(folder.FullName);
+            await library.SaveAsync(new(Guid.NewGuid(), id, "Live", DateTimeOffset.UtcNow, transcript), token);
+            await library.SaveAsync(new(Guid.NewGuid(), batchModel, "upload.wav", DateTimeOffset.UtcNow, uploaded), token);
+            await library.SaveAsync(new(Guid.NewGuid(), batchModel, "split.wav", DateTimeOffset.UtcNow,
+                new Transcript("Merged transcript", [], 4) { SourceResponses = [new(0, 2, source)] }), token);
+            var saved = await library.ListAsync(token);
+            var live = saved.Single(entry => entry.Model == id).Transcript;
+            Check(live.DurationInSeconds == .72 && live.TranscriptionResponse?.GetProperty("providerMetadata").GetProperty("aircapsai")
+                .GetProperty("finished").GetProperty("billed_ms").GetInt32() == 800, "reloaded realtime result exposes native billing in Details without changing actual duration");
+            var batch = saved.Single(entry => entry.SourceName == "upload.wav").Transcript.TranscriptionResponse!.Value;
+            Check(!batch.GetProperty("providerMetadata").GetProperty("aircapsai").GetProperty("cleanup").GetProperty("deleted").GetBoolean()
+                && batch.GetProperty("warnings")[0].GetProperty("message").GetString() == warning, "reloaded upload keeps the deletion status and warning in the response");
+            var split = saved.Single(entry => entry.SourceName == "split.wav").Transcript.SourceResponses!.Single();
+            Check(split.End == 2 && JsonElement.DeepEquals(split.Result, source), "reloaded split transcript keeps its original source response");
+        }
+        finally { folder.Delete(recursive: true); }
     }
 
     private static JsonElement Frame(string json) { using var document = JsonDocument.Parse(json); return document.RootElement.Clone(); }

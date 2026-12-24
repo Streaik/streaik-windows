@@ -52,15 +52,6 @@ public sealed partial class MainWindow
         var card = new StackPanel { Spacing = 8 };
         card.Children.Add(header);
         card.Children.Add(text);
-        if (entry.Transcript.ProviderMetadata is { ValueKind: JsonValueKind.Object } metadata && metadata.TryGetProperty("aircapsai", out var airCaps)
-            && airCaps.ValueKind == JsonValueKind.Object)
-        {
-            if (airCaps.TryGetProperty("cleanup", out var cleanup) && cleanup.ValueKind == JsonValueKind.Object
-                && cleanup.TryGetProperty("deleted", out var deleted) && deleted.ValueKind == JsonValueKind.False)
-                card.Children.Add(BodyText(L.Text("AirCaps transcript deletion could not be confirmed.")));
-            if (airCaps.TryGetProperty("billed_ms", out var usage) && usage.ValueKind == JsonValueKind.Number && usage.TryGetInt64(out var billed))
-                card.Children.Add(BodyText($"{L.Text("Billed audio")}: {billed / 1000d:0.###} s"));
-        }
         card.Children.Add(MediaCardFooter(actions));
         return TranscriptionCard(card);
 
@@ -71,9 +62,20 @@ public sealed partial class MainWindow
             full.IsTextSelectionEnabled = true;
             var panel = new StackPanel { Spacing = 8, Children = { full } };
             if (entry.Transcript.Segments.Length > 0) panel.Children.Add(Segments());
+            var result = entry.Transcript.TranscriptionResponse ?? default;
+            var tabs = new List<(string Label, FrameworkElement Panel)> { (L.Text("Text"), panel) };
+            if (MediaField(result, "warnings") is { ValueKind: JsonValueKind.Array } warnings && warnings.GetArrayLength() > 0)
+            {
+                var label = L.Text("MediaWarnings");
+                tabs.Add((label, LazyMediaPanel(() => JsonViewer.ForValue(warnings, label))));
+            }
+            if (entry.Transcript.SourceResponses is { Count: > 0 } sources)
+            {
+                var label = L.Text("MediaSources");
+                tabs.Add((label, LazyMediaPanel(() => JsonViewer.ForValue(JsonSerializer.SerializeToElement(sources, JsonSerializerOptions.Web), label))));
+            }
             await ShowMediaDetailsAsync(L.Text("Transcription"), entry.Model, entry.Timestamp, (double?)entry.Transcript.GatewayCost,
-                entry.Transcript.TranscriptionResponse ?? default, [(L.Text("Text"), panel)], 480,
-                fallbackProviders: entry.Transcript.ProviderMetadata ?? default);
+                result, tabs.ToArray(), 480, fallbackProviders: entry.Transcript.ProviderMetadata ?? default);
         }
 
         Expander Segments()

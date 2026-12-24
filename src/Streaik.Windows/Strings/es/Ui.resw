@@ -2107,5 +2107,7 @@
   </data>
   <data name="MediaRequest" xml:space="preserve"><value>Solicitud</value></data>
   <data name="MediaResponse" xml:space="preserve"><value>Respuesta</value></data>
+  <data name="MediaWarnings" xml:space="preserve"><value>Advertencias</value></data>
+  <data name="MediaSources" xml:space="preserve"><value>Fuentes</value></data>
   <data name="MediaDownload" xml:space="preserve"><value>Descargar</value></data>
 </root>

@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         sections[0] = (primaryLabel, new StackPanel { Spacing = 8, Children = { badges, primaryPanel } });
         var headers = MediaField(response, "headers");
         if (headers.ValueKind == JsonValueKind.Object && headers.EnumerateObject().Any(field => field.Value.ValueKind == JsonValueKind.String && MediaResponseHeaders.IsSafe(field.Name)))
-            sections.Add(("Headers", Lazy(() => HeadersPanel(headers))));
+            sections.Add(("Headers", LazyMediaPanel(() => HeadersPanel(headers))));
         AddBody("MediaRequest", MediaField(MediaField(result, "request"), "body"));
         AddBody("MediaResponse", MediaField(response, "body"));
         if (providers.ValueKind == JsonValueKind.Object)
@@ -46,7 +46,7 @@ public sealed partial class MainWindow
             {
                 if (provider.Value.ValueKind == JsonValueKind.Null) continue;
                 var name = provider.Name == "gateway" ? L.Text("Gateway") : ModelPickerPresentation.ProviderLabel(provider.Name);
-                sections.Add((name, Lazy(() => JsonViewer.ForValue(provider.Value, name))));
+                sections.Add((name, LazyMediaPanel(() => JsonViewer.ForValue(provider.Value, name))));
             }
         return ShowSettingsDialogAsync(title, TopSections(title, sections.ToArray()), 720, height, configure);
 
@@ -54,15 +54,15 @@ public sealed partial class MainWindow
         {
             if (body.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return;
             var name = L.Text(label);
-            sections.Add((name, Lazy(() => JsonViewer.ForValue(body, name))));
+            sections.Add((name, LazyMediaPanel(() => JsonViewer.ForValue(body, name))));
         }
+    }
 
-        static ContentControl Lazy(Func<FrameworkElement> build)
-        {
-            var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            host.Loaded += (_, _) => host.Content ??= build();
-            return host;
-        }
+    private static ContentControl LazyMediaPanel(Func<FrameworkElement> build)
+    {
+        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        host.Loaded += (_, _) => host.Content ??= build();
+        return host;
     }
 
     private static FrameworkElement HeadersPanel(JsonElement headers)
