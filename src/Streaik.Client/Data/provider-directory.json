@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "6736087e1ddec309a79ebe5b5df2e21d81fe7666fe0f4d2d812e217abbd892ae",
+  "sourceManifestSha256": "17e2694b5c26578b0e7c06dc5ee6852a4759d79ca5aee5a4942a64ef45389250",
   "providers": [
     {
       "id": "openai",
@@ -15017,6 +15017,93 @@
         "privacyPolicy": "https://www.nimblesite.ai/privacy/",
         "console": "https://app.nimblesite.ai/"
       }
+    },
+    {
+      "id": "giggy",
+      "name": "Giggy",
+      "description": "Voice AI platform for text-to-speech, speech-to-text, voice cloning, and voice design with REST and WebSocket APIs.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://giggy.ai",
+      "urls": {
+        "homepage": "https://giggy.ai/",
+        "docs": "https://giggy.ai/docs/speech-api",
+        "pricing": "https://giggy.ai/pricing",
+        "termsOfService": "https://giggy.ai/terms",
+        "privacyPolicy": "https://giggy.ai/privacy",
+        "console": "https://giggy.ai/app/speech-api"
+      }
+    },
+    {
+      "id": "readaloudai",
+      "name": "ReadAloudAI",
+      "description": "Realtime text-to-speech and batch speech-to-text APIs for voice agents and apps.",
+      "category": "media_voice",
+      "homepageOrigin": "https://readaloudai.org",
+      "urls": {
+        "homepage": "https://readaloudai.org/",
+        "docs": "https://readaloudai.org/developers",
+        "pricing": "https://readaloudai.org/#pay-for-what-you-stream",
+        "termsOfService": "https://readaloudai.org/terms",
+        "privacyPolicy": "https://readaloudai.org/privacy"
+      }
+    },
+    {
+      "id": "lokutor",
+      "name": "Lokutor",
+      "description": "Voice agents, text-to-speech, speech-to-text, and noise cancellation APIs built on Lokutor's own speech models.",
+      "category": "media_voice",
+      "country": "ES",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://lokutor.com",
+      "urls": {
+        "homepage": "https://lokutor.com/",
+        "docs": "https://docs.lokutor.com/",
+        "pricing": "https://lokutor.com/pricing/",
+        "termsOfService": "https://app.lokutor.com/legal/terms",
+        "privacyPolicy": "https://app.lokutor.com/legal/privacy",
+        "console": "https://app.lokutor.com/"
+      }
+    },
+    {
+      "id": "murmel",
+      "name": "Murmel",
+      "description": "Dutch speech-to-text platform and API for transcription with diarization, webhooks, and in-country processing.",
+      "category": "media_voice",
+      "country": "NL",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://murmel.nl",
+      "urls": {
+        "homepage": "https://murmel.nl/",
+        "docs": "https://murmel.nl/functies/api",
+        "pricing": "https://murmel.nl/prijzen",
+        "termsOfService": "https://murmel.nl/voorwaarden",
+        "privacyPolicy": "https://murmel.nl/privacy",
+        "console": "https://app.murmel.nl/studio"
+      }
+    },
+    {
+      "id": "moses",
+      "name": "Moses",
+      "description": "Voice APIs for realtime speech-to-text, text-to-speech, and AI speech detection.",
+      "category": "media_voice",
+      "country": "DE",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://moses-ai.com",
+      "urls": {
+        "homepage": "https://moses-ai.com/",
+        "docs": "https://moses-ai.com/tts_stt/api.html",
+        "pricing": "https://moses-ai.com/pricing/",
+        "termsOfService": "https://moses-ai.com/legal.html",
+        "privacyPolicy": "https://moses-ai.com/privacy_policy.html",
+        "console": "https://moses-ai.com/console"
+      }
     }
   ],
   "forms": [
@@ -20971,6 +21058,308 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/moses/speech.json",
+      "provider": "moses",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Moses speech settings",
+        "type": "object",
+        "properties": {
+          "voice": {
+            "title": "Voice",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "enum": [
+              "en",
+              "de",
+              "fr",
+              "it",
+              "pt",
+              "es",
+              "nl"
+            ]
+          },
+          "response_format": {
+            "title": "Response format",
+            "enum": [
+              "wav",
+              "pcm",
+              "mp3",
+              "opus",
+              "flac"
+            ]
+          },
+          "speed": {
+            "title": "Speed",
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 2
+          },
+          "normalize": {
+            "title": "Normalize text",
+            "type": "boolean"
+          },
+          "markup": {
+            "title": "Read markup tags",
+            "type": "boolean"
+          },
+          "trim": {
+            "title": "Trim silences",
+            "type": "boolean"
+          },
+          "acronyms": {
+            "title": "Acronyms",
+            "enum": [
+              "spell",
+              "keep"
+            ]
+          },
+          "pauses": {
+            "title": "Pause durations",
+            "type": "object",
+            "properties": {
+              "sentence_ms": {
+                "title": "Sentence pause (ms)",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3000
+              },
+              "clause_ms": {
+                "title": "Clause pause (ms)",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3000
+              },
+              "paragraph_ms": {
+                "title": "Paragraph pause (ms)",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3000
+              }
+            }
+          },
+          "lexicon": {
+            "title": "Pronunciation lexicon",
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/moses/speech/route/websocket.json",
+      "provider": "moses",
+      "type": "speech",
+      "routes": [
+        "websocket"
+      ],
+      "priority": 1,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Moses real-time speech settings",
+        "type": "object",
+        "properties": {
+          "voice": {
+            "title": "Voice",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "enum": [
+              "en",
+              "de",
+              "fr",
+              "it",
+              "pt",
+              "es",
+              "nl"
+            ]
+          },
+          "first_chunk_chars": {
+            "title": "First chunk threshold",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300
+          },
+          "normalize": {
+            "title": "Normalize text",
+            "type": "boolean"
+          },
+          "markup": {
+            "title": "Read markup tags",
+            "type": "boolean"
+          },
+          "trim": {
+            "title": "Trim silences",
+            "type": "boolean"
+          },
+          "acronyms": {
+            "title": "Acronyms",
+            "enum": [
+              "spell",
+              "keep"
+            ]
+          },
+          "pauses": {
+            "title": "Pause durations",
+            "type": "object",
+            "properties": {
+              "sentence_ms": {
+                "title": "Sentence pause (ms)",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3000
+              },
+              "clause_ms": {
+                "title": "Clause pause (ms)",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3000
+              },
+              "paragraph_ms": {
+                "title": "Paragraph pause (ms)",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3000
+              }
+            }
+          },
+          "lexicon": {
+            "title": "Pronunciation lexicon",
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/moses/transcription.json",
+      "provider": "moses",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Moses transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "response_format": {
+            "title": "Response format",
+            "enum": [
+              "json",
+              "text",
+              "verbose_json",
+              "srt",
+              "vtt"
+            ]
+          },
+          "timestamp_granularities": {
+            "title": "Timestamp granularity",
+            "type": "array",
+            "items": {
+              "enum": [
+                "segment",
+                "word"
+              ]
+            },
+            "uniqueItems": true,
+            "maxItems": 2
+          },
+          "ai_detection": {
+            "title": "AI speech detection",
+            "type": "boolean"
+          },
+          "diarization": {
+            "title": "Speaker diarization",
+            "type": "boolean"
+          },
+          "num_speakers": {
+            "title": "Number of speakers",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/moses/transcription/route/websocket.json",
+      "provider": "moses",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "priority": 1,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Moses real-time transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "sample_rate": {
+            "title": "Sample rate",
+            "enum": [
+              8000,
+              16000,
+              24000,
+              32000,
+              48000
+            ]
+          },
+          "endpoint_ms": {
+            "title": "End-of-utterance pause (ms)",
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 3000
+          },
+          "interim": {
+            "title": "Interim transcripts",
+            "type": "boolean"
+          },
+          "words": {
+            "title": "Word timings",
+            "type": "boolean"
+          },
+          "vad_events": {
+            "title": "Speech start/end events",
+            "type": "boolean"
+          },
+          "ai_detection": {
+            "title": "AI speech detection",
+            "type": "boolean"
+          },
+          "diarization": {
+            "title": "Speaker diarization",
+            "type": "boolean"
+          },
+          "max_speakers": {
+            "title": "Maximum speakers",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
           }
         }
       }
