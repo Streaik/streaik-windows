@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "9fb70085c73871af77b1b18ab8c9ea71b377e98c723ebfe92927fb185046e576",
+  "sourceManifestSha256": "6736087e1ddec309a79ebe5b5df2e21d81fe7666fe0f4d2d812e217abbd892ae",
   "providers": [
     {
       "id": "openai",
@@ -15170,6 +15170,131 @@
             "type": "integer",
             "title": "Character limit",
             "maximum": 50000
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/twigg/language.json",
+      "provider": "twigg",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Twigg settings",
+        "type": "object",
+        "properties": {
+          "chat": {
+            "type": "object",
+            "title": "New chat",
+            "properties": {
+              "namespace": {
+                "type": "string",
+                "title": "Namespace",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "maxLength": 50
+              }
+            }
+          },
+          "tool_execution": {
+            "type": "string",
+            "title": "Tool execution",
+            "enum": [
+              "direct",
+              "automation"
+            ]
+          },
+          "wait_for_pending_tool_calls": {
+            "type": "integer",
+            "title": "Pending tool window (seconds)",
+            "minimum": 1,
+            "maximum": 600
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/clichefactory/language/model/extract.json",
+      "provider": "clichefactory",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "clichefactory/extract"
+      ],
+      "modelPrefixes": [
+        "clichefactory/cfg-"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "ClicheFactory extraction settings",
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "title": "Extraction schema (JSON)"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "enum": [
+              "fast",
+              "robust"
+            ]
+          },
+          "artifact_id": {
+            "type": "string",
+            "title": "Trained model ID"
+          },
+          "allow_partial": {
+            "type": "boolean",
+            "title": "Allow partial results"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/clichefactory/language/model/to-markdown.json",
+      "provider": "clichefactory",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "clichefactory/to-markdown"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "ClicheFactory conversion settings",
+        "type": "object",
+        "properties": {
+          "conversion_mode": {
+            "type": "string",
+            "title": "Mode",
+            "enum": [
+              "default",
+              "fast"
+            ]
           }
         }
       }
