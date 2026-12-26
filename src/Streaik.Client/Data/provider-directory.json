@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "9533cf495f4cb4ead358ac56482cbb46c828daf4a3f62b7afd0e2b67ec5b3f2b",
+  "sourceManifestSha256": "b21cf393a0dad0dc2db534b649d9b5f8b7d96e6077a187dc5494435f20498741",
   "providers": [
     {
       "id": "openai",
@@ -11464,19 +11464,19 @@
           "/v1/chat/completions",
           "/v1/responses",
           "/anthropic/v1/messages"
-        ],
-        "image": [
-          "/v1/image_generation"
-        ],
-        "speech": [
-          "/v1/t2a_v2"
-        ],
-        "video": [
-          "/v1/video_generation",
-          "/v2/video_generation"
         ]
       },
       "tokenPricing": {
+        "minimax/MiniMax-M4": {
+          "input": 8e-7,
+          "output": 0.0000031,
+          "cacheRead": 5e-8
+        },
+        "minimax/MiniMax-M4-Highspeed": {
+          "input": 0.0000016,
+          "output": 0.0000062,
+          "cacheRead": 1e-7
+        },
         "minimax/MiniMax-M3.1-Flash": {
           "input": 1.5e-7,
           "output": 6e-7,
@@ -16441,6 +16441,22 @@
         "termsOfService": "https://www.optidata.com/terms-of-service",
         "privacyPolicy": "https://www.optidata.com/privacy-notice",
         "console": "https://cloud.optidata.com/"
+      }
+    },
+    {
+      "id": "ondeinference",
+      "name": "OndeInference",
+      "description": "On-device AI inference runtime with Apple Silicon support and OpenAI-compatible cloud fallback.",
+      "category": "inference_compute",
+      "country": "SE",
+      "homepageOrigin": "https://ondeinference.com",
+      "urls": {
+        "homepage": "https://ondeinference.com/",
+        "docs": "https://docs.ondeinference.com/",
+        "pricing": "https://ondeinference.com/pricing",
+        "termsOfService": "https://ondeinference.com/terms-of-use",
+        "privacyPolicy": "https://ondeinference.com/privacy-policy",
+        "console": "https://console.ondeinference.com/apps"
       }
     }
   ],
