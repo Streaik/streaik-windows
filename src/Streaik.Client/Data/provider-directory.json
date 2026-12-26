@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "4f9859f887acf631d5a2f146182bcd2cd05ca9a62d5b48feb7e01c22cf262fd3",
+  "sourceManifestSha256": "6a521fa0529fe926018d956de71f94709501ec9d794a1c5516fcd5e5eae32393",
   "providers": [
     {
       "id": "openai",
@@ -16049,8 +16049,8 @@
     },
     {
       "id": "inferenceapis",
-      "name": "InferenceAPIs",
-      "description": "OpenAI-compatible APIs for chat, embeddings, speech, and transcription.",
+      "name": "Inference APIs",
+      "description": "Stateless Chat Completions, Responses and Messages, plus embeddings, reranking, speech and transcription.",
       "category": "gateway_router",
       "country": "US",
       "homepageOrigin": "https://inferenceapis.com",
@@ -16073,7 +16073,7 @@
     },
     {
       "id": "decisionapi",
-      "name": "decisionapi",
+      "name": "DecisionAPI",
       "description": "API for structured decision models, including classification and scoring.",
       "category": "gateway_router",
       "homepageOrigin": "https://decisionapi.org",
@@ -16084,8 +16084,8 @@
       }
     },
     {
-      "id": "gizmoplatforms",
-      "name": "gizmoplatforms",
+      "id": "gizmo",
+      "name": "Gizmo",
       "description": "Hosted AI agents and model APIs with asynchronous image generation.",
       "category": "app_tools",
       "homepageOrigin": "https://gizmoplatforms.com",
@@ -16107,7 +16107,7 @@
     },
     {
       "id": "evalmatch",
-      "name": "evalmatch",
+      "name": "EvalMatch",
       "description": "Hosted OCR and PDF parsing service with multiple engines.",
       "category": "app_tools",
       "homepageOrigin": "https://evalmatch.com",
@@ -16372,6 +16372,83 @@
             "title": "Config",
             "type": "object",
             "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/lyravox/speech.json",
+      "provider": "lyravox",
+      "type": "speech",
+      "routes": [
+        "/api/chat",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Lyravox speech settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/inferenceapis/speech.json",
+      "provider": "inferenceapis",
+      "type": "speech",
+      "routes": [
+        "/api/chat",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Inference APIs speech settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Pronunciation language",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/inferenceapis/transcription/model/openai/whisper-large-v3.json",
+      "provider": "inferenceapis",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "models": [
+        "inferenceapis/openai/whisper-large-v3"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Speaker labels",
+        "type": "object",
+        "properties": {
+          "diarize": {
+            "title": "Identify speakers",
+            "type": "boolean"
+          },
+          "min_speakers": {
+            "title": "Minimum speakers",
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_speakers": {
+            "title": "Maximum speakers",
+            "type": "integer",
+            "minimum": 1
           }
         }
       }
