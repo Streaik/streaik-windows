@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "81c062e008326a47b98da622bb2d751d9ed1236213a070217260376908149144",
+  "sourceManifestSha256": "4f9859f887acf631d5a2f146182bcd2cd05ca9a62d5b48feb7e01c22cf262fd3",
   "providers": [
     {
       "id": "openai",
@@ -15965,6 +15965,157 @@
         "privacyPolicy": "https://castreader.com/privacy-policy",
         "console": "https://voice.castreader.com/console"
       }
+    },
+    {
+      "id": "transcrevo",
+      "name": "transcrevo",
+      "description": "Brazilian speech-to-text API for asynchronous file transcription with automatic language detection and optional speaker diarization.",
+      "category": "media_voice",
+      "country": "BR",
+      "homepageOrigin": "https://transcrevo.com",
+      "urls": {
+        "homepage": "https://transcrevo.com/",
+        "docs": "https://transcrevo.com/en/docs",
+        "pricing": "https://transcrevo.com/en/docs/pricing",
+        "termsOfService": "https://transcrevo.com/terms",
+        "privacyPolicy": "https://transcrevo.com/privacy",
+        "console": "https://transcrevo.com/en/dashboard"
+      }
+    },
+    {
+      "id": "systemone",
+      "name": "SystemOne",
+      "description": "Hosted decision API and open-source TypeScript SDK for typed routing, ranking, and condition checks with choice, score, and yes/no probabilities.",
+      "category": "model_provider",
+      "homepageOrigin": "https://system-one.dev",
+      "urls": {
+        "homepage": "https://system-one.dev/",
+        "docs": "https://docs.system-one.dev/en/docs",
+        "pricing": "https://system-one.dev/en/pricing",
+        "termsOfService": "https://system-one.dev/en/terms",
+        "privacyPolicy": "https://system-one.dev/en/privacy",
+        "console": "https://system-one.dev/en/console"
+      }
+    },
+    {
+      "id": "gloo",
+      "name": "Gloo",
+      "description": "Gloo AI is a gateway platform for OpenAI-compatible and Anthropic-compatible model access with direct, guarded, and grounded endpoints.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://gloo.com",
+      "urls": {
+        "homepage": "https://gloo.com/",
+        "docs": "https://docs.gloo.com/",
+        "pricing": "https://studio.ai.gloo.com/pricing",
+        "termsOfService": "https://gloo.com/legal/ai-studio-supplemental-terms-of-service",
+        "privacyPolicy": "https://gloo.com/legal/privacy-statement",
+        "console": "https://studio.ai.gloo.com/"
+      },
+      "apiBaseUrl": "https://platform.ai.gloo.com/ai/v2/direct",
+      "endpoints": {
+        "language": [
+          "/responses",
+          "/chat/completions"
+        ],
+        "embedding": [
+          "/embeddings"
+        ]
+      }
+    },
+    {
+      "id": "lyravox",
+      "name": "Lyravox",
+      "description": "Text-to-speech API with voice and prosody controls.",
+      "category": "media_voice",
+      "country": "AZ",
+      "homepageOrigin": "https://lyravox.app",
+      "urls": {
+        "homepage": "https://lyravox.app/",
+        "docs": "https://lyravox.app/developers",
+        "pricing": "https://lyravox.app/pricing"
+      }
+    },
+    {
+      "id": "velqa",
+      "name": "velqa",
+      "description": "Multi-model API for chat, embeddings, speech, and transcription.",
+      "category": "gateway_router",
+      "homepageOrigin": "https://velqa.dev",
+      "urls": {
+        "homepage": "https://velqa.dev/",
+        "docs": "https://velqa.dev/docs/en"
+      }
+    },
+    {
+      "id": "inferenceapis",
+      "name": "InferenceAPIs",
+      "description": "OpenAI-compatible APIs for chat, embeddings, speech, and transcription.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://inferenceapis.com",
+      "urls": {
+        "homepage": "https://inferenceapis.com/",
+        "docs": "https://inferenceapis.com/docs",
+        "pricing": "https://inferenceapis.com/pricing"
+      }
+    },
+    {
+      "id": "gtokens",
+      "name": "gtokens",
+      "description": "Prepaid AI model gateway with OpenAI-compatible API access.",
+      "category": "gateway_router",
+      "homepageOrigin": "https://gtokens.io",
+      "urls": {
+        "homepage": "https://gtokens.io/",
+        "docs": "https://gtokens.io/docs/"
+      }
+    },
+    {
+      "id": "decisionapi",
+      "name": "decisionapi",
+      "description": "API for structured decision models, including classification and scoring.",
+      "category": "gateway_router",
+      "homepageOrigin": "https://decisionapi.org",
+      "urls": {
+        "homepage": "https://decisionapi.org/",
+        "docs": "https://decisionapi.org/docs",
+        "pricing": "https://decisionapi.org/pricing"
+      }
+    },
+    {
+      "id": "gizmoplatforms",
+      "name": "gizmoplatforms",
+      "description": "Hosted AI agents and model APIs with asynchronous image generation.",
+      "category": "app_tools",
+      "homepageOrigin": "https://gizmoplatforms.com",
+      "urls": {
+        "homepage": "https://gizmoplatforms.com/",
+        "docs": "https://gizmoplatforms.com/developers"
+      }
+    },
+    {
+      "id": "agentency",
+      "name": "agentency",
+      "description": "Hosted conversational agents with persistent conversation APIs.",
+      "category": "app_tools",
+      "homepageOrigin": "https://agentency.com",
+      "urls": {
+        "homepage": "https://agentency.com/",
+        "docs": "https://agentency.com/developers"
+      }
+    },
+    {
+      "id": "evalmatch",
+      "name": "evalmatch",
+      "description": "Hosted OCR and PDF parsing service with multiple engines.",
+      "category": "app_tools",
+      "homepageOrigin": "https://evalmatch.com",
+      "urls": {
+        "homepage": "https://evalmatch.com/",
+        "docs": "https://evalmatch.com/guides/free-pdf-mcp-server",
+        "pricing": "https://evalmatch.com/dashboard"
+      }
     }
   ],
   "forms": [
@@ -23695,6 +23846,54 @@
           "improve_model": {
             "title": "Improve model",
             "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/transcrevo/transcription.json",
+      "provider": "transcrevo",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "transcrevo file transcription settings",
+        "type": "object",
+        "properties": {
+          "speakers": {
+            "title": "Speaker separation",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*-[1-9][0-9]*$"
+              }
+            ]
+          },
+          "reuseIfIdentical": {
+            "title": "Reuse identical upload",
+            "type": "boolean"
+          },
+          "glossary": {
+            "title": "Per-request glossary",
+            "type": "object",
+            "maxProperties": 100,
+            "patternProperties": {
+              "^.*$": {
+                "type": "string",
+                "maxLength": 80
+              }
+            }
           }
         }
       }
