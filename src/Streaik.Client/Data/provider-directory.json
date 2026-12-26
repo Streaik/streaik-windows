@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "306196c02340365bbacce840ff229c254b08c527e3c9e2e4ac0f39db23b678ea",
+  "sourceManifestSha256": "655b03c41af8bae944af02c941a7fe5dd94d2d8e11b472776ce17b9f7636699d",
   "providers": [
     {
       "id": "openai",
@@ -17053,6 +17053,83 @@
             "type": "integer",
             "title": "Character limit",
             "maximum": 1000000
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/tako/language.json",
+      "provider": "tako",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "tako/search",
+        "tako/answer"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Tako settings",
+        "type": "object",
+        "properties": {
+          "effort": {
+            "type": "string",
+            "title": "Effort",
+            "enum": [
+              "instant",
+              "fast",
+              "deep"
+            ]
+          },
+          "variable_cost": {
+            "type": "boolean",
+            "title": "Variable-cost data"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/tako/language/model/contents.json",
+      "provider": "tako",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "tako/contents"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Tako Contents settings",
+        "type": "object",
+        "properties": {
+          "quote_only": {
+            "type": "boolean",
+            "title": "Quote only"
+          },
+          "variable_cost": {
+            "type": "boolean",
+            "title": "Allow paid card exports"
+          },
+          "max_cost_usd": {
+            "type": "number",
+            "title": "Cost cap (USD)",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "max_rows": {
+            "type": "integer",
+            "title": "Row limit",
+            "minimum": 1
           }
         }
       }
