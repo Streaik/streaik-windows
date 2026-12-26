@@ -32,8 +32,8 @@ public readonly record struct AgentChatRoute(ChatTarget Target, ChatProtocol Pro
     public static string? GatewayRouter(AppAgentDefinition? definition, IReadOnlyList<CatalogItem> catalog)
     {
         var configured = definition?.ConfiguredModels.ToArray() ?? [];
-        var selector = configured.FirstOrDefault(model => model.Type == "decision") ?? configured.FirstOrDefault(model =>
-            model.Type is null or "language" && catalog.Any(item => item.Id == model.Id && item.Type == "decision"));
+        var selector = configured.FirstOrDefault(model => model.Type == "decision" && ChatDecisions.SupportsChoice(model.Id)) ?? configured.FirstOrDefault(model =>
+            model.Type is null or "language" && ChatDecisions.SupportsChoice(model.Id) && catalog.Any(item => item.Id == model.Id && item.Type == "decision"));
         return selector is not null && ChatDecisions.QualifiedProvider(selector.Id) is not null ? selector.Id : null;
     }
 
