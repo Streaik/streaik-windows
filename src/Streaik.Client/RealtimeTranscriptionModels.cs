@@ -20,7 +20,14 @@ public static class RealtimeTranscriptionModels
 
     internal static bool IsGoogleLive(string model) => model is "google/gemini-3.5-transcribe-live" or GoogleLiveTranscriptionMeter.Model;
 
-    internal static string? Provider(CatalogItem model) => model.Type == "transcription" && model.Tags.Contains("realtime") ? model.Id switch
+    internal static string? Provider(CatalogItem model) => model.Type == "transcription" && model.Tags.Contains("realtime")
+        ? KnownProvider(model.Id) ?? (model.Id.Split('/', 2) is [var provider, { Length: > 0 }] && provider.Length > 0
+            && provider.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')
+            && provider is not ("openai" or "google" or "addisai" or "mistral" or "morph" or "fishaudio" or "breadtts" or "giggy"
+                or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai"
+                or "speechmatics" or "smallestai" or "cartesia" or "evomlabs" or "zeligate") ? provider : null) : null;
+
+    internal static string? KnownProvider(string model) => model switch
     {
         var id when IsGoogleLive(id) => "google",
         var id when AddisRealtime.ScribeModel.IsMatch(id) => "addisai",
@@ -43,7 +50,7 @@ public static class RealtimeTranscriptionModels
         "smallestai/pulse" or "smallestai/pulse-2" => "smallestai",
         var id when Cartesia.IsMatch(id) => "cartesia",
         _ => null
-    } : null;
+    };
 }
 
 internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string provider, string? language, string? region = null, bool chat = false, JsonObject? native = null)
@@ -71,6 +78,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     }
     private static string? Text(JsonNode? value) => value is JsonValue text && text.TryGetValue<string>(out var result) ? result : null;
     internal string Provider => provider;
+    internal bool TicketedBinary => RealtimeTranscriptionModels.KnownProvider(model.Id) is null && RealtimeTranscriptionModels.Provider(model) == provider;
     internal JsonObject GiggySetup() => GiggyLiveTranscript.Setup(TranscriptionLanguage, Options());
     internal JsonObject AirCapsSetup() => AirCapsTranscript.Setup(NativeModel, Language, chat, Options());
     internal bool IsOpenAIWire => provider is "openai" or "morph";
@@ -197,6 +205,12 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
     internal JsonObject Body()
     {
+        if (TicketedBinary)
+        {
+            var config = new JsonObject { ["providerOptions"] = new JsonObject { [provider] = Options() } };
+            if (Language is { } hint && hint != "auto") config["inputAudioTranscription"] = new JsonObject { ["language"] = hint };
+            return new() { ["sessionConfig"] = config };
+        }
         if (provider is "breadtts" or "deepgram" or "deepl") return new();
         if (provider == "voicemaker") { _ = VoiceMakerLanguage; return new(); }
         if (provider == "smallestai" && NativeModel == "pulse-2" && Locale is not (null or "en"))
@@ -273,6 +287,14 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (TicketedBinary)
+        {
+            if (token is not { Length: > 0 and <= 4096 } || token.Any(char.IsWhiteSpace) || expiry.GetInt64() > now.ToUnixTimeSeconds() + 65
+                || !Uri.TryCreate(url, UriKind.Absolute, out var target) || target.Scheme != "wss" || !target.IsDefaultPort
+                || target.Host.Length == 0 || target.UserInfo.Length != 0 || target.Fragment.Length != 0 || target.Query.Length != 0
+                || target.AbsolutePath != "/v1/audio/realtime") throw InvalidCredential();
+            return new(new UriBuilder(target) { Query = "ticket=" + Uri.EscapeDataString(token) }.Uri, []);
+        }
         if (provider == "giggy" && url == GiggyRealtime.SttSocket && GiggyRealtime.ValidToken(token, expiry.GetInt64(), now))
             return GiggyRealtime.Target(url, token!);
         if (provider == "aircapsai")

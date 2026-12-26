@@ -49,6 +49,7 @@ internal static class RealtimeTranscriptionChecks
         await MistralAsync(token);
         await VoiceMakerAsync(token);
         await NativePcmAsync(token);
+        await TicketedBinaryAsync(token);
         await AbandonAsync(token);
         await StreamingSttChecks.RunAsync(token);
     }
@@ -482,6 +483,48 @@ internal static class RealtimeTranscriptionChecks
         var written = await Session(ink, cartesia).RunAsync(inkAudio, inkStop.Token, token, token,
             new InlineProgress(value => { if (value.Partial == "Draft") inkStop.Cancel(); }));
         Check(written.Text == " Exact, punctuation." && writes.SequenceEqual(["finalize", "close"]), "Cartesia uses native text controls and retains exact final deltas");
+    }
+
+    private static async Task TicketedBinaryAsync(CancellationToken token)
+    {
+        var catalog = Model("fixture/vendor/transcriber");
+        var request = new RealtimeTranscriptionRequest(catalog, "fixture", null, native: new() { ["encoding"] = "mulaw" });
+        Check(catalog.SupportsRealtime() && !(catalog with { Tags = [] }).SupportsRealtime()
+            && request.Body()["sessionConfig"]?["providerOptions"]?["fixture"]?["encoding"]?.GetValue<string>() == "mulaw", "ticketed socket from catalog tag");
+        var now = DateTimeOffset.UtcNow;
+        JsonElement Ticket(string url, DateTimeOffset expires) => JsonSerializer.SerializeToElement(new
+        { token = "ticket.fixture", url, expiresAt = expires.ToUnixTimeSeconds() });
+        var target = request.ReadTarget(Ticket("wss://fixture.example/v1/audio/realtime", now.AddSeconds(55)), now);
+        Check(target.Uri.Query == "?ticket=ticket.fixture" && target.Bearer is null && target.Subprotocols.Length == 0, "ticket is the only socket credential");
+        await Fails(() => Task.FromResult(request.ReadTarget(Ticket("wss://fixture.example/v1/audio/realtime", now.AddSeconds(-1)), now)), "expired ticket");
+        await Fails(() => Task.FromResult(request.ReadTarget(Ticket("ws://fixture.example/v1/audio/realtime", now.AddSeconds(55)), now)), "unencrypted socket");
+
+        using var socket = new ScriptedSocket();
+        using var stop = new CancellationTokenSource();
+        var audio = new AudioSource(new byte[1600]);
+        var writes = new List<string>();
+        var partials = new List<string>();
+        socket.Push("""{"type":"session.created","sample_rate":8000,"channels":1,"encoding":"mulaw","session_id":"as_fixture"}""", fragment: true);
+        socket.OnBinarySend = frame =>
+        {
+            Check(frame.Length == 800 && frame.Span[0] == 255, "100 ms of μ-law at the negotiated rate");
+            socket.Push("""{"type":"transcript.delta","item_id":"i1","text":"one"}""");
+            socket.Push("""{"type":"transcript.delta","item_id":"i1","text":"one two"}""");
+        };
+        socket.OnTextSend = frame =>
+        {
+            writes.Add(frame);
+            if (!frame.Contains("session.close", StringComparison.Ordinal)) return;
+            socket.Push("""{"type":"transcript.completed","item_id":"i1","text":"One two.","start":0.1,"end":0.9}""");
+            socket.Push("""{"type":"usage","audio_seconds":0.9,"credits":0.0125}""");
+            socket.CloseFromServer();
+        };
+        var final = await TicketedBinaryTranscription.RunAsync(socket, audio, stop.Token, token, token,
+            new InlineProgress(update => { partials.Add(update.Partial); if (update.Partial == "one two") stop.Cancel(); }), () => { });
+        Check(partials.Take(2).SequenceEqual(["one", "one two"]) && audio.SampleRate == 8000, "interim text replaces by item");
+        Check(writes.SequenceEqual(["{\"type\":\"input_audio.commit\"}", "{\"type\":\"session.close\"}"]) && final.Text == "One two."
+            && final.Segments is [{ StartSecond: 0.1, EndSecond: 0.9 }] && final.TranscriptionResponse?.GetProperty("usage").GetProperty("credits").GetDecimal() == 0.0125m,
+            "commit then close preserves final text, timestamps and native credits");
     }
 
     private static async Task AddisAsync(CancellationToken token)
