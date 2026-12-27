@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "bc5b7eff9978164a0c73dbc98830897417d4363c44ee65c1bb80dca21a6ad405",
+  "sourceManifestSha256": "09c74d717399afcd9cc0df73e4de5cec2d64534f97bf330d2adff797d2562f07",
   "providers": [
     {
       "id": "openai",
@@ -8179,8 +8179,8 @@
       "homepageOrigin": "https://euqai.eu",
       "urls": {
         "homepage": "https://euqai.eu/",
-        "docs": "https://euqai.eu/home/developers.html",
-        "pricing": "https://euqai.eu/home/developers.html",
+        "docs": "https://euqai.eu/home/developers",
+        "pricing": "https://euqai.eu/models",
         "termsOfService": "https://euqai.eu/static/terms",
         "privacyPolicy": "https://euqai.eu/static/privacy"
       }
@@ -11639,7 +11639,7 @@
       "homepageOrigin": "https://friendli.ai",
       "urls": {
         "homepage": "https://friendli.ai/",
-        "docs": "https://docs.friendli.ai/",
+        "docs": "https://friendli.ai/docs",
         "pricing": "https://friendli.ai/pricing",
         "termsOfService": "https://friendli.ai/terms",
         "privacyPolicy": "https://friendli.ai/privacy",
