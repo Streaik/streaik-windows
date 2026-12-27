@@ -137,10 +137,6 @@
         "models": [
           {
             "id": "openai/gpt-6-luna",
-            "providerMetadata": {}
-          },
-          {
-            "id": "openai/gpt-6-luna",
             "providerMetadata": {
               "prompt_cache_options": {
                 "mode": "implicit",

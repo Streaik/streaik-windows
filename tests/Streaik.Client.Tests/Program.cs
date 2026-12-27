@@ -414,10 +414,13 @@ Check(samples.Roles.Length == samples.Defaults.Length && samples.Roles.Any(role 
     && samples.Defaults.Single(a => a.Id == "chat").Definition.Extra!.ContainsKey("speech"), "The Windows sample catalog lost web defaults or extension fields.");
 var bundledChat = samples.Defaults.Single(a => a.Id == AppAgentRole.Chat).Definition;
 var bundledIds = bundledChat.ConfiguredModels.Select(model => model.Id).ToArray();
+Check(bundledIds.Length == 3 && bundledIds.Distinct(StringComparer.Ordinal).Count() == bundledIds.Length,
+    "The bundled Chat agent should configure three models with unique IDs.");
 var inheritedChatOptions = ChatProviderSettings.WithAgentDefaults(bundledChat, new Dictionary<string, JsonObject>(), bundledIds);
-Check(bundledIds.Distinct().Count() == 3 && new ChatMcpSettings().WithAgentDefaults(bundledChat).DateTime is { Enabled: true, Hosted: false }
-    && (string?)inheritedChatOptions["openai"]["prompt_cache_options"]?["mode"] == "implicit"
-    && (string?)inheritedChatOptions["openai"]["prompt_cache_options"]?["ttl"] == "30m"
+var inheritedCache = inheritedChatOptions.GetValueOrDefault("openai")?["prompt_cache_options"];
+Check(new ChatMcpSettings().WithAgentDefaults(bundledChat).DateTime is { Enabled: true, Hosted: false }
+    && (string?)inheritedCache?["mode"] == "implicit"
+    && (string?)inheritedCache?["ttl"] == "30m"
     && ChatProviderSettings.Prepare(ChatTarget.Gateway, ChatProtocol.ApiChat, bundledIds[0], inheritedChatOptions) is not null
     && ChatProviderSettings.Prepare(ChatTarget.Gateway, ChatProtocol.Messages, bundledIds[0], inheritedChatOptions) is null,
     "The bundled Chat defaults are missing or ignored their route.");
