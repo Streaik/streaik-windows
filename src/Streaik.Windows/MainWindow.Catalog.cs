@@ -33,7 +33,12 @@ public sealed partial class MainWindow
     ];
     private Action? _refreshProviderAvailability;
 
-    private static string CatalogModelLabelKey(string label) => label == "Image" ? "ImageModelType" : label;
+    private static string CatalogModelLabelKey(string label) => label switch
+    {
+        "Image" => "ImageModelType",
+        "Speech" => "SpeechModelType",
+        _ => label
+    };
 
     private FrameworkElement BuildCardCatalog(string id, TextBlock heading)
     {

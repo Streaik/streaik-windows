@@ -616,6 +616,7 @@
     <value>[Image]</value>
   </data>
   <data name="ImageModelType" xml:space="preserve"><value>Image</value><comment>Web: Image</comment></data>
+  <data name="SpeechModelType" xml:space="preserve"><value>Speech</value></data>
   <data name="ImagePreview" xml:space="preserve">
     <value>Image preview</value>
     <comment>Web: Image preview</comment>

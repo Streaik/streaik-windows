@@ -40,6 +40,8 @@ internal static class LocalizationChecks
         Require(english["Agent"] == "Agent" && dutch["Agent"] == "Agent" && spanish["Agent"] == "Agente"
             && english["Voice"] == "Voice" && dutch["Voice"] == "Stem" && spanish["Voice"] == "Voz",
             "Catalog tag labels must match Web in every supported language.");
+        Require(english["SpeechModelType"] == "Speech" && dutch["SpeechModelType"] == "Spraak" && spanish["SpeechModelType"] == "Síntesis de voz",
+            "The speech type and Voice tag tabs must have distinct labels in every locale.");
         Require(english["Search6d7a3"] == "Search..." && dutch["Search6d7a3"] == "Zoeken..." && spanish["Search6d7a3"] == "Buscar...",
             "The shared search placeholder must use the localized generic label and three dots.");
         Require(new[] { english, dutch, spanish }.All(catalog => catalog["Plugins"] == "Plugins"),

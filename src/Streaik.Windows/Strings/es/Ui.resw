@@ -932,6 +932,7 @@
   <data name="ModelInputPrice" xml:space="preserve"><value>Precio de entrada: {0} USD por millón de tokens</value></data>
   <data name="ModelOutputPrice" xml:space="preserve"><value>Precio de salida: {0} USD por millón de tokens</value></data>
   <data name="ImageModelType" xml:space="preserve"><value>Imagen</value></data>
+  <data name="SpeechModelType" xml:space="preserve"><value>Síntesis de voz</value></data>
   <data name="NoModelsAvailableForProvider" xml:space="preserve"><value>No hay modelos disponibles para este proveedor.</value></data>
   <data name="Providers" xml:space="preserve">
     <value>Proveedores</value>

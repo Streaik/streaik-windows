@@ -932,6 +932,7 @@
   <data name="ModelInputPrice" xml:space="preserve"><value>Invoerprijs: {0} USD per miljoen tokens</value></data>
   <data name="ModelOutputPrice" xml:space="preserve"><value>Uitvoerprijs: {0} USD per miljoen tokens</value></data>
   <data name="ImageModelType" xml:space="preserve"><value>Afbeelding</value></data>
+  <data name="SpeechModelType" xml:space="preserve"><value>Spraak</value></data>
   <data name="NoModelsAvailableForProvider" xml:space="preserve"><value>Geen modellen beschikbaar voor deze provider.</value></data>
   <data name="Providers" xml:space="preserve">
     <value>Providers</value>
