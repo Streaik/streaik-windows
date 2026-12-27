@@ -31,6 +31,7 @@ public sealed record TranscriptionSettings
     public Dictionary<string, JsonObject>? LiveOptions { get; init; }
     public TranscriptionRoute Route { get; init; }
     public string? Model { get; init; }
+    public string[] TimestampGranularities { get; init; } = [];
     public OpenAITranscriptionSettings OpenAI { get; init; } = new();
     public OpenAITranscriptionSettings BreadTTS { get; init; } = new();
     public string? VoiceMakerLanguage { get; init; }
@@ -74,6 +75,7 @@ public sealed record TranscriptionSettings
     {
         Route = Enum.IsDefined(Route) ? Route : TranscriptionRoute.ApiTranscriptions,
         OpenAI = (OpenAI ?? new()).Normalized(),
+        TimestampGranularities = (TimestampGranularities ?? []).Where(value => value is "word" or "segment").Distinct(StringComparer.Ordinal).ToArray(),
         BreadTTS = (BreadTTS ?? new()).Normalized(),
         SpeechmaticsRegion = SpeechmaticsRegion is "global" or "eu" or "us" or "au" ? SpeechmaticsRegion : null,
         Split = (Split ?? new()).Normalized()

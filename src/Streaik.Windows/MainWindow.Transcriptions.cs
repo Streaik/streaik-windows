@@ -246,7 +246,8 @@ public sealed partial class MainWindow
             add.IsEnabled = CanEditTranscriptions;
             foreach (var button in removeButtons) button.IsEnabled = CanEditTranscriptions;
             settings.IsEnabled = CanEditTranscriptions && choice is not null &&
-                (ProviderDirectory.Form(choice, "transcription", "/" + _transcriptionSettings.Route.Path()) is not null
+                (supportsFile && _transcriptionSettings.Route == TranscriptionRoute.ApiTranscriptions
+                    || ProviderDirectory.Form(choice, "transcription", "/" + _transcriptionSettings.Route.Path()) is not null
                     || HasRealtimeTranscriptionSettings(choice));
             SetDictationButton(dictate, recording);
             dictate.IsEnabled = recording ? _transcriptionDictationStop?.IsCancellationRequested == false : CanRecordTranscription(choice);

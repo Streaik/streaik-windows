@@ -12,21 +12,23 @@ public sealed partial class MainWindow
     private async Task ShowTranscriptionSettingsAsync(bool preferLive)
     {
         if (!CanShowSettings || !CanEditTranscriptions || TranscriptionChoice() is not { } model) return;
-        var fileDefinition = ProviderDirectory.Form(model, "transcription", "/" + _transcriptionSettings.Route.Path());
-        if ((preferLive || fileDefinition is null) && model.SupportsRealtime() && ProviderDirectory.Form(model, "transcription", "websocket") is { } liveDefinition)
+        var route = _transcriptionSettings.Route;
+        var fileDefinition = ProviderDirectory.Form(model, "transcription", "/" + route.Path());
+        var batch = route == TranscriptionRoute.ApiTranscriptions && route.SupportsFile(model);
+        if ((preferLive || !batch && fileDefinition is null) && model.SupportsRealtime() && ProviderDirectory.Form(model, "transcription", "websocket") is { } liveDefinition)
         { await ShowLiveTranscriptionSettingsAsync(model, liveDefinition); return; }
-        if (fileDefinition is not { } definition) return;
-        if (ChatDecisions.QualifiedProvider(model.Id) is "khayaai" or "navana" && _transcriptionSettings.Route.SupportsFile(model))
-        { await ShowHttpTranscriptionSettingsAsync(model); return; }
-        if (definition.Provider is not ("openai" or "breadtts" or "voicemaker"))
+        if (fileDefinition is null && !batch) return;
+        var general = batch ? new BatchTimestampForm(_transcriptionSettings.TimestampGranularities) : null;
+        if (fileDefinition is not null && ChatDecisions.QualifiedProvider(model.Id) is ("khayaai" or "navana") && route.SupportsFile(model))
+        { await ShowHttpTranscriptionSettingsAsync(model, general); return; }
+        if (fileDefinition?.Provider is not ("openai" or "breadtts" or "voicemaker"))
         {
-            await ShowSchemaTranscriptionSettingsAsync(model, definition);
+            await ShowSchemaTranscriptionSettingsAsync(model, fileDefinition, general);
             return;
         }
         var bread = model.Id.StartsWith("breadtts/", StringComparison.Ordinal);
         var voiceMaker = model.Id == "voicemaker/transcribe";
         var version = _transcriptionsPageVersion;
-        var route = _transcriptionSettings.Route;
         var file = route.SupportsFile(model);
         var native = route == TranscriptionRoute.AudioTranscriptions;
         var whisper = bread || model.Id == "openai/whisper-1";
@@ -40,7 +42,7 @@ public sealed partial class MainWindow
         Place(body, host, 0);
         var reset = new Button().Localize(ContentControl.ContentProperty, "RestoreDefaults");
         Place(body, reset, 1);
-        reset.Click += (_, _) => { draft = new(); Build(); };
+        reset.Click += (_, _) => { draft = new(); general?.Reset(); Build(); };
         Build();
 
         await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), body, 540, 445, dialog =>
@@ -53,6 +55,7 @@ public sealed partial class MainWindow
                 { args.Cancel = true; return; }
                 _transcriptionSettings = voiceMaker ? _transcriptionSettings with { VoiceMakerLanguage = draft.Language }
                     : bread ? _transcriptionSettings with { BreadTTS = draft } : _transcriptionSettings with { OpenAI = draft };
+                if (general is not null) _transcriptionSettings = general.Apply(_transcriptionSettings);
                 _transcriptionError = null;
                 SaveTranscriptionSettings();
                 _refreshTranscriptionPage?.Invoke();
@@ -69,7 +72,7 @@ public sealed partial class MainWindow
                     .Localize(ComboBox.HeaderProperty, "Language");
                 select.SelectionChanged += (_, _) => draft = draft with { Language = select.SelectedItem as string };
                 form.Children.Add(select);
-                host.Content = form;
+                host.Content = general?.Build(form, "VoiceMaker") ?? form;
                 return;
             }
             var language = new TextBox { Text = draft.Language ?? "", MaxLength = 35 }.Localize(TextBox.HeaderProperty, "Language");
@@ -124,7 +127,8 @@ public sealed partial class MainWindow
             }
             form.Children.Add(timestamps);
             UpdateTimestamps();
-            host.Content = TopSections(L.Text("TranscriptionSettings"), [(native ? L.Text("General") : bread ? "BreadTTS" : "OpenAI", form)]);
+            var label = native ? L.Text("General") : bread ? "BreadTTS" : "OpenAI";
+            host.Content = general?.Build(form, label) ?? TopSections(L.Text("TranscriptionSettings"), [(label, form)]);
 
             void UpdateTimestamps() => timestamps.Visibility = timestamps.Children.Count > 0 && (!native || draft.FormatFor(model.Id) == "verbose_json")
                 ? Visibility.Visible : Visibility.Collapsed;
@@ -133,13 +137,34 @@ public sealed partial class MainWindow
         static string? Optional(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
     }
 
-    private async Task ShowSchemaTranscriptionSettingsAsync(CatalogItem model, ProviderFormDefinition definition)
+    private sealed class BatchTimestampForm(string[] timestamps)
+    {
+        public void Reset() => timestamps = [];
+        public TranscriptionSettings Apply(TranscriptionSettings settings) => settings with { TimestampGranularities = timestamps };
+
+        public FrameworkElement Build(FrameworkElement? provider = null, string? label = null)
+        {
+            var form = new StackPanel { Spacing = 4 };
+            form.Children.Add(new TextBlock().Localize(TextBlock.TextProperty, "TranscriptionTimestampGranularity"));
+            foreach (var (value, key) in new[] { ("word", "TranscriptionWordTimestamps"), ("segment", "TranscriptionSegmentTimestamps") })
+            {
+                var option = new CheckBox { IsChecked = timestamps.Contains(value) }.Localize(ContentControl.ContentProperty, key);
+                option.Checked += (_, _) => { if (!timestamps.Contains(value)) timestamps = [.. timestamps, value]; };
+                option.Unchecked += (_, _) => timestamps = timestamps.Where(item => item != value).ToArray();
+                form.Children.Add(option);
+            }
+            return provider is null ? form : TopSections(L.Text("TranscriptionSettings"), [(L.Text("General"), form), (label!, provider)]);
+        }
+    }
+
+    private async Task ShowSchemaTranscriptionSettingsAsync(CatalogItem model, ProviderFormDefinition? definition, BatchTimestampForm? general)
     {
         var version = _transcriptionsPageVersion;
         var route = _transcriptionSettings.Route;
-        var editor = new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.ByProvider?.GetValueOrDefault(definition.Provider) ?? new(),
+        var editor = definition is null ? null : new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.ByProvider?.GetValueOrDefault(definition.Provider) ?? new(),
             () => { }, compactStringLists: definition.Provider == "gladia");
-        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), SettingsScroll(editor.View), 460, 420, dialog =>
+        var body = general?.Build(editor?.View, definition?.Provider) ?? SettingsScroll(editor!.View);
+        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), body, 460, 420, dialog =>
         {
             dialog.PrimaryButtonText = L.Text("Save");
             dialog.CloseButtonText = L.Text("Cancel");
@@ -147,9 +172,13 @@ public sealed partial class MainWindow
             {
                 if (!CurrentTranscriptionsPage(version) || !CanEditTranscriptions || _transcriptionSettings.Route != route || TranscriptionChoice()?.Id != model.Id)
                 { args.Cancel = true; return; }
-                var configs = new Dictionary<string, System.Text.Json.Nodes.JsonObject>(_transcriptionSettings.ByProvider ?? [], StringComparer.Ordinal)
-                { [definition.Provider] = editor.Draft };
-                _transcriptionSettings = _transcriptionSettings with { ByProvider = configs };
+                if (definition is not null && editor is not null)
+                {
+                    var configs = new Dictionary<string, System.Text.Json.Nodes.JsonObject>(_transcriptionSettings.ByProvider ?? [], StringComparer.Ordinal)
+                    { [definition.Provider] = editor.Draft };
+                    _transcriptionSettings = _transcriptionSettings with { ByProvider = configs };
+                }
+                if (general is not null) _transcriptionSettings = general.Apply(_transcriptionSettings);
                 _transcriptionError = null;
                 SaveTranscriptionSettings();
                 _refreshTranscriptionPage?.Invoke();
@@ -157,7 +186,7 @@ public sealed partial class MainWindow
         });
     }
 
-    private async Task ShowHttpTranscriptionSettingsAsync(CatalogItem model)
+    private async Task ShowHttpTranscriptionSettingsAsync(CatalogItem model, BatchTimestampForm? general)
     {
         var existing = _transcriptionSettings;
         var version = _transcriptionsPageVersion;
@@ -174,7 +203,7 @@ public sealed partial class MainWindow
             fields.Children.Add(timestamps);
         }
         else { fields.Children.Add(aux); fields.Children.Add(parse); }
-        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), fields, 380, 240, dialog =>
+        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), general?.Build(fields, khaya ? "Khaya AI" : "Navana") ?? fields, 380, 240, dialog =>
         {
             dialog.PrimaryButtonText = L.Text("Save");
             dialog.CloseButtonText = L.Text("Cancel");
@@ -186,6 +215,7 @@ public sealed partial class MainWindow
                     ? _transcriptionSettings with { KhayaLanguage = language.Text.Trim() is { Length: > 0 } code ? code : null,
                         KhayaTimestamps = timestamps.SelectedIndex > 0 ? timestamps.SelectedItem as string : null }
                     : _transcriptionSettings with { NavanaDiagnostics = aux.IsChecked == true ? true : null, NavanaParseNumber = parse.IsChecked == true ? true : null };
+                if (general is not null) _transcriptionSettings = general.Apply(_transcriptionSettings);
                 _transcriptionError = null;
                 SaveTranscriptionSettings();
                 _refreshTranscriptionPage?.Invoke();

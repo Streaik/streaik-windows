@@ -72,7 +72,11 @@ public sealed partial class StreaikApi
             var streaming = route == TranscriptionRoute.ApiStream;
             var body = new JsonObject { ["model"] = model.Id, ["audio"] = Convert.ToBase64String(audio.Span) };
             if (streaming) body["inputAudioFormat"] = new JsonObject { ["type"] = mediaType };
-            else body["mediaType"] = mediaType;
+            else
+            {
+                body["mediaType"] = mediaType;
+                if (settings.TimestampGranularities.Length > 0) body["timestampGranularities"] = JsonSerializer.SerializeToNode(settings.TimestampGranularities);
+            }
             if (options.Count > 0) body["providerOptions"] = new JsonObject { [provider] = options };
             request.Content = JsonContent.Create(body);
             request.Headers.Accept.ParseAdd(streaming ? "text/event-stream" : "application/json");

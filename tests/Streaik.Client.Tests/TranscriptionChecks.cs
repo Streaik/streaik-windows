@@ -14,6 +14,7 @@ internal static class TranscriptionChecks
     public static async Task RunAsync(CancellationToken token)
     {
         var native = new TranscriptionSettings { Route = TranscriptionRoute.AudioTranscriptions, Model = Whisper.Id,
+            TimestampGranularities = ["word", "ignored", "segment", "word"],
             OpenAI = new() { Language = " nl ", Prompt = " Names ", Temperature = .35, Timestamps = ["word", "segment", "word", "ignored"] } };
         var batch = native with { Route = TranscriptionRoute.ApiTranscriptions };
         var stream = native with { Route = TranscriptionRoute.ApiStream };
@@ -88,6 +89,7 @@ internal static class TranscriptionChecks
         var options = sent.GetProperty("providerOptions").GetProperty("openai");
         Check(accept == "application/json" && sent.GetProperty("audio").ValueEquals("AQID") && sent.GetProperty("mediaType").ValueEquals("audio/wav")
             && !sent.TryGetProperty("inputAudioFormat", out _) && !sent.TryGetProperty("language", out _)
+            && sent.GetProperty("timestampGranularities").EnumerateArray().Select(value => value.GetString()).SequenceEqual(["word", "segment"])
             && options.GetProperty("language").ValueEquals("nl") && options.GetProperty("timestamp_granularities[]").ValueEquals("word")
             && !options.TryGetProperty("response_format", out _), "Vercel batch shape and single timestamp value");
         Check(transcript is { Text: "Done", DurationInSeconds: 3, Segments: [{ Speaker: "A", StartSecond: 1, EndSecond: 3 }] }, "Vercel diarization metadata");
@@ -129,6 +131,7 @@ internal static class TranscriptionChecks
         var previews = new List<string>();
         transcript = await api.TranscribeAsync(Gpt, "interview.WAV", Audio, stream, token, new InlineProgress(previews.Add));
         Check(accept == "text/event-stream" && sent.GetProperty("inputAudioFormat").GetProperty("type").ValueEquals("audio/wav") && !sent.TryGetProperty("mediaType", out _)
+            && !sent.TryGetProperty("timestampGranularities", out _)
             && !sent.GetProperty("providerOptions").GetProperty("openai").TryGetProperty("timestamp_granularities[]", out _), "Vercel file SSE request");
         Check(previews.SequenceEqual(["One", "One two"]) && transcript.Text == "One two.", "Vercel SSE preview and authoritative final");
         using (var cancel = CancellationTokenSource.CreateLinkedTokenSource(token))
@@ -171,7 +174,8 @@ internal static class TranscriptionChecks
             state.SaveTranscriptionSettings("first", native);
             var loaded = state.ReadTranscriptionSettings("first");
             Check(loaded.Route == native.Route && loaded.Model == Whisper.Id && loaded.OpenAI.Language == "nl"
-                && loaded.OpenAI.Timestamps.SequenceEqual(["word", "segment"]) && state.ReadTranscriptionSettings("second").Model is null, "profile-scoped preferences");
+                && loaded.OpenAI.Timestamps.SequenceEqual(["word", "segment"]) && loaded.TimestampGranularities.SequenceEqual(["word", "segment"])
+                && state.ReadTranscriptionSettings("second") is { Model: null, TimestampGranularities.Length: 0 }, "profile-scoped preferences");
             var id = Guid.NewGuid();
             var library = state.TranscriptionLibrary("first");
             await library.SaveAsync(new(id, Gpt.Id, "interview.WAV", DateTimeOffset.UtcNow, transcript), token);
