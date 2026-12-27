@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         var badges = new List<Border>();
         if (!string.IsNullOrWhiteSpace(country)) badges.Add(CatalogCard.TextBadge(country));
         if (category is not null) badges.Add(CatalogCard.CategoryBadge(category));
-        badges.AddRange(regions.Where(region => !string.IsNullOrWhiteSpace(region)).Select(CatalogCard.TextBadge));
+        badges.AddRange(regions.Select(CatalogCard.RegionBadge));
         if (badges.Count > 0) general.Children.Add(CatalogCard.BadgeRow(badges));
         if (!string.IsNullOrWhiteSpace(provider.Description))
         {

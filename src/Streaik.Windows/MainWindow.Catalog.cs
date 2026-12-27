@@ -49,7 +49,7 @@ public sealed partial class MainWindow
         var countryFilter = providers ? OverviewFilter("CountryOfOrigin", "AllCountries",
             ProviderDirectory.All.Select(provider => provider.Country).OfType<string>(), code => CountryName(code) ?? code) : null;
         var regionFilter = providers ? OverviewFilter("AIRegion", "AllRegions",
-            ProviderDirectory.All.SelectMany(provider => provider.Regions ?? []), ProviderRegionName) : null;
+            ProviderDirectory.All.SelectMany(ProviderRegions), ProviderRegionName) : null;
         var filters = providers ? OverviewFilters(search, countryFilter!, regionFilter!) : OverviewFilters(search, providerFilter!);
         var summary = BodyText("");
         summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
@@ -89,7 +89,7 @@ public sealed partial class MainWindow
                 var region = OverviewFilterValue(regionFilter);
                 var matches = ProviderDirectory.Search(query).Where(provider =>
                     (country is null || string.Equals(provider.Country, country, StringComparison.OrdinalIgnoreCase))
-                    && (region is null || provider.Regions?.Contains(region, StringComparer.OrdinalIgnoreCase) == true)).ToArray();
+                    && (region is null || ProviderRegions(provider).Contains(region, StringComparer.OrdinalIgnoreCase))).ToArray();
                 var enabled = matches.Where(provider => available.Contains(provider.Id)).ToArray();
                 var byCategory = matches.ToLookup(provider => provider.Category);
                 for (var i = 0; i < ProviderTabs.Length; i++)
@@ -168,7 +168,7 @@ public sealed partial class MainWindow
     {
         var country = CountryName(provider.Country);
         var category = Array.Find(ProviderCategories, entry => entry.Key == provider.Category);
-        var regions = (provider.Regions ?? []).Select(ProviderRegionName).ToArray();
+        var regions = ProviderRegions(provider).Select(ProviderRegionName).ToArray();
         var links = new List<CatalogCardLink>();
         foreach (var (key, label, icon) in ProviderLinkKinds)
             if (provider.PublicLink(key) is { } uri)
@@ -221,6 +221,9 @@ public sealed partial class MainWindow
         try { return new RegionInfo(code).EnglishName; }
         catch (ArgumentException) { return code; }
     }
+
+    private static readonly string[] WorldRegion = ["World"];
+    private static IEnumerable<string> ProviderRegions(ProviderProfile provider) => provider.Regions is { Count: > 0 } regions ? regions : WorldRegion;
 
     private static string ProviderRegionName(string region) => region == "World" ? L.Text("ProviderRegionWorld") : region;
 }

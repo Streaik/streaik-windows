@@ -60,30 +60,34 @@ public sealed partial class MainWindow
             if (!CanShowSettings || !CurrentTranscriptionsPage(version)) return;
             var full = BodyText(text.Text);
             full.IsTextSelectionEnabled = true;
-            var panel = new StackPanel { Spacing = 8, Children = { full } };
-            if (entry.Transcript.Segments.Length > 0) panel.Children.Add(Segments());
             var result = entry.Transcript.TranscriptionResponse ?? default;
-            var tabs = new List<(string Label, FrameworkElement Panel)> { (L.Text("Text"), panel) };
+            var tabs = new List<(string Label, FrameworkElement Panel)> { (L.Text("Text"), full) };
+            if (entry.Transcript.Segments.Length > 0) tabs.Add((L.Text("TranscriptionSegments"), Segments()));
+            var (words, usage) = entry.Transcript.Details();
+            if (words is { } wordRows) AddJson("TranscriptionWords", wordRows);
+            if (usage is { } counters) AddJson("TranscriptionUsage", counters);
             if (MediaField(result, "warnings") is { ValueKind: JsonValueKind.Array } warnings && warnings.GetArrayLength() > 0)
-            {
-                var label = L.Text("MediaWarnings");
-                tabs.Add((label, LazyMediaPanel(() => JsonViewer.ForValue(warnings, label))));
-            }
+                AddJson("MediaWarnings", warnings);
             if (entry.Transcript.SourceResponses is { Count: > 0 } sources)
             {
                 var label = L.Text("MediaSources");
                 tabs.Add((label, LazyMediaPanel(() => JsonViewer.ForValue(JsonSerializer.SerializeToElement(sources, JsonSerializerOptions.Web), label))));
             }
             await ShowMediaDetailsAsync(L.Text("Transcription"), entry.Model, entry.Timestamp, (double?)entry.Transcript.GatewayCost,
-                result, tabs.ToArray(), 480, fallbackProviders: entry.Transcript.ProviderMetadata ?? default);
+                result, tabs.ToArray(), 480, fallbackProviders: entry.Transcript.ProviderMetadata ?? default, transcription: true);
+
+            void AddJson(string key, JsonElement value)
+            {
+                var label = L.Text(key);
+                tabs.Add((label, LazyMediaPanel(() => JsonViewer.ForValue(value, label))));
+            }
         }
 
-        Expander Segments()
+        ContentControl Segments()
         {
-            var segments = new Expander { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch }
-                .Localize(Expander.HeaderProperty, "TranscriptionSegments");
+            var segments = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
             var formatting = false;
-            segments.Expanding += async (_, _) =>
+            segments.Loaded += async (_, _) =>
             {
                 if (formatting || segments.Content is not null) return;
                 formatting = true;
@@ -91,10 +95,10 @@ public sealed partial class MainWindow
                 {
                     var lines = await Task.Run(() => string.Join('\n', entry.Transcript.Segments.Select(segment =>
                         $"{segment.StartSecond:0.##}–{segment.EndSecond:0.##} s{(segment.Speaker is { } speaker ? $" · {speaker}" : "")}  {segment.Text}")), _lifetime.Token);
-                    if (!CurrentTranscriptionsPage(version) || !segments.IsLoaded) return;
+                    if (!CurrentTranscriptionsPage(version)) return;
                     var body = BodyText(lines);
                     body.IsTextSelectionEnabled = true;
-                    segments.Content = new ScrollViewer { MaxHeight = 220, Content = body };
+                    segments.Content = body;
                 }
                 catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
                 finally { formatting = false; }

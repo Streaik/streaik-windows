@@ -227,12 +227,17 @@ public sealed partial class MainWindow
 
     private static Border MetricBadge(Icon icon, string label, string text, string? tooltip = null)
     {
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         var graphic = FluentIconOf(icon);
         graphic.FontSize = 14;
+        return MetricBadge(graphic, label, text, tooltip, out _);
+    }
+
+    private static Border MetricBadge(FrameworkElement graphic, string label, string text, string? tooltip, out TextBlock caption)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         graphic.VerticalAlignment = VerticalAlignment.Center;
         content.Children.Add(graphic);
-        var caption = Caption(text);
+        caption = Caption(text);
         AutomationProperties.SetName(caption, $"{label}: {text}");
         content.Children.Add(caption);
         var badge = new Border { Style = (Style)Application.Current.Resources["ChatBadgeStyle"], Child = content, VerticalAlignment = VerticalAlignment.Center };

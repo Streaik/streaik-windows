@@ -38,10 +38,15 @@ public sealed partial class MainWindow
         Check(overviewItems.Skip(2).Select(item => ((string)item.Tag, ((FluentIcon)item.Icon).Icon))
             .SequenceEqual(categories.Select(category => (category.Key, category.Icon))), "Provider categories must have a fixed order and distinct icons.");
         var modelBuilders = overviewItems[2];
+        providerSearch.Text = "Pyrois";
+        region.SelectedItem = region.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "World"));
+        Check(ProviderDirectory.Find("pyrois") is { Regions: null or { Count: 0 } }, "Pyrois is the missing-region fixture.");
+        await WaitFor(() => VideoVisuals<CatalogCard>(overviewCards).Any(card => card.DataContext is CatalogCardData { Id: "pyrois", Hint: "World" }
+            && VideoVisuals<FluentIcon>(card).Any(icon => icon.Icon == Icon.Globe)));
         providerSearch.Text = "OpenAI";
         country.SelectedItem = country.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "US"));
-        region.SelectedItem = region.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "World"));
-        var matching = ProviderDirectory.Search("OpenAI").Where(provider => provider.Country == "US" && provider.Regions?.Contains("World") == true).ToArray();
+        var matching = ProviderDirectory.Search("OpenAI").Where(provider => provider.Country == "US"
+            && (provider.Regions is not { Count: > 0 } || provider.Regions.Contains("World"))).ToArray();
         CheckProviderCounts(matching, 0);
 
         overviewTabs.SelectedItem = modelBuilders;
@@ -93,10 +98,11 @@ public sealed partial class MainWindow
             && VideoVisuals<TextBlock>(body).Any(text => text.Text == L.Text("LoadingModels")),
             "Provider details did not open on General while loading.");
         Check(overview.Children[0] is RichTextBlock generalBadges && Badges(generalBadges)
-                .Select(badge => badge.Child is StackPanel row ? row.Children.OfType<TextBlock>().Single().Text : ((TextBlock)badge.Child).Text)
+                .Select(badge => badge.Child is Panel row ? row.Children.OfType<TextBlock>().Single().Text : ((TextBlock)badge.Child).Text)
                 .SequenceEqual(new[] { "United States", L.Text("ProviderModelBuilder"), L.Text("ProviderRegionWorld") })
-            && Badges(generalBadges).ElementAt(1).Child is StackPanel categoryBadge
+            && Badges(generalBadges).ElementAt(1).Child is Panel categoryBadge
             && categoryBadge.Children.OfType<FluentIcon>().Single().Icon == ((FluentIcon)modelBuilders.Icon).Icon
+            && Badges(generalBadges).ElementAt(2).Child is Panel regionBadge && regionBadge.Children.OfType<FluentIcon>().Single().Icon == Icon.Globe
             && overview.Children[1] is TextBlock description && description.Text == ProviderDirectory.Find("openai")!.Description
             && overview.Children[2] is StackPanel links && links.Children.OfType<HyperlinkButton>().Any(link =>
                 link.NavigateUri?.Scheme == Uri.UriSchemeHttps && AutomationProperties.GetName(link) == "Docs"

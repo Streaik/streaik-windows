@@ -1646,6 +1646,10 @@
   <data name="TranscriptionRealtime" xml:space="preserve"><value>Tiempo real</value></data>
   <data name="TranscriptionSegment" xml:space="preserve"><value>Segmento</value></data>
   <data name="TranscriptionSegments" xml:space="preserve"><value>Segmentos</value></data>
+  <data name="TranscriptionWords" xml:space="preserve"><value>Palabras</value></data>
+  <data name="TranscriptionTimestamps" xml:space="preserve"><value>Marcas de tiempo</value></data>
+  <data name="TranscriptionUsage" xml:space="preserve"><value>Consumo</value></data>
+  <data name="TranscriptionStreaming" xml:space="preserve"><value>En directo</value></data>
   <data name="TranscriptionSegmentTimestamps" xml:space="preserve"><value>Marcas de tiempo por segmento</value></data>
   <data name="TranscriptionSettings" xml:space="preserve"><value>Configuración de transcripción</value></data>
   <data name="TranscriptionTemperature" xml:space="preserve"><value>Temperatura</value></data>

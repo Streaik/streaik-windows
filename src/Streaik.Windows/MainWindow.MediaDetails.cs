@@ -18,19 +18,21 @@ public sealed partial class MainWindow
 
     private Task ShowMediaDetailsAsync(string title, string model, DateTimeOffset? timestamp, double? cost, JsonElement result,
         (string Label, FrameworkElement Panel)[] tabs, double height, Action<ContentDialog>? configure = null,
-        JsonElement fallbackProviders = default)
+        JsonElement fallbackProviders = default, bool transcription = false)
     {
         var response = MediaField(result, "response");
-        if (MediaField(response, "modelId") is { ValueKind: JsonValueKind.String } id && !string.IsNullOrWhiteSpace(id.GetString())) model = id.GetString()!;
+        if ((!transcription || string.IsNullOrWhiteSpace(model)) && MediaField(response, "modelId") is { ValueKind: JsonValueKind.String } id
+            && !string.IsNullOrWhiteSpace(id.GetString())) model = id.GetString()!;
         if (MediaField(response, "timestamp") is { ValueKind: JsonValueKind.String } at && at.TryGetDateTimeOffset(out var stamp)) timestamp = stamp;
         var providers = MediaField(result, "providerMetadata");
         if (providers.ValueKind != JsonValueKind.Object) providers = fallbackProviders;
         if (cost is null && MediaField(MediaField(providers, "gateway"), "cost") is { ValueKind: JsonValueKind.Number } price && price.TryGetDouble(out var amount)) cost = amount;
 
         var metadata = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        metadata.Children.Add(MetricBadge(Icon.Box, L.Text("Model"), model));
-        if (timestamp is { } time) metadata.Children.Add(MetricBadge(Icon.Clock, L.Text("Created"), time.ToLocalTime().ToString("g"), time.ToLocalTime().ToString("F")));
-        if (cost is { } value && double.IsFinite(value) && value >= 0) metadata.Children.Add(CostBadge(value, tool: true));
+        metadata.Children.Add(transcription ? TranscriptionModelBadge(model) : MetricBadge(Icon.Box, L.Text("Model"), model));
+        if (timestamp is { } time) metadata.Children.Add(MetricBadge(Icon.Clock, L.Text("Created"),
+            transcription ? RelativeMessageTime(time, DateTimeOffset.UtcNow) : time.ToLocalTime().ToString("g"), time.ToLocalTime().ToString("F")));
+        if (cost is { } value && double.IsFinite(value) && value >= 0) metadata.Children.Add(CostBadge(value, tool: !transcription));
         var badges = new ScrollViewer { Content = metadata, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var sections = new List<(string Label, FrameworkElement Panel)>(tabs);
@@ -44,7 +46,7 @@ public sealed partial class MainWindow
         if (providers.ValueKind == JsonValueKind.Object)
             foreach (var provider in providers.EnumerateObject())
             {
-                if (provider.Value.ValueKind == JsonValueKind.Null) continue;
+                if (provider.Value.ValueKind == JsonValueKind.Null || transcription && provider.Name == "gateway") continue;
                 var name = provider.Name == "gateway" ? L.Text("Gateway") : ModelPickerPresentation.ProviderLabel(provider.Name);
                 sections.Add((name, LazyMediaPanel(() => JsonViewer.ForValue(provider.Value, name))));
             }
@@ -56,6 +58,25 @@ public sealed partial class MainWindow
             var name = L.Text(label);
             sections.Add((name, LazyMediaPanel(() => JsonViewer.ForValue(body, name))));
         }
+    }
+
+    private Border TranscriptionModelBadge(string model)
+    {
+        var label = L.Text("Model");
+        if (!_preferences.ShowProviderLogo || ChatDecisions.QualifiedProvider(model) is not { } providerId
+            || ProviderDirectory.Find(providerId) is not { } provider || provider.FaviconUri() is null)
+            return MetricBadge(Icon.Box, label, model, model);
+
+        var fallback = FluentIconOf(Icon.Box);
+        fallback.FontSize = 14;
+        var mark = new Grid { Children = { fallback } };
+        var badge = MetricBadge(mark, label, model, model, out var caption);
+        mark.Children.Add(new ProviderLogo(provider, loaded =>
+        {
+            fallback.Visibility = loaded ? Visibility.Collapsed : Visibility.Visible;
+            caption.Text = ReplyIdentity.DisplayModelId(ChatTarget.Gateway, model, providerId, loaded) ?? model;
+        }, 14, 0));
+        return badge;
     }
 
     private static ContentControl LazyMediaPanel(Func<FrameworkElement> build)

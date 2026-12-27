@@ -14,13 +14,35 @@ public sealed record Transcript(string Text, TranscriptSegment[] Segments, doubl
     public string? SubtitleText { get; init; }
     public JsonElement? Words { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Usage { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? ProviderMetadata { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? TranscriptionResponse { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TranscriptionSource>? SourceResponses { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public decimal? GatewayCost => GatewayAudioCost.Read(ProviderMetadata ?? default);
+    public decimal? GatewayCost => GatewayAudioCost.Read(ProviderMetadata ?? default)
+        ?? GatewayAudioCost.Read(TranscriptionWire.Property(TranscriptionResponse ?? default, "providerMetadata"));
+
+    // Older entries may have the fields only in their retained response.
+    public (JsonElement? Words, JsonElement? Usage) Details()
+    {
+        var result = TranscriptionResponse ?? default;
+        var body = TranscriptionWire.Property(TranscriptionWire.Property(result, "response"), "body");
+        return (Find("words", Words, JsonValueKind.Array), Find("usage", Usage, JsonValueKind.Object));
+
+        JsonElement? Find(string field, JsonElement? saved, JsonValueKind kind)
+        {
+            if (saved is { } current && Matches(current)) return current;
+            var value = TranscriptionWire.Property(result, field);
+            if (Matches(value)) return value;
+            value = TranscriptionWire.Property(body, field);
+            return Matches(value) ? value : null;
+
+            bool Matches(JsonElement element) => element.ValueKind == kind && (kind != JsonValueKind.Array || element.GetArrayLength() > 0);
+        }
+    }
 }
 
 internal static partial class TranscriptionWire
@@ -142,6 +164,7 @@ internal static partial class TranscriptionWire
               Property(readAloud, "words") is { ValueKind: JsonValueKind.Array } readAloudWords ? readAloudWords.Clone() :
               Property(moses, "words") is { ValueKind: JsonValueKind.Array } mosesWords ? mosesWords.Clone() :
               Property(pyai, "words") is { ValueKind: JsonValueKind.Array } pyaiWords ? pyaiWords.Clone() : null,
+          Usage = Property(item, "usage") is { ValueKind: JsonValueKind.Object } usage ? usage.Clone() : null,
           ProviderMetadata = addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
               || !native && (whissle.ValueKind == JsonValueKind.Object || readAloud.ValueKind == JsonValueKind.Object || moses.ValueKind == JsonValueKind.Object
                   || pyai.ValueKind == JsonValueKind.Object) ? metadata.Clone() :
@@ -155,7 +178,7 @@ internal static partial class TranscriptionWire
         { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
     internal static JsonElement Result(Transcript transcript, string? model, DateTimeOffset timestamp, JsonElement? body = null) =>
-        JsonSerializer.SerializeToElement(new { transcript.Text, transcript.Segments, transcript.DurationInSeconds, transcript.Language,
+        JsonSerializer.SerializeToElement(new { transcript.Text, transcript.Segments, transcript.Words, transcript.Usage, transcript.DurationInSeconds, transcript.Language,
             transcript.ProviderMetadata, warnings = Array.Empty<object>(), response = new { modelId = model, timestamp, body } }, ResultJson);
 
     private static TranscriptSegment[] GoogleSegments(JsonElement annotations)
@@ -210,7 +233,7 @@ internal static partial class TranscriptionWire
         return double.IsFinite(seconds) ? seconds : null;
     }
 
-    private static JsonElement Property(JsonElement value, string name) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var property) ? property : default;
+    internal static JsonElement Property(JsonElement value, string name) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var property) ? property : default;
     private static string? Text(JsonElement value, string name) => Property(value, name) is { ValueKind: JsonValueKind.String } property ? property.GetString() : null;
     private static double? Number(JsonElement value, string name) => Property(value, name) is { ValueKind: JsonValueKind.Number } property
         && property.TryGetDouble(out var number) && double.IsFinite(number) ? number : null;

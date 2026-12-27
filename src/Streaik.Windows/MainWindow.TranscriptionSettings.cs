@@ -26,6 +26,7 @@ public sealed partial class MainWindow
             await ShowSchemaTranscriptionSettingsAsync(model, fileDefinition, general);
             return;
         }
+        var providerLabel = ModelPickerPresentation.ProviderLabel(fileDefinition.Provider);
         var bread = model.Id.StartsWith("breadtts/", StringComparison.Ordinal);
         var voiceMaker = model.Id == "voicemaker/transcribe";
         var version = _transcriptionsPageVersion;
@@ -72,7 +73,7 @@ public sealed partial class MainWindow
                     .Localize(ComboBox.HeaderProperty, "Language");
                 select.SelectionChanged += (_, _) => draft = draft with { Language = select.SelectedItem as string };
                 form.Children.Add(select);
-                host.Content = general?.Build(form, "VoiceMaker") ?? form;
+                host.Content = general?.Build(form, providerLabel) ?? TopSections(L.Text("TranscriptionSettings"), [(providerLabel, form)]);
                 return;
             }
             var language = new TextBox { Text = draft.Language ?? "", MaxLength = 35 }.Localize(TextBox.HeaderProperty, "Language");
@@ -127,8 +128,7 @@ public sealed partial class MainWindow
             }
             form.Children.Add(timestamps);
             UpdateTimestamps();
-            var label = native ? L.Text("General") : bread ? "BreadTTS" : "OpenAI";
-            host.Content = general?.Build(form, label) ?? TopSections(L.Text("TranscriptionSettings"), [(label, form)]);
+            host.Content = general?.Build(form, providerLabel) ?? TopSections(L.Text("TranscriptionSettings"), [(providerLabel, form)]);
 
             void UpdateTimestamps() => timestamps.Visibility = timestamps.Children.Count > 0 && (!native || draft.FormatFor(model.Id) == "verbose_json")
                 ? Visibility.Visible : Visibility.Collapsed;
@@ -145,15 +145,16 @@ public sealed partial class MainWindow
         public FrameworkElement Build(FrameworkElement? provider = null, string? label = null)
         {
             var form = new StackPanel { Spacing = 4 };
-            form.Children.Add(new TextBlock().Localize(TextBlock.TextProperty, "TranscriptionTimestampGranularity"));
-            foreach (var (value, key) in new[] { ("word", "TranscriptionWordTimestamps"), ("segment", "TranscriptionSegmentTimestamps") })
+            form.Children.Add(new TextBlock().Localize(TextBlock.TextProperty, "TranscriptionTimestamps"));
+            foreach (var (value, key) in new[] { ("word", "TranscriptionWords"), ("segment", "TranscriptionSegments") })
             {
                 var option = new CheckBox { IsChecked = timestamps.Contains(value) }.Localize(ContentControl.ContentProperty, key);
                 option.Checked += (_, _) => { if (!timestamps.Contains(value)) timestamps = [.. timestamps, value]; };
                 option.Unchecked += (_, _) => timestamps = timestamps.Where(item => item != value).ToArray();
                 form.Children.Add(option);
             }
-            return provider is null ? form : TopSections(L.Text("TranscriptionSettings"), [(L.Text("General"), form), (label!, provider)]);
+            return provider is null ? TopSections(L.Text("Settings"), [(L.Text("General"), form)])
+                : TopSections(L.Text("TranscriptionSettings"), [(L.Text("General"), form), (label!, provider)]);
         }
     }
 
@@ -163,8 +164,10 @@ public sealed partial class MainWindow
         var route = _transcriptionSettings.Route;
         var editor = definition is null ? null : new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.ByProvider?.GetValueOrDefault(definition.Provider) ?? new(),
             () => { }, compactStringLists: definition.Provider == "gladia");
-        var body = general?.Build(editor?.View, definition?.Provider) ?? SettingsScroll(editor!.View);
-        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), body, 460, 420, dialog =>
+        var title = L.Text(definition is null ? "Settings" : "TranscriptionSettings");
+        var providerLabel = ModelPickerPresentation.ProviderLabel(definition?.Provider);
+        var body = general?.Build(editor?.View, providerLabel) ?? TopSections(title, [(providerLabel, editor!.View)]);
+        await ShowSettingsDialogAsync(title, body, 460, 420, dialog =>
         {
             dialog.PrimaryButtonText = L.Text("Save");
             dialog.CloseButtonText = L.Text("Cancel");
@@ -203,7 +206,9 @@ public sealed partial class MainWindow
             fields.Children.Add(timestamps);
         }
         else { fields.Children.Add(aux); fields.Children.Add(parse); }
-        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), general?.Build(fields, khaya ? "Khaya AI" : "Navana") ?? fields, 380, 240, dialog =>
+        var title = L.Text("TranscriptionSettings");
+        var providerLabel = ModelPickerPresentation.ProviderLabel(ChatDecisions.QualifiedProvider(model.Id));
+        await ShowSettingsDialogAsync(title, general?.Build(fields, providerLabel) ?? TopSections(title, [(providerLabel, fields)]), 380, 240, dialog =>
         {
             dialog.PrimaryButtonText = L.Text("Save");
             dialog.CloseButtonText = L.Text("Cancel");
@@ -228,7 +233,8 @@ public sealed partial class MainWindow
         var version = _transcriptionsPageVersion;
         var editor = new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.LiveDraft(model), () => { },
             compactStringLists: definition.Provider == "gladia");
-        await ShowSettingsDialogAsync(L.Text("TranscriptionSettings"), SettingsScroll(editor.View), 460, 420, dialog =>
+        var title = L.Text("TranscriptionSettings");
+        await ShowSettingsDialogAsync(title, TopSections(title, [(ModelPickerPresentation.ProviderLabel(definition.Provider), editor.View)]), 460, 420, dialog =>
         {
             dialog.PrimaryButtonText = L.Text("Save");
             dialog.CloseButtonText = L.Text("Cancel");

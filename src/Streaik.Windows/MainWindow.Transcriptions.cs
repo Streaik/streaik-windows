@@ -20,7 +20,8 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _transcriptionDictationStop;
     private bool _loadingTranscriptions, _pickingTranscriptionFiles;
     private int _transcriptionsPageVersion;
-    private string? _transcriptionError, _transcriptionPreview;
+    private string? _transcriptionError, _transcriptionPreview, _streamingTranscriptionPreview;
+    private bool _streamingTranscriptionUpload;
     private Action? _refreshTranscriptionPage, _renderTranscriptionFiles, _renderTranscriptions;
 
     private IEnumerable<CatalogItem> TranscriptionCatalog => _models.Where(model => _transcriptionSettings.Route.SupportsFile(model) || model.SupportsRealtime());
@@ -76,7 +77,7 @@ public sealed partial class MainWindow
         _transcriptionsPageVersion++;
         _transcriptionRun?.Cancel();
         _pickingTranscriptionFiles = false;
-        _transcriptionPreview = _realtimePreview = null;
+        _transcriptionPreview = _streamingTranscriptionPreview = null;
         _refreshTranscriptionPage = _renderTranscriptionFiles = _renderTranscriptions = null;
     }
 
@@ -138,7 +139,7 @@ public sealed partial class MainWindow
         var dictate = IconButton(L.Ref("Dictate"), Icon.Mic);
         dictate.Name = "TranscriptionDictate";
         var realtime = IconButton(L.Ref("TranscriptionRealtime"), Icon.Timer);
-        var send = IconButton(L.Ref("SendMessage"), Icon.Send, async (_, _) => await RunTranscriptionAsync());
+        var send = IconButton(L.Ref("SendMessage"), Icon.Send);
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         var stop = IconButton(L.Ref("StopTranscription"), Icon.Stop);
         var muteIcon = FluentIconOf(Icon.Mic);
@@ -170,10 +171,11 @@ public sealed partial class MainWindow
         completed.Children.Add(search);
         completed.Children.Add(cards);
         var tabs = SectionNavigation("").Localize(AutomationProperties.NameProperty, "Transcriptions");
-        var realtimePreview = BodyText("");
-        realtimePreview.IsTextSelectionEnabled = true;
+        var streamingPreview = BodyText("");
+        streamingPreview.IsTextSelectionEnabled = true;
         var completedTab = new NavigationViewItem { Tag = completed, Icon = FluentIconOf(Icon.Checkmark) }.Localize(ContentControl.ContentProperty, "CompletedTranscriptions");
-        var realtimeTab = new NavigationViewItem { Tag = realtimePreview, Icon = FluentIconOf(Icon.Pulse) }.Localize(ContentControl.ContentProperty, "TranscriptionRealtime");
+        var realtimeTab = new NavigationViewItem { Tag = streamingPreview, Icon = FluentIconOf(Icon.Pulse), IsEnabled = false }
+            .Localize(ContentControl.ContentProperty, "TranscriptionStreaming");
         tabs.MenuItems.Add(completedTab);
         tabs.MenuItems.Add(realtimeTab);
         settings.Click += async (_, _) => await ShowTranscriptionSettingsAsync(ReferenceEquals(tabs.SelectedItem, realtimeTab));
@@ -190,6 +192,7 @@ public sealed partial class MainWindow
             if (count != columns) { columns = count; ArrangeLibraryCards(cards, columns); }
         };
         search.TextChanged += (_, _) => RenderCards();
+        send.Click += async (_, _) => await RunTranscriptionAsync(streaming => tabs.SelectedItem = streaming ? realtimeTab : completedTab);
         dictate.Click += async (_, _) => await ToggleTranscriptionDictationAsync(version, () => tabs.SelectedItem = completedTab);
         realtime.Click += async (_, _) => await RunRealtimeTranscriptionAsync(version, () => tabs.SelectedItem = realtimeTab);
         mute.Click += (_, _) =>
@@ -268,8 +271,12 @@ public sealed partial class MainWindow
             error.IsOpen = _transcriptionError is not null;
             preview.Text = _transcriptionPreview ?? "";
             preview.Visibility = preview.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            realtimePreview.Text = _realtimePreview ?? "";
-            realtimePreview.Visibility = realtimePreview.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            streamingPreview.Text = _streamingTranscriptionPreview ?? "";
+            var hasPreview = !string.IsNullOrWhiteSpace(streamingPreview.Text);
+            streamingPreview.Visibility = hasPreview ? Visibility.Visible : Visibility.Collapsed;
+            var streamingAvailable = _realtimeStop is not null || _streamingTranscriptionUpload || hasPreview;
+            if (!streamingAvailable && ReferenceEquals(tabs.SelectedItem, realtimeTab)) tabs.SelectedItem = completedTab;
+            realtimeTab.IsEnabled = streamingAvailable;
         }
 
         void RenderFiles()
@@ -433,7 +440,7 @@ public sealed partial class MainWindow
             && ReferenceEquals(gateway, _edition.Gateway);
     }
 
-    private async Task RunTranscriptionAsync()
+    private async Task RunTranscriptionAsync(Action<bool> selectResults)
     {
         if (!CanEditTranscriptions || !CanChangeConnection || _loadingTranscriptions || _transcriptionLibrary is not { } library
             || _edition.Gateway is not { } gateway || TranscriptionChoice() is not { } model || _transcriptionFiles.Count == 0
@@ -442,26 +449,32 @@ public sealed partial class MainWindow
         var version = _transcriptionsPageVersion;
         using var run = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _transcriptionRun = run;
+        var streaming = _streamingTranscriptionUpload = settings.Route == TranscriptionRoute.ApiStream;
         _transcriptionError = _transcriptionPreview = null;
+        if (streaming) _streamingTranscriptionPreview = null;
         _refreshTranscriptionPage?.Invoke();
+        selectResults(streaming);
         try
         {
             foreach (var file in _transcriptionFiles.ToArray())
             {
                 run.Token.ThrowIfCancellationRequested();
                 _transcriptionPreview = null;
+                if (streaming) _streamingTranscriptionPreview = null;
                 _refreshTranscriptionPage?.Invoke();
                 try
                 {
                     var preview = new Progress<string>(text =>
                     {
                         if (!CurrentTranscriptionsPage(version) || run.IsCancellationRequested || !_transcriptionFiles.Contains(file)) return;
-                        _transcriptionPreview = text;
+                        if (streaming) _streamingTranscriptionPreview = text;
+                        else _transcriptionPreview = text;
                         _refreshTranscriptionPage?.Invoke();
                     });
                     var transcript = await Task.Run(() => TranscribeFileAsync(file, model, settings, gateway, preview, run.Token), run.Token);
                     run.Token.ThrowIfCancellationRequested();
                     if (!CurrentTranscriptionsPage(version)) return;
+                    if (streaming) _streamingTranscriptionPreview = transcript.Text;
                     var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, file.Name, DateTimeOffset.UtcNow, transcript);
                     try { await Task.Run(() => library.SaveAsync(entry, run.Token), run.Token); }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -484,6 +497,7 @@ public sealed partial class MainWindow
         finally
         {
             _transcriptionRun = null;
+            _streamingTranscriptionUpload = false;
             _transcriptionPreview = null;
             RefreshDictationControls();
         }

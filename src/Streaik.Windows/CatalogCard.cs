@@ -175,7 +175,7 @@ public sealed class CatalogCard : Grid
         }
         else if (kind is not null) AddMetadata(kind, GridLength.Auto);
         if (item.Hint.Length > 0)
-            AddMetadata(Text(item.Hint, "CaptionTextBlockStyle", 1), new(1, GridUnitType.Star));
+            AddMetadata(isProvider ? RegionBadge(item.Hint) : Text(item.Hint, "CaptionTextBlockStyle", 1), new(1, GridUnitType.Star));
         if (metadata.Children.Count > 0)
         {
             Grid.SetRow(metadata, 2);
@@ -237,15 +237,27 @@ public sealed class CatalogCard : Grid
     internal static Border CategoryBadge(ProviderCategoryPresentation category, double maxLabelWidth = double.PositiveInfinity)
         => IconBadge(category.LabelKey, category.Icon, maxLabelWidth);
 
-    private static Border IconBadge(string labelKey, Icon glyph, double maxLabelWidth = double.PositiveInfinity)
+    internal static Border RegionBadge(string region)
     {
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        var badge = IconBadge(region, Icon.Globe, localized: false);
+        badge.HorizontalAlignment = HorizontalAlignment.Left;
+        ToolTipService.SetToolTip(badge, $"{L.Text("AIRegion")}: {region}");
+        return badge;
+    }
+
+    private static Border IconBadge(string labelKey, Icon glyph, double maxLabelWidth = double.PositiveInfinity, bool localized = true)
+    {
+        var content = new Grid { ColumnSpacing = 5 };
+        content.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         var icon = new FluentIcons.WinUI.FluentIcon { Icon = glyph, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
         content.Children.Add(icon);
-        var label = Text("", "CaptionTextBlockStyle", 1).Localize(TextBlock.TextProperty, labelKey);
+        var label = Text(localized ? "" : labelKey, "CaptionTextBlockStyle", 1);
+        if (localized) label.Localize(TextBlock.TextProperty, labelKey);
         label.MaxWidth = maxLabelWidth;
         label.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(label, 1);
         content.Children.Add(label);
         return new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = content };
     }

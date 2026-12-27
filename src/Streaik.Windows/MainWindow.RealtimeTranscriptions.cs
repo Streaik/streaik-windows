@@ -6,7 +6,6 @@ public sealed partial class MainWindow
 {
     private CancellationTokenSource? _realtimeStop;
     private WindowsMicrophone? _realtimeMicrophone;
-    private string? _realtimePreview;
 
     private bool CanStartRealtimeTranscription(CatalogItem? model) => CanChangeConnection && CanEditTranscriptions && _composerDictation is null
         && _edition.Gateway is not null && _transcriptionLibrary is not null && !_loadingTranscriptions && model?.SupportsRealtime() == true;
@@ -21,14 +20,14 @@ public sealed partial class MainWindow
         _transcriptionRun = run;
         _realtimeStop = stop;
         var microphone = _realtimeMicrophone = new WindowsMicrophone();
-        _transcriptionError = _realtimePreview = null;
+        _transcriptionError = _streamingTranscriptionPreview = null;
         var receiving = true;
         var confirmed = "";
         var preview = new Progress<RealtimeTranscriptionUpdate>(update =>
         {
             if (!receiving || !Current()) return;
             confirmed = update.Confirmed.Text;
-            _realtimePreview = JoinTranscript(update);
+            _streamingTranscriptionPreview = JoinTranscript(update);
             _refreshTranscriptionPage?.Invoke();
         });
         var language = _transcriptionSettings.RealtimeLanguage(model);
@@ -42,7 +41,7 @@ public sealed partial class MainWindow
             _realtimeMicrophone = null;
             receiving = false;
             if (!Current()) return;
-            _realtimePreview = result.Text;
+            _streamingTranscriptionPreview = result.Text;
             _refreshTranscriptionPage?.Invoke();
             if (string.IsNullOrWhiteSpace(result.Text)) return;
 
@@ -72,7 +71,7 @@ public sealed partial class MainWindow
         void Report(string message)
         {
             if (!Current()) return;
-            _realtimePreview = confirmed;
+            _streamingTranscriptionPreview = confirmed;
             _transcriptionError = message;
         }
     }

@@ -1646,6 +1646,10 @@
   <data name="TranscriptionRealtime" xml:space="preserve"><value>Realtime</value></data>
   <data name="TranscriptionSegment" xml:space="preserve"><value>Segment</value></data>
   <data name="TranscriptionSegments" xml:space="preserve"><value>Segmenten</value></data>
+  <data name="TranscriptionWords" xml:space="preserve"><value>Woorden</value></data>
+  <data name="TranscriptionTimestamps" xml:space="preserve"><value>Tijdstempels</value></data>
+  <data name="TranscriptionUsage" xml:space="preserve"><value>Verbruik</value></data>
+  <data name="TranscriptionStreaming" xml:space="preserve"><value>Streaming</value></data>
   <data name="TranscriptionSegmentTimestamps" xml:space="preserve"><value>Tijdstempels per segment</value></data>
   <data name="TranscriptionSettings" xml:space="preserve"><value>Transcriptie-instellingen</value></data>
   <data name="TranscriptionTemperature" xml:space="preserve"><value>Temperatuur</value></data>

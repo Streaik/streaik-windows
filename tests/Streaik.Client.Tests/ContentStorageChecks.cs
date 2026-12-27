@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Streaik.Client;
 using Streaik.Vercel.Models;
@@ -82,12 +83,22 @@ internal static class ContentStorageChecks
                 && (string?)fixture.LastWrite["text"] == "Full text", "Windows speech wire format");
 
             var transcriptions = new CentralTranscriptionLibrary(client, lifetime.Token);
-            fixture.Seed("first-account", "transcriptions", """{"id":"web-transcription","model":"echo/listen","name":"Recording","timestamp":1796990400000,"transcript":{"text":"hello","segments":[{"text":"hello","startSecond":0,"endSecond":1,"speaker":"A"}],"providerMetadata":{"echo":{"id":"native-id"}}},"audio":"data:audio/wav;base64,AQID"}""");
+            fixture.Seed("first-account", "transcriptions", """{"id":"web-transcription","model":"echo/listen","name":"Recording","timestamp":1796990400000,"transcript":{"text":"hello","segments":[{"text":"hello","startSecond":0,"endSecond":1,"speaker":"A"}],"providerMetadata":{"echo":{"id":"native-id"}},"transcriptionResponse":{"words":[{"text":"hello"}],"usage":{"audio_ms":1000,"native":{"billable":false}},"providerMetadata":{"gateway":{"cost":0}}}},"audio":"data:audio/wav;base64,AQID"}""");
             var entry = (await transcriptions.ListAsync(token)).Single();
             Assert(entry.SourceName == "Recording" && entry.Transcript.Segments.Single().Speaker == "A", "web transcription and segments");
-            await transcriptions.SaveAsync(entry with { Id = Guid.NewGuid(), Timestamp = Stamp }, token);
+            var (words, usage) = entry.Transcript.Details();
+            Assert(words?[0].GetProperty("text").ValueEquals("hello") == true && usage?.GetProperty("audio_ms").GetInt32() == 1000
+                && entry.Transcript.GatewayCost == 0 && new Transcript("", []).GatewayCost is null, "older transcripts fall back to the original response");
+            var newId = Guid.NewGuid();
+            await transcriptions.SaveAsync(entry with { Id = newId, Timestamp = Stamp, Transcript = entry.Transcript with
+                { Words = words, Usage = usage, TranscriptionResponse = null } }, token);
             Assert((string?)fixture.LastWrite!["name"] == "Recording" && (long?)fixture.LastWrite["timestamp"] == Stamp.ToUnixTimeMilliseconds()
-                && (string?)fixture.LastWrite["transcript"]!["providerMetadata"]!["echo"]!["id"] == "native-id", "Windows transcript wire format and provider metadata");
+                && (string?)fixture.LastWrite["transcript"]!["providerMetadata"]!["echo"]!["id"] == "native-id"
+                && (bool?)fixture.LastWrite["transcript"]!["transcriptionResponse"]!["usage"]!["native"]!["billable"] == false,
+                "Windows transcript wire format, provider metadata, and native usage");
+            var reopened = (await transcriptions.ListAsync(token)).Single(item => item.Id == newId).Transcript;
+            Assert(JsonElement.DeepEquals(reopened.Usage!.Value, usage!.Value) && JsonElement.DeepEquals(reopened.Words!.Value, words!.Value),
+                "cloud transcript preserves raw usage and words on reopen");
             await transcriptions.DeleteAsync(entry, token);
 
             var videos = new CentralVideoLibrary(client, "https://gateway.example.test/", cache, lifetime.Token);

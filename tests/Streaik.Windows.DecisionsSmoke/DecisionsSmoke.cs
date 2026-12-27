@@ -616,6 +616,10 @@ public sealed partial class MainWindow
         ShowPage("transcriptions");
         await WaitFor(() => !_loadingTranscriptions && TranscriptionMic() is not null);
         Check(!TranscriptionMic()!.IsEnabled && CanStartRealtimeTranscription(TranscriptionChoice()), "Live models use the separate Real-time action, not the recording button.");
+        var results = VideoVisuals<NavigationView>(PageHost).Single(view => AutomationProperties.GetName(view) == L.Text("Transcriptions"));
+        var streaming = results.MenuItems.OfType<NavigationViewItem>().Single(item => Equals(item.Content, L.Text("TranscriptionStreaming")));
+        Check(streaming.Visibility == Visibility.Visible && !streaming.IsEnabled && !ReferenceEquals(results.SelectedItem, streaming),
+            "Streaming stays visible but disabled while idle, even when the selected model supports realtime.");
         _transcriptionSettings = _transcriptionSettings with { Model = Edition.RecordedDictation };
         _refreshTranscriptionPage?.Invoke();
         var record = TranscriptionMic()!;
@@ -633,9 +637,14 @@ public sealed partial class MainWindow
             await WaitFor(() => _transcriptionRun is null && _transcriptions.Any(entry => entry.Transcript.Text == "dictated"));
             Check(_edition.TranscriptionCalls.Count == 5 && _edition.TranscriptionCalls[^1] == "/gateway/api/transcriptions"
                 && captures[^1].Released && _transcriptionFiles.Count == 1, "Upload only the recorded clip with the batch route; leave staged files alone.");
-            await RunTranscriptionAsync();
+            await RunTranscriptionAsync(active =>
+            {
+                Check(active && streaming.IsEnabled, "Uploading on the stream route enables the Streaming tab.");
+                results.SelectedItem = streaming;
+            });
             Check(_edition.TranscriptionCalls.Count == 6 && _edition.TranscriptionCalls[^1] == "/gateway/api/transcriptions/stream"
-                && _transcriptionFiles.Count == 0, "Manual uploads still use the configured file route.");
+                && _transcriptionFiles.Count == 0 && streaming.IsEnabled && ReferenceEquals(results.SelectedItem, streaming),
+                "Manual uploads use the configured file route and keep the preview available.");
         }
         finally { fixtureDirectory.Delete(recursive: true); }
 

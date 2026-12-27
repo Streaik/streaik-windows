@@ -127,13 +127,17 @@ internal static class TranscriptionChecks
         endpoint = stream.Route.Path();
         responseType = "text/event-stream";
         responseBody = ": heartbeat\r\n\r\ndata: {\"type\":\"transcript-delta\",\r\ndata: \"delta\":\"One\"}\r\n\r\n"
-            + "data: {\"type\":\"transcript-delta\",\"delta\":\" two\"}\n\nevent: finish\ndata: {\"text\":\"One two.\"}\n\n";
+            + "data: {\"type\":\"transcript-delta\",\"delta\":\" two\"}\n\nevent: finish\ndata: "
+            + """{"text":"One two.","words":[{"text":"One","startSecond":0,"endSecond":0.5}],"usage":{"type":"duration","counter":{"reported_seconds":0,"extra":[true,null]}},"providerMetadata":{"gateway":{"cost":0}}}""" + "\n\n";
         var previews = new List<string>();
         transcript = await api.TranscribeAsync(Gpt, "interview.WAV", Audio, stream, token, new InlineProgress(previews.Add));
         Check(accept == "text/event-stream" && sent.GetProperty("inputAudioFormat").GetProperty("type").ValueEquals("audio/wav") && !sent.TryGetProperty("mediaType", out _)
             && !sent.TryGetProperty("timestampGranularities", out _)
             && !sent.GetProperty("providerOptions").GetProperty("openai").TryGetProperty("timestamp_granularities[]", out _), "Vercel file SSE request");
         Check(previews.SequenceEqual(["One", "One two"]) && transcript.Text == "One two.", "Vercel SSE preview and authoritative final");
+        Check(transcript.Words?[0].GetProperty("text").ValueEquals("One") == true
+            && transcript.Usage?.GetProperty("counter").GetProperty("extra")[1].ValueKind == JsonValueKind.Null && transcript.GatewayCost == 0,
+            "Final event keeps words, nested provider usage, and an explicit zero cost");
         using (var cancel = CancellationTokenSource.CreateLinkedTokenSource(token))
         {
             try
@@ -180,6 +184,8 @@ internal static class TranscriptionChecks
             var library = state.TranscriptionLibrary("first");
             await library.SaveAsync(new(id, Gpt.Id, "interview.WAV", DateTimeOffset.UtcNow, transcript), token);
             Check((await state.TranscriptionLibrary("first").ListAsync(token)).Single() is { Transcript.Text: "One two." } item && item.Id == id
+                && JsonElement.DeepEquals(item.Transcript.Usage!.Value, transcript.Usage!.Value)
+                && JsonElement.DeepEquals(item.Transcript.Words!.Value, transcript.Words!.Value)
                 && (await state.TranscriptionLibrary("second").ListAsync(token)).Count == 0, "transcript-only profile library");
             library.Delete(id);
             Check((await library.ListAsync(token)).Count == 0, "delete persisted transcript");

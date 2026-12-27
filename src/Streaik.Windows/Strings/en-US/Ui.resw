@@ -1912,6 +1912,10 @@
   <data name="TranscriptionRealtime" xml:space="preserve"><value>Real-time</value></data>
   <data name="TranscriptionSegment" xml:space="preserve"><value>Segment</value></data>
   <data name="TranscriptionSegments" xml:space="preserve"><value>Segments</value></data>
+  <data name="TranscriptionWords" xml:space="preserve"><value>Words</value></data>
+  <data name="TranscriptionTimestamps" xml:space="preserve"><value>Timestamps</value></data>
+  <data name="TranscriptionUsage" xml:space="preserve"><value>Usage</value></data>
+  <data name="TranscriptionStreaming" xml:space="preserve"><value>Streaming</value></data>
   <data name="TranscriptionSegmentTimestamps" xml:space="preserve"><value>Segment timestamps</value></data>
   <data name="TranscriptionSettings" xml:space="preserve"><value>Transcription settings</value></data>
   <data name="TranscriptionTemperature" xml:space="preserve"><value>Temperature</value></data>
