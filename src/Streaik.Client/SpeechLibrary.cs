@@ -15,6 +15,8 @@ public sealed record SpeechClip(Guid Id, string Title, string Model, DateTimeOff
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? SpeechResponse { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int OriginalAudioOffset { get; init; }
     [JsonIgnore] public string DisplayText => Text ?? TextPreview ?? Title;
+    [JsonIgnore] public decimal? DisplayGatewayCost => GatewayCost is >= 0 ? GatewayCost
+        : GatewayAudioCost.Read(PortableConversations.Value(SpeechResponse ?? default, "providerMetadata"));
 
     [JsonIgnore] public string Extension => MediaType switch
     {

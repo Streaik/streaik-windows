@@ -77,7 +77,14 @@ public sealed partial class MainWindow
         _models = (CatalogItem[])[.. _models, new(model, "Speech fixture", null, ["google"], "speech"), realtime];
         _speechSelection = [model];
         var library = _state.SpeechLibrary(_edition.Profile!);
-        var audio = new SpeechAudio(Silence(), "audio/wav", "wav", DateTimeOffset.UtcNow.AddMinutes(-3), []) { GatewayCost = 0 };
+        var audio = new SpeechAudio(Silence(), "audio/wav", "wav", DateTimeOffset.UtcNow.AddMinutes(-3), [])
+        {
+            SpeechResponse = JsonSerializer.SerializeToElement(new
+            {
+                providerMetadata = new { gateway = new { cost = 0 }, google = new { fixture = true } },
+                usage = new { provider_count = 7 }
+            })
+        };
         var longPreview = string.Concat(Enumerable.Repeat("First sample with enough words to fill several lines. ", 15)).TrimEnd();
         await library.SaveAsync(SpeechClip.Create(longPreview, model, audio), audio.Bytes, _lifetime.Token);
         var legacy = new SpeechClip(Guid.NewGuid(), "Second sample", model, audio.Timestamp.AddSeconds(-1), audio.MediaType, audio.Format);
@@ -86,32 +93,54 @@ public sealed partial class MainWindow
         var scale = Shell.XamlRoot.RasterizationScale;
         AppWindow.Resize(new((int)(1250 * scale), (int)(800 * scale)));
         ShowPage("speech");
-        await WaitFor(() => _speechClips.Count == 2 && VideoVisuals<TextBlock>(Shell).Any(text => text.Text == "My speech"));
+        await WaitFor(() => _speechClips.Count == 2 && VideoVisuals<TextBlock>(Shell).Any(text => text.Text == longPreview));
         var preview = VideoVisuals<TextBlock>(Shell).Single(text => text.Text == longPreview);
         var card = (Border)((StackPanel)preview.Parent).Parent;
         var cards = (Grid)card.Parent;
         await WaitFor(() => cards.ColumnDefinitions.Count == 2 && cards.RowDefinitions.Count == 1);
-        CheckPreview(preview);
-        Check(VideoVisuals<TextBlock>(card).Any(text => text.Text == model) && !VideoVisuals<ProviderLogo>(card).Any(),
-            "The Speech heading must retain the full model ID when logos are disabled.");
+        Check(preview.MaxLines == 1 && preview.TextWrapping == TextWrapping.NoWrap && preview.TextTrimming == TextTrimming.CharacterEllipsis,
+            "Speech card snippets are limited to one line.");
+        Check(VideoVisuals<TextBlock>(card).Any(text => text.Text == "Speech fixture" && Equals(ToolTipService.GetToolTip(text), model))
+            && !VideoVisuals<ProviderLogo>(card).Any(), "The Speech heading keeps its catalog name and model ID tooltip when logos are disabled.");
         Check(VideoVisuals<Border>(card).Any(badge => Equals(ToolTipService.GetToolTip(badge), audio.Timestamp.ToLocalTime().ToString("F")))
             && VideoVisuals<TextBlock>(card).Any(text => text.Text == RelativeMessageTime(audio.Timestamp, DateTimeOffset.UtcNow)),
             "The Speech creation badge must show relative time and the exact local time on hover.");
         Check(HasCost(card, 0) && !HasCost((Border)cards.Children[1]), "Show zero and hide missing cost on an older clip.");
         Check(VideoVisuals<TextBlock>(cards.Children[1]).Any(text => text.Text == legacy.Title), "Older clips still show their stored snippet.");
         L.Use("nl");
-        Check(VideoVisuals<TextBlock>(Shell).Any(text => text.Text == "Mijn spraak"), "The speech library heading must update to Dutch in place.");
+        Check(VideoVisuals<TextBox>(PageHost).Any(box => box.Visibility == Visibility.Visible && AutomationProperties.GetName(box) == L.Text("SearchSpeech")),
+            "The speech library search must update to Dutch in place.");
+        var (details, sections) = await OpenDetailsAsync(card);
+        var tabs = sections.MenuItems.OfType<NavigationViewItem>().ToArray();
+        Check(tabs.All(item => !Equals(item.Content, L.Text("Gateway"))) && tabs.Any(item => Equals(item.Content, "Google")),
+            "Speech details hide Gateway but keep provider metadata.");
+        await WaitFor(() => VideoVisuals<TextBlock>(details).Any(text => text.Text == model));
+        Check(!VideoVisuals<ProviderLogo>(details).Any() && VideoVisuals<TextBlock>(details)
+            .Any(text => text.Text == RelativeMessageTime(audio.Timestamp, DateTimeOffset.UtcNow)),
+            "Speech details show relative time and fall back to the full ID when logos are disabled.");
+        Check(VideoVisuals<Border>(details).Any(badge => Equals(ToolTipService.GetToolTip(badge), L.Text("GatewayCost"))
+            && VideoVisuals<TextBlock>(badge).Any(text => text.Text == $"{0d:0.00######}")), "Speech details retain the zero cost badge.");
+        sections.SelectedItem = tabs.Single(item => Equals(item.Content, "Verbruik"));
+        await WaitFor(() => VideoVisuals<TreeView>(details).Any(tree => AutomationProperties.GetName(tree) == "Verbruik"
+            && tree.RootNodes[0].Children.Any(node => Equals(node.Content, "provider_count: 7"))));
+        details.Hide();
+        await WaitFor(() => _settingsDialog is null);
         L.Use(UiLanguage.English);
+
+        var (legacyDetails, legacySections) = await OpenDetailsAsync((Border)cards.Children[1]);
+        Check(!legacySections.MenuItems.OfType<NavigationViewItem>().Any(item => Equals(item.Content, "Usage")), "Older clips without usage omit the tab.");
+        legacyDetails.Hide();
+        await WaitFor(() => _settingsDialog is null);
 
         var download = VideoVisuals<Button>(card).Single(button => button.Content is FluentIcon { Icon: Icon.ArrowDownload });
         Check(AutomationProperties.GetName(download).Length > 0, "Speech download must be accessible and icon-only.");
         CheckMenu(card);
-        Invoke(VideoVisuals<Button>(card).Single(button => button.Content is FluentIcon { Icon: Icon.Play }));
         var player = VideoVisuals<MediaPlayerElement>(card).Single();
-        await WaitFor(() => player.Visibility == Visibility.Visible && player.ActualHeight >= 104);
+        await WaitFor(() => player.Visibility == Visibility.Visible && player.MediaPlayer is not null && player.ActualHeight >= player.Height);
+        Check(player.AreTransportControlsEnabled, "Speech cards keep their native playback controls.");
         AppWindow.Resize(new((int)(570 * scale), (int)(680 * scale)));
         await WaitFor(() => cards.ColumnDefinitions.Count == 1 && cards.RowDefinitions.Count == 2);
-        Check(player.ActualHeight >= 104, "The player must stay fully measured after narrowing the window.");
+        Check(player.ActualHeight >= player.Height, "The player must stay fully measured after narrowing the window.");
 
         _speechDraft = "Speech in progress";
         var generating = GenerateSpeechAsync();
@@ -156,6 +185,14 @@ public sealed partial class MainWindow
         await voice.WaitAsync(TimeSpan.FromSeconds(5));
         Check(_realtimeChat is null && !_voiceStartupSpinner.IsActive && _composerActionIcon.Visibility == Visibility.Visible,
             "Canceling startup must restore the normal voice action.");
+
+        async Task<(ContentDialog Dialog, NavigationView Sections)> OpenDetailsAsync(Border root)
+        {
+            Invoke(VideoVisuals<Button>(root).Single(button => button.Content is FluentIcon { Icon: Icon.Info }));
+            await WaitFor(() => _settingsDialog?.Content is Grid grid && grid.Children.OfType<NavigationView>().Any());
+            var dialog = _settingsDialog!;
+            return (dialog, ((Grid)dialog.Content).Children.OfType<NavigationView>().Single());
+        }
 
         static void CheckPreview(TextBlock text) => Check(text.MaxLines == 3 && text.TextWrapping == TextWrapping.Wrap
             && text.TextTrimming == TextTrimming.CharacterEllipsis, "Card previews must wrap with a three-line ellipsis.");

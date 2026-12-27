@@ -74,7 +74,7 @@ public sealed partial class MainWindow
                 tabs.Add((label, LazyMediaPanel(() => JsonViewer.ForValue(JsonSerializer.SerializeToElement(sources, JsonSerializerOptions.Web), label))));
             }
             await ShowMediaDetailsAsync(L.Text("Transcription"), entry.Model, entry.Timestamp, (double?)entry.Transcript.GatewayCost,
-                result, tabs.ToArray(), 480, fallbackProviders: entry.Transcript.ProviderMetadata ?? default, transcription: true);
+                result, tabs.ToArray(), 480, fallbackProviders: entry.Transcript.ProviderMetadata ?? default, audio: AudioDetails.Transcription);
 
             void AddJson(string key, JsonElement value)
             {

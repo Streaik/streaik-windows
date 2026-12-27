@@ -16,12 +16,14 @@ public sealed partial class MainWindow
         BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], Child = actions
     };
 
+    private enum AudioDetails { Speech, Transcription }
+
     private Task ShowMediaDetailsAsync(string title, string model, DateTimeOffset? timestamp, double? cost, JsonElement result,
         (string Label, FrameworkElement Panel)[] tabs, double height, Action<ContentDialog>? configure = null,
-        JsonElement fallbackProviders = default, bool transcription = false)
+        JsonElement fallbackProviders = default, AudioDetails? audio = null)
     {
         var response = MediaField(result, "response");
-        if ((!transcription || string.IsNullOrWhiteSpace(model)) && MediaField(response, "modelId") is { ValueKind: JsonValueKind.String } id
+        if ((audio is null || string.IsNullOrWhiteSpace(model)) && MediaField(response, "modelId") is { ValueKind: JsonValueKind.String } id
             && !string.IsNullOrWhiteSpace(id.GetString())) model = id.GetString()!;
         if (MediaField(response, "timestamp") is { ValueKind: JsonValueKind.String } at && at.TryGetDateTimeOffset(out var stamp)) timestamp = stamp;
         var providers = MediaField(result, "providerMetadata");
@@ -29,10 +31,10 @@ public sealed partial class MainWindow
         if (cost is null && MediaField(MediaField(providers, "gateway"), "cost") is { ValueKind: JsonValueKind.Number } price && price.TryGetDouble(out var amount)) cost = amount;
 
         var metadata = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        metadata.Children.Add(transcription ? TranscriptionModelBadge(model) : MetricBadge(Icon.Box, L.Text("Model"), model));
+        metadata.Children.Add(audio is not null ? AudioModelBadge(model) : MetricBadge(Icon.Box, L.Text("Model"), model));
         if (timestamp is { } time) metadata.Children.Add(MetricBadge(Icon.Clock, L.Text("Created"),
-            transcription ? RelativeMessageTime(time, DateTimeOffset.UtcNow) : time.ToLocalTime().ToString("g"), time.ToLocalTime().ToString("F")));
-        if (cost is { } value && double.IsFinite(value) && value >= 0) metadata.Children.Add(CostBadge(value, tool: !transcription));
+            audio is not null ? RelativeMessageTime(time, DateTimeOffset.UtcNow) : time.ToLocalTime().ToString("g"), time.ToLocalTime().ToString("F")));
+        if (cost is { } value && double.IsFinite(value) && value >= 0) metadata.Children.Add(CostBadge(value, tool: audio != AudioDetails.Transcription));
         var badges = new ScrollViewer { Content = metadata, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var sections = new List<(string Label, FrameworkElement Panel)>(tabs);
@@ -46,7 +48,7 @@ public sealed partial class MainWindow
         if (providers.ValueKind == JsonValueKind.Object)
             foreach (var provider in providers.EnumerateObject())
             {
-                if (provider.Value.ValueKind == JsonValueKind.Null || transcription && provider.Name == "gateway") continue;
+                if (provider.Value.ValueKind == JsonValueKind.Null || audio is not null && provider.Name == "gateway") continue;
                 var name = provider.Name == "gateway" ? L.Text("Gateway") : ModelPickerPresentation.ProviderLabel(provider.Name);
                 sections.Add((name, LazyMediaPanel(() => JsonViewer.ForValue(provider.Value, name))));
             }
@@ -60,7 +62,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Border TranscriptionModelBadge(string model)
+    private Border AudioModelBadge(string model)
     {
         var label = L.Text("Model");
         if (!_preferences.ShowProviderLogo || ChatDecisions.QualifiedProvider(model) is not { } providerId

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -40,7 +41,7 @@ public sealed partial class MainWindow
         var content = new StackPanel { Spacing = 4 };
         var delete = new MenuFlyoutItem { Icon = FluentIconOf(Icon.Delete) }.Localize(MenuFlyoutItem.TextProperty, "Deletef6fdb");
         delete.Localize(AutomationProperties.NameProperty, "Deletea92ec", clip.Title);
-        content.Children.Add(AudioCardHeader(clip.Model, clip.Timestamp, clip.GatewayCost, delete));
+        content.Children.Add(AudioCardHeader(clip.Model, clip.Timestamp, clip.DisplayGatewayCost, delete));
         var element = SpeechPlayer(visible: true, height: 56);
         AutomationProperties.SetName(element, L.Text("Playback", clip.Title));
         if (clip.CanPlay) content.Children.Add(element);
@@ -149,10 +150,17 @@ public sealed partial class MainWindow
             }
             var script = BodyText(clip.DisplayText);
             script.IsTextSelectionEnabled = true;
+            var result = clip.SpeechResponse ?? default;
+            var tabs = new List<(string Label, FrameworkElement Panel)> { (L.Text("General"), general), (L.Text("Text"), script) };
+            if (MediaField(result, "usage") is { ValueKind: JsonValueKind.Object } usage)
+            {
+                var label = L.Text("TranscriptionUsage");
+                tabs.Add((label, LazyMediaPanel(() => JsonViewer.ForValue(usage, label))));
+            }
             try
             {
-                await ShowMediaDetailsAsync(L.Text("Speech"), clip.Model, clip.Timestamp, (double?)clip.GatewayCost,
-                    clip.SpeechResponse ?? default, [(L.Text("General"), general), (L.Text("Text"), script)], 420);
+                await ShowMediaDetailsAsync(L.Text("Speech"), clip.Model, clip.Timestamp, (double?)clip.DisplayGatewayCost,
+                    result, tabs.ToArray(), 420, audio: AudioDetails.Speech);
             }
             finally
             {

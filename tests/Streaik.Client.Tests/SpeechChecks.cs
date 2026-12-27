@@ -57,7 +57,9 @@ internal static class SpeechChecks
         };
         var endpoint = "api/speech";
         var replyType = "application/json";
-        var replyBody = """{"audio":{"base64":"AQID","mediaType":"audio/wav","format":"wav"},"response":{"timestamp":"2026-12-01T00:00:00Z"},"providerMetadata":{"gateway":{"cost":0}},"warnings":[{"type":"unsupported","feature":"language"},"warn","warn"]}""";
+        const string batchUsage = """{"provider_count":7,"details":[false,null]}""";
+        const string streamUsage = """{"outputTokens":7,"raw":{"provider_units":21}}""";
+        var replyBody = $$"""{"audio":{"base64":"AQID","mediaType":"audio/wav","format":"wav"},"response":{"timestamp":"2026-12-01T00:00:00Z"},"providerMetadata":{"gateway":{"cost":0} },"usage":{{batchUsage}},"warnings":[{"type":"unsupported","feature":"language"},"warn","warn"]}""";
         long? declaredLength = null;
         JsonElement sent = default;
         ApiAccess? authorization = null;
@@ -113,7 +115,7 @@ internal static class SpeechChecks
         replyBody = ": heartbeat\r\n\r\ndata: {\"type\":\"stream-start\",\"warnings\":[\"notice\"]}\r\n\r\n"
             + "event: audio\r\ndata: {\"audio\":\"AQ==\",\r\ndata: \"audioFormat\":{\"type\":\"pcm16\",\"rate\":16000}}\r\n\r\n"
             + "data: {\"type\":\"audio\",\"audio\":\"AgME\",\"audioFormat\":{\"type\":\"pcm16\"}}\r\n\r\n"
-            + "data: {\"type\":\"finish\",\"providerMetadata\":{\"gateway\":{\"cost\":0.00125}}}\r\n\r\n";
+            + $$"""data: {"type":"finish","providerMetadata":{"gateway":{"cost":0.00125} },"usage":{{streamUsage}}}""" + "\r\n\r\n";
         var streamedSettings = settings with { Route = SpeechRoute.ApiStream };
         var pcm = await api.GenerateSpeechAsync(Model, "Stream", streamedSettings, token, preview.Add);
         Check(accepts == "text/event-stream" && sent.GetProperty("text")[0].GetProperty("type").ValueEquals("text")
@@ -182,11 +184,20 @@ internal static class SpeechChecks
             Check(clip.Title == "Hello world" && clip.TextPreview == "Hello \n world" && clip.GatewayCost == 0.00125m
                 && clip.Extension == ".wav" && reopened with { SpeechResponse = null } == clip with { SpeechResponse = null }
                 && reopened.SpeechResponse is { } saved && !saved.GetProperty("audio").TryGetProperty("base64", out _)
+                && saved.GetProperty("usage").GetRawText() == streamUsage
                 && reopened.CompleteResult(pcm.Bytes)["audio"]!["base64"]!.GetValue<string>() == Convert.ToBase64String(pcm.Bytes)
                 && (await File.ReadAllBytesAsync(library.AudioPath(clip), token)).SequenceEqual(pcm.Bytes)
                 && (await local.SpeechLibrary("b").ListAsync(token)).Count == 0, "clip metadata/bytes and history isolation");
             library.Remove(clip.Id);
             Check((await library.ListAsync(token)).Count == 0, "remove clip and metadata");
+
+            var retained = SpeechClip.Create("Batch", Model.Id, batch) with { GatewayCost = null };
+            await library.SaveAsync(retained, batch.Bytes, token);
+            var reopenedBatch = (await library.ListAsync(token)).Single();
+            Check(reopenedBatch.DisplayGatewayCost == 0 && reopenedBatch.GatewayCost is null
+                && reopenedBatch.SpeechResponse?.GetProperty("usage").GetRawText() == batchUsage,
+                "batch usage and retained zero cost survive reload without inventing a stored cost");
+            library.Remove(retained.Id);
 
             var oldClip = new SpeechClip(Guid.NewGuid(), "Legacy snippet", Model.Id, pcm.Timestamp, pcm.MediaType, pcm.Format);
             var prefix = new string('漢', 2047);
@@ -194,7 +205,9 @@ internal static class SpeechChecks
             await library.SaveAsync(oldClip, pcm.Bytes, token);
             await library.SaveAsync(longClip, pcm.Bytes, token);
             var clips = await library.ListAsync(token);
-            Check(clips.Single(item => item.Id == oldClip.Id).DisplayText == "Legacy snippet"
+            var reopenedLegacy = clips.Single(item => item.Id == oldClip.Id);
+            Check(reopenedLegacy is { DisplayText: "Legacy snippet", DisplayGatewayCost: null }
+                && reopenedLegacy.SpeechResponse is { } legacyResult && !legacyResult.TryGetProperty("usage", out _)
                 && clips.Single(item => item.Id == longClip.Id).DisplayText == prefix + "🙂 additional speech"
                 && longClip.TextPreview == prefix + "…", "full searchable text and Unicode-safe legacy previews survive reload");
         }
