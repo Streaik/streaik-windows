@@ -23,13 +23,13 @@ public static class ImageModelSelection
         string Encode(object value) => JsonSerializer.Serialize(value, ChatWire.Json);
         var vercel = route == ImageRoute.ApiImages;
         // Just the prompt and request shape, never reference links, filenames, masks or file bytes.
-        var input = Encode(new
+        var input = JsonSerializer.SerializeToElement(new
         {
             draft.Prompt, operation = route == ImageRoute.Edits || draft.References.Count > 0 ? "edit" : "generate",
             route = "/" + route.Path(), references = draft.References.Count, mask = draft.Mask is not null, markup = draft.Markup is not null,
             size = vercel ? settings.Vercel.Size : settings.Native.Size, aspectRatio = vercel ? settings.Vercel.AspectRatio : null,
             count = settings.Count(route)
-        });
+        }, ChatWire.Json);
         return new(endpoint, selectorModel, instructions, candidates.Select(model => new DecisionOption(model.Id, Encode(new
         {
             name = ModelPickerPresentation.Label(model), provider = ImageRoutes.Provider(model.Id), model.Description, model.Tags,

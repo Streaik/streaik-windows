@@ -12,7 +12,7 @@ public sealed record DecisionOption(string Value, string Description);
 public sealed record DecisionProbability(string Value, double Probability);
 public sealed record DecisionResult(string Choice, double? Confidence, DecisionProbability[]? Probabilities);
 public sealed record DecisionRequest(DecisionEndpoint Endpoint, string Model, string Instructions, DecisionOption[] Choices,
-    string Input, AppAgentDefinition? Agent = null, ChatProtocol? CurrentRoute = null);
+    JsonElement Input, AppAgentDefinition? Agent = null, ChatProtocol? CurrentRoute = null);
 
 public static class ChatDecisions
 {
@@ -53,10 +53,10 @@ public static class ChatDecisions
             .Select(Element).Where(part => String(Value(Value(part, "providerMetadata"), "streaik"), "attachmentName") is null)
             .Select(part => String(part, "text"))) }).Where(turn => !string.IsNullOrWhiteSpace(turn.text)).ToArray();
 
-    public static string ConversationInput(IEnumerable<UIMessage> messages, AppAgentDefinition? agent = null)
+    public static JsonElement ConversationInput(IEnumerable<UIMessage> messages, AppAgentDefinition? agent = null)
     {
         var conversation = TextEvidence(messages);
-        return Encode(agent is null ? conversation : new { agent = AgentContext(agent), conversation });
+        return JsonSerializer.SerializeToElement<object>(agent is null ? conversation : new { agent = AgentContext(agent), conversation }, ChatWire.Json);
     }
 
     public static DecisionOption ModelOption(CatalogItem model)
@@ -91,15 +91,21 @@ public static class ChatDecisions
         var currentRoute = "/" + current.Path();
         var hints = provider is null ? null : ProviderDirectory.Find(provider)?.LanguageEndpointHints;
         var nativeEndpointHints = Routes.Skip(1).Select(route => "/" + route.Protocol.Path()).Where(path => hints?.Contains(path) == true).ToArray();
-        var input = Encode(new { model, currentRoute, nativeEndpointHints, browserTools = localTools, conversation = TextEvidence(messages) });
+        var input = JsonSerializer.SerializeToElement(new { model, currentRoute, nativeEndpointHints, browserTools = localTools, conversation = TextEvidence(messages) }, ChatWire.Json);
         return new(endpoint, selector, instructions, choices, input, CurrentRoute: current);
     }
 
     internal static object Body(DecisionRequest request) => request.Endpoint switch
     {
-        DecisionEndpoint.V1 => new { request.Model, request.Input, questions = new[] { new { type = "choice", name = Question, request.Instructions, request.Choices } } },
-        DecisionEndpoint.Api => new { request.Model, state = request.Input, questions = new Dictionary<string, object> { [Question] = new
-            { type = "choice", request.Instructions, criteria = request.Choices.ToDictionary(choice => choice.Value, choice => choice.Description, StringComparer.Ordinal) } } },
+        DecisionEndpoint.V1 => new { request.Model, input = request.Input.ValueKind == JsonValueKind.String ? request.Input.GetString() : request.Input.GetRawText(),
+            questions = new[] { new { type = "choice", name = Question, request.Instructions, request.Choices } } },
+        DecisionEndpoint.Api => new Streaik.Vercel.Models.DecisionRequest
+        {
+            Model = request.Model,
+            State = [request.Input.ValueKind == JsonValueKind.String ? new DecisionTextPart(request.Input.GetString()!) : new DecisionJsonPart(request.Input)],
+            Questions = new() { [Question] = new DecisionChoiceQuestion { Instructions = request.Instructions,
+                Criteria = request.Choices.ToDictionary(choice => choice.Value, choice => (DecisionInput?)new DecisionInput(choice.Description), StringComparer.Ordinal) } }
+        },
         _ => throw new ClientFailure("The selected Decisions route is unavailable.")
     };
 
@@ -119,7 +125,8 @@ public static class ChatDecisions
             foreach (var entry in probabilities.EnumerateArray()) Add(String(entry, "value"), Value(entry, "probability"));
         if (request.Endpoint == DecisionEndpoint.Api && probabilities.ValueKind == JsonValueKind.Object)
             foreach (var entry in probabilities.EnumerateObject()) Add(entry.Name, entry.Value);
-        return new(winner, Probability(Value(answer, "confidence")), scores.Count == 0 ? null : scores.Select(entry => new DecisionProbability(entry.Key, entry.Value)).ToArray());
+        return new(winner, request.Endpoint == DecisionEndpoint.V1 ? Probability(Value(answer, "confidence")) : null,
+            scores.Count == 0 ? null : scores.Select(entry => new DecisionProbability(entry.Key, entry.Value)).ToArray());
 
         void Add(string? id, JsonElement score) { if (id is not null && offered.Contains(id) && Probability(score) is { } value) scores.TryAdd(id, value); }
         static double? Probability(JsonElement value) => value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) && number is >= 0 and <= 1 ? number : null;

@@ -25,7 +25,7 @@ internal static class DecisionChecks
                 {"type":"text","text":"answer"}]}]}
             """);
         var evidence = ChatDecisions.ConversationInput(conversation.Messages);
-        Check(evidence == """[{"role":"user","text":"request"},{"role":"assistant","text":"answer"}]""", "Decisions should only receive conversational text.");
+        Check(evidence.GetRawText() == """[{"role":"user","text":"request"},{"role":"assistant","text":"answer"}]""", "Decisions should only receive conversational text.");
 
         foreach (var endpoint in new[] { DecisionEndpoint.V1, DecisionEndpoint.Api })
         {
@@ -42,15 +42,17 @@ internal static class DecisionChecks
                 var selected = invalid ? "openai/unoffered" : Second.Id;
                 if (endpoint == DecisionEndpoint.V1)
                 {
-                    Check(body.GetProperty("input").GetString() == evidence && questions.GetArrayLength() == 1
+                    Check(body.GetProperty("input").GetString() == evidence.GetRawText() && questions.GetArrayLength() == 1
                         && questions[0].GetProperty("name").GetString() == "chat_model" && questions[0].GetProperty("choices").GetArrayLength() == 2,
                         "V1 Decisions must use named array questions and choice descriptions.");
                     return Json($$"""{"answers":[{"type":"choice","name":"chat_model","choice":"{{selected}}","confidence":0.8,"probabilities":[{"value":"{{Second.Id}}","probability":0.9},{"value":"{{Second.Id}}","probability":0.1},{"value":"unknown","probability":0.3},{"value":"{{First.Id}}","probability":1.1}]}]}""");
                 }
                 var question = questions.GetProperty("chat_model");
-                Check(body.GetProperty("state").GetString() == evidence && question.GetProperty("instructions").GetString() == "Choose one."
+                var part = body.GetProperty("state")[0];
+                Check(part.GetProperty("type").ValueEquals("json") && JsonElement.DeepEquals(part.GetProperty("value"), evidence)
+                    && question.GetProperty("instructions").GetString() == "Choose one."
                     && question.GetProperty("criteria").TryGetProperty(Second.Id, out _), "API Decisions must use keyed questions and criteria.");
-                return Json($$$$$"""{"answers":{"chat_model":{"type":"choice","choice":"{{{{{selected}}}}}","confidence":0.8,"probabilities":{"{{{{{Second.Id}}}}}":0.9,"unknown":0.3,"{{{{{First.Id}}}}}":1.1}}}}""");
+                return Json($$$$$"""{"answers":{"chat_model":{"type":"choice","choice":"{{{{{selected}}}}}","probabilities":{"{{{{{Second.Id}}}}}":0.9,"unknown":0.3,"{{{{{First.Id}}}}}":1.1}}}}""");
             }));
             var api = new StreaikApi(client, new Uri("https://fixture.invalid/gateway/"), (_, access, _) =>
             {
@@ -60,7 +62,8 @@ internal static class DecisionChecks
             });
             var request = ModelDecision(endpoint, evidence);
             var result = await api.DecideAsync(request, token);
-            Check(result.Choice == Second.Id && result.Confidence == 0.8 && result.Probabilities is [{ Probability: 0.9 } score] && score.Value == Second.Id,
+            Check(result.Choice == Second.Id && result.Confidence == (endpoint == DecisionEndpoint.V1 ? 0.8 : null)
+                && result.Probabilities is [{ Probability: 0.9 } score] && score.Value == Second.Id,
                 "Only offered, valid and unique scores may be shown.");
             invalid = true;
             await RejectAsync(() => api.DecideAsync(request, token));
@@ -76,18 +79,18 @@ internal static class DecisionChecks
             First.Id, conversation.Messages, localSettings, true)!;
         Check(route.Choices.Select(choice => choice.Value).SequenceEqual(["/api/chat", "/v1/responses"]),
             "A route decision must not offer protocols that discard effective provider options.");
-        using var routeInput = JsonDocument.Parse(route.Input);
-        Check(routeInput.RootElement.GetProperty("model").GetString() == First.Id && routeInput.RootElement.GetProperty("browserTools").GetBoolean()
-            && routeInput.RootElement.GetProperty("nativeEndpointHints").EnumerateArray().Select(hint => hint.GetString())
+        var routeInput = route.Input;
+        Check(routeInput.GetProperty("model").GetString() == First.Id && routeInput.GetProperty("browserTools").GetBoolean()
+            && routeInput.GetProperty("nativeEndpointHints").EnumerateArray().Select(hint => hint.GetString())
                 .SequenceEqual(["/v1/responses", "/v1/chat/completions"]),
             "The route selector must see the final model, provider hints, and tool requirement.");
         Check(ProviderDirectory.Find("openai")?.Endpoints?.GetValueOrDefault("image")?.Contains("/v1/images/edits") == true,
             "The bundled provider profile must preserve non-language endpoint metadata.");
         var noBase = ChatDecisions.RouteRequest(DecisionEndpoint.V1, Selector, "Select a route", ChatProtocol.ApiChat,
             "pyrois/fixture", [], null, false)!;
-        using var noBaseInput = JsonDocument.Parse(noBase.Input);
+        var noBaseInput = noBase.Input;
         Check(ProviderDirectory.Find("pyrois")?.Endpoints?.GetValueOrDefault("language")?.Contains("/v1/chat/completions") == true
-            && noBaseInput.RootElement.GetProperty("nativeEndpointHints").GetArrayLength() == 0
+            && noBaseInput.GetProperty("nativeEndpointHints").GetArrayLength() == 0
             && noBase.Choices.Select(choice => choice.Value).SequenceEqual(["/api/chat", "/v1/responses", "/v1/messages", "/v1/chat/completions"]),
             "A provider without an API base keeps its metadata without adding hints or limiting gateway routes.");
         foreach (var model in new[] { ChatDecisions.InteractiveModel, "openai/agent/sample", "anthropic/agent/agent_test/env_test", "copilot/copilot" })
@@ -228,7 +231,9 @@ internal static class DecisionChecks
             "An explicit agent router must win even if a configured answer model is also listed for Decisions.");
     }
 
-    private static DecisionRequest ModelDecision(DecisionEndpoint endpoint, string input) => new(endpoint, Selector, "Choose one.",
+    private static DecisionRequest ModelDecision(DecisionEndpoint endpoint, string input) => ModelDecision(endpoint, JsonSerializer.SerializeToElement(input));
+
+    private static DecisionRequest ModelDecision(DecisionEndpoint endpoint, JsonElement input) => new(endpoint, Selector, "Choose one.",
         Candidates.Select(ChatDecisions.ModelOption).ToArray(), input);
     private static HttpResponseMessage Json(string value) => new(HttpStatusCode.OK) { Content = new StringContent(value, Encoding.UTF8, "application/json") };
     private static HttpResponseMessage Stream(params string[] frames) => new(HttpStatusCode.OK)

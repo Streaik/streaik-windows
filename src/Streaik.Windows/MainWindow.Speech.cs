@@ -355,7 +355,7 @@ public sealed partial class MainWindow
                 {
                     if (Encoding.UTF8.GetByteCount(text) > SpeechRoutes.MaxTextBytes) throw new ClientFailure("Speech text must be 10 MB or less.");
                     return new DecisionRequest(endpoint, selector.Model, selector.Instructions, models.Select(ChatDecisions.ModelOption).ToArray(),
-                        JsonSerializer.Serialize(new { text, route, options.Voice, options.Instructions,
+                        JsonSerializer.SerializeToElement(new { text, route, options.Voice, options.Instructions,
                             options.Language, options.OutputFormat, options.Speed }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
                 }, run.Token);
                 var answer = await gateway.DecideAsync(decision, run.Token);

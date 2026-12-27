@@ -53,7 +53,7 @@ internal static class AttachmentChecks
         var saved = new Conversation { Messages = [new UIMessage { Id = "attachment", Role = Role.user, Parts = [converted[1], raw[1]] }] };
         saved = PortableConversations.Parse(JsonSerializer.Serialize(saved, PortableConversations.Json));
         Require(ChatAttachments.ConvertedName(saved.Messages[0].Parts[0]) == "notes.html" && saved.Title == "notes.html"
-            && PortableConversations.Text(saved.Messages[0]) == "" && !ChatDecisions.ConversationInput(saved.Messages).Contains("Extracted document text"),
+            && PortableConversations.Text(saved.Messages[0]) == "" && !ChatDecisions.ConversationInput(saved.Messages).GetRawText().Contains("Extracted document text"),
             "Converted text was lost on round-trip or leaked into the visible prompt, title, or selector.");
         await Reject(() => ChatAttachments.PrepareAsync("", [Inline("broken.json", "{")], true, token), "Could not extract text");
         await Reject(() => ChatAttachments.PrepareAsync("", Enumerable.Repeat<ChatAttachment>(link, 11).ToArray(), false, token), "10 items");

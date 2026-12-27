@@ -78,12 +78,12 @@ public static class VideoModelSelection
         IReadOnlyList<CatalogItem> candidates, VideoDraft draft, VideoSettings settings)
     {
         string Encode(object value) => JsonSerializer.Serialize(value, ChatWire.Json);
-        var input = Encode(new
+        var input = JsonSerializer.SerializeToElement(new
         {
             draft.Prompt, operation = "generate video", references = draft.References.Count,
             firstFrame = draft.FirstFrame is not null, lastFrame = draft.LastFrame is not null,
             settings.Resolution, settings.AspectRatio, settings.Duration, settings.Fps, settings.Count, settings.GenerateAudio
-        });
+        }, ChatWire.Json);
         return new(endpoint, selectorModel, instructions, candidates.Select(model => new DecisionOption(model.Id, Encode(new
         {
             name = ModelPickerPresentation.Label(model), provider = ChatDecisions.QualifiedProvider(model.Id), model.Description, model.Tags

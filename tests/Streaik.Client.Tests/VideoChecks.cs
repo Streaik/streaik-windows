@@ -89,7 +89,7 @@ internal static class VideoChecks
         Check((await api.GetVideoStatusAsync(Operation, token)).Error is not null, "expired operation stops polling");
 
         var selector = VideoModelSelection.Request(DecisionEndpoint.V1, "openai/selector", "Choose", [Model, new("kling/video", "Kling", null, [], "video")], draft, settings);
-        Check(selector.Choices.Select(option => option.Value).SequenceEqual([Model.Id, "kling/video"]) && selector.Input is { } input
+        Check(selector.Choices.Select(option => option.Value).SequenceEqual([Model.Id, "kling/video"]) && selector.Input.GetRawText() is { } input
             && input.Contains("\"references\":2", StringComparison.Ordinal) && !input.Contains("private", StringComparison.Ordinal) && !input.Contains("AQID", StringComparison.Ordinal),
             "decision receives candidates and input shape, not reference bytes or links");
 

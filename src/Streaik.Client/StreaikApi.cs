@@ -113,7 +113,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                     JsonSerializer.Serialize(new { id = item.Skill.Id, item.Skill.Name, item.Skill.Description })
             }, StringComparer.Ordinal);
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, endpoint.Path()[1..]))
-            { Content = JsonContent.Create(new { model, state = new { goal }, questions }) };
+            { Content = JsonContent.Create(new { model, state = new DecisionStatePart[] { new DecisionJsonPart(JsonSerializer.SerializeToElement(new { goal })) }, questions }) };
             request.Headers.Accept.ParseAdd("application/json");
             using var response = await SendAsync(request, new(ApiOperation.Decision, Provider: provider), token);
             using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token), cancellationToken: token);
