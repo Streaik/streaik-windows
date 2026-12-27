@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "0fd95a95cab754c15bd85e38cf7280b0aaa0d3a04fbe431d0b5815215176f772",
+  "sourceManifestSha256": "f9cc4b4cfcf71453a6fb659ec529723aea4b4a0cf2b9fc81f7b276312a3aae90",
   "providers": [
     {
       "id": "openai",
@@ -2511,8 +2511,8 @@
     },
     {
       "id": "opencodego",
-      "name": "OpenCodeGo",
-      "description": "The open source AI coding agent. Free models included or connect any model from any provider, including Claude, GPT, Gemini and more.",
+      "name": "OpenCode Go",
+      "description": "OpenCode’s subscription API for coding models, embeddings, and decisions.",
       "category": "gateway_router",
       "country": "US",
       "regions": [
@@ -2523,17 +2523,9 @@
       "homepageOrigin": "https://opencode.ai",
       "urls": {
         "homepage": "https://opencode.ai/",
-        "docs": "https://opencode.ai/docs/go",
+        "docs": "https://opencode.ai/docs/console/go/",
         "termsOfService": "https://opencode.ai/legal/terms-of-service",
         "privacyPolicy": "https://opencode.ai/legal/privacy-policy"
-      },
-      "apiBaseUrl": "https://opencode.ai/zen/go",
-      "endpoints": {
-        "language": [
-          "/v1/chat/completions",
-          "/v1/responses",
-          "/v1/messages"
-        ]
       }
     },
     {
@@ -9444,7 +9436,7 @@
     {
       "id": "ionos",
       "name": "IONOS",
-      "description": "IONOS Cloud supports businesses of all sizes with their digitalization.",
+      "description": "IONOS Cloud AI Model Hub provides managed language inference, image generation, embeddings, reranking, and document OCR.",
       "category": "inference_compute",
       "country": "DE",
       "regions": [
@@ -9453,7 +9445,7 @@
       "homepageOrigin": "https://cloud.ionos.com",
       "urls": {
         "homepage": "https://cloud.ionos.com/",
-        "docs": "https://docs.ionos.com/cloud",
+        "docs": "https://docs.ionos.com/cloud/ai/ai-model-hub",
         "pricing": "https://cloud.ionos.com/managed/ai-model-hub",
         "termsOfService": "https://www.ionos.com/terms-gtc",
         "privacyPolicy": "https://www.ionos.com/terms-gtc/privacy-policy"
@@ -9463,6 +9455,40 @@
         "language": [
           "/v1/chat/completions"
         ]
+      },
+      "tokenPricing": {
+        "ionos/Qwen/Qwen3-Coder-Next": {
+          "input": 1.7e-7,
+          "output": 8.9e-7
+        },
+        "ionos/Qwen/Qwen3.5-397B-A17B": {
+          "input": 6.7e-7,
+          "output": 0.000004
+        },
+        "ionos/Qwen/Qwen3.5-9B": {
+          "input": 1.1e-7,
+          "output": 1.7e-7
+        },
+        "ionos/Qwen/Qwen3.8-27B": {
+          "input": 4.5e-7,
+          "output": 0.0000027
+        },
+        "ionos/lightonai/LightOnOCR-2-1B": {
+          "input": 1.7e-7,
+          "output": 3.3e-7
+        },
+        "ionos/meta-llama/Llama-3.3-70B-Instruct": {
+          "input": 7.1e-7,
+          "output": 7.1e-7
+        },
+        "ionos/mistralai/Mistral-Small-24B-Instruct": {
+          "input": 1.1e-7,
+          "output": 3.3e-7
+        },
+        "ionos/openai/gpt-oss-120b": {
+          "input": 1.7e-7,
+          "output": 7.1e-7
+        }
       }
     },
     {
@@ -11250,9 +11276,9 @@
       }
     },
     {
-      "id": "opencodezen",
-      "name": "OpenCodeZen",
-      "description": "The open source AI coding agent. Free models included or connect any model from any provider, including Claude, GPT, Gemini and more.",
+      "id": "opencodeconsole",
+      "name": "OpenCode Console",
+      "description": "OpenCode’s pay-as-you-go model gateway for text, media, embeddings, and decisions.",
       "category": "gateway_router",
       "country": "US",
       "regions": [
@@ -11261,17 +11287,9 @@
       "homepageOrigin": "https://opencode.ai",
       "urls": {
         "homepage": "https://opencode.ai/",
-        "docs": "https://opencode.ai/docs/zen",
+        "docs": "https://opencode.ai/docs/console/api/inference/",
         "termsOfService": "https://opencode.ai/legal/terms-of-service",
         "privacyPolicy": "https://opencode.ai/legal/privacy-policy"
-      },
-      "apiBaseUrl": "https://opencode.ai/zen",
-      "endpoints": {
-        "language": [
-          "/v1/chat/completions",
-          "/v1/responses",
-          "/v1/messages"
-        ]
       }
     },
     {
@@ -15893,22 +15911,6 @@
         "termsOfService": "https://meetwave.io/terms",
         "privacyPolicy": "https://meetwave.io/privacy",
         "console": "https://app.meetwave.io/"
-      }
-    },
-    {
-      "id": "sataves",
-      "name": "Sataves",
-      "description": "Unified AI gateway with OpenAI- and Anthropic-compatible model endpoints plus AI studio and tool APIs.",
-      "category": "gateway_router",
-      "country": "IR",
-      "homepageOrigin": "https://sataveslabs.com",
-      "urls": {
-        "homepage": "https://sataveslabs.com/en",
-        "docs": "https://sataveslabs.com/en/developers",
-        "pricing": "https://sataveslabs.com/en/pricing",
-        "termsOfService": "https://sataveslabs.com/en/legal",
-        "privacyPolicy": "https://sataveslabs.com/en/legal",
-        "console": "https://sataveslabs.com/account?tab=api"
       }
     },
     {

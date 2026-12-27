@@ -136,6 +136,9 @@ Check(ProviderDirectory.Search("  OPENAI  ").Any(provider => provider.Id == "ope
     && ProviderDirectory.Search("does-not-exist-fixture").Count == 0, "Offline provider search failed.");
 Check(ProviderDirectory.Find("decisionsapi")?.PublicLink("homepage") is { Host: "decisions-api.dev" }
     && ProviderDirectory.Find("decisionapi") is null, "The directory must only include the canonical DecisionsAPI entry.");
+Check(ProviderDirectory.Find("opencodeconsole") is { Name: "OpenCode Console", ApiBaseUrl: null }
+    && ProviderDirectory.Find("opencodego") is { Name: "OpenCode Go", ApiBaseUrl: null }
+    && ProviderDirectory.Find("opencode" + "zen") is null, "OpenCode must use the canonical Console and Go Gateway entries.");
 Check(new[] { "span-01", "span-01-lite", "span-01-lite:free" }
     .All(model => !ChatDecisions.SupportsChoice($"decisionsapi/respan/{model}"))
     && ChatDecisions.SupportsChoice("decisionsapi/respan/span-02"), "Only DecisionsAPI Span-01 variants are predicate-only.");
