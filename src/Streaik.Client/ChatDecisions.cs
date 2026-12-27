@@ -40,7 +40,8 @@ public static class ChatDecisions
         && provider.Length > 0 && provider.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')
         && !string.IsNullOrWhiteSpace(native) ? provider : null;
 
-    internal static bool SupportsChoice(string model) => model is not ("decisionapi/respan/span-01" or "decisionapi/respan/span-01-lite");
+    internal static bool SupportsChoice(string model) => model is not
+        ("decisionsapi/respan/span-01" or "decisionsapi/respan/span-01-lite" or "decisionsapi/respan/span-01-lite:free");
 
     public static string? Selector(AppAgentDefinition? agent, IReadOnlyList<CatalogItem> catalog, bool requireCatalog = false) =>
         (agent?.ConfiguredModels ?? []).Take(requireCatalog ? int.MaxValue : 1).FirstOrDefault(model => QualifiedProvider(model.Id) is not null && SupportsChoice(model.Id)

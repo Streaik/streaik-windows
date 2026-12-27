@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "09c74d717399afcd9cc0df73e4de5cec2d64534f97bf330d2adff797d2562f07",
+  "sourceManifestSha256": "9f6deaad177192d102eef3782f3470bbdbebb7efdeb2cac0b0cde112b6826c6f",
   "providers": [
     {
       "id": "openai",
@@ -15933,7 +15933,7 @@
     },
     {
       "id": "transcrevo",
-      "name": "transcrevo",
+      "name": "Transcrevo",
       "description": "Brazilian speech-to-text API for asynchronous file transcription with automatic language detection and optional speaker diarization.",
       "category": "media_voice",
       "country": "BR",
@@ -16034,18 +16034,6 @@
       "urls": {
         "homepage": "https://gtokens.io/",
         "docs": "https://gtokens.io/docs/"
-      }
-    },
-    {
-      "id": "decisionapi",
-      "name": "Decision API",
-      "description": "API for structured decision models, including classification and scoring.",
-      "category": "gateway_router",
-      "homepageOrigin": "https://decisionapi.org",
-      "urls": {
-        "homepage": "https://decisionapi.org/",
-        "docs": "https://decisionapi.org/docs",
-        "pricing": "https://decisionapi.org/pricing"
       }
     },
     {

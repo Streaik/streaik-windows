@@ -133,6 +133,11 @@ Check(ProviderDirectory.SourceManifestSha256.Length == 64 && ProviderDirectory.S
 Check(ProviderDirectory.Search("  OPENAI  ").Any(provider => provider.Id == "openai" && provider.Name == "OpenAI")
     && ProviderDirectory.Search("Fireworks AI").Any(provider => provider.Id == "fireworks")
     && ProviderDirectory.Search("does-not-exist-fixture").Count == 0, "Offline provider search failed.");
+Check(ProviderDirectory.Find("decisionsapi")?.PublicLink("homepage") is { Host: "decisions-api.dev" }
+    && ProviderDirectory.Find("decisionapi") is null, "The directory must only include the canonical DecisionsAPI entry.");
+Check(new[] { "span-01", "span-01-lite", "span-01-lite:free" }
+    .All(model => !ChatDecisions.SupportsChoice($"decisionsapi/respan/{model}"))
+    && ChatDecisions.SupportsChoice("decisionsapi/respan/span-02"), "Only DecisionsAPI Span-01 variants are predicate-only.");
 var openAi = ProviderDirectory.Find("openai")!;
 Check(openAi.FaviconUri() is { Host: "t0.gstatic.com", Scheme: "https", AbsolutePath: "/faviconV2" }
     && (openAi with { HomepageOrigin = "https://example.test/path?dummy=private#anchor" }).FaviconUri()!.Query.Contains("url=https%3A%2F%2Fexample.test%2F&", StringComparison.Ordinal)
