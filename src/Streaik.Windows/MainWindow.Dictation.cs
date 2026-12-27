@@ -125,12 +125,15 @@ public sealed partial class MainWindow
         try
         {
             var microphone = _createDictationMicrophone();
-            Transcript transcript;
+            string draftText;
             if (model.SupportsRealtime())
             {
                 var progress = new Progress<RealtimeTranscriptionUpdate>(update => RenderPreview(JoinTranscript(update)));
-                transcript = await gateway.TranscribeRealtimeAsync(model, microphone, stop.Token, cancel.Token, progress,
-                    language: settings.RealtimeLanguage(model), region: settings.SpeechmaticsRegion, native: settings.LiveOptions?.GetValueOrDefault(model.Id));
+                var snapshot = "";
+                var transcript = await gateway.TranscribeRealtimeAsync(model, microphone, stop.Token, cancel.Token, progress,
+                    language: settings.RealtimeLanguage(model), region: settings.SpeechmaticsRegion, native: settings.LiveOptions?.GetValueOrDefault(model.Id),
+                    snapshotOnStop: text => snapshot = text);
+                draftText = model.Id.StartsWith("speechall/", StringComparison.Ordinal) ? snapshot : transcript.Text;
             }
             else
             {
@@ -139,11 +142,11 @@ public sealed partial class MainWindow
                 stop.Cancel(); // Capture has ended, including when it reached the recording limit.
                 RefreshDictationControls();
                 var progress = new Progress<string>(RenderPreview);
-                transcript = await gateway.TranscribeAsync(model, MicrophoneRecording.FileName, audio, settings, cancel.Token, progress, MicrophoneRecording.MediaType);
+                draftText = (await gateway.TranscribeAsync(model, MicrophoneRecording.FileName, audio, settings, cancel.Token, progress, MicrophoneRecording.MediaType)).Text;
             }
 
-            if (!Current() || string.IsNullOrWhiteSpace(transcript.Text)) return;
-            var text = Dictation.Insert(run.Draft, run.Start, run.Length, transcript.Text, out var caret);
+            if (!Current() || string.IsNullOrWhiteSpace(draftText)) return;
+            var text = Dictation.Insert(run.Draft, run.Start, run.Length, draftText, out var caret);
             committed = true;
             _composerDictation = null;
             commit(text);

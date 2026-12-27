@@ -29,6 +29,7 @@ public static class RealtimeTranscriptionModels
 
     internal static string? KnownProvider(string model) => model switch
     {
+        _ when model.StartsWith("speechall/", StringComparison.Ordinal) => "speechall",
         var id when IsGoogleLive(id) => "google",
         var id when AddisRealtime.ScribeModel.IsMatch(id) => "addisai",
         "mistral/voxtral-mini-transcribe-realtime-2602" or "mistral/voxtral-mini-transcribe-realtime-3"
@@ -205,6 +206,8 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
     internal JsonObject Body()
     {
+        if (provider == "speechall") return new() { ["sessionConfig"] = new JsonObject { ["providerOptions"] = new JsonObject
+            { ["speechall"] = new JsonObject { ["language"] = Language ?? "en" } } } };
         if (TicketedBinary)
         {
             var config = new JsonObject { ["providerOptions"] = new JsonObject { [provider] = Options() } };
@@ -287,6 +290,14 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "speechall")
+        {
+            var expected = "wss://api.speechall.com/v1/transcribe?model=" + Uri.EscapeDataString(NativeModel)
+                + "&language=" + Uri.EscapeDataString(Language ?? "en") + "&output_format=json";
+            if (url != expected || token is not { Length: > 0 and <= 4096 } || !IsProtocolToken(token)
+                || expiry.GetInt64() > now.ToUnixTimeSeconds() + 65) throw InvalidCredential();
+            return new(new(expected), ["speechall.streaming.v1", "sa-stream." + token]);
+        }
         if (TicketedBinary)
         {
             if (token is not { Length: > 0 and <= 4096 } || token.Any(char.IsWhiteSpace) || expiry.GetInt64() > now.ToUnixTimeSeconds() + 65

@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "9f6deaad177192d102eef3782f3470bbdbebb7efdeb2cac0b0cde112b6826c6f",
+  "sourceManifestSha256": "0fd95a95cab754c15bd85e38cf7280b0aaa0d3a04fbe431d0b5815215176f772",
   "providers": [
     {
       "id": "openai",
@@ -398,7 +398,7 @@
       "id": "fireworks",
       "name": "Fireworks AI",
       "description": "Hosted inference for open models, including chat, embeddings, reranking, and decisions.",
-      "category": "model_provider",
+      "category": "inference_compute",
       "country": "US",
       "regions": [
         "World"
@@ -15437,7 +15437,7 @@
     {
       "id": "speechall",
       "name": "Speechall",
-      "description": "Unified speech-to-text API with model routing, OpenAI-compatible transcription endpoints, and centralized billing.",
+      "description": "Unified speech-to-text API with OpenAI-compatible file transcription and realtime transcription previews on supported models.",
       "category": "gateway_router",
       "country": "DE",
       "homepageOrigin": "https://speechall.com",
@@ -15508,7 +15508,7 @@
     {
       "id": "altare",
       "name": "Altare",
-      "description": "The agentic cloud for anyone, anywhere. Compute, storage, networking and AI in one account, free to start.",
+      "description": "AI inference platform with OpenAI-compatible chat, Responses, embeddings, image generation, transcription and speech, plus reranking.",
       "category": "inference_compute",
       "country": "US",
       "homepageOrigin": "https://altare.gg",
@@ -15518,7 +15518,7 @@
         "pricing": "https://altare.gg/pricing",
         "termsOfService": "https://altare.gg/terms",
         "privacyPolicy": "https://altare.gg/privacy",
-        "console": "https://console.altare.gg/"
+        "console": "https://platform.tryaltare.ai/"
       }
     },
     {
@@ -15949,8 +15949,8 @@
     },
     {
       "id": "systemone",
-      "name": "SystemOne",
-      "description": "Hosted decision API and open-source TypeScript SDK for typed routing, ranking, and condition checks with choice, score, and yes/no probabilities.",
+      "name": "System One",
+      "description": "Hosted API for typed choice, score, and yes/no decisions over text, JSON, and inline images on supported models.",
       "category": "model_provider",
       "homepageOrigin": "https://system-one.dev",
       "urls": {
@@ -16558,8 +16558,8 @@
     },
     {
       "id": "systemonemodels",
-      "name": "SystemOneModels",
-      "description": "Registry and inference platform for System One decision models with typed choice, score, and noul responses.",
+      "name": "System One Models",
+      "description": "Model registry and hosted System One Engine for typed choice, score, and noul decisions.",
       "category": "gateway_router",
       "country": "US",
       "homepageOrigin": "https://systemonemodels.ai",
@@ -16570,6 +16570,71 @@
         "termsOfService": "https://systemonemodels.ai/terms",
         "privacyPolicy": "https://systemonemodels.ai/privacy",
         "console": "https://app.systemonemodels.ai/settings/api"
+      }
+    },
+    {
+      "id": "olgu",
+      "name": "olgu",
+      "description": "Turkish-first language model platform with an OpenAI-compatible Chat Completions API for the Olgu 8B model.",
+      "category": "model_provider",
+      "country": "TR",
+      "homepageOrigin": "https://olgu.ai",
+      "urls": {
+        "homepage": "https://olgu.ai/",
+        "docs": "https://olgu.ai/en/docs",
+        "pricing": "https://olgu.ai/gelistiriciler",
+        "termsOfService": "https://olgu.ai/en/terms",
+        "privacyPolicy": "https://olgu.ai/gizlilik-politikasi",
+        "console": "https://olgu.ai/panel"
+      }
+    },
+    {
+      "id": "adityalab",
+      "name": "AdityaLab",
+      "description": "Indian-language AI platform with an OpenAI-compatible chat completions API and prepaid INR billing.",
+      "category": "model_provider",
+      "country": "IN",
+      "regions": [
+        "Americas",
+        "Europe"
+      ],
+      "homepageOrigin": "https://adityalab.in",
+      "urls": {
+        "homepage": "https://adityalab.in/",
+        "docs": "https://docs.adityalab.in/api-reference",
+        "pricing": "https://docs.adityalab.in/pricing",
+        "termsOfService": "https://adityalab.in/terms",
+        "privacyPolicy": "https://adityalab.in/privacy",
+        "console": "https://platform.adityalab.in/"
+      }
+    },
+    {
+      "id": "nileai",
+      "name": "NileAI",
+      "description": "African AI infrastructure for GPU cloud and low-latency OpenAI-compatible inference, with regional language models and sovereign data hosting.",
+      "category": "inference_compute",
+      "country": "ET",
+      "regions": [
+        "Africa"
+      ],
+      "homepageOrigin": "https://www.nilegpu.com",
+      "urls": {
+        "homepage": "https://www.nilegpu.com/",
+        "docs": "https://www.nilegpu.com/docs",
+        "pricing": "https://www.nilegpu.com/pricing"
+      }
+    },
+    {
+      "id": "aihay",
+      "name": "AIHay",
+      "description": "Vietnamese AI platform providing HayVL models, cited Q&A, web search, document processing, voice APIs, and an OpenAI-compatible LLM gateway.",
+      "category": "model_provider",
+      "country": "VN",
+      "homepageOrigin": "https://platform.ai-hay.vn",
+      "urls": {
+        "homepage": "https://platform.ai-hay.vn/",
+        "docs": "https://docs.ai-hay.vn/",
+        "pricing": "https://platform.ai-hay.vn/"
       }
     }
   ],

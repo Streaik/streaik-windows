@@ -62,6 +62,7 @@ if (args is ["--transcription"])
     await TranscriptionChecks.RunAsync(timeout.Token);
     await RealtimeTranscriptionChecks.RunAsync(timeout.Token);
     BreadTranscriptionChecks.Run();
+    await SpeechallTranscriptionChecks.RunAsync(timeout.Token);
     await DictationChecks.RunAsync(timeout.Token);
     Console.WriteLine("Transcription checks passed.");
     return;
@@ -321,6 +322,7 @@ await TranscriptionChecks.RunAsync(token);
 await TranscriptionSplitChecks.RunAsync(token);
 await RealtimeTranscriptionChecks.RunAsync(token);
 BreadTranscriptionChecks.Run();
+await SpeechallTranscriptionChecks.RunAsync(token);
 await DictationChecks.RunAsync(token);
 AgentLaunchChecks.Run();
 AgentProviderOptionsChecks.Run();

@@ -11,12 +11,14 @@ public sealed partial class StreaikApi
     // Never follow a redirect or attach gateway credentials/cookies to the provider connection.
     private static readonly HttpMessageInvoker RealtimeSocketHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 
-    /// <summary>Streams mono PCM16 from an audio source. Stop finishes the transcript; cancellation abandons it.
-    /// The optional listening callback is not marshalled to the UI thread.</summary>
+    /// <summary>Streams mono PCM16 from an audio source. Cancellation abandons the session.
+    /// Snapshot-only providers report no confirmed transcript and deliver the latest preview to snapshotOnStop on explicit stop.
+    /// Callbacks are not marshalled to the UI thread.</summary>
     public async Task<Transcript> TranscribeRealtimeAsync(CatalogItem model, IPcmAudioSource source, CancellationToken stop,
         CancellationToken cancellationToken, IProgress<RealtimeTranscriptionUpdate>? preview = null, Action? onListening = null,
-        string? language = null, string? region = null, JsonObject? native = null) => await RunRealtimeTranscriptionAsync(model, source, stop, cancellationToken, preview, onListening,
-            language, utterances: null, region, native).ConfigureAwait(false);
+        string? language = null, string? region = null, JsonObject? native = null, Action<string>? snapshotOnStop = null)
+        => await RunRealtimeTranscriptionAsync(model, source, stop, cancellationToken, preview, onListening,
+            language, utterances: null, region, native, snapshotOnStop: snapshotOnStop).ConfigureAwait(false);
 
     public async Task ListenForChatTurnsAsync(ChatTranscriber transcriber, IPcmAudioSource source, IProgress<string> utterances,
         CancellationToken cancellationToken, Action? onListening = null, IProgress<UIMessage>? usage = null)
@@ -28,7 +30,7 @@ public sealed partial class StreaikApi
 
     private async Task<Transcript> RunRealtimeTranscriptionAsync(CatalogItem model, IPcmAudioSource source, CancellationToken stop,
         CancellationToken cancellationToken, IProgress<RealtimeTranscriptionUpdate>? preview, Action? onListening, string? language,
-        IProgress<string>? utterances, string? region = null, JsonObject? native = null, IProgress<UIMessage>? usage = null)
+        IProgress<string>? utterances, string? region = null, JsonObject? native = null, IProgress<UIMessage>? usage = null, Action<string>? snapshotOnStop = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (RealtimeTranscriptionModels.Provider(model) is not { } provider)
@@ -48,6 +50,12 @@ public sealed partial class StreaikApi
             foreach (var protocol in target.Subprotocols) socket.Options.AddSubProtocol(protocol);
             if (target.Bearer is { } bearer) socket.Options.SetRequestHeader("Authorization", "Bearer " + bearer);
             await socket.ConnectAsync(target.Uri, RealtimeSocketHttp, startup.Token).ConfigureAwait(false);
+            if (provider == "speechall")
+            {
+                var snapshot = await SpeechallTranscription.RunAsync(socket, source, stop, cancellationToken, startup.Token, preview, Listening).ConfigureAwait(false);
+                if (stop.IsCancellationRequested && !cancellationToken.IsCancellationRequested) snapshotOnStop?.Invoke(snapshot);
+                return new("", []);
+            }
             if (request.TicketedBinary)
                 return await TicketedBinaryTranscription.RunAsync(socket, source, stop, cancellationToken, startup.Token, preview, Listening).ConfigureAwait(false);
             var session = new RealtimeTranscriptionSession(socket, request, target.InputToken) { ReportUsage = usage is null ? null : ReportUsage };

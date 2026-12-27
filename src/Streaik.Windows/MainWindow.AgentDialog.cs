@@ -417,8 +417,10 @@ public sealed partial class MainWindow
         private void BuildRealtime(StackPanel panel)
         {
             var transcription = Group(panel, "Transcription");
-            AudioModel(transcription, "TranscriptionModel", _data["transcription"],
-                model => Set(_data, "transcription", model), model => model.Type == "transcription" && model.Tags.Contains("realtime"));
+            var savedTranscription = _data["transcription"] as JsonObject;
+            AudioModel(transcription, "TranscriptionModel", Text(savedTranscription?["id"]).StartsWith("speechall/", StringComparison.Ordinal) ? null : savedTranscription,
+                model => Set(_data, "transcription", model), model => model.Type == "transcription" && model.Tags.Contains("realtime")
+                    && !model.Id.StartsWith("speechall/", StringComparison.Ordinal));
             var speech = Group(panel, "Speech");
             var speechData = _data["speech"] as JsonObject ?? new();
             void CommitSpeech() { SetChild(_data, "speech", speechData); }

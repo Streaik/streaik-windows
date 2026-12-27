@@ -31,19 +31,22 @@ public sealed partial class MainWindow
             _refreshTranscriptionPage?.Invoke();
         });
         var language = _transcriptionSettings.RealtimeLanguage(model);
+        var snapshotOnly = model.Id.StartsWith("speechall/", StringComparison.Ordinal);
 
         try
         {
             showPreview();
             _refreshTranscriptionPage?.Invoke();
+            string? snapshot = null;
             var result = await gateway.TranscribeRealtimeAsync(model, microphone, stop.Token, run.Token, preview,
-                language: language, region: _transcriptionSettings.SpeechmaticsRegion, native: _transcriptionSettings.LiveOptions?.GetValueOrDefault(model.Id));
+                language: language, region: _transcriptionSettings.SpeechmaticsRegion, native: _transcriptionSettings.LiveOptions?.GetValueOrDefault(model.Id),
+                snapshotOnStop: text => snapshot = text);
             _realtimeMicrophone = null;
             receiving = false;
             if (!Current()) return;
-            _streamingTranscriptionPreview = result.Text;
+            _streamingTranscriptionPreview = snapshotOnly ? snapshot ?? _streamingTranscriptionPreview : result.Text;
             _refreshTranscriptionPage?.Invoke();
-            if (string.IsNullOrWhiteSpace(result.Text)) return;
+            if (snapshotOnly || string.IsNullOrWhiteSpace(result.Text)) return;
 
             var entry = new CompletedTranscription(Guid.NewGuid(), model.Id, L.Text("MicrophoneTranscription"), DateTimeOffset.UtcNow, result);
             try { await Task.Run(() => library.SaveAsync(entry, run.Token), run.Token); }
@@ -71,7 +74,7 @@ public sealed partial class MainWindow
         void Report(string message)
         {
             if (!Current()) return;
-            _streamingTranscriptionPreview = confirmed;
+            if (!snapshotOnly) _streamingTranscriptionPreview = confirmed;
             _transcriptionError = message;
         }
     }

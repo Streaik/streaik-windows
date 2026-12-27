@@ -47,6 +47,8 @@ internal sealed class WindowsMicrophone : IPcmAudioSource
             var created = await AudioGraph.CreateAsync(GraphSettings(sampleRate)).AsTask(cancellationToken).ConfigureAwait(false);
             if (created.Status != AudioGraphCreationStatus.Success) throw new IOException("Could not create the microphone audio graph.");
             graph = created.Graph;
+            if (graph.EncodingProperties.SampleRate != (uint)sampleRate || graph.EncodingProperties.ChannelCount != 1)
+                throw new IOException("The microphone audio graph could not provide the requested mono sample rate.");
             var device = await graph.CreateDeviceInputNodeAsync(MediaCategory.Speech, graph.EncodingProperties).AsTask(cancellationToken).ConfigureAwait(false);
             if (device.Status != AudioDeviceNodeCreationStatus.Success) throw new IOException("Could not open the microphone.");
             input = device.DeviceInputNode;
