@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "4032627f7f9c2dbf00ed52bb0600afbf3fc2cc750ace2531d216edbedff3230c",
+  "sourceManifestSha256": "bc5b7eff9978164a0c73dbc98830897417d4363c44ee65c1bb80dca21a6ad405",
   "providers": [
     {
       "id": "openai",
@@ -16546,6 +16546,42 @@
         "pricing": "https://infer.faur.ai/pricing",
         "privacyPolicy": "https://www.faur.ai/privacy",
         "console": "https://infer.faur.ai/login"
+      }
+    },
+    {
+      "id": "runaii",
+      "name": "RunAii",
+      "description": "One API for open models with OpenAI- and Anthropic-compatible endpoints billed per token.",
+      "category": "gateway_router",
+      "regions": [
+        "Americas",
+        "Europe",
+        "Asia"
+      ],
+      "homepageOrigin": "https://runaii.cloud",
+      "urls": {
+        "homepage": "https://runaii.cloud/",
+        "docs": "https://runaii.cloud/docs",
+        "pricing": "https://runaii.cloud/pricing",
+        "termsOfService": "https://runaii.cloud/terms",
+        "privacyPolicy": "https://runaii.cloud/privacy",
+        "console": "https://runaii.cloud/console"
+      }
+    },
+    {
+      "id": "systemonemodels",
+      "name": "SystemOneModels",
+      "description": "Registry and inference platform for System One decision models with typed choice, score, and noul responses.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://systemonemodels.ai",
+      "urls": {
+        "homepage": "https://systemonemodels.ai/",
+        "docs": "https://systemonemodels.ai/docs/inference",
+        "pricing": "https://systemonemodels.ai/pricing",
+        "termsOfService": "https://systemonemodels.ai/terms",
+        "privacyPolicy": "https://systemonemodels.ai/privacy",
+        "console": "https://app.systemonemodels.ai/settings/api"
       }
     }
   ],
