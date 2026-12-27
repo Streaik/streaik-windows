@@ -183,15 +183,22 @@ var image = model with { Type = "image" };
 var explicitRealtime = model with { Type = "realtime" };
 var unknown = model with { Type = null };
 Check(ModelCapabilities.Tabs([unknown, image, tagged, explicitRealtime]).Select(tab => tab.Key)
-    .SequenceEqual(new[] { "all", "language", "image", "realtime", "other" })
-    && ModelCapabilities.Tabs([]).Select(tab => tab.Key).SequenceEqual(new[] { "all", "realtime" }),
-    "Model tabs must follow web capability order and keep Realtime discoverable.");
+    .SequenceEqual(new[] { "all", "agent", "voice", "language", "image", "realtime", "other" })
+    && ModelCapabilities.Tabs([]).Select(tab => tab.Key).SequenceEqual(new[] { "all", "agent", "voice", "realtime" }),
+    "Model tabs must follow web capability order and keep tag filters discoverable.");
 Check(ModelCapabilities.Matches(tagged, "all") && ModelCapabilities.Matches(tagged, "language")
     && ModelCapabilities.Matches(tagged, "realtime") && ModelCapabilities.Matches(explicitRealtime, "realtime")
     && !ModelCapabilities.Matches(image, "realtime") && ModelCapabilities.Matches(unknown, "other"),
     "Model capability filtering did not handle realtime tags or unknown types.");
+var voicePreset = model with { Type = "speech", Tags = ["voice", "voice"] };
+var voiceAgent = model with { Type = "audio", Tags = ["Agent", "voice", "realtime"] };
+Check(new[] { model, voicePreset, voiceAgent }.Count(item => ModelCapabilities.Matches(item, "voice")) == 2
+    && new[] { model, voicePreset, voiceAgent }.Count(item => ModelCapabilities.Matches(item, "agent")) == 1
+    && ModelCapabilities.Matches(voicePreset, "speech") && ModelCapabilities.Matches(voicePreset, "all")
+    && ModelCapabilities.Matches(voiceAgent, "audio") && ModelCapabilities.Matches(voiceAgent, "realtime"),
+    "Agent and Voice filters must match only tagged entries without replacing their type or other tag memberships.");
 var openAiGroups = ModelCapabilities.ProviderGroups("OPENAI", [
-    tagged with { Id = "openai/chat", Tags = ["Realtime"] }, tagged with { Id = "openai/chat" },
+    tagged with { Id = "openai/chat", Tags = ["Realtime", "agent", "voice"] }, tagged with { Id = "openai/chat" },
     image with { Id = "openai/chat" }, unknown with { Id = "openai/unknown" },
     routedModel with { Type = "transcription" }
 ]);

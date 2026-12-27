@@ -16,7 +16,7 @@ internal sealed record CatalogCardData(string Title, string Id, string? Subtitle
     Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
     Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<CatalogCardLink>? ProviderLinks = null, bool ReadOnly = false,
     ModelTokenPrices? ModelPrices = null, CardFavorite? Favorite = null, PluginCardMetadata? Plugin = null,
-    ProviderCategoryPresentation? ProviderCategory = null, bool VoiceTag = false);
+    ProviderCategoryPresentation? ProviderCategory = null, bool VoiceTag = false, bool AgentTag = false);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 internal sealed record ModelTokenPrices(decimal? InputPerMillion, decimal? OutputPerMillion);
@@ -164,6 +164,7 @@ public sealed class CatalogCard : Grid
             if (limits.ContextWindow is int window) AddMetadata(TokenBadge(Icon.TextWordCount, L.Text("ContextWindow"), window), GridLength.Auto);
             if (limits.MaxTokens is int limit) AddMetadata(TokenBadge(Icon.ArrowRight, "Max output", limit), GridLength.Auto);
             if (item.VoiceTag) AddMetadata(IconBadge("Voice", Icon.Speaker2), GridLength.Auto);
+            if (item.AgentTag) AddMetadata(IconBadge("Agent", Icon.Bot), GridLength.Auto);
             var badgeCount = metadata.Children.Count;
             if (badgeCount > 0) metadata.SizeChanged += (_, e) =>
             {

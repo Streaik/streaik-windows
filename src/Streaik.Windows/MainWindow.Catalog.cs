@@ -184,22 +184,29 @@ public sealed partial class MainWindow
         var brand = providerId is null ? null : ProviderDirectory.Find(providerId);
         var provider = brand?.Name ?? providerId;
         var kind = L.Text(CatalogModelLabelKey(ModelCapabilities.Type(model).Label));
-        var hasVoiceTag = model.Tags.Contains("voice", StringComparer.Ordinal);
+        var hasVoiceTag = ModelCapabilities.Matches(model, "voice");
+        var hasAgentTag = ModelCapabilities.Matches(model, "agent");
         var tags = model.Tags.Where(tag => !string.IsNullOrWhiteSpace(tag));
         var capabilities = string.Join(" · ", new[]
         {
             model.ContextWindow is int window ? $"{window:N0} context" : null,
             model.MaxTokens is int limit ? $"{limit:N0} output" : null,
-            string.Join(" · ", tags.Select(tag => tag == "voice" ? L.Text("Voice") : tag))
+            string.Join(" · ", tags.Select(tag => tag.ToLowerInvariant() switch
+            {
+                "voice" => L.Text("Voice"),
+                "agent" => L.Text("Agent"),
+                _ => tag
+            }))
         }.Where(value => !string.IsNullOrWhiteSpace(value)));
         var direct = !readOnly && _directModels.Any(item => item.Id == model.Id) && (ModelChatRoute.Target == ChatTarget.Direct
             || !GatewayChatModels.Any(item => item.Id == model.Id));
-        return new(model.Name, model.Id, provider, model.Description, kind, string.Join(" · ", tags.Where(tag => tag != "voice")), brand,
+        return new(model.Name, model.Id, provider, model.Description, kind,
+            string.Join(" · ", tags.Where(tag => tag.ToLowerInvariant() is not ("voice" or "agent"))), brand,
             async () => await ShowCatalogDetailsAsync(model.Name, model.Id, model.Description, kind, provider, capabilities),
             !readOnly && (ChatOptionsForGateway(model) || !direct && (model.SupportsOmnio() || model.SupportsGeminiLiveInteraction() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice() || model.SupportsTelenow() || model.SupportsSuisseSpeech()))
                 ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
             LaunchControl: previewError is not null && model.Type == "speech" && hasVoiceTag ? () => ModelPreviewButton(model, previewError) : null,
-            ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly, VoiceTag: hasVoiceTag,
+            ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly, VoiceTag: hasVoiceTag, AgentTag: hasAgentTag,
             Favorite: readOnly ? null : FavoriteForCard(FavoriteKind.Model, CatalogFavorites.ModelKey(model)));
     }
 

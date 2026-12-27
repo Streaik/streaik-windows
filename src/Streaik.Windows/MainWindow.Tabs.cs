@@ -35,6 +35,8 @@ public sealed partial class MainWindow
     private static IconElement? FilterTabIcon(string key) => key switch
     {
         "all" => FluentIconOf(Icon.Apps),
+        "agent" => FluentIconOf(Icon.Bot),
+        "voice" => FluentIconOf(Icon.Speaker2),
         "favorites" => FluentIconOf(Icon.Star),
         "local" => FluentIconOf(Icon.Desktop),
         "central" or "registry" => FluentIconOf(Icon.Globe),
