@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "f9cc4b4cfcf71453a6fb659ec529723aea4b4a0cf2b9fc81f7b276312a3aae90",
+  "sourceManifestSha256": "a0389be0bdeb738af1ece1bec445bd29fb02c4c04f6dfb5640ee9f21f78f4432",
   "providers": [
     {
       "id": "openai",
@@ -13160,12 +13160,13 @@
     {
       "id": "lighton",
       "name": "LightOn",
-      "description": "Enterprise generative AI models and APIs.",
-      "category": "model_provider",
+      "description": "Enterprise AI search platform for grounding applications in private document repositories.",
+      "category": "search_data",
+      "country": "FR",
       "homepageOrigin": "https://www.lighton.ai",
       "urls": {
         "homepage": "https://www.lighton.ai/",
-        "docs": "https://www.lighton.ai/developers"
+        "docs": "https://developers.lighton.ai/"
       }
     },
     {
