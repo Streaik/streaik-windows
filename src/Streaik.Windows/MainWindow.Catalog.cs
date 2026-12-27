@@ -184,7 +184,7 @@ public sealed partial class MainWindow
         var brand = providerId is null ? null : ProviderDirectory.Find(providerId);
         var provider = brand?.Name ?? providerId;
         var kind = L.Text(CatalogModelLabelKey(ModelCapabilities.Type(model).Label));
-        var hasVoiceTag = ModelCapabilities.Matches(model, "voice");
+        var hasVoiceTag = model.Tags.Contains("voice", StringComparer.OrdinalIgnoreCase);
         var hasAgentTag = ModelCapabilities.Matches(model, "agent");
         var tags = model.Tags.Where(tag => !string.IsNullOrWhiteSpace(tag));
         var capabilities = string.Join(" · ", new[]

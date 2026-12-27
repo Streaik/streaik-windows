@@ -192,11 +192,11 @@ Check(ModelCapabilities.Matches(tagged, "all") && ModelCapabilities.Matches(tagg
     "Model capability filtering did not handle realtime tags or unknown types.");
 var voicePreset = model with { Type = "speech", Tags = ["voice", "voice"] };
 var voiceAgent = model with { Type = "audio", Tags = ["Agent", "voice", "realtime"] };
-Check(new[] { model, voicePreset, voiceAgent }.Count(item => ModelCapabilities.Matches(item, "voice")) == 2
+Check(new[] { model, voicePreset, voiceAgent, voicePreset with { Tags = [] } }.Count(item => ModelCapabilities.Matches(item, "voice")) == 1
     && new[] { model, voicePreset, voiceAgent }.Count(item => ModelCapabilities.Matches(item, "agent")) == 1
     && ModelCapabilities.Matches(voicePreset, "speech") && ModelCapabilities.Matches(voicePreset, "all")
     && ModelCapabilities.Matches(voiceAgent, "audio") && ModelCapabilities.Matches(voiceAgent, "realtime"),
-    "Agent and Voice filters must match only tagged entries without replacing their type or other tag memberships.");
+    "Voice must match only tagged speech entries; Agent and other memberships must not depend on the Voice filter.");
 var openAiGroups = ModelCapabilities.ProviderGroups("OPENAI", [
     tagged with { Id = "openai/chat", Tags = ["Realtime", "agent", "voice"] }, tagged with { Id = "openai/chat" },
     image with { Id = "openai/chat" }, unknown with { Id = "openai/unknown" },

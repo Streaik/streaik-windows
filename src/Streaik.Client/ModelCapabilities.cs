@@ -13,7 +13,8 @@ public static class ModelCapabilities
         Types.FirstOrDefault(entry => entry.Key == model.Type, Types[^1]);
 
     public static bool Matches(CatalogItem model, string capability) => capability == "all" || Type(model).Key == capability
-        || (capability is "realtime" or "agent" or "voice") && model.Tags.Contains(capability, StringComparer.OrdinalIgnoreCase);
+        || (capability is "realtime" or "agent" || capability == "voice" && model.Type == "speech")
+            && model.Tags.Contains(capability, StringComparer.OrdinalIgnoreCase);
 
     public static (string Key, string Label, CatalogItem[] Models)[] ProviderGroups(string providerId, IEnumerable<CatalogItem> catalog)
     {
