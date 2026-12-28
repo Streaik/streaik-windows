@@ -2416,4 +2416,16 @@
   <data name="MaximumResumptions" xml:space="preserve"><value>Maximum resumptions</value></data>
   <data name="MaximumTokens" xml:space="preserve"><value>Maximum tokens</value></data>
   <data name="Strict" xml:space="preserve"><value>Strict</value></data>
+  <data name="Container" xml:space="preserve"><value>Container</value></data>
+  <data name="ContainerId" xml:space="preserve"><value>Container ID</value></data>
+  <data name="CustomSkillIds" xml:space="preserve"><value>Custom skill IDs</value></data>
+  <data name="RemoveCustomSkill" xml:space="preserve"><value>Remove skill {0}</value></data>
+  <data name="MemoryLimit" xml:space="preserve"><value>Memory limit</value></data>
+  <data name="NetworkPolicy" xml:space="preserve"><value>Network policy</value></data>
+  <data name="AllowedDomains" xml:space="preserve"><value>Allowed domains</value></data>
+  <data name="Environment" xml:space="preserve"><value>Environment</value></data>
+  <data name="Outputs" xml:space="preserve"><value>Outputs</value></data>
+  <data name="Lifetime" xml:space="preserve"><value>Lifetime</value></data>
+  <data name="Duration" xml:space="preserve"><value>Duration</value></data>
+  <data name="FileSearch" xml:space="preserve"><value>File search</value></data>
 </root>

@@ -2150,4 +2150,16 @@
   <data name="MaximumResumptions" xml:space="preserve"><value>Máximo de reanudaciones</value></data>
   <data name="MaximumTokens" xml:space="preserve"><value>Máximo de tokens</value></data>
   <data name="Strict" xml:space="preserve"><value>Estricto</value></data>
+  <data name="Container" xml:space="preserve"><value>Contenedor</value></data>
+  <data name="ContainerId" xml:space="preserve"><value>ID del contenedor</value></data>
+  <data name="CustomSkillIds" xml:space="preserve"><value>ID de skills personalizadas</value></data>
+  <data name="RemoveCustomSkill" xml:space="preserve"><value>Quitar skill {0}</value></data>
+  <data name="MemoryLimit" xml:space="preserve"><value>Límite de memoria</value></data>
+  <data name="NetworkPolicy" xml:space="preserve"><value>Política de red</value></data>
+  <data name="AllowedDomains" xml:space="preserve"><value>Dominios permitidos</value></data>
+  <data name="Environment" xml:space="preserve"><value>Entorno</value></data>
+  <data name="Outputs" xml:space="preserve"><value>Salidas</value></data>
+  <data name="Lifetime" xml:space="preserve"><value>Vigencia</value></data>
+  <data name="Duration" xml:space="preserve"><value>Duración</value></data>
+  <data name="FileSearch" xml:space="preserve"><value>Buscar archivos</value></data>
 </root>

@@ -19,6 +19,9 @@ internal sealed partial class AnthropicChatSettingsForm
     private static readonly string[] AdvisorModels = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1", "claude-opus-5",
         "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-sonnet-4-6"];
 
+    internal static string? ToolTitleKey(string type) => ToolOptions
+        .FirstOrDefault(tool => tool.Id == type || Array.IndexOf(tool.Versions, type) >= 0).Title;
+
     private static readonly string[] AllowedCallers = ["direct", .. ToolOptions.Single(tool => tool.Id == "code_execution").Versions];
 
     private void Tools()

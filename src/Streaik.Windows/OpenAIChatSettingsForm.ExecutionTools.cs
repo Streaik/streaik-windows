@@ -13,7 +13,7 @@ internal sealed partial class OpenAIChatSettingsForm
         OptionalCard("tool_search", L.Text("ToolSearch"), L.Text("ToolSearch"), Tool("tool_search"), () => new(), (fields, search) =>
         {
             var mode = search.At("execution");
-            fields.Choice("Tool search execution", () => mode.Text ?? "hosted", next =>
+            fields.Choice(L.Text("Execution"), () => mode.Text ?? "hosted", next =>
             {
                 if (next == "client")
                 {
@@ -29,7 +29,7 @@ internal sealed partial class OpenAIChatSettingsForm
                     search.At("description").Write(null);
                     search.At("parameters").Write(null);
                 }
-            }, [("hosted", "Hosted"), ("client", "Client")]);
+            }, [("hosted", L.Text("Hosted")), ("client", L.Text("Client"))]);
             fields.When(() => mode.Text == "client", active => active.Note("Client tool search is saved but not sent. This Windows chat route does not run client tool search."));
         });
     }
@@ -40,7 +40,7 @@ internal sealed partial class OpenAIChatSettingsForm
             () => new JsonObject { ["execution"] = "server" }, (fields, video) =>
             {
                 var mode = video.At("execution");
-                fields.Choice(L.Text("VideoReadExecution"), () => mode.Text ?? "server", next => mode.Write(next ?? "server"),
+                fields.Choice(L.Text("Execution"), () => mode.Text ?? "server", next => mode.Write(next ?? "server"),
                     [("server", L.Text("Server")), ("client", L.Text("Client"))]);
             });
     }
@@ -70,19 +70,19 @@ internal sealed partial class OpenAIChatSettingsForm
         {
             AllowedCallers(fields, code);
             var container = code.At("container");
-            fields.Choice("Code interpreter container", () => container.Text is not null ? "reference" : "auto",
+            fields.Choice(L.Text("Container"), () => container.Text is not null ? "reference" : "auto",
                 next => container.Write(next == "reference" ? JsonValue.Create("") : new JsonObject { ["type"] = "auto" }),
                 [("auto", "Automatic"), ("reference", "Existing container")]);
             fields.Region(() => container.Text is not null, (active, reference) =>
             {
                 if (reference)
                 {
-                    active.Text("Code interpreter container ID", new(container.Read, next => container.Write(next ?? JsonValue.Create(""))));
+                    active.Text(L.Text("ContainerId"), new(container.Read, next => container.Write(next ?? JsonValue.Create(""))));
                     active.Note("Use an existing container only on gateways that allow native container IDs. Shared-key gateways require signed references.");
                 }
                 else ContainerOptions(active, container);
             });
-            Include(fields, "code_interpreter_call.outputs", "Include Code Interpreter outputs");
+            Include(fields, "code_interpreter_call.outputs", L.Text("Outputs"));
         });
     }
 
@@ -94,7 +94,7 @@ internal sealed partial class OpenAIChatSettingsForm
             AllowedCallers(fields, shell);
             var environment = shell.At("environment");
             var type = environment.At("type");
-            fields.Choice("Shell environment", () => type.Text, next =>
+            fields.Choice(L.Text("Environment"), () => type.Text, next =>
             {
                 var value = new JsonObject { ["type"] = next ?? "container_auto" };
                 if (next != "local" && environment.At("skills").Read() is { } skills) value["skills"] = skills.DeepClone();
@@ -105,7 +105,7 @@ internal sealed partial class OpenAIChatSettingsForm
                 if (kind == "local") active.Note("Local Shell is saved but not sent. Default Chat does not run commands on your device.");
                 else if (kind == "container_reference")
                 {
-                    active.Text("Shell container ID", environment.At("container_id"));
+                    active.Text(L.Text("ContainerId"), environment.At("container_id"));
                     active.Note("Existing Shell containers are saved but not sent. This route does not provide signed Shell container references.");
                 }
                 else
@@ -140,15 +140,15 @@ internal sealed partial class OpenAIChatSettingsForm
     {
         var network = container.At("network_policy");
         var type = network.At("type");
-        fields.Pair(left => left.Choice("Container memory limit", container.At("memory_limit"), "1g", "4g", "16g", "64g"),
-            right => right.Choice("Container network policy", () => type.Text, next =>
+        fields.Pair(left => left.Choice(L.Text("MemoryLimit"), container.At("memory_limit"), "1g", "4g", "16g", "64g"),
+            right => right.Choice(L.Text("NetworkPolicy"), () => type.Text, next =>
             {
                 if (next == "allowlist") type.Write(next);
                 else network.Write(next is null ? null : new JsonObject { ["type"] = next });
             }, [("disabled", "disabled"), ("allowlist", "allowlist")]));
         fields.When(() => type.Text == "allowlist", active =>
         {
-            active.List("Allowed container domains", network.At("allowed_domains"));
+            active.List(L.Text("AllowedDomains"), network.At("allowed_domains"));
             if (!_context.AllowTransientSecrets) return;
             active.Note("Domain secret values are sent to OpenAI for the configured domains and are never saved to disk.");
             var secrets = network.At("domain_secrets");

@@ -27,9 +27,9 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
         _fields = new(new StackPanel { Spacing = 12 }, Change);
 
         Reasoning(); WebSearch(); ImageGeneration();
-        Clock(); ToolSearch(); VideoRead(); ProgrammaticCalling(); CodeInterpreter(); Shell(); ApplyPatch();
+        ToolSearch(); VideoRead(); ProgrammaticCalling(); CodeInterpreter(); Shell(); ApplyPatch();
         MultiAgent(); FileSearch(); PromptCaching(); ContextManagement(); Moderation();
-        ManagedAgent(); ManagedEnvironment(); Other();
+        ManagedAgent(); ManagedEnvironment(); Clock(); Other();
     }
 
     private void Change(Action action)
@@ -156,7 +156,7 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
     {
         OptionalCard("prompt_cache_options", "Prompt caching", "Configure prompt caching", Option("prompt_cache_options"),
             () => new() { ["mode"] = "implicit", ["ttl"] = "30m" }, (fields, cache) =>
-                ChoicePair(fields, ("Cache mode", cache.At("mode"), ["implicit", "explicit"]), ("Cache lifetime", cache.At("ttl"), ["30m", "12h"])));
+                ChoicePair(fields, (L.Text("Mode"), cache.At("mode"), ["implicit", "explicit"]), (L.Text("Lifetime"), cache.At("ttl"), ["30m", "12h"])));
     }
 
     private void Moderation()
@@ -164,9 +164,9 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
         OptionalCard("moderation", L.Text("Moderation"), "Enable moderation", Option("moderation"),
             () => JsonNode.Parse("""{"model":"omni-moderation-latest","policy":{"input":{"mode":"score"},"output":{"mode":"score"}}}""")!.AsObject(), (fields, moderation) =>
             {
-                fields.Text("Moderation model", moderation.At("model"));
-                fields.Pair(left => Direction(left, moderation.At("policy").At("input"), "Input moderation"),
-                    right => Direction(right, moderation.At("policy").At("output"), "Output moderation"));
+                fields.Text(L.Text("Model"), moderation.At("model"));
+                fields.Pair(left => Direction(left, moderation.At("policy").At("input"), L.Text("Input")),
+                    right => Direction(right, moderation.At("policy").At("output"), L.Text("Output")));
             });
 
         static void Direction(ChatProviderFields fields, NativeField branch, string label)

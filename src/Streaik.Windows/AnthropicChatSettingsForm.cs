@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
 using static Streaik.Client.AnthropicChatOptions;
@@ -93,7 +94,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
         {
             if (!topLevel) body.Choice(label + " type", () => cache.At("type").Text, next => cache.At("type").Write(next),
                 [("ephemeral", "ephemeral")], optional: false);
-            body.Choice(topLevel ? "Cache duration" : label + " duration", () => cache.At("ttl").Text, ttl =>
+            body.Choice(topLevel ? L.Text("Duration") : label + " duration", () => cache.At("ttl").Text, ttl =>
             {
                 if (cache.At("type").Text is null) cache.At("type").Write("ephemeral");
                 cache.At("ttl").Write(ttl);
@@ -126,7 +127,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
                 SetBeta(CompactionBeta, false);
             }
         }, () => !HasContextEdits());
-        fields.EditableRegion(HasCompaction, (body, _) => body.Text("Compaction instructions", compaction.At("instructions"), multiline: true));
+        fields.EditableRegion(HasCompaction, (body, _) => body.Text(L.Text("Instructions"), compaction.At("instructions"), multiline: true));
     }
 
     private void Thinking()
@@ -172,37 +173,137 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
         bool Active() => container.Read() is not null;
         // A saved string is a native container reference. Don't rewrite it until the container is edited.
         var skills = container.At("skills");
-        JsonObject[] KnownSkills(string type) => skills.Array?.OfType<JsonObject>()
-            .Where(skill => Text(skill["type"]) == type).ToArray() ?? [];
-        var fields = ToggleCard("container", "Container", Active, on => container.Write(on ? new JsonObject() : null));
-        fields.EditableRegion(Active, (body, _) =>
+        var fields = ToggleCard("container", L.Text("Container"), Active, on => container.Write(on ? new JsonObject() : null));
+        fields.EditableRegion(Active, (body, enabled) =>
         {
-            body.List("Custom skill IDs", new(() => new JsonArray(KnownSkills("custom").Select(skill => skill["skill_id"]?.DeepClone()).ToArray()), next =>
+            var revision = 0;
+            var customLabel = L.Text("CustomSkillIds");
+            body.Panel.Children.Add(new TextBlock { Text = customLabel });
+            var input = new TextBox { MinWidth = 0 };
+            AutomationProperties.SetName(input, customLabel);
+            var add = SkillButton(Symbol.Add, L.Text("AddSkill"));
+            body.Panel.Children.Add(SkillRow(input, add));
+            var switches = new List<ToggleSwitch>();
+
+            bool CanAdd(string id) => enabled && Active() && id.Length > 0
+                && skills.Array?.Any(skill => CustomId(skill) == id) != true;
+            void RefreshAdd() => add.IsEnabled = CanAdd(input.Text.Trim());
+            void Add()
             {
-                var previous = KnownSkills("custom");
-                var selected = new JsonArray((skills.Array ?? []).Where(skill => skill is not JsonObject row || Text(row["type"]) != "custom")
-                    .Select(skill => skill?.DeepClone()).ToArray());
-                foreach (var id in (next as JsonArray ?? []).Select(Text).OfType<string>())
-                    selected.Add(previous.FirstOrDefault(skill => Text(skill["skill_id"]) == id)?.DeepClone()
-                        ?? new JsonObject { ["type"] = "custom", ["skill_id"] = id });
-                WriteProperty("skills", selected.Count == 0 ? null : selected);
-            }));
+                var id = input.Text.Trim();
+                if (!CanAdd(id)) return;
+                Change(() =>
+                {
+                    var entries = skills.Array ?? new JsonArray();
+                    entries.Add(new JsonObject { ["type"] = "custom", ["skill_id"] = id });
+                    if (skills.Array is null) WriteProperty("skills", entries);
+                    revision++;
+                    input.Text = "";
+                });
+                input.Focus(FocusState.Programmatic);
+            }
+            input.TextChanging += (_, _) => RefreshAdd();
+            input.KeyDown += (_, args) =>
+            {
+                if (args.Key != global::Windows.System.VirtualKey.Enter) return;
+                args.Handled = true;
+                Add();
+            };
+            add.Click += (_, _) => Add();
+            RefreshAdd();
+
+            body.Region(() => revision, (rows, _) =>
+            {
+                if (skills.Array is not { } entries) return;
+                foreach (var (index, entry) in entries.Index())
+                {
+                    if (CustomId(entry) is not { } id) continue;
+                    var remove = SkillButton(Symbol.Cancel, L.Text("RemoveCustomSkill", id));
+                    rows.Panel.Children.Add(SkillRow(new TextBlock { Text = id, TextWrapping = TextWrapping.Wrap,
+                        VerticalAlignment = VerticalAlignment.Center }, remove));
+                    remove.Click += (_, _) =>
+                    {
+                        if (!enabled || !Active() || !ReferenceEquals(skills.Array, entries) || index >= entries.Count
+                            || !ReferenceEquals(entries[index], entry)) return;
+                        input.Focus(FocusState.Programmatic);
+                        Change(() =>
+                        {
+                            entries.RemoveAt(index);
+                            if (entries.Count == 0) WriteProperty("skills", null);
+                            revision++;
+                            RefreshAdd();
+                        });
+                    };
+                }
+            });
+
             foreach (var (id, label) in new[] { ("pptx", "PowerPoint"), ("xlsx", "Excel"), ("docx", "Word"), ("pdf", "PDF") })
             {
                 bool Match(JsonNode? raw) => raw is JsonObject skill && Text(skill["type"]) == "anthropic" && Text(skill["skill_id"]) == id;
-                body.Toggle(label, () => skills.Array?.Any(Match) == true, on =>
+                var toggle = body.Toggle(label, () => skills.Array?.Any(Match) == true, on =>
                 {
-                    var selected = new JsonArray((skills.Array ?? []).Where(skill => !Match(skill)).Select(skill => skill?.DeepClone()).ToArray());
-                    if (on) selected.Add(new JsonObject { ["type"] = "anthropic", ["skill_id"] = id, ["version"] = "latest" });
-                    WriteProperty("skills", selected.Count == 0 ? null : selected);
-                });
+                    var entries = skills.Array ?? new JsonArray();
+                    if (on) entries.Add(new JsonObject { ["type"] = "anthropic", ["skill_id"] = id, ["version"] = "latest" });
+                    else for (var i = entries.Count - 1; i >= 0; i--) if (Match(entries[i])) entries.RemoveAt(i);
+                    if (entries.Count == 0) WriteProperty("skills", null);
+                    else if (skills.Array is null) WriteProperty("skills", entries);
+                    revision++;
+                }, add: false);
+                toggle.Header = label;
+                switches.Add(toggle);
             }
+            body.Panel.Children.Add(SkillSwitches(switches));
         });
 
         void WriteProperty(string key, JsonNode? next)
         {
             if (container.Text is { } id) container.Write(new JsonObject { ["id"] = id });
             container.At(key).Write(next);
+        }
+    }
+
+    private static string? CustomId(JsonNode? entry) => entry is JsonObject skill && Text(skill["type"]) == "custom"
+        ? Text(skill["skill_id"]) : null;
+
+    private static Button SkillButton(Symbol icon, string label)
+    {
+        var button = new Button { Content = new SymbolIcon(icon) };
+        AutomationProperties.SetName(button, label);
+        ToolTipService.SetToolTip(button, label);
+        return button;
+    }
+
+    private static Grid SkillRow(FrameworkElement field, Button action)
+    {
+        var row = new Grid { ColumnSpacing = 8, Children = { field, action } };
+        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        Grid.SetColumn(action, 1);
+        return row;
+    }
+
+    private static Grid SkillSwitches(IReadOnlyList<ToggleSwitch> switches)
+    {
+        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 8 };
+        foreach (var toggle in switches) grid.Children.Add(toggle);
+        var columns = 0;
+        Arrange(2);
+        grid.SizeChanged += (_, args) => Arrange(args.NewSize.Width >= 360 ? 4 : args.NewSize.Width >= 170 ? 2 : 1);
+        return grid;
+
+        void Arrange(int count)
+        {
+            if (count == columns) return;
+            columns = count;
+            grid.ColumnDefinitions.Clear();
+            grid.RowDefinitions.Clear();
+            for (var i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            for (var i = 0; i < (switches.Count + columns - 1) / columns; i++) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            foreach (var (index, toggle) in switches.Index())
+            {
+                Grid.SetColumn(toggle, index % columns);
+                Grid.SetRow(toggle, index / columns);
+            }
         }
     }
 

@@ -63,12 +63,8 @@ public sealed partial class MainWindow
         {
             var brand = ProviderDirectory.Find(badge.Provider);
             var provider = brand?.Name ?? badge.Provider;
-            // Native labels come from provider data, not from the required UI resources.
-            var tool = L.TryText(badge.Label) ?? badge.NativeType ?? badge.Label ?? L.Text("Tool");
-            var prefixed = tool.StartsWith(provider + " ", StringComparison.OrdinalIgnoreCase);
-            var shortName = prefixed ? tool[(provider.Length + 1)..].TrimStart() : "";
-            var label = shortName.Length > 0 ? char.ToUpper(shortName[0]) + shortName[1..] : tool;
-            var removeName = prefixed ? provider + tool[provider.Length..] : $"{provider} {tool}";
+            var label = ChatProviderToolLabels.Caption(badge);
+            var removeName = label.StartsWith(provider + " ", StringComparison.OrdinalIgnoreCase) ? label : $"{provider} {label}";
             if (!_nativeToolBadges.TryGetValue(badge, out var view))
             {
                 Grid? mark = null;
@@ -228,6 +224,7 @@ public sealed partial class MainWindow
         var dirty = false;
         var busy = false;
         var resetToDefault = false;
+        var saved = false;
         var defaults = ChatProviderSettings.AgentOptions(DefaultChatAgent, model.Id)?.GetValueOrDefault(provider);
         bool Current() => !_closed && CanChangeConnection && !_agentMode && profile == _edition.Profile
             && ActiveChatRoute == route && SelectedChatItem(route)?.Id == model.Id;
@@ -271,9 +268,11 @@ public sealed partial class MainWindow
                         return;
                     }
                     _chatProviderOptions = options;
+                    saved = true;
                 };
                 Refresh();
             });
+            if (saved && !_closed) RefreshComposerMetadata(ActiveChatRoute);
         }
         finally
         {

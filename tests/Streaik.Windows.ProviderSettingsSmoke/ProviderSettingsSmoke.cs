@@ -32,6 +32,7 @@ public partial class App : Application
                 && generic.Draft["future"]?["values"]?.ToJsonString() == "[0,false,null]", "Generic schema edit lost the native draft.");
             ProviderFormSchemas.AssertOutput("zerog", "language", genericModel.Id, generic.Draft, "/api/chat");
             CheckGoogleLabels();
+            CheckToolBadges();
             var changes = 0;
             var options = JsonNode.Parse("""{"future":{"preserve":true}}""")!.AsObject();
             var form = registration!.Create(new(model, options, () => changes++, default,
@@ -39,9 +40,9 @@ public partial class App : Application
             var cards = (StackPanel)form.View;
             Check(form is OpenAIChatSettingsForm && !cards.Children.OfType<Expander>().Any(expander => expander.Header as string == "Native options"),
                 "A custom provider form must not append the generic editor.");
-            string[] headers = [L.Text("Reasoning"), "Web search", "Image generation", "Clock", "Tool search", L.Text("VideoRead"), "Tools by code", "Code interpreter",
+            string[] headers = [L.Text("Reasoning"), "Web search", "Image generation", "Tool search", L.Text("VideoRead"), "Tools by code", "Code interpreter",
                 "Shell", "Text editor", "Multi-agent", "File search", "Prompt caching", "Context management", "Moderation",
-                "Agent", "Environment", "Other"];
+                "Agent", "Environment", "Clock", "Other"];
             Check(cards.Children.Where(card => card is SettingsExpander or SettingsCard)
                 .Select(card => card is SettingsExpander e ? e.Header : ((SettingsCard)card).Header).SequenceEqual(headers),
                 "Missing or reordered provider cards.");
@@ -55,7 +56,7 @@ public partial class App : Application
             var cache = Card("prompt_cache_options");
             cache.IsExpanded = true;
             await Task.Delay(250);
-            var cacheLifetime = Field<ComboBox>("prompt_cache_options", "Cache lifetime");
+            var cacheLifetime = Field<ComboBox>("prompt_cache_options", L.Text("Lifetime"));
             Check(cacheLifetime.ActualWidth > 0 && !cacheLifetime.Focus(FocusState.Keyboard)
                 && ((ComboBoxItem)cacheLifetime.SelectedItem).Tag is "30m" && cache.Content is ToggleSwitch { IsOn: false, IsEnabled: true }
                 && changes == 0 && JsonNode.DeepEquals(form.Draft, options),
@@ -71,7 +72,7 @@ public partial class App : Application
             Check((string?)form.Draft["reasoning"]?["effort"] == "medium" && (string?)form.Draft["prompt_cache_options"]?["ttl"] == "30m"
                 && (string?)form.Draft["moderation"]?["policy"]?["input"]?["mode"] == "score" && (int?)form.Draft["multi_agent"]?["max_concurrent_subagents"] == 3,
                 "Response defaults do not match the web form.");
-            Choose("prompt_cache_options", "Cache lifetime", "12h");
+            Choose("prompt_cache_options", L.Text("Lifetime"), "12h");
             Choose("image_generation", "Format", "gif");
             Field<TextBox>("image_generation", "Frame duration (ms)").Text = "84";
             Field<ToggleSwitch>("image_generation", "SVG").IsOn = true;
@@ -81,9 +82,9 @@ public partial class App : Application
             Field<ToggleSwitch>("web_search", "Include image captions").IsOn = true;
             Field<ToggleSwitch>("reasoning", "Include encrypted content").IsOn = false;
             Field<TextBox>("file_search", "File search vector store IDs (one per line)").Text = "vs_fixture";
-            Choose("tool_search", "Tool search execution", "client");
-            Choose("code_interpreter", "Container network policy", "allowlist");
-            Field<TextBox>("code_interpreter", "Allowed container domains").Text = "example.org";
+            Choose("tool_search", L.Text("Execution"), "client");
+            Choose("code_interpreter", L.Text("NetworkPolicy"), "allowlist");
+            Field<TextBox>("code_interpreter", L.Text("AllowedDomains")).Text = "example.org";
             Choose("agent", "Response format", "json_schema");
             var schema = Field<TextBox>("agent", "JSON schema");
             schema.Text = "{\"type\":\"object\"}";
@@ -126,7 +127,7 @@ public partial class App : Application
                 "Narrow or dark layout broke the native keyboard-accessible form.");
             Check(options.Count == 1 && changes > 20 && (bool?)form.Draft["future"]?["preserve"] == true, "Draft edits changed the source or discarded unknown fields.");
             ((ToggleSwitch)cache.Content).IsOn = false;
-            Check(cache.IsExpanded && Field<ComboBox>("prompt_cache_options", "Cache lifetime").SelectedItem is ComboBoxItem { Tag: "30m" }
+            Check(cache.IsExpanded && Field<ComboBox>("prompt_cache_options", L.Text("Lifetime")).SelectedItem is ComboBoxItem { Tag: "30m" }
                 && !form.Draft.ContainsKey("prompt_cache_options"), "Turning a card off must keep its preview visible without saving its values.");
             await CheckAnthropicAsync(root, scroll);
             File.WriteAllText(result, "OpenAI and Anthropic provider cards, default and edited JSON, draft isolation, responsive layout and theme checks passed.");
@@ -163,6 +164,32 @@ public partial class App : Application
             Check(form is ProviderSchemaEditor && Descendants(form.View).OfType<TextBlock>().Any(label => label.Text == "Nadenken") &&
                 fields.Any(field => Equals(field.Header, "Niveau")) && fields.Any(field => Equals(field.Header, "Samenvatting")) &&
                 JsonNode.DeepEquals(input, form.Draft), "Google's localized labels must not alter catalog-driven native values.");
+        }
+        finally { L.Use(previousLanguage); }
+    }
+
+    private static void CheckToolBadges()
+    {
+        var saved = new Dictionary<string, JsonObject>
+        {
+            ["openai"] = JsonNode.Parse("""{"tools":[{"type":"image_generation"},{"type":"future_TOOL_20261010","name":"Not the type"}]}""")!.AsObject(),
+            ["anthropic"] = JsonNode.Parse("""{"tools":[{"type":"web_fetch_20260318","name":"web_fetch"}]}""")!.AsObject(),
+        };
+        var previousLanguage = L.Language;
+        try
+        {
+            var openAIModels = new[] { "openai/fixture" };
+            var openAI = ChatProviderSettings.ToolBadges(ChatTarget.Gateway, ChatProtocol.ApiChat, openAIModels, saved);
+            var anthropic = ChatProviderSettings.ToolBadges(ChatTarget.Gateway, ChatProtocol.ApiChat, new[] { "anthropic/fixture" }, saved);
+            L.Use("en-US");
+            Check(openAI.Select(ChatProviderToolLabels.Caption).SequenceEqual(new[] { "Image generation", "future_TOOL_20261010" })
+                && anthropic.Select(ChatProviderToolLabels.Caption).Single() == "Web fetch", "Badges must prefer translated types and preserve unknown types verbatim.");
+            L.Use("nl");
+            Check(openAI.Select(ChatProviderToolLabels.Caption).SequenceEqual(new[] { "Afbeeldingen maken", "future_TOOL_20261010" })
+                && anthropic.Select(ChatProviderToolLabels.Caption).Single() == "Web lezen", "Badges must follow the UI locale.");
+            var dismissed = ChatProviderSettings.WithoutTool(saved, openAI[0])!;
+            Check(ChatProviderSettings.ToolBadges(ChatTarget.Gateway, ChatProtocol.ApiChat, openAIModels, dismissed).Single().NativeType
+                == "future_TOOL_20261010", "Dismissing a badge must not remove other tools for the current model.");
         }
         finally { L.Use(previousLanguage); }
     }
@@ -220,7 +247,8 @@ public partial class App : Application
             var method = Field<DropDownButton>(key, "Method");
             var choices = ((MenuFlyout)method.Flyout).Items.OfType<ToggleMenuFlyoutItem>().ToArray();
             Check(choices.Select(item => item.Tag as string).SequenceEqual(new[] { "direct", "code_execution_20260521", "code_execution_20260120", "code_execution_20250825" }) &&
-                choices.Count(item => item.IsChecked) == 1 && choices[0].IsChecked, "Method must keep native caller IDs and the default selection.");
+                choices.Count(item => item.IsChecked) == 1 && choices[0].IsChecked && method.HorizontalAlignment == HorizontalAlignment.Left,
+                "Method must stay compact and keep native caller IDs and the default selection.");
             var search = Field<ToggleSwitch>(key, "Search");
             var strict = Field<ToggleSwitch>(key, "Strict");
             search.IsOn = strict.IsOn = true;
@@ -244,6 +272,30 @@ public partial class App : Application
             JsonNode.DeepEquals(source["output_config"]?["format"], form.Draft["output_config"]?["format"]),
             "Output format must not be manually editable or overwritten by adjacent fields.");
         Field<ToggleSwitch>("container", "PDF").IsOn = true;
+        var custom = Field<TextBox>("container", L.Text("CustomSkillIds"));
+        custom.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        await Task.Delay(250);
+        Check(!custom.AcceptsReturn && !Field<Button>("container", L.Text("AddSkill")).IsEnabled, "A custom skill must use a single-line ID entry.");
+        Check(custom.Focus(FocusState.Keyboard), "The custom skill ID field must be keyboard accessible.");
+        custom.Text = "skill_keep";
+        await Task.Delay(100);
+        Check(Field<Button>("container", L.Text("AddSkill")).IsEnabled, "A nonempty custom skill ID must enable Add.");
+        await Press(L.Text("AddSkill"), "container");
+        custom.Text = "skill_keep";
+        await Task.Delay(100);
+        Check(!Field<Button>("container", L.Text("AddSkill")).IsEnabled, "Adding a duplicate skill must be disabled.");
+        custom.Text = "skill_remove";
+        await Task.Delay(100);
+        await Press(L.Text("AddSkill"), "container");
+        await Press(L.Text("RemoveCustomSkill", "skill_remove"), "container");
+        var skills = form.Draft["container"]?["skills"]?.AsArray();
+        Check(skills is { Count: 2 } && (string?)skills[0]?["skill_id"] == "pdf" && (string?)skills[1]?["skill_id"] == "skill_keep",
+            "Editing custom skill IDs must preserve other entries and their order.");
+        Check(Grid.GetColumn(Field<ToggleSwitch>("container", "PDF")) == 3, "Built-in skills did not share a row at wide widths.");
+        scroll.Width = 340;
+        await Task.Delay(250);
+        Check(Grid.GetRow(Field<ToggleSwitch>("container", "PDF")) == 1, "Built-in skills did not wrap into two rows.");
+        scroll.Width = 600;
         Check((string?)form.Draft["output_config"]?["effort"] == "xhigh" && (string?)form.Draft["anthropic-version"] == "2023-06-01",
             "The edited effort or API version was not recorded.");
         Check((string?)form.Draft["container"]?["id"] == "container_fixture" && (string?)form.Draft["container"]?["skills"]?[0]?["version"] == "latest",
@@ -313,9 +365,9 @@ public partial class App : Application
         }
         JsonObject Tool(string name) => form.Draft["tools"]!.AsArray().OfType<JsonObject>().Single(tool => ((string?)tool["type"])!.StartsWith(name + "_", StringComparison.Ordinal));
 
-        async Task Press(string name)
+        async Task Press(string name, string card = "context_management")
         {
-            var button = Descendants((Border)Card("context_management").ItemsHeader).OfType<Button>()
+            var button = Descendants((Border)Card(card).ItemsHeader).OfType<Button>()
                 .Single(control => Equals(control.Content, name) || AutomationProperties.GetName(control) == name);
             ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
             await Task.Delay(100);

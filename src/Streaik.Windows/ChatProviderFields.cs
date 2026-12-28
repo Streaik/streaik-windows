@@ -215,7 +215,8 @@ internal sealed class ChatProviderFields(StackPanel panel, Action<Action> edit)
         var title = L.Text("Method");
         var menu = new MenuFlyout();
         var summary = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
-        var dropdown = new DropDownButton { Flyout = menu, Content = summary, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var dropdown = new DropDownButton { Flyout = menu, Content = summary, HorizontalAlignment = HorizontalAlignment.Left,
+            MinWidth = 100, MaxWidth = 260 };
         AutomationProperties.SetName(dropdown, title);
         panel.Children.Add(new TextBlock { Text = title });
         panel.Children.Add(dropdown);
@@ -239,8 +240,10 @@ internal sealed class ChatProviderFields(StackPanel panel, Action<Action> edit)
         void Update()
         {
             foreach (var (value, item) in items) item.IsChecked = callers.HasMember(value);
-            summary.Text = string.Join(", ", items.Where(entry => entry.item.IsChecked).Select(entry => entry.item.Text));
-            AutomationProperties.SetHelpText(dropdown, summary.Text.Length > 0 ? summary.Text : L.Text("Default"));
+            var selected = string.Join(", ", items.Where(entry => entry.item.IsChecked).Select(entry => entry.item.Text));
+            summary.Text = selected.Length > 0 ? selected : L.Text("Default");
+            AutomationProperties.SetHelpText(dropdown, summary.Text);
+            ToolTipService.SetToolTip(dropdown, summary.Text);
         }
         Update();
         _refresh.Add(Update);
