@@ -153,7 +153,7 @@ public sealed partial class MainWindow
             var provider = selectedId is { } id ? ProviderName(id) : null;
             picker.Visibility = adding ? Visibility.Visible : Visibility.Collapsed;
             picker.Content = BodyText(provider ?? chooseProvider);
-            AutomationProperties.SetName(picker, provider is null ? chooseProvider : L.Text("Provider", provider));
+            AutomationProperties.SetName(picker, provider is null ? chooseProvider : L.Text("ProviderName", provider));
             var keyLabel = adding ? "API key" : $"{provider} API key";
             secret.Header = keyLabel;
             AutomationProperties.SetName(secret, keyLabel);

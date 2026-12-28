@@ -50,13 +50,14 @@ public sealed partial class MainWindow
         var content = new StackPanel { Spacing = 10 };
         content.Children.Add(BodyText(form.Message));
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        var dialog = new ContentDialog
-        {
-            XamlRoot = root, RequestedTheme = Shell.RequestedTheme, Title = L.Text("Elicitation"),
-            PrimaryButtonText = L.Text("Accept"), SecondaryButtonText = L.Text("Decline"),
-            DefaultButton = ContentDialogButton.Close,
-            Content = new ScrollViewer { Content = content, MaxHeight = 440, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
-        }.Localize(ContentDialog.CloseButtonTextProperty, "Cancel");
+        var cancel = new Button().Localize(ContentControl.ContentProperty, "Cancel");
+        var decline = new Button().Localize(ContentControl.ContentProperty, "Decline");
+        var accept = ChatDecisionButton("Accept");
+        var dialog = ChatDecisionDialog(root, "Elicitation", content, cancel, decline, accept);
+        var choice = "cancel";
+        cancel.Click += (_, _) => dialog.Hide();
+        decline.Click += (_, _) => { choice = "decline"; dialog.Hide(); };
+        accept.Click += (_, _) => { choice = "accept"; dialog.Hide(); };
 
         foreach (var field in form.Fields)
         {
@@ -67,7 +68,7 @@ public sealed partial class MainWindow
             {
                 if (value.ValueKind == JsonValueKind.Undefined) values.Remove(field.Name);
                 else values[field.Name] = value;
-                dialog.IsPrimaryButtonEnabled = form.Valid(values);
+                accept.IsEnabled = form.Valid(values);
             }
             if (initial.ValueKind != JsonValueKind.Undefined) values[field.Name] = initial;
             if (field.Type == "array" && field.Choices is { } choices)
@@ -127,7 +128,7 @@ public sealed partial class MainWindow
             }
         }
 
-        dialog.IsPrimaryButtonEnabled = form.Valid(values);
+        accept.IsEnabled = form.Valid(values);
         _settingsDialog = dialog;
         using var stop = token.Register(() => DispatcherQueue.TryEnqueue(() =>
         {
@@ -135,12 +136,12 @@ public sealed partial class MainWindow
         }));
         try
         {
-            var choice = await dialog.ShowAsync();
+            await dialog.ShowAsync();
             token.ThrowIfCancellationRequested();
             return choice switch
             {
-                ContentDialogResult.Primary when !_closed && form.Valid(values) => new("accept", values),
-                ContentDialogResult.Secondary => new("decline"),
+                "accept" when !_closed && form.Valid(values) => new("accept", values),
+                "decline" => new("decline"),
                 _ => new("cancel")
             };
         }

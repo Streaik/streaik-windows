@@ -47,12 +47,14 @@ public partial class App : Application
             var providersOnly = Environment.GetCommandLineArgs().Contains("--providers-only", StringComparer.Ordinal);
             var filesOnly = Environment.GetCommandLineArgs().Contains("--files-only", StringComparer.Ordinal);
             var chatParityOnly = Environment.GetCommandLineArgs().Contains("--chat-parity-only", StringComparer.Ordinal);
+            var chatUiOnly = Environment.GetCommandLineArgs().Contains("--chat-ui-only", StringComparer.Ordinal);
             var modelContextOnly = Environment.GetCommandLineArgs().Contains("--model-context-settings-only", StringComparer.Ordinal);
             var composerSkillsOnly = Environment.GetCommandLineArgs().Contains("--composer-skills-only", StringComparer.Ordinal);
             var favoritePickerOnly = Environment.GetCommandLineArgs().Contains("--favorite-picker-only", StringComparer.Ordinal);
             if (favoritePickerOnly) await window.RunFavoritePickerSmokeAsync();
             else if (composerSkillsOnly) await window.RunComposerSkillsSmokeAsync();
             else if (modelContextOnly) await window.CheckModelContextSettingsAsync();
+            else if (chatUiOnly) await window.RunChatUiSmokeAsync();
             else if (chatParityOnly) await window.RunChatParitySmokeAsync();
             else if (providersOnly) await window.RunProviderDetailsSmokeAsync();
             else if (filesOnly) await window.RunFilesSmokeAsync();
@@ -62,6 +64,7 @@ public partial class App : Application
             window.Close();
             File.WriteAllText(result, favoritePickerOnly ? "Windows favorites picker reflow and close passed."
                 : composerSkillsOnly ? "Windows composer Skills and Plugins passed." : modelContextOnly ? "Windows Model Context settings passed."
+                : chatUiOnly ? "Windows chat selectors, welcome padding and decision dialogs passed."
                 : chatParityOnly ? "Windows welcome spacing, native tool badges and reply attachments passed."
                 : providersOnly ? "Windows provider details passed."
                 : filesOnly ? "Windows Files tabs, cards and folder affordance passed."
@@ -368,6 +371,23 @@ public sealed partial class MainWindow
         Check(menu.Items.OfType<MenuFlyoutItem>().Select(item => item.Text).SequenceEqual(new[] { "report.docx", "plot.png" }),
             "The reply menu should list filenames from the MCP result and the file UI part.");
         menu.Hide();
+    }
+
+    internal async Task RunChatUiSmokeAsync()
+    {
+        await WaitFor(() => _agentCatalogReady && !_connecting && _prompt.IsLoaded && _prompt.ActualHeight > 0);
+        CheckPickerOrder(_model, _clearModel, _modelFavorite);
+        CheckPickerOrder(_agentPicker, _clearAgent, _agentFavorite);
+        Check(_welcomeHeader.Padding.Bottom == 22, "The welcome heading should have 22 DIP of padding below its content.");
+        await CheckChatDecisionDialogsAsync();
+
+        static void CheckPickerOrder(FrameworkElement picker, Button clear, SelectionFavoriteButton favorite)
+        {
+            var row = (Grid)picker.Parent;
+            Check(Grid.GetColumn(picker) == 0 && Grid.GetColumn(clear) == 1 && Grid.GetColumn(favorite) == 2 &&
+                row.Children.IndexOf(picker) + 1 == row.Children.IndexOf(clear) && row.Children.IndexOf(clear) + 1 == row.Children.IndexOf(favorite),
+                "Chat should show and tab through the selector, clear, and favorite in that order.");
+        }
     }
 
     private async Task CheckWelcomeSpacingAsync()
@@ -1000,6 +1020,50 @@ public sealed partial class MainWindow
         finally { (_preferences.ShareSystemContext, _preferences.ShareUserContext) = original; }
     }
 
+    private static Button[] DecisionButtons(ContentDialog dialog) => ((StackPanel)((Grid)dialog.Content).Children[1]).Children.OfType<Button>().ToArray();
+
+    private async Task CheckChatDecisionDialogsAsync()
+    {
+        var tool = new ChatToolApproval("lookup", JsonSerializer.SerializeToElement(new { item = "A1" }));
+        foreach (var approved in new[] { false, true })
+        {
+            var pending = ShowToolApprovalAsync(tool, CancellationToken.None);
+            await WaitFor(() => _settingsDialog is { IsLoaded: true });
+            var dialog = _settingsDialog!;
+            var buttons = DecisionButtons(dialog);
+            Check(Equals(dialog.Title, L.Text("Tool")) && dialog.DefaultButton == ContentDialogButton.None &&
+                buttons.Select(button => button.Content).SequenceEqual(new[] { L.Text("Decline"), L.Text("Approve") }),
+                "Execution approval should put Decline before Approve without a positive default action.");
+            Invoke(buttons[approved ? 1 : 0]);
+            Check(await pending.WaitAsync(TimeSpan.FromSeconds(10)) == approved, "The selected action must determine approval.");
+        }
+
+        var form = new ProviderInputForm("Enter your name.", (ProviderInputField[])
+        [
+            new("name", "string", "Name", null, true, null, JsonSerializer.SerializeToElement(new { type = "string", minLength = 1 })),
+            new("confirmed", "boolean", "Confirmed", null, false, null, JsonSerializer.SerializeToElement(new { type = "boolean" }))
+        ]);
+        foreach (var (index, action) in new[] { (0, "cancel"), (1, "decline"), (2, "accept") })
+        {
+            var pending = ShowProviderInputAsync(form, CancellationToken.None);
+            await WaitFor(() => _settingsDialog is { IsLoaded: true });
+            var dialog = _settingsDialog!;
+            var buttons = DecisionButtons(dialog);
+            Check(dialog.DefaultButton == ContentDialogButton.None && !buttons[2].IsEnabled &&
+                buttons.Select(button => button.Content).SequenceEqual(new[] { L.Text("Cancel"), L.Text("Decline"), L.Text("Accept") }),
+                "Elicitation should put Accept last and disable it until the form is valid.");
+            if (index == 2)
+            {
+                VideoVisuals<TextBox>((Grid)dialog.Content).Single(box => Equals(box.Header, "Name *")).Text = "Ada";
+                await WaitFor(() => buttons[2].IsEnabled);
+            }
+            Invoke(buttons[index]);
+            var answer = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+            Check(answer.Action == action && (index == 2 ? answer.Content?["name"].GetString() == "Ada" : answer.Content is null),
+                "Elicitation must keep cancel, decline, and accept distinct.");
+        }
+    }
+
     private async Task CheckToolApprovalAsync()
     {
         _preferences.DecisionEndpoint = DecisionEndpoint.Off;
@@ -1011,18 +1075,20 @@ public sealed partial class MainWindow
             await WaitFor(() => _send.IsEnabled);
             var before = _edition.ApprovalRequests.Count;
             var pending = SendAsync();
-            await WaitFor(() => pending.IsCompleted || _settingsDialog is { IsLoaded: true } dialog && DialogButton(dialog, "PrimaryButton") is not null);
+            await WaitFor(() => pending.IsCompleted || _settingsDialog is { IsLoaded: true });
             Check(!pending.IsCompleted, $"The approval turn ended without a dialog: {_status}");
             var review = _settingsDialog!;
-            var previews = ((StackPanel)((ScrollViewer)review.Content).Content).Children.OfType<TextBox>().ToArray();
+            var previews = VideoVisuals<TextBox>((Grid)review.Content).ToArray();
+            var buttons = DecisionButtons(review);
             Check(_edition.ApprovalRequests.Count == before + 1, "The decision was submitted before the user responded.");
             Check(_chatProgressText.Text == "Waiting for tool approval…", $"Unexpected pending approval progress: {_chatProgressText.Text}");
-            Check(Equals(review.Title, "Review tool result") && review.DefaultButton == ContentDialogButton.Close,
-                $"Unexpected approval title/default: {review.Title}, {review.DefaultButton}");
+            Check(Equals(review.Title, "Review tool result") && review.DefaultButton == ContentDialogButton.None &&
+                buttons.Select(button => button.Content).SequenceEqual(new[] { "Decline", "Share result" }),
+                "Result review must preserve its wording and put the positive action last.");
             Check(previews is [{ IsReadOnly: true }, { IsReadOnly: true }] && previews[0].Text.Contains("A1") && previews[1].Text.Contains("stock"),
                 $"Unexpected approval previews: {string.Join("; ", previews.Select(preview => $"{preview.Header}: {preview.Text}"))}");
             if (decision == "stop") _turn!.Cancel();
-            else Invoke(DialogButton(review, decision == "share" ? "PrimaryButton" : "CloseButton")!);
+            else Invoke(buttons[decision == "share" ? 1 : 0]);
             await pending.WaitAsync(TimeSpan.FromSeconds(10));
             Check(_settingsDialog is null && _edition.ApprovalRequests.Count == before + (decision == "stop" ? 1 : 2),
                 "Stopping a modal must not send a continuation; a button decision must send it exactly once.");
@@ -1192,6 +1258,8 @@ public sealed partial class MainWindow
             _refreshSettingsConnectionActions?.Invoke();
             Check(Equals(pages[1].Content, "Extensies") && Equals(slider.Header, "Tool timeout (60 minuten)"),
                 "Model Context controls should follow language changes while the dialog is open.");
+            Check(L.Text("Provider") == "Provider" && L.Text("ProviderName", "OpenAI") == "Provider: OpenAI",
+                "Execution needs a plain Provider label; the API-key picker still needs the provider name.");
             await CheckSidebarLabelFitsAsync(items[index], "Model Context");
             L.Use(UiLanguage.Spanish);
             await CheckSidebarLabelFitsAsync(items[index], "Contexto del modelo");

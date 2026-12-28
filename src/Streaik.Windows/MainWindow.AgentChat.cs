@@ -59,7 +59,7 @@ public sealed partial class MainWindow
         modes.Children.Add(_agentModeButton);
         row.Children.Add(modes);
         _modelFavorite = BuildSelectionFavoriteButton();
-        var pickers = FavoritePickerRow(_model, _modelFavorite, _clearModel);
+        var pickers = FavoritePickerRow(_model, _modelFavorite, _clearModel, clearFirst: true);
         Grid.SetColumn(pickers, 1);
         row.Children.Add(pickers);
 
@@ -86,7 +86,7 @@ public sealed partial class MainWindow
         });
         _clearAgent.VerticalAlignment = VerticalAlignment.Center;
         _agentFavorite = BuildSelectionFavoriteButton(agents: true);
-        AddFavoritePicker(pickers, _agentPicker, _agentFavorite, _clearAgent);
+        AddFavoritePicker(pickers, _agentPicker, _agentFavorite, _clearAgent, clearFirst: true);
         header.Children.Add(row);
 
         _agentChatHint = Caption("");

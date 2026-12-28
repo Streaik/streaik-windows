@@ -86,8 +86,8 @@
   <data name="ApiKeys" xml:space="preserve">
     <value>Claves de API</value>
   </data>
-  <data name="ApproveToolCall" xml:space="preserve">
-    <value>Aprobar la llamada a la herramienta</value>
+  <data name="Approve" xml:space="preserve">
+    <value>Aprobar</value>
   </data>
   <data name="AskAnything" xml:space="preserve">
     <value>Pregunta lo que quieras</value>
@@ -921,6 +921,9 @@
     <value>Propiedades</value>
   </data>
   <data name="Provider" xml:space="preserve">
+    <value>Proveedor</value>
+  </data>
+  <data name="ProviderName" xml:space="preserve">
     <value>Proveedor: {0}</value>
   </data>
   <data name="Provider7ceee" xml:space="preserve">
@@ -1516,6 +1519,9 @@
   <data name="Skill" xml:space="preserve"><value>Skill</value></data>
   <data name="Plugin" xml:space="preserve"><value>Complemento</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Solicitud de información</value></data>
+  <data name="Accept" xml:space="preserve"><value>Aceptar</value></data>
+  <data name="Yes" xml:space="preserve"><value>Sí</value></data>
+  <data name="No" xml:space="preserve"><value>No</value></data>
   <data name="UrlElicitationUnavailable" xml:space="preserve"><value>Las solicitudes por URL aún no son compatibles.</value></data>
   <data name="McpToolTimeout" xml:space="preserve"><value>Tiempo de espera de la herramienta</value></data>
   <data name="McpToolTimeoutMinutes" xml:space="preserve"><value>Tiempo de espera de la herramienta ({0} minutos)</value></data>

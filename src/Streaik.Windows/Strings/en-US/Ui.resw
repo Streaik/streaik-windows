@@ -105,8 +105,8 @@
     <value>API keys</value>
     <comment>Web: API keys</comment>
   </data>
-  <data name="ApproveToolCall" xml:space="preserve">
-    <value>Approve tool call</value>
+  <data name="Approve" xml:space="preserve">
+    <value>Approve</value>
   </data>
   <data name="AskAnything" xml:space="preserve">
     <value>Ask anything</value>
@@ -1096,6 +1096,9 @@
     <comment>Web: Properties</comment>
   </data>
   <data name="Provider" xml:space="preserve">
+    <value>Provider</value>
+  </data>
+  <data name="ProviderName" xml:space="preserve">
     <value>Provider: {0}</value>
   </data>
   <data name="Provider7ceee" xml:space="preserve">
@@ -1782,6 +1785,9 @@
   <data name="Skill" xml:space="preserve"><value>Skill</value></data>
   <data name="Plugin" xml:space="preserve"><value>Plugin</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Elicitation</value></data>
+  <data name="Accept" xml:space="preserve"><value>Accept</value></data>
+  <data name="Yes" xml:space="preserve"><value>Yes</value></data>
+  <data name="No" xml:space="preserve"><value>No</value></data>
   <data name="UrlElicitationUnavailable" xml:space="preserve"><value>URL elicitation is not supported yet.</value></data>
   <data name="McpToolTimeout" xml:space="preserve"><value>Tool timeout</value></data>
   <data name="McpToolTimeoutMinutes" xml:space="preserve"><value>Tool timeout ({0} minutes)</value></data>

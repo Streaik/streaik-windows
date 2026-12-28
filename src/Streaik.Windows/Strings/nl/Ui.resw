@@ -86,8 +86,8 @@
   <data name="ApiKeys" xml:space="preserve">
     <value>API-sleutels</value>
   </data>
-  <data name="ApproveToolCall" xml:space="preserve">
-    <value>Toolaanroep goedkeuren</value>
+  <data name="Approve" xml:space="preserve">
+    <value>Goedkeuren</value>
   </data>
   <data name="AskAnything" xml:space="preserve">
     <value>Vraag maar raak</value>
@@ -921,6 +921,9 @@
     <value>Eigenschappen</value>
   </data>
   <data name="Provider" xml:space="preserve">
+    <value>Provider</value>
+  </data>
+  <data name="ProviderName" xml:space="preserve">
     <value>Provider: {0}</value>
   </data>
   <data name="Provider7ceee" xml:space="preserve">
@@ -1516,6 +1519,9 @@
   <data name="Skill" xml:space="preserve"><value>Skill</value></data>
   <data name="Plugin" xml:space="preserve"><value>Plug-in</value></data>
   <data name="Elicitation" xml:space="preserve"><value>Uitvragen</value></data>
+  <data name="Accept" xml:space="preserve"><value>Accepteren</value></data>
+  <data name="Yes" xml:space="preserve"><value>Ja</value></data>
+  <data name="No" xml:space="preserve"><value>Nee</value></data>
   <data name="UrlElicitationUnavailable" xml:space="preserve"><value>URL-uitvragen worden nog niet ondersteund.</value></data>
   <data name="McpToolTimeout" xml:space="preserve"><value>Tool timeout</value></data>
   <data name="McpToolTimeoutMinutes" xml:space="preserve"><value>Tool timeout ({0} minuten)</value></data>

@@ -61,14 +61,15 @@ public sealed partial class MainWindow
     private static void RefreshModelFavorites(SelectionFavoriteButton button, IEnumerable<CatalogItem> models) => button.Update(
         models.Select(model => new FavoriteItem(CatalogFavorites.ModelKey(model), ModelPickerPresentation.Label(model), model.Id)));
 
-    private Grid FavoritePickerRow(FrameworkElement picker, SelectionFavoriteButton favorite, FrameworkElement clear)
+    private Grid FavoritePickerRow(FrameworkElement picker, SelectionFavoriteButton favorite, FrameworkElement clear, bool clearFirst = false)
     {
         // Constrain the caption first so both icon buttons stay reachable at narrow window widths.
         var row = new Grid { HorizontalAlignment = HorizontalAlignment.Left, ColumnSpacing = 4 };
         row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star), MaxWidth = 310 });
-        row.ColumnDefinitions.Add(new() { Width = new(36) });
-        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        AddFavoritePicker(row, picker, favorite, clear);
+        var favoriteWidth = new GridLength(36);
+        row.ColumnDefinitions.Add(new() { Width = clearFirst ? GridLength.Auto : favoriteWidth });
+        row.ColumnDefinitions.Add(new() { Width = clearFirst ? favoriteWidth : GridLength.Auto });
+        AddFavoritePicker(row, picker, favorite, clear, clearFirst);
         // The window's AppWindow property can be null by the time the row unloads during shutdown.
         AppWindow? subscribedWindow = null;
         row.Loaded += (_, _) =>
@@ -104,14 +105,16 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void AddFavoritePicker(Grid row, FrameworkElement picker, SelectionFavoriteButton favorite, FrameworkElement clear)
+    private static void AddFavoritePicker(Grid row, FrameworkElement picker, SelectionFavoriteButton favorite, FrameworkElement clear, bool clearFirst)
     {
         picker.HorizontalAlignment = HorizontalAlignment.Stretch;
-        Grid.SetColumn(favorite, 1);
-        Grid.SetColumn(clear, 2);
+        FrameworkElement first = clearFirst ? clear : favorite;
+        FrameworkElement second = clearFirst ? favorite : clear;
+        Grid.SetColumn(first, 1);
+        Grid.SetColumn(second, 2);
         row.Children.Add(picker);
-        row.Children.Add(favorite);
-        row.Children.Add(clear);
+        row.Children.Add(first);
+        row.Children.Add(second);
     }
 
     private static string RemoteAgentKey(string id) => RemoteAgentPrefix + id;

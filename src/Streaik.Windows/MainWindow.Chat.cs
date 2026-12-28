@@ -116,7 +116,7 @@ public sealed partial class MainWindow
         _chatBody.Children.Add(_transcript);
 
         _dock = new StackPanel { Spacing = 8, Margin = new(0, 4, ChatScrollGutter, 8) };
-        _welcomeHeader = new Grid { MinHeight = 38 };
+        _welcomeHeader = new Grid { MinHeight = 38, Padding = new(0, 0, 0, 22) };
         _welcome = BodyText("");
         _welcome.Style = (Style)Application.Current.Resources["TitleTextBlockStyle"];
         _welcome.TextAlignment = TextAlignment.Center;
