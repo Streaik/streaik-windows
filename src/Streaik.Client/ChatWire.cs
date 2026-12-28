@@ -71,6 +71,24 @@ internal static class ChatWire
         return body;
     }
 
+    internal static object AbliterationMessagesReplay(object payload)
+    {
+        var body = payload as JsonObject ?? JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
+        if (body["messages"] is not JsonArray messages) return body;
+        for (var turn = messages.Count - 1; turn >= 0; turn--)
+        {
+            if (messages[turn] is not JsonObject message || (string?)message["role"] != "assistant"
+                || message["content"] is not JsonArray content) continue;
+            var before = content.Count;
+            for (var part = before - 1; part >= 0; part--)
+                if (content[part] is JsonObject block && ((string?)block["type"] is "web_search_tool_result" or "web_fetch_tool_result"
+                    || (string?)block["type"] == "server_tool_use" && (string?)block["name"] is "web_search" or "web_fetch"))
+                    content.RemoveAt(part);
+            if (before > 0 && content.Count == 0) messages.RemoveAt(turn);
+        }
+        return body;
+    }
+
     // Like the web composer, fill only missing native settings after provider options have been merged.
     public static object WithReasoning(object payload, ChatProtocol protocol, ChatReasoningLevel reasoning)
     {

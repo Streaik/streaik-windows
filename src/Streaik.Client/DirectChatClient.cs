@@ -202,6 +202,7 @@ public sealed class DirectChatClient : IDisposable
             if (mcp is not null) payload = ResponsesMcp.Replay(payload, conversation, url.AbsoluteUri, model.Id, gateway: false, decisions);
             if (roundChoice == ChatToolChoice.Required) payload = ChatWire.WithRequiredToolChoice(payload, protocol);
             if (video is not null) payload = video.Native(payload);
+            if (protocol == ChatProtocol.Messages && target.Profile.Id == "abliteration") payload = ChatWire.AbliterationMessagesReplay(payload);
             var stream = ReadRoundAsync(payload, mcp, native, video, token);
             if (decisions.Any(decision => decision.Approved)) stream = ChatEventStream.ConfirmApprovalOutcome(stream, token);
             await foreach (var delta in stream) yield return delta;

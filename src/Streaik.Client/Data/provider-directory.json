@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "2ea906fb82d801d23c3d32e347497c91238b58c756e7086deb918b276bef04ea",
+  "sourceManifestSha256": "1450e31cf37ad992241c1521fca5722aaaee95c0455d65b6097e046ec7eb79e6",
   "providers": [
     {
       "id": "openai",
@@ -4632,7 +4632,7 @@
       "homepageOrigin": "https://jassie.ai",
       "urls": {
         "homepage": "https://jassie.ai/",
-        "docs": "https://jassie.ai/docs",
+        "docs": "https://jassie.ai/developers",
         "termsOfService": "https://jassie.ai/terms",
         "privacyPolicy": "https://jassie.ai/privacy"
       }
@@ -16642,6 +16642,124 @@
     }
   ],
   "forms": [
+    {
+      "id": "forms/abliteration/language.json",
+      "provider": "abliteration",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Abliteration Responses",
+        "type": "object",
+        "properties": {
+          "tools": {
+            "title": "Tools",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "examples": [
+              [
+                {
+                  "type": "web_search"
+                }
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/abliteration/language/route/v1/messages.json",
+      "provider": "abliteration",
+      "type": "language",
+      "routes": [
+        "/v1/messages"
+      ],
+      "priority": 1,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Abliteration Messages",
+        "type": "object",
+        "properties": {
+          "tools": {
+            "title": "Tools",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            },
+            "examples": [
+              [
+                {
+                  "type": "web_search_2025_03_05",
+                  "name": "web_search"
+                },
+                {
+                  "type": "web_fetch_2025_03_05",
+                  "name": "web_fetch"
+                }
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/jassieai/speech/model/jassie-beat.json",
+      "provider": "jassieai",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "models": [
+        "jassieai/jassie-beat"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Jassie Beat",
+        "type": "object",
+        "properties": {
+          "tags": {
+            "title": "Tags",
+            "type": "string",
+            "minLength": 1
+          },
+          "duration": {
+            "title": "Duration (s)",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 240,
+            "default": 60
+          }
+        }
+      }
+    },
     {
       "id": "forms/giggy/speech.json",
       "provider": "giggy",

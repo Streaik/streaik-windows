@@ -64,6 +64,12 @@ public sealed partial class MainWindow
                 var provider = form.Provider;
                 if (provider == "openai" && !native) tabs.Add(("OpenAI", Form(compatible: true, general: false)));
                 else if (provider == "google") tabs.Add((ModelPickerPresentation.ProviderLabel(provider), GoogleForm()));
+                else if (form.Id == "forms/jassieai/speech/model/jassie-beat.json")
+                {
+                    var beat = new JassieBeatSpeechForm(draft.Providers.GetValueOrDefault(provider));
+                    inputs.Add(() => { draft.Providers[provider] = beat.Read(); return null; });
+                    tabs.Add((ModelPickerPresentation.ProviderLabel(provider), beat.View));
+                }
                 else if (SpeechSettings.ProviderFields.TryGetValue(provider, out var fields))
                 {
                     var panel = new StackPanel { Spacing = 10 };
