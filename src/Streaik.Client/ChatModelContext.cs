@@ -211,6 +211,7 @@ public sealed class ChatMcpTurn
     public bool HasTools => Tools.Count > 0 || _hosted.Any(Executable);
     public Func<string, JsonElement, bool>? ResourceReplayScope { get; }
     internal bool HasHosted => _hosted.Any(entry => Executable(entry) && !entry.Options.ContainsKey("execution"));
+    internal bool HasHostedToolSearch => _hosted.Any(entry => entry.Type == "tool_search");
     internal bool DiscoversSkills => _hosted.Any(entry => entry.Type == "skill_discovery");
     internal bool ClientWaitEnabled => _settings.Wait is { Enabled: true, Hosted: false };
     internal bool AsyncEnabled(string name) => _settings.Tools.GetValueOrDefault(

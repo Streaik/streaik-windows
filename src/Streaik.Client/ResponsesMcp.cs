@@ -12,6 +12,8 @@ internal sealed class ResponsesMcp(bool gateway)
     private const string HistoryKey = "streaik_mcp_history";
     private const string MetadataKey = "responsesMcp";
     private const string HostedPrefix = "mcp_streaik_";
+    internal static bool IsHostedExecution(JsonElement item) => String(item, "type") == "mcp_call"
+        && String(item, "id")?.StartsWith(HostedPrefix, StringComparison.Ordinal) == true;
     internal const string UnknownOutcome = "The service could not confirm the outcome of the approved MCP call. The decision was not retried.";
     private readonly Dictionary<string, JsonElement> _pending = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonElement> _completed = new(StringComparer.Ordinal);

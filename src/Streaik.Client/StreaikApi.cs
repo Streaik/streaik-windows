@@ -228,7 +228,10 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         if (hostedSelection is not null && (conversation.Target != ChatTarget.Gateway || !HostedModelSelection.Supports(protocol, hostedSelection.Candidates)
             || ChatDecisions.QualifiedProvider(hostedSelection.Request.Model) is null))
             throw new ClientFailure("Hosted model selection is unavailable on this route.");
-        var provider = ChatProviderSettings.Prepare(conversation.Target, protocol, model.Id, providerSettings);
+        if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None ||
+            toolContext is null && modelContext?.Tools.Count > 0) modelContext = null;
+        var hostedToolSearch = modelContext?.HasHostedToolSearch == true;
+        var provider = ChatProviderSettings.Prepare(conversation.Target, protocol, model.Id, providerSettings, hostedToolSearch);
         var persistent = OpenAIChatOptions.HasPersistent(provider);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (!persistent) deadline.CancelAfter(TimeSpan.FromMinutes(10));
@@ -236,15 +239,13 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None) skills = null;
         if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None) hostedPlugins = null;
         if (hostedPlugins is not null) AgentPluginArchives.Validate(hostedPlugins);
-        if (conversation.Target != ChatTarget.Gateway || toolChoice == ChatToolChoice.None ||
-            toolContext is null && modelContext?.Tools.Count > 0) modelContext = null;
         if (modelContext is not null) context = modelContext.Apply(context);
         if (skills is not null && !skills.UsesGateway(this)) throw new ClientFailure("The selected skills belong to a different gateway.");
         var hostedSkills = skills is null ? null : await skills.PrepareHostedAsync(token);
         // Capture options before any request or tool runs. Hosted can change the answer provider once.
         var openAIManaged = OpenAIManagedChat.Configured(provider);
         var candidateOptions = hostedSelection?.Candidates.ToDictionary(candidate => candidate.Id,
-            candidate => ChatProviderSettings.Prepare(conversation.Target, protocol, candidate.Id, providerSettings), StringComparer.Ordinal);
+            candidate => ChatProviderSettings.Prepare(conversation.Target, protocol, candidate.Id, providerSettings, hostedToolSearch), StringComparer.Ordinal);
         var enabled = toolChoice == ChatToolChoice.None || toolContext is null ? [] : (tools ?? []).Concat(skills?.ClientTools ?? [])
             .Concat(modelContext?.Tools ?? [])
             .Where(tool => !tool.RequiresGatewayApproval || conversation.Target == ChatTarget.Gateway && protocol == ChatProtocol.ApiChat
@@ -280,7 +281,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         List<ResponsesMcp.Decision> decisions = [];
         for (var round = 0; ; round++)
         {
-            var mcp = supportsResponsesMcp && (approveTool is not null || model.Id == "openai/gpt-audio-1.5")
+            var mcp = supportsResponsesMcp && (approveTool is not null || model.Id == "openai/gpt-audio-1.5"
+                || hostedToolSearch && OpenAIChatOptions.HasClientToolSearch(provider))
                 ? new ResponsesMcp(gateway: true) : null;
             var hosted = round == 0 ? hostedSelection : null;
             CatalogItem? winner = null;
@@ -485,8 +487,9 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         var openai = providers.FirstOrDefault(provider => provider.Provider == "openai");
         var videoMode = VideoReadWire.Mode(openai);
         var persistent = protocol == ChatProtocol.Responses && OpenAIChatOptions.HasPersistent(openai);
+        var gatewaySearch = protocol == ChatProtocol.Responses && modelContext?.HasHostedToolSearch == true && OpenAIChatOptions.HasClientToolSearch(openai);
         var video = hosted is null && inlineAgent is null && protocol is ChatProtocol.ApiChat or ChatProtocol.Responses
-            && (videoMode is not null || persistent) ? new VideoReadWire(conversation, model.Id, videoMode, persistent) : null;
+            && (videoMode is not null || persistent || gatewaySearch) ? new VideoReadWire(conversation, model.Id, videoMode, persistent, gatewaySearch) : null;
         var payload = lyria ? LyriaChatWire.Request(protocol, conversation, providers.FirstOrDefault(provider => provider.Provider == "google"))
             : ChatWire.Request(protocol, model.Id, protocol == ChatProtocol.Responses && video is not null ? video.PrepareNative() : conversation, context, instructions, toolChoice, tools, toolOutput,
             replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText,

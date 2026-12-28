@@ -7,8 +7,8 @@ using static Streaik.Client.PortableConversations;
 
 namespace Streaik.Client;
 
-// Native Responses snapshots are shared by video read and persistent reasoning.
-internal sealed class VideoReadWire(Conversation conversation, string model, string? mode, bool persistent = false)
+// Native Responses snapshots are shared by video read, persistent reasoning and gateway-executed client search.
+internal sealed class VideoReadWire(Conversation conversation, string model, string? mode, bool persistent = false, bool gatewaySearch = false)
 {
     private const string Receipt = "upload_video", ReceiptPrefix = "mcp_streaik_video_";
     private const string Missing = "The local video is unavailable. Attach it again to continue.";
@@ -30,6 +30,36 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
     private static JsonElement ReplayMetadata(UIMessagePart part) => Value(Value(Value(Element(part), "providerMetadata"), "openai"), "responsesReplay");
     private static JsonElement Scoped(ToolInvocationPart call, string field) =>
         call.CallProviderMetadata?.GetValueOrDefault("openai")?.GetValueOrDefault(field) is JsonElement value ? value : default;
+    private static JsonElement ScopedResult(ToolInvocationPart call, string field) =>
+        call.ResultProviderMetadata?.GetValueOrDefault("openai")?.GetValueOrDefault(field) is JsonElement value ? value : default;
+
+    private static bool GatewaySearchItem(JsonElement item) => String(item, "type") is "tool_search_call" or "tool_search_output"
+        && String(item, "execution") == "client" && String(item, "call_id") is { Length: > 0 };
+
+    internal static bool ReplayHostedSearch(ToolInvocationPart part, string model) => model.StartsWith("openai/", StringComparison.Ordinal)
+        && part is { ProviderExecuted: true, State: "output-available", Approval: null } && LocalToolWire.Name(part) == "tool_search"
+        && Scoped(part, "responsesHosted").ValueKind == JsonValueKind.True && Scoped(part, "model").ValueKind == JsonValueKind.String
+        && Scoped(part, "model").ValueEquals(model) && Scoped(part, "nativeItem") is var call && GatewaySearchItem(call)
+        && String(call, "type") == "tool_search_call" && String(call, "call_id") == part.ToolCallId;
+
+    private static HashSet<int> SearchPairs(IReadOnlyList<JsonElement> items)
+    {
+        var pending = new Dictionary<string, int>(StringComparer.Ordinal);
+        var pairs = new HashSet<int>();
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            if (!GatewaySearchItem(item) || String(item, "status") != "completed") continue;
+            var callId = String(item, "call_id")!;
+            if (String(item, "type") == "tool_search_call") pending.TryAdd(callId, index);
+            else if (Value(item, "tools").ValueKind == JsonValueKind.Array && pending.Remove(callId, out var preceding))
+            {
+                pairs.Add(preceding);
+                pairs.Add(index);
+            }
+        }
+        return pairs;
+    }
 
     private static bool ClientCall(JsonElement item, string? id) => CallName(String(item, "type")) && id is { Length: > 0 }
         && String(item, "call_id") == id && String(item, "id") is { Length: > 0 } && String(item, "video_id") is { Length: > 0 }
@@ -118,20 +148,36 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
             {
                 var tools = LocalToolWire.Invocations(step).ToArray();
                 var replay = step.Where(part => part.Type is "text" or "reasoning").Select(ReplayMetadata)
-                    .Concat(tools.Select(tool => Scoped(tool, "responsesReplay"))).FirstOrDefault(data => String(data, "model") == model
+                    .Concat(tools.Select(tool => Scoped(tool, "responsesReplay")))
+                    .Concat(tools.Where(tool => ReplayHostedSearch(tool, model)).Select(tool => ScopedResult(tool, "responsesReplay")))
+                    .FirstOrDefault(data => String(data, "model") == model
                     && Value(data, "items") is { ValueKind: JsonValueKind.Array } items
-                    && (persistent || mode is not null && items.EnumerateArray().Any(item => Activity(String(item, "type")))));
+                    && (persistent || mode is not null && items.EnumerateArray().Any(item => Activity(String(item, "type")))
+                        || gatewaySearch && items.EnumerateArray().Any(GatewaySearchItem)));
                 if (Value(replay, "items") is not { ValueKind: JsonValueKind.Array } captured) { parts.AddRange(step); step.Clear(); return; }
+                var capturedItems = captured.EnumerateArray().ToArray();
+                var searchPairs = gatewaySearch ? SearchPairs(capturedItems) : [];
                 var result = new JsonArray();
                 var outputs = new JsonArray();
                 var hasText = false;
-                foreach (var item in captured.EnumerateArray())
+                for (var index = 0; index < capturedItems.Length; index++)
                 {
+                    var item = capturedItems[index];
                     var type = String(item, "type");
                     if (IsReceipt(item) || type == "reasoning" && String(item, "encrypted_content") is null
-                        || ResponseTimingItem.IsTimingType(type) && !persistent || Activity(type) && mode is null) continue;
+                        || ResponseTimingItem.IsTimingType(type) && !persistent || Activity(type) && mode is null
+                        || GatewaySearchItem(item) && !searchPairs.Contains(index)) continue;
                     // Approvals and their executions use the existing MCP replay path, not an unsigned snapshot.
-                    if (persistent && type is ("configuration_update" or "mcp_approval_request" or "mcp_approval_response" or "mcp_call" or "mcp_list_tools")) continue;
+                    if (type == "mcp_call" && gatewaySearch && ResponsesMcp.IsHostedExecution(item))
+                    {
+                        // Keep its position only. Native() substitutes the MCP marker supplied by receipt replay.
+                        result.Add(new JsonObject { ["type"] = type, ["id"] = String(item, "id") });
+                        continue;
+                    }
+                    if ((persistent || gatewaySearch) && type is ("configuration_update" or "mcp_approval_request" or "mcp_approval_response" or "mcp_call" or "mcp_list_tools")) continue;
+                    if (gatewaySearch && !persistent && mode is null && !searchPairs.Contains(index)
+                        && type is not ("message" or "reasoning" or "function_call" or "apply_patch_call")) continue;
+                    if (gatewaySearch && type == "message" && String(item, "role") != "assistant") continue;
                     var callId = String(item, "call_id");
                     var wire = JsonNode.Parse(item.GetRawText())!.AsObject();
                     if (ClientCall(item, callId))
@@ -168,6 +214,10 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
         var callTypes = new HashSet<string> { "function_call", "apply_patch_call" };
         var calls = input.OfType<JsonObject>().Where(item => callTypes.Contains((string?)item["type"] ?? "") && item["call_id"] is not null)
             .GroupBy(item => (string)item["call_id"]!).ToDictionary(group => group.Key, group => group.First());
+        var hosted = gatewaySearch && body["streaik_mcp_history"] is JsonObject proofs
+            ? input.OfType<JsonObject>().Where(item => (string?)item["type"] == "mcp_call" && (string?)item["id"] is { } id && proofs[id] is JsonValue)
+                .GroupBy(item => (string)item["id"]!, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal)
+            : [];
         var replaced = new HashSet<JsonObject>(ReferenceEqualityComparer.Instance);
         foreach (var entry in input.OfType<JsonObject>())
         {
@@ -194,7 +244,12 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
                     foreach (var chunk in chunks)
                         if (snapshots.TryGetValue(chunk, out var replay)) foreach (var raw in replay.OfType<JsonObject>())
                         {
-                            if (persistent && callTypes.Contains((string?)raw["type"] ?? ""))
+                            if (gatewaySearch && (string?)raw["type"] == "mcp_call")
+                            {
+                                if ((string?)raw["id"] is { } id && hosted.TryGetValue(id, out var receipt) && replaced.Add(receipt)) items.Add(receipt.DeepClone());
+                                continue;
+                            }
+                            if ((persistent || gatewaySearch) && callTypes.Contains((string?)raw["type"] ?? ""))
                             {
                                 if ((string?)raw["call_id"] is not { } callId || !calls.TryGetValue(callId, out var call)
                                     || !MatchesCall(call, raw) || !replaced.Add(call)) continue;
@@ -240,12 +295,29 @@ internal sealed class VideoReadWire(Conversation conversation, string model, str
         var output = Value(response, "output");
         var items = output is { ValueKind: JsonValueKind.Array } array && array.GetArrayLength() > 0 ? array.EnumerateArray().ToArray() : finished.Values.ToArray();
         var snapshot = items.Where(item => !IsReceipt(item)).ToArray();
+        var searchPairs = gatewaySearch ? SearchPairs(items) : [];
         var anchor = true;
         var hosted = new Dictionary<(string? Type, string CallId), string>();
-        foreach (var item in items)
+        for (var index = 0; index < items.Length; index++)
         {
+            var item = items[index];
             if (IsReceipt(item)) { SaveReceipt(item); continue; }
             var name = String(item, "type");
+            if (searchPairs.Contains(index))
+            {
+                var searchId = String(item, "call_id")!;
+                var metadata = new Dictionary<string, object> { ["nativeItem"] = item, ["responsesHosted"] = true, ["model"] = model };
+                if (name == "tool_search_call")
+                {
+                    if (anchor) { metadata["responsesReplay"] = new { model, items = snapshot }; anchor = false; }
+                    reply.Apply(JsonSerializer.SerializeToElement(new { type = "tool-input-available", toolCallId = searchId,
+                        toolName = "tool_search", input = new { arguments = Value(item, "arguments"), call_id = searchId },
+                        providerExecuted = true, dynamic = true, providerMetadata = new { openai = metadata } }, Json));
+                }
+                else reply.Apply(JsonSerializer.SerializeToElement(new { type = "tool-output-available", toolCallId = searchId,
+                    output = new { tools = Value(item, "tools") }, providerExecuted = true, dynamic = true, providerMetadata = new { openai = metadata } }, Json));
+                continue;
+            }
             if (mode is null || !Activity(name) || String(item, "call_id") is not { Length: > 0 } callId) continue;
             if (CallName(name) && String(item, "id") is { Length: > 0 } id)
             {

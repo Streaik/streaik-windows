@@ -10,6 +10,80 @@ internal static partial class ChatMcpChecks
     private const string Endpoint = "https://mcp.example.test/tools";
     private static readonly CatalogItem Model = new("openai/gpt-5", "Fixture", null, ["openai"], "language");
 
+    private static async Task CheckOpenAiHostedSearchAsync(CancellationToken token)
+    {
+        var settings = new Dictionary<string, JsonObject> { ["openai"] = JsonNode.Parse("""
+            {"tools":[{"type":"tool_search","execution":"client","parameters":{"type":"object","properties":{"goal":{"type":"string"}}}}]}
+            """)!.AsObject() };
+        foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.Responses })
+        {
+            Check(!OpenAIChatOptions.HasClientToolSearch(ChatProviderSettings.Prepare(ChatTarget.Gateway, protocol, Model.Id, settings)) &&
+                !OpenAIChatOptions.HasClientToolSearch(ChatProviderSettings.Prepare(ChatTarget.Direct, protocol, Model.Id, settings, hostedToolSearch: true)),
+                "the provider's client search is not sent without a gateway executor");
+            using var noDirectMcp = new HttpClient(new Handler((_, _) => throw new InvalidOperationException("MCP belongs to the gateway")));
+            var server = new McpServer(Guid.NewGuid(), "Fixture", new(Endpoint, []), null, [], []);
+            var turn = new ChatMcpTurn(ChatTarget.Gateway, protocol, new() { Execution = McpExecution.Hosted, ToolSearch = new(true, true),
+                Servers = new() { [Endpoint] = new(Approval: "never", DeferLoading: true) } },
+                [new(server, null, new McpChatConnection(noDirectMcp, server),
+                    _ => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()))]);
+            var chat = Chat(ChatTarget.Gateway);
+            var reply = new ReplyAccumulator(Model, ChatTarget.Gateway, DateTimeOffset.UtcNow);
+            var call = JsonSerializer.Deserialize<JsonElement>("""{"type":"tool_search_call","id":"tsc_1","call_id":"call_search","status":"completed","execution":"client","arguments":{"goal":"preview"}}""");
+            var result = JsonSerializer.Deserialize<JsonElement>("""{"type":"tool_search_output","call_id":"call_search","status":"completed","execution":"client","tools":[{"type":"function","name":"preview","defer_loading":true,"parameters":{"type":"object"}}]}""");
+            var thinking = JsonSerializer.Deserialize<JsonElement>("""{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"fixture"}""");
+            var marker = JsonSerializer.Deserialize<JsonElement>("""{"type":"mcp_call","id":"mcp_streaik_fixture","server_label":"fixture","name":"preview","arguments":"{}","output":"Poland","status":"completed"}""");
+            var answer = JsonSerializer.Deserialize<JsonElement>("""{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Poland","annotations":[]}]}""");
+            var requests = 0;
+            using var gateway = new HttpClient(new Handler(async (request, ct) =>
+            {
+                var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!;
+                var nativeTools = protocol == ChatProtocol.ApiChat ? body["providerMetadata"]!["openai"]!["tools"]!.AsArray() : body["tools"]!.AsArray();
+                Check(nativeTools.Any(tool => (string?)tool?["type"] == "tool_search" && (string?)tool?["execution"] == "client") &&
+                    body["tools"]!.AsArray().Any(tool => (string?)tool?["name"] == "tool_search"), "both search declarations reach the gateway");
+                if (++requests == 1)
+                {
+                    if (protocol == ChatProtocol.Responses) return Frames(
+                        new { type = "response.output_text.delta", item_id = "msg_1", content_index = 0, output_index = 4, delta = "Poland" },
+                        new { type = "response.completed", response = new { id = "resp_1", status = "completed", output = new[] { thinking, call, result, marker, answer },
+                            metadata = new { streaik_mcp_history = new { mcp_streaik_fixture = "receipt" } } } });
+                    return Frames(new { type = "tool-input-available", toolCallId = "call_search", toolName = "tool_search", providerExecuted = true, dynamic = true,
+                        input = new { arguments = new { goal = "preview" }, call_id = "call_search" },
+                        providerMetadata = new { openai = new { nativeItem = call, responsesHosted = true, model = Model.Id } } },
+                        new { type = "tool-output-available", toolCallId = "call_search", providerExecuted = true, dynamic = true,
+                            output = new { tools = result.GetProperty("tools") },
+                            providerMetadata = new { openai = new { nativeItem = result, responsesReplay = new { model = Model.Id, items = new[] { thinking, call, result } } } } },
+                        new { type = "finish", finishReason = "stop" });
+                }
+                if (protocol == ChatProtocol.ApiChat)
+                {
+                    var search = body["messages"]!.AsArray().Single(item => (string?)item?["role"] == "assistant")!["parts"]!.AsArray()
+                        .Single(part => (string?)part?["toolCallId"] == "call_search")!;
+                    Check((bool?)search["providerExecuted"] == true && (string?)search["resultProviderMetadata"]?["openai"]?["responsesReplay"]?["items"]?[2]?["call_id"] == "call_search",
+                        "API Chat carries native search metadata, not a local result");
+                    return Frames(new { type = "finish", finishReason = "stop" });
+                }
+                var replay = body["input"]!.AsArray();
+                Check(replay.Select(item => (string?)item?["type"]).Skip(1).Take(5).SequenceEqual(new[] { "reasoning", "tool_search_call", "tool_search_output", "mcp_call", "message" }) &&
+                    JsonNode.DeepEquals(replay[2], JsonNode.Parse(call.GetRawText())) && JsonNode.DeepEquals(replay[3], JsonNode.Parse(result.GetRawText())) &&
+                    (string?)body["streaik_mcp_history"]?["mcp_streaik_fixture"] == "receipt" && (bool?)body["store"] == false,
+                    "Responses replays ordered reasoning, search and signed MCP history statelessly");
+                return Frames(new { type = "response.completed", response = new { status = "completed", output = Array.Empty<object>() } });
+            }));
+            var api = new StreaikApi(gateway, new Uri("https://gateway.example.test"), (_, _, _) => ValueTask.CompletedTask);
+            await foreach (var _ in api.StreamChatAsync(protocol, Model, chat, token, reply: reply, modelContext: turn, providerSettings: settings)) { }
+            var saved = reply.Snapshot(true);
+            var search = LocalToolWire.Invocations(saved.Parts).Single(part => part.ToolCallId == "call_search");
+            Check(search.ProviderExecuted == true && search.State == "output-available", "a completed hosted search is never handed to local execution");
+            chat.Messages.Add(saved);
+            chat.Messages.Add(PortableConversations.TextMessage(Role.user, "Continue the lookup"));
+            await foreach (var _ in api.StreamChatAsync(protocol, Model, chat, token, modelContext: turn, providerSettings: settings)) { }
+            Check(requests == 2, "no extra request for a completed hosted search");
+        }
+
+        static HttpResponseMessage Frames(params object[] frames) => new(HttpStatusCode.OK) { Content = new StringContent(
+            string.Concat(frames.Select(frame => $"data: {JsonSerializer.Serialize(frame)}\n\n")), Encoding.UTF8, "text/event-stream") };
+    }
+
     private static async Task CheckClientFormsAsync(CancellationToken token)
     {
         foreach (var resource in new[] { false, true })
@@ -161,6 +235,7 @@ internal static partial class ChatMcpChecks
     internal static async Task RunAsync(CancellationToken token)
     {
         CheckLegacyPreferences();
+        await CheckOpenAiHostedSearchAsync(token);
         await CheckComposerItemsAsync(token);
         await CheckClientFormsAsync(token);
         await CheckClientTimeoutAsync(token);

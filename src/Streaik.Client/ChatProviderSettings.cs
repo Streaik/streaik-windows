@@ -8,7 +8,7 @@ namespace Streaik.Client;
 public static class ChatProviderSettings
 {
     private sealed record Adapter(ChatProtocol[] Routes, Func<JsonObject, JsonObject> Persist,
-        Action<JsonObject> Request, Func<JsonObject, JsonObject, IReadOnlyDictionary<string, string>?> Headers,
+        Action<JsonObject, bool> Request, Func<JsonObject, JsonObject, IReadOnlyDictionary<string, string>?> Headers,
         bool ApplyWhenUnset = false);
 
     private static readonly Dictionary<string, Adapter> Adapters = new(StringComparer.OrdinalIgnoreCase)
@@ -16,7 +16,7 @@ public static class ChatProviderSettings
         ["openai"] = new([ChatProtocol.ApiChat, ChatProtocol.Responses], options => OpenAIChatOptions.Persistent(options),
             OpenAIChatOptions.ForChat, (_, body) => OpenAIChatOptions.Headers(body)),
         ["anthropic"] = new([ChatProtocol.ApiChat, ChatProtocol.Messages], options => (JsonObject)options.DeepClone(),
-            AnthropicChatOptions.ForChat, AnthropicChatOptions.Headers, ApplyWhenUnset: true)
+            (options, _) => AnthropicChatOptions.ForChat(options), AnthropicChatOptions.Headers, ApplyWhenUnset: true)
     };
 
     public static string? ProviderId(string? modelId)
@@ -63,17 +63,17 @@ public static class ChatProviderSettings
     }
 
     internal static ChatProviderRequest? Prepare(ChatTarget target, ChatProtocol protocol, string modelId,
-        IReadOnlyDictionary<string, JsonObject>? settings)
+        IReadOnlyDictionary<string, JsonObject>? settings, bool hostedToolSearch = false)
     {
         if (ProviderId(modelId) is not { } provider) return null;
         var saved = settings?.GetValueOrDefault(provider);
-        var (options, adapter) = RequestOptions(target, protocol, modelId, provider, saved);
+        var (options, adapter) = RequestOptions(target, protocol, modelId, provider, saved, hostedToolSearch: hostedToolSearch);
         return options is { Count: > 0 } ? new(provider, JsonSerializer.SerializeToElement(options), adapter?.Headers(saved ?? new(), options),
             provider == "anthropic" && AnthropicResumption.Enabled(options) ? AnthropicChatOptions.MaxResumptions(saved) : null) : null;
     }
 
     private static (JsonObject? Options, Adapter? Adapter) RequestOptions(ChatTarget target, ChatProtocol protocol, string modelId,
-        string provider, JsonObject? saved, Action<int>? onTool = null)
+        string provider, JsonObject? saved, Action<int>? onTool = null, bool hostedToolSearch = false)
     {
         if (target is not (ChatTarget.Gateway or ChatTarget.Direct)) return default;
         if (!Adapters.TryGetValue(provider, out var adapter))
@@ -105,7 +105,7 @@ public static class ChatProviderSettings
         if (provider == "openai") { options.Remove("modalities"); options.Remove("audio"); }
         // Match the rows that survive request preparation by identity, not type or normalized value.
         var tools = onTool is not null && options["tools"] is JsonArray rows ? rows.ToArray() : null;
-        adapter.Request(options);
+        adapter.Request(options, target == ChatTarget.Gateway && hostedToolSearch);
         if (tools is not null && options["tools"] is JsonArray active)
             for (var i = 0; i < tools.Length; i++)
                 if (tools[i] is { } row && ReferenceEquals(row.Parent, active)) onTool!(i);
@@ -186,7 +186,7 @@ internal static class OpenAIChatOptions
         return options;
     }
 
-    internal static void ForChat(JsonObject options)
+    internal static void ForChat(JsonObject options, bool hostedToolSearch = false)
     {
         // Those are fields of the managed session API, not of a Responses turn.
         options.Remove("agent");
@@ -211,8 +211,8 @@ internal static class OpenAIChatOptions
             if (item is not JsonObject tool) return true;
             switch (Text(tool["type"]))
             {
-                // Windows does not have the browser's client tool-search handler.
-                case "tool_search": return Text(tool["execution"]) != "client";
+                // Windows can forward client execution when the selected gateway hosts the search.
+                case "tool_search": return Text(tool["execution"]) != "client" || hostedToolSearch;
                 case "file_search": return tool["vector_store_ids"] is not JsonArray { Count: 0 };
                 case "code_interpreter" when Text(tool["container"]) == "": return false;
                 case "shell":
@@ -243,6 +243,11 @@ internal static class OpenAIChatOptions
     internal static bool HasPersistent(ChatProviderRequest? provider) => provider?.Provider == "openai"
         && PortableConversations.Value(PortableConversations.Value(PortableConversations.Value(provider.Options, "reasoning"), "experimental"),
             "persistent").ValueKind == JsonValueKind.Object;
+
+    internal static bool HasClientToolSearch(ChatProviderRequest? provider) => provider?.Provider == "openai"
+        && PortableConversations.Value(provider.Options, "tools") is { ValueKind: JsonValueKind.Array } tools
+        && tools.EnumerateArray().Any(tool => PortableConversations.String(tool, "type") == "tool_search"
+            && PortableConversations.String(tool, "execution") == "client");
 
     public static IReadOnlyDictionary<string, string>? Headers(JsonObject options) =>
         options["multi_agent"] is JsonObject multi && Flag(multi["enabled"]) == true
