@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "a0389be0bdeb738af1ece1bec445bd29fb02c4c04f6dfb5640ee9f21f78f4432",
+  "sourceManifestSha256": "2ea906fb82d801d23c3d32e347497c91238b58c756e7086deb918b276bef04ea",
   "providers": [
     {
       "id": "openai",
