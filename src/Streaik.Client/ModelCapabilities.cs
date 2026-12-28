@@ -6,7 +6,7 @@ public static class ModelCapabilities
     [
         ("language", "Language"), ("image", "Image"), ("decision", "Decision"), ("reranking", "Reranking"),
         ("realtime", "Realtime"), ("speech", "Speech"), ("transcription", "Transcription"), ("video", "Video"),
-        ("embedding", "Embedding"), ("audio", "Audio"), ("moderation", "Moderation"), ("other", "Other")
+        ("embedding", "Retrieval"), ("audio", "Audio"), ("moderation", "Moderation"), ("other", "Other")
     ];
 
     public static (string Key, string Label) Type(CatalogItem model) =>

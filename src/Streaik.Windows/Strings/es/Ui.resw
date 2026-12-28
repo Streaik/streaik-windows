@@ -389,9 +389,10 @@
   <data name="EditSkill" xml:space="preserve">
     <value>Editar skill</value>
   </data>
-  <data name="Embedding" xml:space="preserve">
-    <value>Representación vectorial</value>
+  <data name="Retrieval" xml:space="preserve">
+    <value>Recuperación</value>
   </data>
+  <data name="Steering" xml:space="preserve"><value>Control</value></data>
   <data name="EnterAnHTTPOrHTTPSURLWithoutCredentials" xml:space="preserve">
     <value>Introduce una URL HTTP o HTTPS sin credenciales.</value>
   </data>

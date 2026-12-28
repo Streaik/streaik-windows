@@ -389,9 +389,10 @@
   <data name="EditSkill" xml:space="preserve">
     <value>Skill bewerken</value>
   </data>
-  <data name="Embedding" xml:space="preserve">
-    <value>Embedding</value>
+  <data name="Retrieval" xml:space="preserve">
+    <value>Opzoeken</value>
   </data>
+  <data name="Steering" xml:space="preserve"><value>Sturen</value></data>
   <data name="EnterAnHTTPOrHTTPSURLWithoutCredentials" xml:space="preserve">
     <value>Voer een HTTP- of HTTPS-URL in zonder inloggegevens.</value>
   </data>

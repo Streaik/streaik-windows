@@ -468,10 +468,11 @@
     <value>Edit skill</value>
     <comment>Web: Edit skill</comment>
   </data>
-  <data name="Embedding" xml:space="preserve">
-    <value>Embedding</value>
-    <comment>Web: Embedding</comment>
+  <data name="Retrieval" xml:space="preserve">
+    <value>Retrieval</value>
+    <comment>Web: Retrieval</comment>
   </data>
+  <data name="Steering" xml:space="preserve"><value>Steering</value><comment>Web: Steering</comment></data>
   <data name="EnterAnHTTPOrHTTPSURLWithoutCredentials" xml:space="preserve">
     <value>Enter an HTTP or HTTPS URL without credentials.</value>
     <comment>Web: Enter an HTTP or HTTPS URL without credentials.</comment>

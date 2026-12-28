@@ -88,7 +88,7 @@ public sealed partial class MainWindow
             var next = generalTab;
             foreach (var (key, label, models) in groups)
             {
-                var item = AddSection(tabs, $"{L.Text(CatalogModelLabelKey(label))} ({models.Length:N0})", key);
+                var item = AddSection(tabs, $"{L.Text(CatalogModelLabelKey(label))} ({models.Length:N0})", key, FluentIconOf(CatalogModelIcon(key)));
                 if (selected == key) next = item;
             }
             tabs.SelectedItem = next;

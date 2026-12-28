@@ -184,6 +184,7 @@ public sealed partial class MainWindow
         await WaitFor(() => _settingsDialog is null);
 
         await WaitFor(() => VideoVisuals<Button>(overviewTabs).Any(button => button.Name == "TopNavOverflowButton" && button.ActualWidth > 0 && button.Visibility == Visibility.Visible));
+        await CheckModelOverviewAsync();
 
         void CheckProviderCounts(IReadOnlyList<ProviderProfile> matches, int enabled)
         {
@@ -201,6 +202,70 @@ public sealed partial class MainWindow
 
         static IEnumerable<(Icon, string, string)> PriceBadges(CatalogCard card) => VideoVisuals<RichTextBlock>(card).SelectMany(Badges)
             .Select(badge => (((Grid)badge.Child).Children.OfType<FluentIcons.WinUI.FluentIcon>().Single().Icon,
-                ((Grid)badge.Child).Children.OfType<TextBlock>().Single().Text, ToolTipService.GetToolTip(badge) as string ?? ""));
+                ((Grid)badge.Child).Children.OfType<TextBlock>().Single().Text, ToolTipService.GetToolTip(badge) as string ?? ""))
+            .Where(badge => badge.Icon is Icon.ArrowImport or Icon.ArrowExport);
+    }
+
+    private async Task CheckModelOverviewAsync()
+    {
+        (string Key, Icon Icon)[] categories =
+        [
+            ("all", Icon.Apps), ("agent", Icon.Bot), ("voice", Icon.Speaker2), ("language", Icon.Chat),
+            ("image", Icon.ImageMultiple), ("decision", Icon.BranchFork), ("reranking", Icon.TextSortAscending), ("realtime", Icon.Pulse),
+            ("speech", Icon.Mic), ("transcription", Icon.DocumentText), ("video", Icon.Video), ("embedding", Icon.GridDots),
+            ("audio", Icon.Speaker2), ("other", Icon.Shapes),
+        ];
+        _models = categories.Skip(3).Where(category => category.Key != "realtime")
+            .Select(category => new CatalogItem($"openai/test-{category.Key}", $"Fixture {category.Key}", null, [], category.Key) with
+            {
+                Tags = category.Key switch
+                {
+                    "audio" => ["voice", "Realtime", "video", "VIDEO"], "language" => ["agent", "steering"], _ => [],
+                }
+            }).ToArray();
+
+        foreach (var (language, retrieval, realtime, video, steering) in new[]
+        {
+            (UiLanguage.English, "Retrieval", "Realtime", "Video", "Steering"),
+            (UiLanguage.Dutch, "Opzoeken", "Realtime", "Video", "Sturen"),
+            (UiLanguage.Spanish, "Recuperación", "Tiempo real", "Vídeo", "Control"),
+        })
+        {
+            L.Use(language);
+            ShowPage("models");
+            var tabs = VideoVisuals<NavigationView>(PageHost).Single(tab => AutomationProperties.GetName(tab) == L.Text("ModelCapabilities"));
+            var items = tabs.MenuItems.OfType<NavigationViewItem>().ToArray();
+            await WaitFor(() => VideoVisuals<Button>(tabs).Any(button => button.Name == "TopNavOverflowButton" && button.ActualWidth > 0 && button.Visibility == Visibility.Visible));
+            Check(items.Select(item => ((string)item.Tag, ((FluentIcon)item.Icon).Icon)).SequenceEqual(categories)
+                && items.All(item => Equals(item.Content, AutomationProperties.GetName(item))),
+                "Every model tab, including overflow, must have its glyph and accessible count.");
+            var retrievalTab = items.Single(item => Equals(item.Tag, "embedding"));
+            Check(Equals(retrievalTab.Content, $"{retrieval} (1)")
+                && Equals(items.Single(item => Equals(item.Tag, "video")).Content, $"{video} (1)"),
+                "Retrieval must be localized; video capability tags must not count as video models.");
+            var audioCard = await SelectModelAsync("realtime", "openai/test-audio");
+            Check(TagBadges(audioCard).SequenceEqual(new[] { (Icon.Speaker2, L.Text("Voice")), (Icon.Pulse, realtime), (Icon.Video, video) }),
+                "Live audio must render independent, localized icon badges with no duplicate Video badge.");
+            var agentCard = await SelectModelAsync("agent", "openai/test-language");
+            Check(TagBadges(agentCard).SequenceEqual(new[] { (Icon.Bot, L.Text("Agent")), (Icon.ArrowRouting, steering) }),
+                "Steering must have its own localized route badge.");
+            var retrievalCard = await SelectModelAsync("embedding", "openai/test-embedding");
+            Check(VideoVisuals<TextBlock>(retrievalCard).Any(text => text.Text == retrieval) && !TagBadges(retrievalCard).Any(),
+                "The embedding model must show its localized type without any unadvertised capability badges.");
+
+            async Task<CatalogCard> SelectModelAsync(string tab, string id)
+            {
+                tabs.SelectedItem = items.Single(item => Equals(item.Tag, tab));
+                CatalogCard? card = null;
+                await WaitFor(() => (card = VideoVisuals<CatalogCard>(PageHost).FirstOrDefault(candidate =>
+                    candidate.DataContext is CatalogCardData data && data.Id == id && candidate.ActualHeight > 0)) is not null);
+                return card!;
+            }
+        }
+
+        static IEnumerable<(Icon, string)> TagBadges(CatalogCard card) => VideoVisuals<RichTextBlock>(card)
+            .SelectMany(row => row.Blocks.OfType<Paragraph>()).SelectMany(paragraph => paragraph.Inlines.OfType<InlineUIContainer>())
+            .Select(container => (Grid)((Border)container.Child).Child)
+            .Select(badge => (badge.Children.OfType<FluentIcon>().Single().Icon, badge.Children.OfType<TextBlock>().Single().Text));
     }
 }

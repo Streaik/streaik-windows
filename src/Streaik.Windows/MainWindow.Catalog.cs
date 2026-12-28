@@ -40,6 +40,19 @@ public sealed partial class MainWindow
         _ => label
     };
 
+    private static readonly Dictionary<string, (string LabelKey, Icon Icon)> ModelTagBadges = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["voice"] = ("Voice", Icon.Speaker2), ["agent"] = ("Agent", Icon.Bot),
+        ["realtime"] = ("Realtime", Icon.Pulse), ["video"] = ("Video", Icon.Video), ["steering"] = ("Steering", Icon.ArrowRouting),
+    };
+
+    private static Icon CatalogModelIcon(string key) => ModelTagBadges.TryGetValue(key, out var badge) ? badge.Icon : key switch
+    {
+        "all" => Icon.Apps, "language" => Icon.Chat, "image" => Icon.ImageMultiple, "decision" => Icon.BranchFork,
+        "reranking" => Icon.TextSortAscending, "speech" => Icon.Mic, "transcription" => Icon.DocumentText,
+        "embedding" => Icon.GridDots, "audio" => Icon.Speaker2, "moderation" => Icon.ShieldCheckmark, _ => Icon.Shapes,
+    };
+
     private FrameworkElement BuildCardCatalog(string id, TextBlock heading)
     {
         var providers = id == "providers";
@@ -67,8 +80,7 @@ public sealed partial class MainWindow
         Place(results, providers ? summary : new StackPanel { Children = { summary, previewError } }, 0);
         Place(results, scroll, 1);
         var capabilities = providers ? [] : ModelCapabilities.Tabs(catalog).ToArray();
-        var tabs = providers ? BuildProviderTabs()
-            : FilterTabs(L.Ref("ModelCapabilities"), capabilities.Select(option => (option.Key, CatalogModelLabelKey(option.Label))));
+        var tabs = providers ? BuildProviderTabs() : BuildModelTabs(capabilities);
         if (providers) _refreshProviderAvailability = () => Update(resetScroll: false, availabilityChanged: true);
         Place(page, heading, 0);
         Place(page, filters, 1);
@@ -128,7 +140,10 @@ public sealed partial class MainWindow
                     var count = matches.Count(model => ModelCapabilities.Matches(model, key));
                     var item = (NavigationViewItem)tabs.MenuItems[i];
                     var title = $"{L.Text(CatalogModelLabelKey(label))} ({count:N0})";
-                    if (!Equals(item.Content, title)) item.Content = title;
+                    if (Equals(item.Content, title)) continue;
+                    item.Content = title;
+                    AutomationProperties.SetName(item, title);
+                    ToolTipService.SetToolTip(item, title);
                 }
                 cards.ItemsSource = visible.Select(model => ModelCard(model, previewError: previewError)).ToArray();
                 summary.Text = visible.Length > 0 ? "" : _connecting ? L.Text("LoadingModels")
@@ -138,6 +153,14 @@ public sealed partial class MainWindow
             summary.Visibility = summary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);
         }
+    }
+
+    private static NavigationView BuildModelTabs(IEnumerable<(string Key, string Label)> capabilities)
+    {
+        var tabs = SectionNavigation("").Localize(AutomationProperties.NameProperty, "ModelCapabilities");
+        foreach (var (key, label) in capabilities) AddSection(tabs, L.Text(CatalogModelLabelKey(label)), key, FluentIconOf(CatalogModelIcon(key)));
+        tabs.SelectedItem = tabs.MenuItems[0];
+        return tabs;
     }
 
     private static NavigationView BuildProviderTabs()
@@ -189,29 +212,23 @@ public sealed partial class MainWindow
         var brand = providerId is null ? null : ProviderDirectory.Find(providerId);
         var provider = brand?.Name ?? providerId;
         var kind = L.Text(CatalogModelLabelKey(ModelCapabilities.Type(model).Label));
-        var hasVoiceTag = model.Tags.Contains("voice", StringComparer.OrdinalIgnoreCase);
-        var hasAgentTag = ModelCapabilities.Matches(model, "agent");
-        var tags = model.Tags.Where(tag => !string.IsNullOrWhiteSpace(tag));
+        var tags = model.Tags.Where(tag => !string.IsNullOrWhiteSpace(tag)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var badges = tags.Where(ModelTagBadges.ContainsKey).Select(tag => ModelTagBadges[tag]).ToArray();
         var capabilities = string.Join(" · ", new[]
         {
             model.ContextWindow is int window ? $"{window:N0} context" : null,
             model.MaxTokens is int limit ? $"{limit:N0} output" : null,
-            string.Join(" · ", tags.Select(tag => tag.ToLowerInvariant() switch
-            {
-                "voice" => L.Text("Voice"),
-                "agent" => L.Text("Agent"),
-                _ => tag
-            }))
+            string.Join(" · ", tags.Select(tag => ModelTagBadges.TryGetValue(tag, out var badge) ? L.Text(badge.LabelKey) : tag))
         }.Where(value => !string.IsNullOrWhiteSpace(value)));
         var direct = !readOnly && _directModels.Any(item => item.Id == model.Id) && (ModelChatRoute.Target == ChatTarget.Direct
             || !GatewayChatModels.Any(item => item.Id == model.Id));
         return new(model.Name, model.Id, provider, model.Description, kind,
-            string.Join(" · ", tags.Where(tag => tag.ToLowerInvariant() is not ("voice" or "agent"))), brand,
+            string.Join(" · ", tags.Where(tag => !ModelTagBadges.ContainsKey(tag))), brand,
             async () => await ShowCatalogDetailsAsync(model.Name, model.Id, model.Description, kind, provider, capabilities),
             !readOnly && (ChatOptionsForGateway(model) || !direct && (model.SupportsOmnio() || model.SupportsGeminiLiveInteraction() || model.SupportsOpenAIRealtime() || model.SupportsAgentVoice() || model.SupportsTelenow() || model.SupportsSuisseSpeech()))
                 ? () => StartCatalogChat(direct ? ChatTarget.Direct : ChatTarget.Gateway, model) : null,
-            LaunchControl: previewError is not null && model.Type == "speech" && hasVoiceTag ? () => ModelPreviewButton(model, previewError) : null,
-            ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly, VoiceTag: hasVoiceTag, AgentTag: hasAgentTag,
+            LaunchControl: previewError is not null && ModelCapabilities.Matches(model, "voice") ? () => ModelPreviewButton(model, previewError) : null,
+            ModelLimits: new(model.ContextWindow, model.MaxTokens), ReadOnly: readOnly, ModelBadges: badges,
             Favorite: readOnly ? null : FavoriteForCard(FavoriteKind.Model, CatalogFavorites.ModelKey(model)));
     }
 

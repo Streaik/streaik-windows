@@ -16,7 +16,7 @@ internal sealed record CatalogCardData(string Title, string Id, string? Subtitle
     Action? Edit = null, Action? Delete = null, ModelTokenLimits? ModelLimits = null, Func<FrameworkElement>? LaunchControl = null,
     Action? HeaderDelete = null, Action? ExportZip = null, IReadOnlyList<CatalogCardLink>? ProviderLinks = null, bool ReadOnly = false,
     ModelTokenPrices? ModelPrices = null, CardFavorite? Favorite = null, PluginCardMetadata? Plugin = null,
-    ProviderCategoryPresentation? ProviderCategory = null, bool VoiceTag = false, bool AgentTag = false);
+    ProviderCategoryPresentation? ProviderCategory = null, IReadOnlyList<(string LabelKey, Icon Icon)>? ModelBadges = null);
 
 internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 internal sealed record ModelTokenPrices(decimal? InputPerMillion, decimal? OutputPerMillion);
@@ -50,7 +50,8 @@ public sealed class CatalogCard : Grid
         static void NoAction() { }
         return MeasureItemHeight(new("Ag\nAg", "model-id", "Provider", "Ag\nAg\nAg", "Transcription", "tag", null,
             NoAction, NoAction, ModelLimits: new(int.MaxValue, int.MaxValue), ReadOnly: readOnly,
-            ModelPrices: readOnly ? new(100m, 100m) : null, VoiceTag: true));
+            ModelPrices: readOnly ? new(100m, 100m) : null,
+            ModelBadges: [("Voice", Icon.Speaker2), ("Agent", Icon.Bot), ("Realtime", Icon.Pulse), ("Video", Icon.Video), ("Steering", Icon.ArrowRouting)]));
     }
 
     internal static double MeasurePluginItemHeight()
@@ -161,22 +162,19 @@ public sealed class CatalogCard : Grid
         var metadata = new Grid { ColumnSpacing = 8 };
         if (item.ModelLimits is { } limits)
         {
-            if (limits.ContextWindow is int window) AddMetadata(TokenBadge(Icon.TextWordCount, L.Text("ContextWindow"), window), GridLength.Auto);
-            if (limits.MaxTokens is int limit) AddMetadata(TokenBadge(Icon.ArrowRight, "Max output", limit), GridLength.Auto);
-            if (item.VoiceTag) AddMetadata(IconBadge("Voice", Icon.Speaker2), GridLength.Auto);
-            if (item.AgentTag) AddMetadata(IconBadge("Agent", Icon.Bot), GridLength.Auto);
-            var badgeCount = metadata.Children.Count;
-            if (badgeCount > 0) metadata.SizeChanged += (_, e) =>
-            {
-                // A single column can be narrower than MinItemWidth. Limit each badge so neither is pushed outside the card.
-                var spacing = metadata.ColumnSpacing * (metadata.Children.Count - 1);
-                var badgeWidth = Math.Max(0, Math.Floor((e.NewSize.Width - spacing) / badgeCount));
-                for (var i = 0; i < badgeCount; i++) ((FrameworkElement)metadata.Children[i]).MaxWidth = badgeWidth;
-            };
+            var badges = new List<Border>();
+            if (limits.ContextWindow is int window) badges.Add(TokenBadge(Icon.TextWordCount, L.Text("ContextWindow"), window));
+            if (limits.MaxTokens is int limit) badges.Add(TokenBadge(Icon.ArrowRight, "Max output", limit));
+            if (item.ModelBadges is { } tags)
+                foreach (var (labelKey, icon) in tags) badges.Add(IconBadge(labelKey, icon));
+            if (badges.Count > 0 || item.Hint.Length > 0) AddMetadata(BadgeRow(badges, item.Hint), new(1, GridUnitType.Star));
         }
-        else if (kind is not null) AddMetadata(kind, GridLength.Auto);
-        if (item.Hint.Length > 0)
-            AddMetadata(isProvider ? RegionBadge(item.Hint) : Text(item.Hint, "CaptionTextBlockStyle", 1), new(1, GridUnitType.Star));
+        else
+        {
+            if (kind is not null) AddMetadata(kind, GridLength.Auto);
+            if (item.Hint.Length > 0)
+                AddMetadata(isProvider ? RegionBadge(item.Hint) : Text(item.Hint, "CaptionTextBlockStyle", 1), new(1, GridUnitType.Star));
+        }
         if (metadata.Children.Count > 0)
         {
             Grid.SetRow(metadata, 2);
@@ -263,8 +261,8 @@ public sealed class CatalogCard : Grid
         return new Border { Style = ResourceStyle("CatalogBadgeStyle"), Child = content };
     }
 
-    // Inline containers let badges keep their natural widths and wrap within the modal.
-    internal static RichTextBlock BadgeRow(IEnumerable<Border> badges)
+    // Inline containers let badges keep their natural widths and wrap within the card.
+    internal static RichTextBlock BadgeRow(IEnumerable<Border> badges, string hint = "")
     {
         var row = new RichTextBlock { IsTextSelectionEnabled = false, TextWrapping = TextWrapping.Wrap };
         var paragraph = new Paragraph();
@@ -273,6 +271,7 @@ public sealed class CatalogCard : Grid
             if (paragraph.Inlines.Count > 0) paragraph.Inlines.Add(new Run { Text = " " });
             paragraph.Inlines.Add(new InlineUIContainer { Child = badge });
         }
+        if (hint.Length > 0) paragraph.Inlines.Add(new Run { Text = paragraph.Inlines.Count > 0 ? $" {hint}" : hint, FontSize = 12 });
         row.Blocks.Add(paragraph);
         return row;
     }
