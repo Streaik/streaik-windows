@@ -17,7 +17,6 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private const double SpeechCardHeight = 126;
     private static readonly string[] SpeechTextExtensions = [".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", ".xml", ".yaml", ".yml", ".srt", ".vtt", ".ssml"];
     private SpeechSettings _speechSettings = new();
     private List<string>? _speechSelection;
@@ -44,7 +43,7 @@ public sealed partial class MainWindow
 
     private static string SpeechRouteLabel(SpeechRoute route) => route switch
     {
-        SpeechRoute.Automatic => L.Text("Automatic"), SpeechRoute.WebSocket => L.Text("DirectWebSocket"), _ => "/" + route.Path()
+        SpeechRoute.Automatic => L.Text("Automatic"), SpeechRoute.WebSocket => L.Text("WebSocket"), _ => "/" + route.Path()
     };
 
     private bool CurrentSpeechPage(int version) => !_closed && _page == "speech" && _speechPageVersion == version;
@@ -189,7 +188,7 @@ public sealed partial class MainWindow
         var noMatches = Caption("").Localize(TextBlock.TextProperty, "NoMatchingSpeech");
         AutomationProperties.SetLiveSetting(noMatches, AutomationLiveSetting.Polite);
         panel.Children.Add(noMatches);
-        var pending = SpeechCard(VideoTile.Shimmer(SpeechCardHeight - 26));
+        var pending = PendingSpeechCard();
         var clips = new Grid { RowSpacing = 10, ColumnSpacing = 10 };
         var columns = 1;
         var hasPending = false;
@@ -257,7 +256,6 @@ public sealed partial class MainWindow
             clips.Children.Clear();
             if (hasPending) clips.Children.Add(pending);
             foreach (var clip in results) clips.Children.Add(BuildSpeechCard(clip, version));
-            noMatches.Visibility = _speechClips.Count > 0 && results.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             Update();
             ArrangeLibraryCards(clips, columns);
         }
@@ -291,6 +289,7 @@ public sealed partial class MainWindow
                 else clips.Children.Remove(pending);
                 ArrangeLibraryCards(clips, columns);
             }
+            noMatches.Visibility = !busy && _speechClips.Count > 0 && clips.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             error.Message = _speechError ?? "";
             error.IsOpen = _speechError is not null;
             warnings.Message = string.Join('\n', _speechWarnings);
@@ -395,7 +394,6 @@ public sealed partial class MainWindow
                 _speechStatus = null;
             }
             completed = true;
-            _renderSpeechClips?.Invoke();
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested)
         { if (CurrentSpeechPage(version)) _speechStatus = "Speech generation stopped."; }
@@ -406,7 +404,11 @@ public sealed partial class MainWindow
             if (live is not null && (!completed || run.IsCancellationRequested || !CurrentSpeechPage(version)))
             { live.Dispose(); if (ReferenceEquals(_speechPreview, live)) _speechPreview = null; }
             _speechRun = null;
-            if (!_closed) RefreshSpeechRun();
+            if (!_closed)
+            {
+                if (completed) _renderSpeechClips?.Invoke();
+                RefreshSpeechRun();
+            }
         }
     }
 
@@ -473,10 +475,4 @@ public sealed partial class MainWindow
         }
     }
 
-    private static Border SpeechCard(UIElement body)
-    {
-        var card = TranscriptionCard(body);
-        card.MinHeight = SpeechCardHeight;
-        return card;
-    }
 }

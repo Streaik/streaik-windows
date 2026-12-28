@@ -181,15 +181,7 @@ public sealed partial class MainWindow
             var formats = SpeechSettings.Formats.Select(format => format.ToUpperInvariant()).ToArray();
             var format = Choice(L.Text("Format"), formats, options.OutputFormat?.ToUpperInvariant());
             inputs.Add(() => { Set(value => value with { OutputFormat = format.SelectedIndex == 0 ? null : (format.SelectedItem as string)?.ToLowerInvariant() }); return null; });
-            if (native && general)
-            {
-                var stream = Choice(L.Text("StreamFormat"), ["Audio", "SSE"], options.StreamFormat == "audio" ? "Audio" : options.StreamFormat?.ToUpperInvariant());
-                inputs.Add(() => { Set(value => value with { StreamFormat = stream.SelectedIndex == 0 ? null : (stream.SelectedItem as string)?.ToLowerInvariant() }); return null; });
-                panel.Children.Add(SpeechFieldRow(speed, format, stream));
-            }
-            else if (!compatible) panel.Children.Add(SpeechFieldRow(speed, format,
-                TextField(L.Text("Language"), options.Language, 35, language => Set(value => value with { Language = language }))));
-            else panel.Children.Add(SpeechFieldRow(speed, format));
+            panel.Children.Add(SpeechFieldRow(speed, format));
 
             if (compatible)
             {
@@ -208,7 +200,9 @@ public sealed partial class MainWindow
                     return null;
                 });
             }
-            else panel.Children.Add(SpeechFieldRow(TextField(L.Text("Voice"), options.Voice, 200, voice => Set(value => value with { Voice = voice }))));
+            else panel.Children.Add(SpeechFieldRow(
+                TextField(L.Text("Voice"), options.Voice, 200, voice => Set(value => value with { Voice = voice })),
+                TextField(L.Text("Language"), options.Language, 35, language => Set(value => value with { Language = language }))));
             panel.Children.Add(TextField(L.Text("Instructions"), options.Instructions, 4096, instructions => Set(value => value with { Instructions = instructions }), multiline: true));
             return panel;
 

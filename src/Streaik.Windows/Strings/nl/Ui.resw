@@ -730,7 +730,7 @@
   <data name="StartVoiceSession" xml:space="preserve"><value>Spraaksessie starten</value></data>
   <data name="StopVoiceSession" xml:space="preserve"><value>Spraaksessie stoppen</value></data>
   <data name="CancelVoiceConnection" xml:space="preserve"><value>Spraakverbinding annuleren</value></data>
-  <data name="DirectWebSocket" xml:space="preserve"><value>Directe WebSocket</value></data>
+  <data name="WebSocket" xml:space="preserve"><value>WebSocket</value></data>
   <data name="MyVideos" xml:space="preserve">
     <value>Mijn video’s</value>
   </data>

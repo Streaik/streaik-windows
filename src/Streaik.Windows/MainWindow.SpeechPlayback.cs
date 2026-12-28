@@ -14,6 +14,9 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
+    private const double SpeechClipPlayerHeight = 56;
+    private const double SpeechClipPlayerTopGap = 6;
+
     private void CloseSpeechPlayback()
     {
         _closeSpeechPlayback?.Invoke();
@@ -36,16 +39,44 @@ public sealed partial class MainWindow
         }
     };
 
+    private static Grid SpeechCardLayout()
+    {
+        // Both cards reserve the header, compact transport, single text line, and action bar.
+        var body = new Grid { RowSpacing = 4 };
+        foreach (var height in new[] { 44, SpeechClipPlayerHeight + SpeechClipPlayerTopGap, 20, 41 })
+            body.RowDefinitions.Add(new() { Height = GridLength.Auto, MinHeight = height });
+        return body;
+    }
+
+    private static Border PendingSpeechCard()
+    {
+        var body = SpeechCardLayout();
+        var shimmer = VideoTile.Shimmer(double.NaN);
+        Grid.SetRowSpan(shimmer, body.RowDefinitions.Count);
+        body.Children.Add(shimmer);
+        var card = TranscriptionCard(body);
+        card.IsHitTestVisible = false;
+        AutomationProperties.SetAccessibilityView(card, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        return card;
+    }
+
     private Border BuildSpeechCard(SpeechClip clip, int version)
     {
-        var content = new StackPanel { Spacing = 4 };
+        var content = SpeechCardLayout();
         var delete = new MenuFlyoutItem { Icon = FluentIconOf(Icon.Delete) }.Localize(MenuFlyoutItem.TextProperty, "Deletef6fdb");
         delete.Localize(AutomationProperties.NameProperty, "Deletea92ec", clip.Title);
-        content.Children.Add(AudioCardHeader(clip.Model, clip.Timestamp, clip.DisplayGatewayCost, delete));
-        var element = SpeechPlayer(visible: true, height: 56);
+        Place(content, AudioCardHeader(clip.Model, clip.Timestamp, clip.DisplayGatewayCost, delete), 0);
+        var element = SpeechPlayer(visible: true, height: SpeechClipPlayerHeight);
+        // The native compact transport sits higher than the text's visual baseline.
+        element.Margin = new(0, SpeechClipPlayerTopGap, 0, 0);
         AutomationProperties.SetName(element, L.Text("Playback", clip.Title));
-        if (clip.CanPlay) content.Children.Add(element);
-        else content.Children.Add(Caption("Save a copy to open this format"));
+        if (clip.CanPlay) Place(content, element, 1);
+        else
+        {
+            var message = Caption("Save a copy to open this format");
+            message.VerticalAlignment = VerticalAlignment.Center;
+            Place(content, message, 1);
+        }
         var save = IconButton(L.Ref("SaveACopy"), Icon.ArrowDownload);
         save.Localize(AutomationProperties.NameProperty, "SaveACopyOf", clip.Title);
         save.HorizontalAlignment = HorizontalAlignment.Left;
@@ -56,11 +87,11 @@ public sealed partial class MainWindow
         caption.TextWrapping = TextWrapping.NoWrap;
         caption.MaxLines = 1;
         caption.VerticalAlignment = VerticalAlignment.Center;
-        content.Children.Add(caption);
+        Place(content, caption, 2);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { save } };
-        content.Children.Add(MediaCardFooter(actions));
+        Place(content, MediaCardFooter(actions), 3);
 
-        var card = SpeechCard(content);
+        var card = TranscriptionCard(content);
         MediaPlayer? player = null;
         MediaPlayerElement activeElement = element;
         MediaSource? source = null;
@@ -136,7 +167,7 @@ public sealed partial class MainWindow
             FrameworkElement general = Caption("Save a copy to open this format");
             if (clip.CanPlay)
             {
-                var modalPlayer = SpeechPlayer(visible: true, height: 56);
+                var modalPlayer = SpeechPlayer(visible: true, height: SpeechClipPlayerHeight);
                 AutomationProperties.SetName(modalPlayer, L.Text("Playback", clip.Title));
                 modalPlayer.Loaded += async (_, _) =>
                 {

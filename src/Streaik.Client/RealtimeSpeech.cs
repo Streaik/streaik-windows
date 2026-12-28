@@ -77,7 +77,7 @@ internal sealed partial class RealtimeSpeechRequest
     internal RealtimeSpeechRequest(CatalogItem model, string text, SpeechSettings settings)
     {
         Provider = RealtimeSpeechModels.Provider(model)
-            ?? throw new ClientFailure("This model does not support Direct WebSocket speech. Choose a Gateway route or a compatible model.");
+            ?? throw new ClientFailure("This model does not support WebSocket speech. Choose an HTTP speech route or a compatible model.");
         if (GoogleSpeechTranscript.Parse(text) is not null)
             throw new ClientFailure("Choose a Google speech model and a Gateway route for this transcript.");
         if (string.IsNullOrWhiteSpace(text) || text.Length > 100_000)
