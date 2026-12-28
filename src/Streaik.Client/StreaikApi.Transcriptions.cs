@@ -46,8 +46,8 @@ public sealed partial class StreaikApi
         string? format = null;
         if (route == TranscriptionRoute.AudioTranscriptions)
         {
-            format = (string?)options["response_format"] ?? (provider is "khayaai" or "navana" ? "json" : "verbose_json");
-            if (provider != "openai") options["response_format"] = format;
+            format = (string?)options["response_format"] ?? (provider is "cohere" or "khayaai" or "navana" ? "json" : "verbose_json");
+            if (provider is not ("openai" or "cohere")) options["response_format"] = format;
             var form = new MultipartFormDataContent();
             request.Content = form;
             form.Add(new StringContent(model.Id), "model");

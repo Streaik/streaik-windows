@@ -23700,6 +23700,28 @@
       }
     },
     {
+      "id": "forms/cohere/transcription.json",
+      "provider": "cohere",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Cohere transcription settings",
+        "type": "object",
+        "properties": {
+          "language": { "title": "Language", "type": "string" },
+          "temperature": { "title": "Temperature", "type": "number", "minimum": 0, "maximum": 1 },
+          "response_format": { "title": "Format", "type": "string", "enum": ["json", "verbose_json"] },
+          "timestamp_granularities": { "title": "Word timestamps", "type": "array", "items": { "type": "string", "enum": ["word"] } },
+          "transcript_mode": { "title": "Mode", "type": "string", "enum": ["verbatim", "clean"] }
+        }
+      }
+    },
+    {
       "id": "forms/cognariai/transcription.json",
       "provider": "cognariai",
       "type": "transcription",

@@ -162,8 +162,13 @@ public sealed partial class MainWindow
     {
         var version = _transcriptionsPageVersion;
         var route = _transcriptionSettings.Route;
-        var editor = definition is null ? null : new ProviderSchemaEditor(definition.Schema, _transcriptionSettings.ByProvider?.GetValueOrDefault(definition.Provider) ?? new(),
-            () => { }, compactStringLists: definition.Provider == "gladia");
+        var saved = definition is null ? null : _transcriptionSettings.ByProvider?.GetValueOrDefault(definition.Provider);
+        IChatProviderForm? editor = definition switch
+        {
+            null => null,
+            { Id: "forms/cohere/transcription.json" } => new CohereTranscriptionSettingsForm(model.Id, saved ?? new()),
+            _ => new ProviderSchemaEditor(definition.Schema, saved ?? new(), () => { }, compactStringLists: definition.Provider == "gladia")
+        };
         var title = L.Text(definition is null ? "Settings" : "TranscriptionSettings");
         var providerLabel = ModelPickerPresentation.ProviderLabel(definition?.Provider);
         var body = general?.Build(editor?.View, providerLabel) ?? TopSections(title, [(providerLabel, editor!.View)]);

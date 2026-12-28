@@ -124,6 +124,28 @@ internal static class TranscriptionChecks
         var whissleNative = await api.TranscribeAsync(whissle, "interview.WAV", Audio, native, token);
         Check(whissleNative is { DurationInSeconds: 2, Segments: [{ Speaker: null }] }, "Whissle native keeps timing without presenting failed diarization as a speaker");
 
+        var cohere = Model("cohere/cohere-transcribe-2.0-nano");
+        var cohereSettings = native with { ByProvider = new()
+        {
+            ["cohere"] = System.Text.Json.Nodes.JsonNode.Parse("""
+                {"language":"auto","temperature":0,"response_format":"verbose_json","timestamp_granularities":["word"],"transcript_mode":"clean"}
+                """)!.AsObject()
+        } };
+        responseBody = """{"text":"Hi","language":"auto","duration":1.25,"segments":[],"words":[{"word":"Hi","start":0,"end":0.25}]}""";
+        var cohereNative = await api.TranscribeAsync(cohere, "interview.WAV", Audio, cohereSettings, token);
+        Check(fields.Contains(("language", "auto")) && fields.Contains(("temperature", "0")) && fields.Contains(("response_format", "verbose_json"))
+            && fields.Contains(("timestamp_granularities", "word")) && fields.Contains(("transcript_mode", "clean"))
+            && cohereNative.Words?[0].GetProperty("word").ValueEquals("Hi") == true, "Cohere native form fields and word timings");
+        await api.TranscribeAsync(Model("cohere/cohere-transcribe-03-2026"), "interview.WAV", Audio, native, token);
+        Check(fields.All(field => field.Name != "response_format"), "Cohere legacy file transcription does not request verbose JSON by default");
+        endpoint = batch.Route.Path();
+        responseBody = """{"text":"Hi","durationInSeconds":1.25,"segments":[],"words":[{"text":"Hi","startSecond":0,"endSecond":0.25}]}""";
+        var cohereBatch = await api.TranscribeAsync(cohere, "interview.WAV", Audio, cohereSettings with { Route = batch.Route }, token);
+        var cohereOptions = sent.GetProperty("providerOptions").GetProperty("cohere");
+        Check(cohereOptions.GetProperty("response_format").ValueEquals("verbose_json") && cohereOptions.GetProperty("transcript_mode").ValueEquals("clean")
+            && cohereOptions.GetProperty("timestamp_granularities")[0].ValueEquals("word") && sent.GetProperty("timestampGranularities")[0].ValueEquals("word")
+            && cohereBatch.Words?[0].GetProperty("endSecond").GetDouble() == 0.25, "Cohere Vercel batch passes the native settings and the shared timestamp preference");
+
         endpoint = stream.Route.Path();
         responseType = "text/event-stream";
         responseBody = ": heartbeat\r\n\r\ndata: {\"type\":\"transcript-delta\",\r\ndata: \"delta\":\"One\"}\r\n\r\n"
