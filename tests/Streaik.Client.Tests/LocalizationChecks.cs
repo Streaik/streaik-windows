@@ -46,6 +46,8 @@ internal static class LocalizationChecks
             "The shared search placeholder must use the localized generic label and three dots.");
         Require(new[] { english, dutch, spanish }.All(catalog => catalog["Plugins"] == "Plugins"),
             "The Plugins page and navigation must use the official name in every supported language.");
+        Require(dutch["WebSearch"] == "Web doorzoeken" && dutch["WebFetch"] == "Web lezen" && dutch["ToolsByCode"] == "Tools via code" &&
+            dutch["TextEditor"] == "Teksteditor" && dutch["Strict"] == "Strikt", "Provider settings labels must match Web in Dutch.");
         foreach (var translation in new[] { dutch, spanish })
         {
             Require(english.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(translation.Keys), "Resource keys diverged.");

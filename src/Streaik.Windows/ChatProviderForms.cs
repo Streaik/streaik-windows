@@ -28,9 +28,20 @@ internal static class ChatProviderForms
         ["forms/anthropic/language.json"] = context => new AnthropicChatSettingsForm(context)
     };
 
+    private static string GoogleLabel(string key, string title) => key switch
+    {
+        "generation_config" => L.Text("Thinking"),
+        "thinking_level" => L.Text("Level"),
+        "thinking_summaries" => L.Text("Summary"),
+        "tools" => L.Text("Tools"),
+        "response_format" => L.Text("ResponseFormat"),
+        _ => title
+    };
+
     public static ChatProviderFormRegistration? Find(CatalogItem model, string route) => ProviderDirectory.Form(model, "language", route) is { } form
         ? new(form.Id, ProviderDirectory.Find(form.Provider)?.Name ?? form.Provider, context => Overrides.TryGetValue(form.Id, out var create)
             ? create(context)
-            : new ProviderSchemaEditor(form.Schema, context.Options, context.Changed))
+            : new ProviderSchemaEditor(form.Schema, context.Options, context.Changed,
+                fieldLabel: form.Id == "forms/google/language.json" ? GoogleLabel : null))
         : null;
 }

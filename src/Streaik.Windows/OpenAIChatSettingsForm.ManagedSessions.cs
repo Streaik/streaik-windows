@@ -31,8 +31,8 @@ internal sealed partial class OpenAIChatSettingsForm
             var search = tools.Typed("web_search");
             var programmatic = tools.Typed("programmatic_tool_calling");
             var toolSearch = tools.Typed("tool_search");
-            fields.Pair(left => ToolToggle(left, "Computer use", computer), right => ToolToggle(right, "Web search", search));
-            fields.Pair(left => ToolToggle(left, "Programmatic tool calling", programmatic), right => ToolToggle(right, "Tool search", toolSearch));
+            fields.Pair(left => ToolToggle(left, "Computer use", computer), right => ToolToggle(right, L.Text("WebSearch"), search));
+            fields.Pair(left => ToolToggle(left, L.Text("ToolsByCode"), programmatic), right => ToolToggle(right, L.Text("ToolSearch"), toolSearch));
             fields.When(() => computer.Object is not null, active =>
             {
                 var screenshots = computer.At("include_screenshots");

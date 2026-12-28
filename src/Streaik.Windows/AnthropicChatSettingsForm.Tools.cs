@@ -6,14 +6,14 @@ internal sealed partial class AnthropicChatSettingsForm
 {
     private static readonly (string Id, string Title, string[] Versions)[] ToolOptions =
     [
-        ("web_search", "Web search", ["web_search_20260318", "web_search_20260209", "web_search_20250305"]),
-        ("web_fetch", "Web fetch", ["web_fetch_20260318", "web_fetch_20260309", "web_fetch_20260209", "web_fetch_20250910"]),
-        ("code_execution", "Code execution", ["code_execution_20260521", "code_execution_20260120", "code_execution_20250825"]),
-        ("text_editor", "Text editor", ["text_editor_20250728", "text_editor_20250429", "text_editor_20250124"]),
+        ("web_search", "WebSearch", ["web_search_20260318", "web_search_20260209", "web_search_20250305"]),
+        ("web_fetch", "WebFetch", ["web_fetch_20260318", "web_fetch_20260309", "web_fetch_20260209", "web_fetch_20250910"]),
+        ("code_execution", "CodeExecution", ["code_execution_20260521", "code_execution_20260120", "code_execution_20250825"]),
+        ("text_editor", "TextEditor", ["text_editor_20250728", "text_editor_20250429", "text_editor_20250124"]),
         ("memory", "Memory", ["memory_20250818"]),
         ("advisor", "Advisor", ["advisor_20260301"]),
-        ("tool_search_tool_bm25", "Tool search (BM25)", ["tool_search_tool_bm25_20251119"]),
-        ("tool_search_tool_regex", "Tool search (regex)", ["tool_search_tool_regex_20251119"])
+        ("tool_search_tool_bm25", "ToolSearchBm25", ["tool_search_tool_bm25_20251119"]),
+        ("tool_search_tool_regex", "ToolSearchRegex", ["tool_search_tool_regex_20251119"])
     ];
 
     private static readonly string[] AdvisorModels = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1", "claude-opus-5",
@@ -23,7 +23,7 @@ internal sealed partial class AnthropicChatSettingsForm
 
     private void Tools()
     {
-        foreach (var (id, title, versions) in ToolOptions) BuildTool(id, title, versions);
+        foreach (var (id, title, versions) in ToolOptions) BuildTool(id, L.Text(title), versions);
     }
 
     private NativeField Tool(string id)
@@ -62,15 +62,15 @@ internal sealed partial class AnthropicChatSettingsForm
             if (id == "advisor")
             {
                 var model = tool.At("model");
-                body.Choice("Advisor model", () => model.Text, next => model.Write(next ?? AdvisorModels[0]),
+                body.Choice(L.Text("Model"), () => model.Text, next => model.Write(next ?? AdvisorModels[0]),
                     Labeled(AdvisorModels), optional: false);
                 body.Integer("Maximum uses", tool.At("max_uses"), 1);
-                body.Integer("Advisor maximum tokens", tool.At("max_tokens"), 1024);
-                Cache(body, tool.At("caching"), "Advisor caching");
+                body.Integer(L.Text("MaximumTokens"), tool.At("max_tokens"), 1024);
+                Cache(body, tool.At("caching"), "Cache");
                 return;
             }
 
-            body.Choice("Tool version", () => version.Text, next =>
+            body.Choice(L.Text("Version"), () => version.Text, next =>
             {
                 next ??= versions[0];
                 version.Write(next);
@@ -79,14 +79,10 @@ internal sealed partial class AnthropicChatSettingsForm
                 if (web && next != versions[0]) tool.At("response_inclusion").Write(null);
                 if (id == "web_fetch" && !FetchCacheSupported(next)) tool.At("use_cache").Write(null);
             }, Labeled(versions), optional: false);
-            var callers = tool.At("allowed_callers");
-            body.Group(L.Text("AllowedCallers"), group =>
-            {
-                foreach (var caller in AllowedCallers) group.Toggle(caller, () => callers.HasMember(caller), on => callers.ToggleMember(caller, on));
-            });
-            body.Pair(left => BooleanChoice(left, "Deferred loading", tool.At("defer_loading")),
-                right => BooleanChoice(right, "Strict validation", tool.At("strict")));
-            Cache(body, tool.At("cache_control"), "Tool cache control");
+            body.ToolMethod(tool.At("allowed_callers"), AllowedCallers);
+            body.Pair(left => OptionalFlag(left, L.Text("ToolSearchColumn"), tool.At("defer_loading")),
+                right => OptionalFlag(right, L.Text("Strict"), tool.At("strict")));
+            Cache(body, tool.At("cache_control"), "Cache");
             if (id is "memory" or "text_editor") body.JsonInput("Input examples", tool.At("input_examples"), array: true);
             if (id == "text_editor") body.When(() => version.Text == "text_editor_20250728",
                 newest => newest.Integer("Maximum characters", tool.At("max_characters"), 1));
@@ -103,6 +99,9 @@ internal sealed partial class AnthropicChatSettingsForm
             return starter;
         }
     }
+
+    private static void OptionalFlag(ChatProviderFields fields, string label, NativeField flag) =>
+        fields.Toggle(label, () => flag.Flag == true, on => flag.Write(on ? JsonValue.Create(true) : null));
 
     private static (string, string)[] Labeled(IEnumerable<string> values) => values.Select(value => (value, value)).ToArray();
     private static bool FetchCacheSupported(string? type) => type is "web_fetch_20260318" or "web_fetch_20260309";

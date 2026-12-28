@@ -77,7 +77,7 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
         OptionalCard("reasoning", L.Text("Reasoning"), "Configure reasoning", Option("reasoning"),
             () => new() { ["effort"] = "medium", ["context"] = "auto", ["mode"] = "standard", ["summary"] = "auto" }, (fields, reasoning) =>
             {
-                fields.Pair(left => left.Choice("Reasoning effort", () => IsPersistent ? "persistent" : reasoning.At("effort").Text, next =>
+                fields.Pair(left => left.Choice(L.Text("Effort"), () => IsPersistent ? "persistent" : reasoning.At("effort").Text, next =>
                 {
                     var experimental = reasoning.At("experimental");
                     reasoning.At("effort").Write(next == "persistent" ? null : next);
@@ -85,11 +85,11 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
                     if (experimental.Object is { Count: 0 }) experimental.Write(null);
                     if (next == "persistent" && Tool("clock").Object is null) Tool("clock").Write(new JsonObject());
                 }, [.. Efforts.Select(value => (value, value)), ("persistent", "Persistent")]),
-                right => right.Choice("Reasoning summary", reasoning.At("summary"), Summaries));
-                ChoicePair(fields, ("Reasoning context", reasoning.At("context"), ["auto", "current_turn", "all_turns"]),
-                    ("Reasoning mode", reasoning.At("mode"), ["standard", "pro"]));
+                right => right.Choice(L.Text("Summary"), reasoning.At("summary"), Summaries));
+                ChoicePair(fields, (L.Text("Context"), reasoning.At("context"), ["auto", "current_turn", "all_turns"]),
+                    (L.Text("Mode"), reasoning.At("mode"), ["standard", "pro"]));
                 var encrypted = Option("includeEncryptedReasoning");
-                fields.Toggle("Include encrypted reasoning", () => encrypted.Flag != false, on => encrypted.Write(on ? null : JsonValue.Create(false)));
+                fields.Toggle(L.Text("IncludeEncryptedContent"), () => encrypted.Flag != false, on => encrypted.Write(on ? null : JsonValue.Create(false)));
             });
     }
 
@@ -98,13 +98,14 @@ internal sealed partial class OpenAIChatSettingsForm : IChatProviderForm
     private void Clock()
     {
         var clock = Tool("clock");
-        _fields.Card("OpenAI_clock", "Clock", _fields.Toggle("Clock", () => IsPersistent || clock.Object is not null,
+        var title = L.Text("Clock");
+        _fields.Card("OpenAI_clock", title, _fields.Toggle(title, () => IsPersistent || clock.Object is not null,
             on => clock.Write(on ? new JsonObject() : null), add: false, enabled: () => !IsPersistent), expandable: false);
     }
 
     private void ContextManagement()
     {
-        var fields = Card("context_management", "Context management");
+        var fields = Card("context_management", L.Text("ContextManagement"));
         var rules = Option("context_management");
         var revision = 0;
         fields.Region(() => revision, (rows, _) =>

@@ -2116,4 +2116,38 @@
   <data name="MediaWarnings" xml:space="preserve"><value>Waarschuwingen</value></data>
   <data name="MediaSources" xml:space="preserve"><value>Bronnen</value></data>
   <data name="MediaDownload" xml:space="preserve"><value>Downloaden</value></data>
+  <data name="Effort" xml:space="preserve"><value>Inspanning</value></data>
+  <data name="Summary" xml:space="preserve"><value>Samenvatting</value></data>
+  <data name="Mode" xml:space="preserve"><value>Modus</value></data>
+  <data name="Level" xml:space="preserve"><value>Niveau</value></data>
+  <data name="Display" xml:space="preserve"><value>Weergave</value></data>
+  <data name="BlockPrefixMismatch" xml:space="preserve"><value>Afwijkend blokvoorvoegsel</value></data>
+  <data name="Budget" xml:space="preserve"><value>Budget</value></data>
+  <data name="TaskBudget" xml:space="preserve"><value>Taakbudget</value></data>
+  <data name="ContextCompaction" xml:space="preserve"><value>Context comprimeren</value></data>
+  <data name="ContextManagement" xml:space="preserve"><value>Contextbeheer</value></data>
+  <data name="Thinking" xml:space="preserve"><value>Nadenken</value></data>
+  <data name="WebSearch" xml:space="preserve"><value>Web doorzoeken</value></data>
+  <data name="WebFetch" xml:space="preserve"><value>Web lezen</value></data>
+  <data name="CodeExecution" xml:space="preserve"><value>Code uitvoeren</value></data>
+  <data name="CodeInterpreter" xml:space="preserve"><value>Code uitvoeren</value></data>
+  <data name="TextEditor" xml:space="preserve"><value>Teksteditor</value></data>
+  <data name="Advisor" xml:space="preserve"><value>Adviseur</value></data>
+  <data name="SessionBudget" xml:space="preserve"><value>Sessiebudget</value></data>
+  <data name="ToolSearchBm25" xml:space="preserve"><value>Tools zoeken (BM25)</value></data>
+  <data name="ToolSearchRegex" xml:space="preserve"><value>Tools zoeken (regex)</value></data>
+  <data name="Clock" xml:space="preserve"><value>Klok</value></data>
+  <data name="ToolsByCode" xml:space="preserve"><value>Tools via code</value></data>
+  <data name="ToolMethodCode" xml:space="preserve"><value>Code</value></data>
+  <data name="ImageGeneration" xml:space="preserve"><value>Afbeeldingen maken</value></data>
+  <data name="Action" xml:space="preserve"><value>Actie</value></data>
+  <data name="Size" xml:space="preserve"><value>Grootte</value></data>
+  <data name="Compression" xml:space="preserve"><value>Compressie</value></data>
+  <data name="PartialImages" xml:space="preserve"><value>Tussenbeelden</value></data>
+  <data name="SVGEffort" xml:space="preserve"><value>SVG-inspanning</value></data>
+  <data name="IncludeEncryptedContent" xml:space="preserve"><value>Versleutelde inhoud opnemen</value></data>
+  <data name="Resumption" xml:space="preserve"><value>Hervatten</value></data>
+  <data name="MaximumResumptions" xml:space="preserve"><value>Maximaal aantal hervattingen</value></data>
+  <data name="MaximumTokens" xml:space="preserve"><value>Maximaal aantal tokens</value></data>
+  <data name="Strict" xml:space="preserve"><value>Strikt</value></data>
 </root>

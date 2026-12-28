@@ -2116,4 +2116,38 @@
   <data name="MediaWarnings" xml:space="preserve"><value>Advertencias</value></data>
   <data name="MediaSources" xml:space="preserve"><value>Fuentes</value></data>
   <data name="MediaDownload" xml:space="preserve"><value>Descargar</value></data>
+  <data name="Effort" xml:space="preserve"><value>Esfuerzo</value></data>
+  <data name="Summary" xml:space="preserve"><value>Resumen</value></data>
+  <data name="Mode" xml:space="preserve"><value>Modo</value></data>
+  <data name="Level" xml:space="preserve"><value>Nivel</value></data>
+  <data name="Display" xml:space="preserve"><value>Visualización</value></data>
+  <data name="BlockPrefixMismatch" xml:space="preserve"><value>Prefijo de bloque distinto</value></data>
+  <data name="Budget" xml:space="preserve"><value>Presupuesto</value></data>
+  <data name="TaskBudget" xml:space="preserve"><value>Presupuesto de tarea</value></data>
+  <data name="ContextCompaction" xml:space="preserve"><value>Comprimir contexto</value></data>
+  <data name="ContextManagement" xml:space="preserve"><value>Gestión del contexto</value></data>
+  <data name="Thinking" xml:space="preserve"><value>Pensar</value></data>
+  <data name="WebSearch" xml:space="preserve"><value>Buscar en la web</value></data>
+  <data name="WebFetch" xml:space="preserve"><value>Obtener páginas web</value></data>
+  <data name="CodeExecution" xml:space="preserve"><value>Ejecutar código</value></data>
+  <data name="CodeInterpreter" xml:space="preserve"><value>Ejecutar código</value></data>
+  <data name="TextEditor" xml:space="preserve"><value>Editor de texto</value></data>
+  <data name="Advisor" xml:space="preserve"><value>Asesor</value></data>
+  <data name="SessionBudget" xml:space="preserve"><value>Presupuesto de sesión</value></data>
+  <data name="ToolSearchBm25" xml:space="preserve"><value>Buscar herramientas (BM25)</value></data>
+  <data name="ToolSearchRegex" xml:space="preserve"><value>Buscar herramientas (regex)</value></data>
+  <data name="Clock" xml:space="preserve"><value>Reloj</value></data>
+  <data name="ToolsByCode" xml:space="preserve"><value>Herramientas mediante código</value></data>
+  <data name="ToolMethodCode" xml:space="preserve"><value>Código</value></data>
+  <data name="ImageGeneration" xml:space="preserve"><value>Generar imágenes</value></data>
+  <data name="Action" xml:space="preserve"><value>Acción</value></data>
+  <data name="Size" xml:space="preserve"><value>Tamaño</value></data>
+  <data name="Compression" xml:space="preserve"><value>Compresión</value></data>
+  <data name="PartialImages" xml:space="preserve"><value>Imágenes parciales</value></data>
+  <data name="SVGEffort" xml:space="preserve"><value>Esfuerzo SVG</value></data>
+  <data name="IncludeEncryptedContent" xml:space="preserve"><value>Incluir contenido cifrado</value></data>
+  <data name="Resumption" xml:space="preserve"><value>Reanudar</value></data>
+  <data name="MaximumResumptions" xml:space="preserve"><value>Máximo de reanudaciones</value></data>
+  <data name="MaximumTokens" xml:space="preserve"><value>Máximo de tokens</value></data>
+  <data name="Strict" xml:space="preserve"><value>Estricto</value></data>
 </root>

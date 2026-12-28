@@ -48,7 +48,8 @@ internal sealed partial class OpenAIChatSettingsForm
     private void ProgrammaticCalling()
     {
         var programmatic = Tool("programmatic_tool_calling");
-        ToggleCard("programmatic_tool_calling", "Programmatic tool calling", "Programmatic tool calling", () => IsProgrammatic, on =>
+        var title = L.Text("ToolsByCode");
+        ToggleCard("programmatic_tool_calling", title, title, () => IsProgrammatic, on =>
         {
             programmatic.Write(on ? new JsonObject() : null);
             foreach (var tool in new[] { Tool("shell"), Tool("code_interpreter") })
@@ -58,15 +59,13 @@ internal sealed partial class OpenAIChatSettingsForm
 
     private void AllowedCallers(ChatProviderFields fields, NativeField tool)
     {
-        var callers = tool.At("allowed_callers");
-        fields.When(() => IsProgrammatic, active => active.Group(L.Text("AllowedCallers"), group => group.Pair(
-            left => left.Toggle("Direct calls", () => callers.HasMember("direct"), on => callers.ToggleMember("direct", on)),
-            right => right.Toggle("Programmatic calls", () => callers.HasMember("programmatic"), on => callers.ToggleMember("programmatic", on)))));
+        fields.When(() => IsProgrammatic, active => active.ToolMethod(tool.At("allowed_callers"), "direct", "programmatic"));
     }
 
     private void CodeInterpreter()
     {
-        OptionalCard("code_interpreter", "Code interpreter", "Code interpreter", Tool("code_interpreter"),
+        var title = L.Text("CodeInterpreter");
+        OptionalCard("code_interpreter", title, title, Tool("code_interpreter"),
             () => ExecutionDefaults("container", "auto"), (fields, code) =>
         {
             AllowedCallers(fields, code);
@@ -132,7 +131,8 @@ internal sealed partial class OpenAIChatSettingsForm
     private void ApplyPatch()
     {
         var patch = Tool("apply_patch");
-        ToggleCard("apply_patch", "Apply Patch", "Apply Patch", () => patch.Object is not null,
+        var title = L.Text("TextEditor");
+        ToggleCard("apply_patch", title, title, () => patch.Object is not null,
             on => patch.Write(on ? new JsonObject() : null), expandable: false);
     }
 

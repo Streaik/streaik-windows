@@ -6,7 +6,8 @@ internal sealed partial class OpenAIChatSettingsForm
 {
     private void WebSearch()
     {
-        OptionalCard("web_search", "Web search", "Web search", Tool("web_search"), () => new() { ["search_context_size"] = "medium" }, (fields, web) =>
+        var title = L.Text("WebSearch");
+        OptionalCard("web_search", title, title, Tool("web_search"), () => new() { ["search_context_size"] = "medium" }, (fields, web) =>
         {
             ChoicePair(fields, ("Search context size", web.At("search_context_size"), Levels), ("Return token budget", web.At("return_token_budget"), ["unlimited"]));
             var filters = web.At("filters");
@@ -54,29 +55,30 @@ internal sealed partial class OpenAIChatSettingsForm
 
     private void ImageGeneration()
     {
-        OptionalCard("image_generation", "Image generation", "Image generation", Tool("image_generation"), () => new(), (fields, image) =>
+        var title = L.Text("ImageGeneration");
+        OptionalCard("image_generation", title, title, Tool("image_generation"), () => new(), (fields, image) =>
         {
-            ChoicePair(fields, ("Image model", image.At("model"), ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-2"]),
-                ("Image action", image.At("action"), ["auto", "generate", "edit"]));
-            ChoicePair(fields, ("Image quality", image.At("quality"), ["auto", "low", "medium", "high", "xhigh", "max"]),
-                ("Image moderation", image.At("moderation"), ["auto", "low"]));
-            ChoicePair(fields, ("Image background", image.At("background"), ["auto", "transparent", "opaque"]),
-                ("Image size", image.At("size"), ["auto", "1024x1024", "1024x1536", "1536x1024"]));
+            ChoicePair(fields, (L.Text("Model"), image.At("model"), ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-2"]),
+                (L.Text("Action"), image.At("action"), ["auto", "generate", "edit"]));
+            ChoicePair(fields, (L.Text("Quality"), image.At("quality"), ["auto", "low", "medium", "high", "xhigh", "max"]),
+                (L.Text("Moderation"), image.At("moderation"), ["auto", "low"]));
+            ChoicePair(fields, (L.Text("Background"), image.At("background"), ["auto", "transparent", "opaque"]),
+                (L.Text("Size"), image.At("size"), ["auto", "1024x1024", "1024x1536", "1536x1024"]));
             var format = image.At("output_format");
-            fields.Pair(left => left.Choice("Image output format", format, "png", "jpeg", "webp", "gif", "svg"),
-                right => right.Integer("Partial images", image.At("partial_images"), 0, 3));
-            fields.Pair(left => left.Integer("Image output compression", image.At("output_compression"), 0, 100),
-                right => right.Choice("Image complexity", image.At("complexity"), Levels));
+            fields.Pair(left => left.Choice(L.Text("Format"), format, "png", "jpeg", "webp", "gif", "svg"),
+                right => right.Integer(L.Text("PartialImages"), image.At("partial_images"), 0, 3));
+            fields.Pair(left => left.Integer(L.Text("Compression"), image.At("output_compression"), 0, 100),
+                right => right.Choice(L.Text("Complexity"), image.At("complexity"), Levels));
             fields.When(() => format.Text == "gif", gif => gif.Pair(left => left.Integer(L.Text("FrameCount"), image.At("frame_count"), 1),
                 right => right.Integer(L.Text("FrameDurationMs"), image.At("frame_duration_ms"), 1)));
 
             var svg = image.At("svg");
-            fields.Toggle("Configure SVG generation", () => svg.Object is not null, on => svg.Write(on ? new JsonObject() : null));
+            fields.Toggle("SVG", () => svg.Object is not null, on => svg.Write(on ? new JsonObject() : null));
             fields.When(() => svg.Object is not null, active => active.Pair(left => left.Text(L.Text("SVGModel"), svg.At("model")), right =>
             {
                 var reasoning = svg.At("reasoning");
                 var effort = reasoning.At("effort");
-                right.Choice("SVG reasoning effort", new(effort.Read, next =>
+                right.Choice(L.Text("SVGEffort"), new(effort.Read, next =>
                 {
                     if (next is null) reasoning.Write(null); else effort.Write(next);
                 }), Efforts);

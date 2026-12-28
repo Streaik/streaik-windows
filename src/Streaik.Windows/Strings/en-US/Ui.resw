@@ -2382,4 +2382,38 @@
   <data name="MediaWarnings" xml:space="preserve"><value>Warnings</value></data>
   <data name="MediaSources" xml:space="preserve"><value>Sources</value></data>
   <data name="MediaDownload" xml:space="preserve"><value>Download</value></data>
+  <data name="Effort" xml:space="preserve"><value>Effort</value></data>
+  <data name="Summary" xml:space="preserve"><value>Summary</value></data>
+  <data name="Mode" xml:space="preserve"><value>Mode</value></data>
+  <data name="Level" xml:space="preserve"><value>Level</value></data>
+  <data name="Display" xml:space="preserve"><value>Display</value></data>
+  <data name="BlockPrefixMismatch" xml:space="preserve"><value>Block prefix mismatch</value></data>
+  <data name="Budget" xml:space="preserve"><value>Budget</value></data>
+  <data name="TaskBudget" xml:space="preserve"><value>Task budget</value></data>
+  <data name="ContextCompaction" xml:space="preserve"><value>Context compaction</value></data>
+  <data name="ContextManagement" xml:space="preserve"><value>Context management</value></data>
+  <data name="Thinking" xml:space="preserve"><value>Thinking</value></data>
+  <data name="WebSearch" xml:space="preserve"><value>Web search</value></data>
+  <data name="WebFetch" xml:space="preserve"><value>Web fetch</value></data>
+  <data name="CodeExecution" xml:space="preserve"><value>Code execution</value></data>
+  <data name="CodeInterpreter" xml:space="preserve"><value>Code interpreter</value></data>
+  <data name="TextEditor" xml:space="preserve"><value>Text editor</value></data>
+  <data name="Advisor" xml:space="preserve"><value>Advisor</value></data>
+  <data name="SessionBudget" xml:space="preserve"><value>Session budget</value></data>
+  <data name="ToolSearchBm25" xml:space="preserve"><value>Tool search (BM25)</value></data>
+  <data name="ToolSearchRegex" xml:space="preserve"><value>Tool search (regex)</value></data>
+  <data name="Clock" xml:space="preserve"><value>Clock</value></data>
+  <data name="ToolsByCode" xml:space="preserve"><value>Tools by code</value></data>
+  <data name="ToolMethodCode" xml:space="preserve"><value>Code</value></data>
+  <data name="ImageGeneration" xml:space="preserve"><value>Image generation</value></data>
+  <data name="Action" xml:space="preserve"><value>Action</value></data>
+  <data name="Size" xml:space="preserve"><value>Size</value></data>
+  <data name="Compression" xml:space="preserve"><value>Compression</value></data>
+  <data name="PartialImages" xml:space="preserve"><value>Partial images</value></data>
+  <data name="SVGEffort" xml:space="preserve"><value>SVG effort</value></data>
+  <data name="IncludeEncryptedContent" xml:space="preserve"><value>Include encrypted content</value></data>
+  <data name="Resumption" xml:space="preserve"><value>Resumption</value></data>
+  <data name="MaximumResumptions" xml:space="preserve"><value>Maximum resumptions</value></data>
+  <data name="MaximumTokens" xml:space="preserve"><value>Maximum tokens</value></data>
+  <data name="Strict" xml:space="preserve"><value>Strict</value></data>
 </root>

@@ -38,8 +38,8 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
 
         _fields.Integer("Maximum output tokens", Option("max_tokens"), 1, int.MaxValue, defaultValue: DefaultMaxTokens);
         Cache(_fields, Option("cache_control"), "Cache", topLevel: true);
-        Resumption(); Compaction(); Thinking(); Output(); Container();
-        Tools(); ContextManagement(); SessionBudget(); Other(); Headers();
+        Compaction(); Thinking(); Output(); Container();
+        Tools(); ContextManagement(); SessionBudget(); Resumption(); Other(); Headers();
     }
 
     private void Change(Action edit)
@@ -108,17 +108,16 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
     {
         var option = Option("resumption");
         bool Enabled() => option.At("type").Text == "enabled";
-        var dutch = L.Language.Split('-')[0] == "nl";
-        var fields = ToggleCard("resumption", dutch ? "Hervatten" : "Resumption", Enabled,
+        var fields = ToggleCard("resumption", L.Text("Resumption"), Enabled,
             on => option.Write(on ? new JsonObject { ["type"] = "enabled" } : null));
-        fields.EditableRegion(Enabled, (body, _) => body.Integer(dutch ? "Maximaal aantal hervattingen" : "Maximum resumptions",
+        fields.EditableRegion(Enabled, (body, _) => body.Integer(L.Text("MaximumResumptions"),
             Option(MaxResumptionsKey), 0, int.MaxValue, defaultValue: DefaultMaxResumptions));
     }
 
     private void Compaction()
     {
         var compaction = Option("compaction");
-        var fields = ToggleCard("compaction", "Context compaction", HasCompaction, on =>
+        var fields = ToggleCard("compaction", L.Text("ContextCompaction"), HasCompaction, on =>
         {
             if (on) compaction.At("type").Write("summarize");
             else
@@ -132,11 +131,11 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
 
     private void Thinking()
     {
-        OptionalCard("thinking", "Thinking", Option("thinking"), () => new() { ["type"] = "adaptive" }, (body, thinking) =>
+        OptionalCard("thinking", L.Text("Thinking"), Option("thinking"), () => new() { ["type"] = "adaptive" }, (body, thinking) =>
         {
             var type = thinking.At("type");
             var budget = thinking.At("budget_tokens");
-            body.Choice("Thinking mode", () => type.Text, next =>
+            body.Choice(L.Text("Mode"), () => type.Text, next =>
             {
                 type.Write(next);
                 if (next != "enabled") budget.Write(null);
@@ -144,11 +143,11 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
                 if (next == "disabled") thinking.At("display").Write(null);
                 if (next is not ("adaptive" or "enabled")) thinking.At("block_binding").Write(null);
             }, [("adaptive", "Adaptive"), ("enabled", "Enabled"), ("disabled", "Disabled"), ("between_tools", "Between tools")], optional: false);
-            body.When(() => type.Text != "disabled", active => Choice(active, "Thinking display", thinking.At("display"),
+            body.When(() => type.Text != "disabled", active => Choice(active, L.Text("Display"), thinking.At("display"),
                 ("summarized", "Summarized"), ("omitted", "Omitted"), ("updates", "Updates"), ("titles", "Titles")));
-            body.When(() => type.Text is "adaptive" or "enabled", active => Choice(active, "Thinking block prefix mismatch",
+            body.When(() => type.Text is "adaptive" or "enabled", active => Choice(active, L.Text("BlockPrefixMismatch"),
                 Child(thinking.At("block_binding"), "prefix_mismatch_behavior"), ("error", "Error"), ("drop_block", "Drop block")));
-            body.When(() => type.Text == "enabled", active => active.Integer("Thinking budget", budget, 1024, required: true));
+            body.When(() => type.Text == "enabled", active => active.Integer(L.Text("Budget"), budget, 1024, required: true));
         });
     }
 
@@ -157,14 +156,13 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
         OptionalCard("output_config", L.Text("Output"), Option("output_config"), () => new() { ["effort"] = "medium" }, (body, output) =>
         {
             var budget = output.At("task_budget");
-            Choice(body, "Effort", Child(output, "effort"), ("low", "Low"), ("medium", "Medium"), ("high", "High"),
+            Choice(body, L.Text("Effort"), Child(output, "effort"), ("low", "Low"), ("medium", "Medium"), ("high", "High"),
                 ("xhigh", "Extra high"), ("max", "Maximum"));
-            body.Integer("Task budget", new(budget.At("total").Read, total =>
+            body.Integer(L.Text("TaskBudget"), new(budget.At("total").Read, total =>
             {
                 if (total is null) Child(output, "task_budget").Write(null);
                 else { budget.At("type").Write("tokens"); budget.At("total").Write(total); }
             }), 1);
-            body.JsonInput(L.Text("OutputFormat"), Child(output, "format"));
         });
     }
 
@@ -179,8 +177,6 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
         var fields = ToggleCard("container", "Container", Active, on => container.Write(on ? new JsonObject() : null));
         fields.EditableRegion(Active, (body, _) =>
         {
-            body.Text("Container ID", new(() => container.Text is { } reference ? JsonValue.Create(reference) : container.At("id").Read(),
-                next => WriteProperty("id", next)));
             body.List("Custom skill IDs", new(() => new JsonArray(KnownSkills("custom").Select(skill => skill["skill_id"]?.DeepClone()).ToArray()), next =>
             {
                 var previous = KnownSkills("custom");
@@ -215,7 +211,7 @@ internal sealed partial class AnthropicChatSettingsForm : IChatProviderForm
         var budget = Option("budget");
         var cost = budget.At("max_list_cost");
         var active = budget.Read() is not null;
-        var fields = ToggleCard("budget", "Session budget", () => active, on => { active = on; if (!on) budget.Write(null); });
+        var fields = ToggleCard("budget", L.Text("SessionBudget"), () => active, on => { active = on; if (!on) budget.Write(null); });
         fields.EditableRegion(() => active, (body, enabled) =>
         {
             var old = cost.At("amount").Text;

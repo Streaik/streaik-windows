@@ -10,17 +10,18 @@ namespace Streaik.Windows;
 internal sealed class ProviderSchemaEditor : IChatProviderForm
 {
     private readonly StackPanel _view = new() { Spacing = 10 };
-    internal ProviderSchemaEditor(JsonElement schema, JsonObject options, Action changed, bool compactStringLists = false)
+    internal ProviderSchemaEditor(JsonElement schema, JsonObject options, Action changed, bool compactStringLists = false,
+        Func<string, string, string>? fieldLabel = null)
     {
         Draft = (JsonObject)options.DeepClone();
-        AddFields(_view, schema, schema, () => Draft, _ => { }, changed, compactStringLists);
+        AddFields(_view, schema, schema, () => Draft, _ => { }, changed, compactStringLists, fieldLabel);
     }
 
     public FrameworkElement View => _view;
     public JsonObject Draft { get; }
 
     private static void AddFields(StackPanel panel, JsonElement root, JsonElement schema,
-        Func<JsonObject?> read, Action<JsonObject> create, Action changed, bool compactStringLists)
+        Func<JsonObject?> read, Action<JsonObject> create, Action changed, bool compactStringLists, Func<string, string, string>? fieldLabel)
     {
         if (Property(schema, "properties").ValueKind != JsonValueKind.Object) return;
         foreach (var property in schema.GetProperty("properties").EnumerateObject())
@@ -28,7 +29,8 @@ internal sealed class ProviderSchemaEditor : IChatProviderForm
             var name = property.Name;
             var field = Resolve(root, property.Value);
             if (Property(field, "readOnly").ValueKind == JsonValueKind.True) continue;
-            var label = Text(field, "title") ?? Text(property.Value, "title") ?? name;
+            var title = Text(field, "title") ?? Text(property.Value, "title") ?? name;
+            var label = fieldLabel?.Invoke(name, title) ?? title;
             var type = Text(field, "type");
             var initial = read()?[name];
             var exists = read()?.ContainsKey(name) == true;
@@ -77,7 +79,7 @@ internal sealed class ProviderSchemaEditor : IChatProviderForm
                     var target = read();
                     if (target is null) create(target = new JsonObject());
                     target[name] = value;
-                }, changed, compactStringLists);
+                }, changed, compactStringLists, fieldLabel);
                 panel.Children.Add(group);
             }
             else if (compactStringLists && simple && type == "array" && Text(Property(field, "items"), "type") == "string" &&

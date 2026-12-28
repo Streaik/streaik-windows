@@ -31,6 +31,7 @@ public partial class App : Application
             Check(generic is ProviderSchemaEditor && (bool?)generic.Draft["verify_tee"] == false
                 && generic.Draft["future"]?["values"]?.ToJsonString() == "[0,false,null]", "Generic schema edit lost the native draft.");
             ProviderFormSchemas.AssertOutput("zerog", "language", genericModel.Id, generic.Draft, "/api/chat");
+            CheckGoogleLabels();
             var changes = 0;
             var options = JsonNode.Parse("""{"future":{"preserve":true}}""")!.AsObject();
             var form = registration!.Create(new(model, options, () => changes++, default,
@@ -38,8 +39,8 @@ public partial class App : Application
             var cards = (StackPanel)form.View;
             Check(form is OpenAIChatSettingsForm && !cards.Children.OfType<Expander>().Any(expander => expander.Header as string == "Native options"),
                 "A custom provider form must not append the generic editor.");
-            string[] headers = [L.Text("Reasoning"), "Web search", "Image generation", "Clock", "Tool search", L.Text("VideoRead"), "Programmatic tool calling", "Code interpreter",
-                "Shell", "Apply Patch", "Multi-agent", "File search", "Prompt caching", "Context management", "Moderation",
+            string[] headers = [L.Text("Reasoning"), "Web search", "Image generation", "Clock", "Tool search", L.Text("VideoRead"), "Tools by code", "Code interpreter",
+                "Shell", "Text editor", "Multi-agent", "File search", "Prompt caching", "Context management", "Moderation",
                 "Agent", "Environment", "Other"];
             Check(cards.Children.Where(card => card is SettingsExpander or SettingsCard)
                 .Select(card => card is SettingsExpander e ? e.Header : ((SettingsCard)card).Header).SequenceEqual(headers),
@@ -71,14 +72,14 @@ public partial class App : Application
                 && (string?)form.Draft["moderation"]?["policy"]?["input"]?["mode"] == "score" && (int?)form.Draft["multi_agent"]?["max_concurrent_subagents"] == 3,
                 "Response defaults do not match the web form.");
             Choose("prompt_cache_options", "Cache lifetime", "12h");
-            Choose("image_generation", "Image output format", "gif");
+            Choose("image_generation", "Format", "gif");
             Field<TextBox>("image_generation", "Frame duration (ms)").Text = "84";
-            Field<ToggleSwitch>("image_generation", "Configure SVG generation").IsOn = true;
-            Choose("image_generation", "SVG reasoning effort", "max");
+            Field<ToggleSwitch>("image_generation", "SVG").IsOn = true;
+            Choose("image_generation", "SVG effort", "max");
             Field<TextBox>("web_search", "Country").Text = "NL";
             Field<ToggleSwitch>("web_search", "Search images").IsOn = true;
             Field<ToggleSwitch>("web_search", "Include image captions").IsOn = true;
-            Field<ToggleSwitch>("reasoning", "Include encrypted reasoning").IsOn = false;
+            Field<ToggleSwitch>("reasoning", "Include encrypted content").IsOn = false;
             Field<TextBox>("file_search", "File search vector store IDs (one per line)").Text = "vs_fixture";
             Choose("tool_search", "Tool search execution", "client");
             Choose("code_interpreter", "Container network policy", "allowlist");
@@ -114,8 +115,8 @@ public partial class App : Application
                 return;
             }
 
-            var effort = Field<ComboBox>("reasoning", "Reasoning effort");
-            var summary = Field<ComboBox>("reasoning", "Reasoning summary");
+            var effort = Field<ComboBox>("reasoning", "Effort");
+            var summary = Field<ComboBox>("reasoning", "Summary");
             await Task.Delay(250);
             Check(effort.ActualWidth > 0 && Grid.GetColumn((StackPanel)summary.Parent) == 1, "Wide native controls did not show in two columns.");
             root.RequestedTheme = ElementTheme.Dark;
@@ -148,6 +149,24 @@ public partial class App : Application
         }
     }
 
+    private static void CheckGoogleLabels()
+    {
+        var model = new CatalogItem("google/gemini-3.8-flash", "Gemini", null, ["google"], "language");
+        var registration = ChatProviderForms.Find(model, "/api/chat")!;
+        var previousLanguage = L.Language;
+        try
+        {
+            L.Use("nl");
+            var input = JsonNode.Parse("""{"generation_config":{"thinking_level":"low","thinking_summaries":"auto"}}""")!.AsObject();
+            var form = registration.Create(new(model, input, () => { }, default));
+            var fields = Descendants(form.View).OfType<ComboBox>().ToArray();
+            Check(form is ProviderSchemaEditor && Descendants(form.View).OfType<TextBlock>().Any(label => label.Text == "Nadenken") &&
+                fields.Any(field => Equals(field.Header, "Niveau")) && fields.Any(field => Equals(field.Header, "Samenvatting")) &&
+                JsonNode.DeepEquals(input, form.Draft), "Google's localized labels must not alter catalog-driven native values.");
+        }
+        finally { L.Use(previousLanguage); }
+    }
+
     private static async Task CheckAnthropicAsync(Grid root, ScrollViewer scroll, bool formsOnly = false)
     {
         var model = new CatalogItem("anthropic/fixture", "Claude", null, ["anthropic"], "language");
@@ -162,6 +181,7 @@ public partial class App : Application
 
         var source = JsonNode.Parse("""
             {"future":{"preserve":[null,false,0]},"container":"container_fixture",
+             "output_config":{"effort":"medium","format":{"type":"json_schema","schema":{"type":"object"}}},
              "tools":[{"type":"future_tool","name":"future","more":{"raw":true}}]}
             """)!.AsObject();
         var untouched = source.DeepClone();
@@ -174,7 +194,7 @@ public partial class App : Application
         Card("headers").IsExpanded = true;
         await Task.Delay(100);
         var headers = new[] { "Cache", "Context compaction", "Thinking", "Output", "Container", "Web search", "Web fetch", "Code execution", "Text editor",
-            "Memory", "Advisor", "Tool search (BM25)", "Tool search (regex)", "Context management", "Session budget", "Other", "Headers" };
+            "Memory", "Advisor", "Tool search (BM25)", "Tool search (regex)", "Context management", "Session budget", "Resumption", "Other", "Headers" };
         Check(cards.Children.OfType<SettingsExpander>().Select(card => card.Header).SequenceEqual(headers), "Anthropic is missing Web form cards.");
         var version = Field<ComboBox>("headers", "Anthropic API version");
         Check(((StackPanel)((Border)Card("headers").ItemsHeader).Child).Children[0] == version
@@ -195,15 +215,34 @@ public partial class App : Application
                 .All(tool => (string?)Tool(tool)["allowed_callers"]?[0] == "direct"), "Tool activation didn't create Web starter configurations.");
         Check(Field<ToggleSwitch>("headers", "advisor-tool-2026-03-01") is { IsOn: true, IsEnabled: false }, "Advisor beta was not locked on.");
 
-        Choose("thinking", "Thinking mode", "enabled");
+        foreach (var key in new[] { "web_search", "web_fetch", "code_execution", "text_editor", "memory", "tool_search_tool_bm25", "tool_search_tool_regex" })
+        {
+            var method = Field<DropDownButton>(key, "Method");
+            var choices = ((MenuFlyout)method.Flyout).Items.OfType<ToggleMenuFlyoutItem>().ToArray();
+            Check(choices.Select(item => item.Tag as string).SequenceEqual(new[] { "direct", "code_execution_20260521", "code_execution_20260120", "code_execution_20250825" }) &&
+                choices.Count(item => item.IsChecked) == 1 && choices[0].IsChecked, "Method must keep native caller IDs and the default selection.");
+            var search = Field<ToggleSwitch>(key, "Search");
+            var strict = Field<ToggleSwitch>(key, "Strict");
+            search.IsOn = strict.IsOn = true;
+            Check((bool?)Tool(key)["defer_loading"] == true && (bool?)Tool(key)["strict"] == true, "Enabled flags must be native booleans.");
+            search.IsOn = strict.IsOn = false;
+            Check(!Tool(key).ContainsKey("defer_loading") && !Tool(key).ContainsKey("strict"), "Disabled flags must be omitted.");
+        }
+
+        Choose("thinking", "Mode", "enabled");
         Check((int?)form.Draft["thinking"]?["budget_tokens"] == 1024, "Enabled thinking did not get its required budget.");
-        Choose("thinking", "Thinking display", "updates");
-        Choose("thinking", "Thinking block prefix mismatch", "drop_block");
-        Choose("thinking", "Thinking mode", "disabled");
+        Choose("thinking", "Display", "updates");
+        Choose("thinking", "Block prefix mismatch", "drop_block");
+        Choose("thinking", "Mode", "disabled");
         Check(form.Draft["thinking"]?.AsObject().Count == 1, "Changing thinking variants retained incompatible fields.");
         Choose("output_config", "Effort", "xhigh");
         Choose("headers", "Anthropic API version", "2023-06-01");
         Card("container").IsExpanded = true;
+        Check(!Descendants((Border)Card("container").ItemsHeader).OfType<TextBox>().Any(box => Equals(box.Header, "Container ID")),
+            "A saved container reference must not be editable as a manual ID.");
+        Check(!Descendants((Border)Card("output_config").ItemsHeader).OfType<TextBox>().Any(box => Equals(box.Header, "Output format")) &&
+            JsonNode.DeepEquals(source["output_config"]?["format"], form.Draft["output_config"]?["format"]),
+            "Output format must not be manually editable or overwritten by adjacent fields.");
         Field<ToggleSwitch>("container", "PDF").IsOn = true;
         Check((string?)form.Draft["output_config"]?["effort"] == "xhigh" && (string?)form.Draft["anthropic-version"] == "2023-06-01",
             "The edited effort or API version was not recorded.");
@@ -212,7 +251,6 @@ public partial class App : Application
         ProviderFormSchemas.AssertOutput("anthropic", "language", model.Id, form.Draft, "/api/chat");
         if (formsOnly) return;
 
-        Field<TextBox>("output_config", "Output format").Text = "{\"type\":\"json_schema\",\"schema\":{\"type\":\"object\"}}";
         Field<TextBox>("output_config", "Task budget").Text = "5000";
         Field<TextBox>("budget", "Maximum list cost (USD)").Text = "1.25";
         Choose("web_fetch", "Citations", "false");
@@ -228,8 +266,8 @@ public partial class App : Application
         Field<TextBox>("web_fetch", "Blocked domains").Text = "blocked.example";
         await Task.Delay(100);
         Check(Tool("web_fetch")["allowed_domains"] is null && Field<TextBox>("web_fetch", "Allowed domains").Text == "", "Domain lists must be mutually exclusive.");
-        Choose("web_fetch", "Tool version", "web_fetch_20250910");
-        Choose("text_editor", "Tool version", "text_editor_20250124");
+        Choose("web_fetch", "Version", "web_fetch_20250910");
+        Choose("text_editor", "Version", "text_editor_20250124");
         Check((bool?)Tool("web_fetch")["citations"]?["enabled"] == false && Tool("web_fetch")["use_cache"] is null && Tool("web_fetch")["response_inclusion"] is null
             && (string?)Tool("text_editor")["name"] == "str_replace_editor" && Tool("text_editor")["max_characters"] is null
             && (string?)Tool("text_editor")["input_examples"]?[0]?["command"] == "view", "Tool version and conditional edits are not native.");

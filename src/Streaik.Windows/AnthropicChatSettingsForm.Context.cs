@@ -21,7 +21,7 @@ internal sealed partial class AnthropicChatSettingsForm
 
     private void ContextManagement()
     {
-        var fields = Card("context_management", "Context management");
+        var fields = Card("context_management", L.Text("ContextManagement"));
         var context = Option("context_management");
         var edits = context.At("edits");
         var revision = 0;

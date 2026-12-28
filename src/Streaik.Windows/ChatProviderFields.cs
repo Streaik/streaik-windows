@@ -210,6 +210,42 @@ internal sealed class ChatProviderFields(StackPanel panel, Action<Action> edit)
         return toggle;
     }
 
+    public void ToolMethod(NativeField callers, params string[] choices)
+    {
+        var title = L.Text("Method");
+        var menu = new MenuFlyout();
+        var summary = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        var dropdown = new DropDownButton { Flyout = menu, Content = summary, HorizontalAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(dropdown, title);
+        panel.Children.Add(new TextBlock { Text = title });
+        panel.Children.Add(dropdown);
+        var saved = callers.Array?.OfType<JsonValue>().Select(value => value.TryGetValue<string>(out var text) ? text : null)
+            .OfType<string>() ?? [];
+        var items = choices.Concat(saved).Distinct(StringComparer.Ordinal).Select(value =>
+        {
+            const string prefix = "code_execution_";
+            var item = new ToggleMenuFlyoutItem { Tag = value, Text = value switch
+            {
+                "direct" => L.Text("Direct"),
+                "programmatic" => L.Text("ToolMethodCode"),
+                _ when value.StartsWith(prefix, StringComparison.Ordinal) && value.Length == prefix.Length + 8
+                    && value[prefix.Length..].All(char.IsAsciiDigit) => $"{L.Text("ToolMethodCode")} ({value[prefix.Length..]})",
+                _ => value
+            } };
+            item.Click += (_, _) => edit(() => callers.ToggleMember(value, item.IsChecked));
+            menu.Items.Add(item);
+            return (value, item);
+        }).ToArray();
+        void Update()
+        {
+            foreach (var (value, item) in items) item.IsChecked = callers.HasMember(value);
+            summary.Text = string.Join(", ", items.Where(entry => entry.item.IsChecked).Select(entry => entry.item.Text));
+            AutomationProperties.SetHelpText(dropdown, summary.Text.Length > 0 ? summary.Text : L.Text("Default"));
+        }
+        Update();
+        _refresh.Add(Update);
+    }
+
     public void Choice(string label, NativeField field, params string[] choices) =>
         Choice(label, () => field.Text, value => field.Write(value), choices.Select(value => (value, value)).ToArray());
 
