@@ -8,6 +8,9 @@ using Streaik.Client;
 using Streaik.Vercel.Models;
 using Streaik.Windows;
 
+await ConversationRunChecks.RunAsync();
+if (args is ["--conversation-runs"]) return;
+
 if (args is ["--verify-exchange", var inputPath, var outputPath, var newOutputPath])
 {
     var imported = PortableConversations.Parse(File.ReadAllText(inputPath));

@@ -21,7 +21,8 @@ Connect directly to AI providers or run a complete AI gateway and Agent runtime 
 - **Local tools** for search, clipboard, windows and capture, OCR, system information, app launching, PowerShell and more
 - **Skills** with local and centrally managed instructions
 - **Files** with document decoding and conversation attachments
-- **Conversation history** with local persistence
+- **Conversation history** with Local or Cloud storage
+- **Background conversations** with concurrent execution, live progress and interactive approvals
 - **Speech** with synthesis and audio playback
 - **Usage tracking** with token consumption and performance metrics
 - **Authentication** with BYOK or Microsoft Entra

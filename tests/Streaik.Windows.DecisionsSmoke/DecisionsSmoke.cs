@@ -51,7 +51,9 @@ public partial class App : Application
             var modelContextOnly = Environment.GetCommandLineArgs().Contains("--model-context-settings-only", StringComparer.Ordinal);
             var composerSkillsOnly = Environment.GetCommandLineArgs().Contains("--composer-skills-only", StringComparer.Ordinal);
             var favoritePickerOnly = Environment.GetCommandLineArgs().Contains("--favorite-picker-only", StringComparer.Ordinal);
-            if (favoritePickerOnly) await window.RunFavoritePickerSmokeAsync();
+            var runsOnly = Environment.GetCommandLineArgs().Contains("--conversation-runs", StringComparer.Ordinal);
+            if (runsOnly) await window.RunConversationSmokeAsync();
+            else if (favoritePickerOnly) await window.RunFavoritePickerSmokeAsync();
             else if (composerSkillsOnly) await window.RunComposerSkillsSmokeAsync();
             else if (modelContextOnly) await window.CheckModelContextSettingsAsync();
             else if (chatUiOnly) await window.RunChatUiSmokeAsync();
@@ -62,7 +64,8 @@ public partial class App : Application
             else if (previewOnly) await window.RunSpeechPreviewSmokeAsync();
             else await window.RunDecisionsSmokeAsync(agentsOnly, contextOnly, chatSettingsOnly, dictationOnly, clipboardOnly);
             window.Close();
-            File.WriteAllText(result, favoritePickerOnly ? "Windows favorites picker reflow and close passed."
+            File.WriteAllText(result, runsOnly ? "Windows concurrent conversations and detached approval passed."
+                : favoritePickerOnly ? "Windows favorites picker reflow and close passed."
                 : composerSkillsOnly ? "Windows composer Skills and Plugins passed." : modelContextOnly ? "Windows Model Context settings passed."
                 : chatUiOnly ? "Windows chat selectors, welcome padding and decision dialogs passed."
                 : chatParityOnly ? "Windows welcome spacing, native tool badges and reply attachments passed."
@@ -260,6 +263,7 @@ internal sealed class Edition : IEditionSession
             if (path == "/gateway/api/chat")
             {
                 fixture.ApprovalRequests.Add(body.Clone());
+                if (fixture.HoldReply is { } held) await held.Task.WaitAsync(token);
                 if (body.GetRawText().Contains("Composer plugin fixture", StringComparison.Ordinal))
                     return Response("data: {\"type\":\"text-delta\",\"id\":\"reply\",\"delta\":\"Plugin fixture complete\"}\n\ndata: {\"type\":\"finish\"}\n\n", "text/event-stream");
                 if (body.GetRawText().Contains("approval-from-gateway", StringComparison.Ordinal))
@@ -299,6 +303,62 @@ internal sealed class Edition : IEditionSession
 
 public sealed partial class MainWindow
 {
+    internal async Task RunConversationSmokeAsync()
+    {
+        await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);
+        _appAgentChoices[AppAgentRole.Welcome] = new(false);
+        _appAgentChoices[AppAgentRole.ConversationName] = new(false);
+        ResetWelcome();
+        _preferences.ToolChoice = ChatToolChoice.Automatic;
+        _preferences.DecisionEndpoint = DecisionEndpoint.Off;
+        Layout.IsPaneOpen = true;
+        StartCatalogChat(ChatTarget.Gateway, _models.Single(item => item.Id == Edition.Terra));
+        SelectRoute(ChatTarget.Gateway, ChatProtocol.ApiChat);
+        _prompt.Text = "Background review";
+        await WaitFor(() => _send.IsEnabled);
+        var before = _edition.ApprovalRequests.Count;
+        var firstGate = _edition.HoldReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = SendAsync();
+        await WaitFor(() => first.IsCompleted || _edition.ApprovalRequests.Count == before + 1);
+        Check(!first.IsCompleted, $"First request failed: {_status}");
+        var chat = _conversation;
+        await SendAsync();
+        Check(_runs.Active.Count() == 1, "A second send started while the first was running.");
+        ResetConversation();
+        ShowPage("chat");
+        _modelCandidates = [Edition.Terra];
+        RefreshChatControls();
+        _prompt.Text = "Independent reply";
+        await WaitFor(() => _send.IsEnabled);
+        _edition.HoldReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = SendAsync();
+        await WaitFor(() => second.IsCompleted || _edition.ApprovalRequests.Count == before + 2);
+        Check(!second.IsCompleted, $"Second request failed: {_status}");
+        int Spinners() => HistoryItems.Children.OfType<Button>().Count(button => button.Content is Grid grid &&
+            grid.Children[1] is ProgressRing { IsActive: true });
+        Check(_runs.Active.Count() == 2 && Spinners() == 2, $"Expected two running chats, got {_runs.Active.Count()} runs and {Spinners()} spinners.");
+        firstGate.SetResult();
+        await WaitFor(() => _runs.Find(chat.Id)?.WaitingForInput == true);
+        Check(_settingsDialog is null && Spinners() == 1,
+            "The detached approval should replace its spinner without prompting over the second chat.");
+        await StopChatReplyAsync();
+        await second.WaitAsync(TimeSpan.FromSeconds(10));
+        _edition.HoldReply = null;
+        Check(!first.IsCompleted && _turn is null, "Stop targeted a different conversation.");
+        var row = HistoryItems.Children.OfType<Button>().Single(button => Equals(ToolTipService.GetToolTip(button), chat.Title));
+        Check(row.Content is Grid grid && grid.Children[1] is FluentIcons.WinUI.FluentIcon { Icon: FluentIcons.Common.Icon.Important },
+            "A pending approval should show the exclamation icon.");
+        await WaitFor(() => row.IsLoaded);
+        Invoke(row);
+        await WaitFor(() => _settingsDialog is { IsLoaded: true });
+        Check(_conversation == chat && _liveComposerReply is not null && _edition.ApprovalRequests.Count == before + 2,
+            "Reopening must bind the live reply without another request.");
+        Invoke(DecisionButtons(_settingsDialog!)[1]);
+        await first.WaitAsync(TimeSpan.FromSeconds(10));
+        Check(!_runs.Active.Any() && _edition.ApprovalRequests.Count == before + 3 && PortableConversations.Text(chat.Messages[^1]) == "Review complete",
+            "The pending approval should resume once and clean up its run.");
+    }
+
     internal async Task RunChatParitySmokeAsync()
     {
         await WaitFor(() => _agentCatalogReady && _models.Count != 0 && !_connecting);
