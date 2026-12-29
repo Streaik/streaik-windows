@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "4c839a8898a3ed62db4fd582918e6b27fae6d80a19f2fedd47a9cf22c258ac74",
+  "sourceManifestSha256": "91ff576bec1411087065fb30104dcafafd5b3714e7dcfab0e57fce6532fbd23b",
   "providers": [
     {
       "id": "openai",
@@ -443,6 +443,8 @@
         "homepage": "https://www.gladia.io/",
         "docs": "https://eu.docs.gladia.io/",
         "pricing": "https://www.gladia.io/pricing",
+        "termsOfService": "https://www.gladia.io/terms-conditions",
+        "privacyPolicy": "https://www.gladia.io/privacy-notice",
         "console": "https://app.gladia.io/"
       },
       "headers": {
@@ -5380,6 +5382,19 @@
       }
     },
     {
+      "id": "sarashina",
+      "name": "Sarashina",
+      "description": "Japanese language models from SB Intuitions with chat, vision, embeddings, reranking, translation, speech recognition and text-to-speech APIs.",
+      "category": "model_provider",
+      "country": "JP",
+      "homepageOrigin": "https://sarashina.ai",
+      "urls": {
+        "homepage": "https://sarashina.ai/",
+        "docs": "https://docs.sarashina.ai/",
+        "console": "https://chat.sarashina.ai/dashboard/api-keys"
+      }
+    },
+    {
       "id": "sargalay",
       "name": "Sargalay",
       "description": "OpenAI-compatible API for GPT-4o, Claude, Gemini & 100+ AI models. Pay in MMK with KBZPay, WavePay, AYA Pay — no USD card needed. Built for Myanmar developers.",
@@ -6590,6 +6605,21 @@
         "pricing": "https://shuttleai.com/plans",
         "privacyPolicy": "https://shuttleai.com/privacy",
         "console": "https://shuttleai.com/dashboard"
+      }
+    },
+    {
+      "id": "siamgpt",
+      "name": "SiamGPT",
+      "description": "SiamGPT Token Factory, a managed inference platform in Thailand offering frontier, open-source and the Thai-native SiamLLM models through one API with OpenAI, Anthropic and Gemini compatible request styles.",
+      "category": "gateway_router",
+      "country": "TH",
+      "regions": [
+        "Asia"
+      ],
+      "homepageOrigin": "https://siamgpt.com",
+      "urls": {
+        "homepage": "https://siamgpt.com/",
+        "privacyPolicy": "https://siamgpt.com/privacy-policy.html"
       }
     },
     {
@@ -13083,13 +13113,16 @@
       "name": "Hedra",
       "description": "Create AI-generated videos and expressive digital characters from text, images, and audio.",
       "category": "media_voice",
+      "country": "US",
       "regions": [
         "World"
       ],
       "homepageOrigin": "https://www.hedra.com",
       "urls": {
         "homepage": "https://www.hedra.com/",
-        "docs": "https://www.hedra.com/docs/pages/developer/v3/quickstart"
+        "docs": "https://www.hedra.com/docs/pages/developer/v3/quickstart",
+        "termsOfService": "https://www.hedra.com/terms",
+        "privacyPolicy": "https://www.hedra.com/privacy"
       }
     },
     {
@@ -16705,6 +16738,53 @@
       "urls": {
         "homepage": "https://bairlab.com/",
         "docs": "https://bairlab.com/docs"
+      }
+    },
+    {
+      "id": "shisaai",
+      "name": "ShisaAI",
+      "description": "Japanese-first AI platform with OpenAI-compatible chat completions, speech recognition, text-to-speech, and translation.",
+      "category": "model_provider",
+      "country": "JP",
+      "regions": [
+        "Asia"
+      ],
+      "homepageOrigin": "https://shisa.ai",
+      "urls": {
+        "homepage": "https://shisa.ai/",
+        "docs": "https://docs.shisa.ai/",
+        "termsOfService": "https://platform.shisa.ai/en/terms/conditions",
+        "privacyPolicy": "https://platform.shisa.ai/en/terms/privacy/",
+        "console": "https://platform.shisa.ai/"
+      }
+    },
+    {
+      "id": "luxia",
+      "name": "LUXIA",
+      "description": "Korean-specialized LLMs from Saltlux with chat, embedding and reranking APIs.",
+      "category": "model_provider",
+      "country": "KR",
+      "homepageOrigin": "https://platform.luxiacloud.com",
+      "urls": {
+        "homepage": "https://platform.luxiacloud.com/",
+        "docs": "https://platform.luxiacloud.com/docs",
+        "pricing": "https://platform.luxiacloud.com/docs/model-price",
+        "console": "https://platform.luxiacloud.com/"
+      }
+    },
+    {
+      "id": "kraftonai",
+      "name": "KraftonAI",
+      "description": "KRAFTON AI's Raon API serving the raon-1-mini language model through OpenAI Chat Completions, OpenAI Responses and Anthropic Messages formats.",
+      "category": "model_provider",
+      "country": "KR",
+      "homepageOrigin": "https://krafton.ai",
+      "urls": {
+        "homepage": "https://krafton.ai/",
+        "docs": "https://raon.krafton.ai/en/docs",
+        "termsOfService": "https://raon.krafton.ai/en/terms",
+        "privacyPolicy": "https://raon.krafton.ai/en/privacy",
+        "console": "https://raon.krafton.ai/"
       }
     }
   ],
