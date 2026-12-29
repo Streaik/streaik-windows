@@ -357,6 +357,38 @@ public sealed partial class MainWindow
         await first.WaitAsync(TimeSpan.FromSeconds(10));
         Check(!_runs.Active.Any() && _edition.ApprovalRequests.Count == before + 3 && PortableConversations.Text(chat.Messages[^1]) == "Review complete",
             "The pending approval should resume once and clean up its run.");
+
+        ResetConversation();
+        _modelCandidates = [Edition.Terra];
+        _scheduleDraft = new(ScheduleFrequency.Hourly, DateTime.Now.AddHours(1), TimeZoneInfo.Local);
+        _prompt.Text = "Scheduled background review";
+        RefreshChatControls();
+        var id = _conversation.Id;
+        Check(_composerActionIcon.Icon == FluentIcons.Common.Icon.Timer, "Expected the timer action.");
+        await SendAsync();
+        await WaitFor(() => _storedHistory?.Any(item => item.Id == id) == true);
+        var saved = _storedHistory!.Single(item => item.Id == id);
+        var upcoming = HistoryItems.Children.OfType<Button>().Single(button => Equals(ToolTipService.GetToolTip(button), saved.Title));
+        Check(upcoming.Content is Grid scheduledRow && scheduledRow.Children[1] is FluentIcons.WinUI.FluentIcon { Icon: FluentIcons.Common.Icon.Timer },
+            "An idle scheduled conversation should show the timer in its history row.");
+        Check(saved.Messages.Count == 1 && _conversation.Id != id && DraftSchedule is null && _edition.ApprovalRequests.Count == before + 3,
+            "Scheduling should save one opening message and leave a new draft without dispatching.");
+        _prompt.Text = "Leave this draft alone";
+        // Simulate reopening after missing several hours.
+        var due = new Conversation { Schedule = new ConversationSchedule(ScheduleFrequency.Hourly, DateTime.Now.AddHours(-4), TimeZoneInfo.Local).ToString(),
+            ScheduleRoute = saved.ScheduleRoute, Model = saved.Model, Messages = saved.Messages };
+        await _conversationLibrary!.SaveAsync(due, _lifetime.Token);
+        _edition.HoldReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        RefreshHistory();
+        await WaitFor(() => _edition.ApprovalRequests.Count == before + 4);
+        CheckSchedules();
+        var running = _runs.Find(due.Id)!;
+        Check(running.Conversation.Messages.Count == 1 && running.Conversation.ScheduleLast is not null &&
+            _prompt.Text == "Leave this draft alone" && _runs.Active.Count() == 1, "A missed occurrence must reuse the opening prompt without stealing the composer.");
+        running.Cancellation.Cancel();
+        _edition.HoldReply.TrySetResult();
+        await WaitFor(() => !_runs.Active.Any());
+        _edition.HoldReply = null;
     }
 
     internal async Task RunChatParitySmokeAsync()
