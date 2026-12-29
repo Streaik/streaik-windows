@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "f60fcdbdc09061f269dbe4e50929a9bda2fc1087039ac3680d72b3860ee97056",
+  "sourceManifestSha256": "4c839a8898a3ed62db4fd582918e6b27fae6d80a19f2fedd47a9cf22c258ac74",
   "providers": [
     {
       "id": "openai",
@@ -6234,8 +6234,8 @@
       "homepageOrigin": "https://aibadgr.com",
       "urls": {
         "homepage": "https://aibadgr.com/",
-        "docs": "https://aibadgr.com/#docs",
-        "pricing": "https://aibadgr.com/#pricing",
+        "docs": "https://aibadgr.com/docs",
+        "pricing": "https://aibadgr.com/pricing",
         "termsOfService": "https://aibadgr.com/terms",
         "privacyPolicy": "https://aibadgr.com/privacy"
       }
@@ -10045,15 +10045,14 @@
       "id": "sealion",
       "name": "SEALION",
       "description": "SEA-LION is a family of efficient, open-source, multilingual, multimodal language models designed to understand Southeast Asia’s diverse languages, cultures, and contexts.",
-      "category": "gateway_router",
+      "category": "model_provider",
       "country": "SG",
-      "regions": [
-        "World"
-      ],
       "homepageOrigin": "https://sea-lion.ai",
       "urls": {
         "homepage": "https://sea-lion.ai/",
         "docs": "https://docs.sea-lion.ai/",
+        "termsOfService": "https://sea-lion.ai/terms-of-use/",
+        "privacyPolicy": "https://sea-lion.ai/privacy-policy/",
         "console": "https://playground.sea-lion.ai/"
       }
     },
@@ -13112,6 +13111,7 @@
       "name": "Vercel",
       "description": "A unified gateway for discovering, using, and observing AI models.",
       "category": "gateway_router",
+      "country": "US",
       "homepageOrigin": "https://vercel.com",
       "urls": {
         "homepage": "https://vercel.com/",
@@ -13142,6 +13142,7 @@
       "name": "Nomic",
       "description": "APIs for embedding, searching, and working with text and images.",
       "category": "model_provider",
+      "country": "US",
       "homepageOrigin": "https://www.nomic.ai",
       "urls": {
         "homepage": "https://www.nomic.ai/",
@@ -13620,6 +13621,7 @@
       "name": "KugelAudio",
       "description": "Text-to-speech API using KugelAudio's Kugel models.",
       "category": "media_voice",
+      "country": "DE",
       "regions": [
         "World"
       ],
@@ -16676,6 +16678,33 @@
         "homepage": "https://platform.ai-hay.vn/",
         "docs": "https://docs.ai-hay.vn/",
         "pricing": "https://platform.ai-hay.vn/"
+      }
+    },
+    {
+      "id": "djelia",
+      "name": "Djelia",
+      "description": "Bambara speech-to-text, text-to-speech and translation between Bambara, French and English through an OpenAI-compatible API.",
+      "category": "media_voice",
+      "country": "ML",
+      "homepageOrigin": "https://www.djelia.cloud",
+      "urls": {
+        "homepage": "https://www.djelia.cloud/",
+        "docs": "https://docs.djelia.cloud/",
+        "termsOfService": "https://www.djelia.cloud/terms",
+        "privacyPolicy": "https://www.djelia.cloud/privacy",
+        "console": "https://console.djelia.cloud/"
+      }
+    },
+    {
+      "id": "bairlab",
+      "name": "BairLab",
+      "description": "African voice AI for speech-to-text, text-to-speech and translation, optimized for code-switching across Pidgin, English and French.",
+      "category": "media_voice",
+      "country": "CM",
+      "homepageOrigin": "https://bairlab.com",
+      "urls": {
+        "homepage": "https://bairlab.com/",
+        "docs": "https://bairlab.com/docs"
       }
     }
   ],
