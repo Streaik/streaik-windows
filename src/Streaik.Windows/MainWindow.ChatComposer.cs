@@ -67,6 +67,7 @@ public sealed partial class MainWindow
             Style = (Style)Application.Current.Resources["ChatBadgeStyle"] };
         _conversationCost.Localize(ToolTipService.ToolTipProperty, "ConversationCostEstimatedFromReportedPrices");
         _composerUsage.Children.Add(_conversationCost);
+        BuildScheduleSummary();
         Grid.SetColumn(_composerUsage, 1);
         _composerMeta.Children.Add(_composerUsage);
         _composerMeta.SizeChanged += (_, args) => ArrangeComposerMetadata(args.NewSize.Width);
@@ -213,7 +214,7 @@ public sealed partial class MainWindow
         }
         else _conversationCost.Visibility = Visibility.Collapsed;
 
-        _composerUsage.Visibility = _contextMeter.Visibility == Visibility.Visible || _conversationCost.Visibility == Visibility.Visible
+        _composerUsage.Visibility = _contextMeter.Visibility == Visibility.Visible || _conversationCost.Visibility == Visibility.Visible || _scheduleSummary.Visibility == Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
         _composerMeta.Visibility = _composerUsage.Visibility == Visibility.Visible || _contextBadgeScroll.Visibility == Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;

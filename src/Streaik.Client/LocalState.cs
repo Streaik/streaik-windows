@@ -307,16 +307,45 @@ public sealed class LocalState(string editionDirectory)
     }
 
     public Conversation? Find(string profile, string id) => ReadConversation(ConversationPath(profile, id));
-    public void Save(string profile, Conversation conversation) => WriteText(ConversationPath(profile, conversation.Id), PortableConversations.Write(conversation));
+    public void Save(string profile, Conversation conversation) => SaveConversation(profile, conversation, null);
+
+    internal void SaveConversation(string profile, Conversation conversation, string? expected)
+    {
+        var path = ConversationPath(profile, conversation.Id);
+        WithConversationLock(path, () =>
+        {
+            var stored = ReadConversation(path);
+            if (expected is not null ? stored is null || PortableConversations.Write(stored) != expected
+                : stored is not null && (stored.Schedule != conversation.Schedule || stored.ScheduleLast != conversation.ScheduleLast))
+                throw new IOException("Conversation changed. Reopen it before trying again.");
+            WriteText(path, PortableConversations.Write(conversation));
+        });
+    }
+
+    private static void WithConversationLock(string path, Action action)
+    {
+        // Coordinate the read and atomic file replacement across app instances.
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path.ToUpperInvariant())));
+        using var mutex = new Mutex(false, "Streaik.Conversation." + key);
+        try { if (!mutex.WaitOne(TimeSpan.FromSeconds(2))) throw new IOException("Conversation busy."); }
+        catch (AbandonedMutexException) { /* Acquired after a previous process exited. */ }
+        try { action(); }
+        finally { mutex.ReleaseMutex(); }
+    }
     public bool Add(string profile, Conversation conversation)
     {
         var path = ConversationPath(profile, conversation.Id);
         // An imported transcript can display tool results, but cannot vouch that they ran in this profile.
+        conversation.ClearSchedule();
         foreach (var message in conversation.Messages) message.Metadata?.Remove(LocalToolWire.ProtocolField);
         try { WriteText(path, PortableConversations.Write(conversation), overwrite: false); return true; }
         catch (IOException) when (File.Exists(path)) { return false; }
     }
-    public void Delete(string profile, string id) => File.Delete(ConversationPath(profile, id));
+    public void Delete(string profile, string id)
+    {
+        var path = ConversationPath(profile, id);
+        WithConversationLock(path, () => File.Delete(path));
+    }
 
     private string ConversationPath(string profile, string id) => Path.Combine(HistoryPath(profile), ConversationFile(id));
     private static string ConversationFile(string id) => (Guid.TryParseExact(id, "D", out var guid) && id == guid.ToString()

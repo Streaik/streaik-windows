@@ -2168,4 +2168,14 @@
   <data name="Lifetime" xml:space="preserve"><value>Vigencia</value></data>
   <data name="Duration" xml:space="preserve"><value>Duración</value></data>
   <data name="FileSearch" xml:space="preserve"><value>Buscar archivos</value></data>
+  <data name="ChatSchedule" xml:space="preserve"><value>Programar</value></data>
+  <data name="ChatScheduled" xml:space="preserve"><value>Programado</value></data>
+  <data name="ScheduleCancel" xml:space="preserve"><value>Cancelar programación</value></data>
+  <data name="ScheduleInvalid" xml:space="preserve"><value>Elige una hora futura.</value></data>
+  <data name="ScheduleStart" xml:space="preserve"><value>Inicio</value></data>
+  <data name="ScheduleRepeat" xml:space="preserve"><value>Repetir</value></data>
+  <data name="ScheduleOnce" xml:space="preserve"><value>Una vez</value></data>
+  <data name="ScheduleHourly" xml:space="preserve"><value>Cada hora</value></data>
+  <data name="ScheduleDaily" xml:space="preserve"><value>Diariamente</value></data>
+  <data name="ScheduleWeekly" xml:space="preserve"><value>Semanalmente</value></data>
 </root>

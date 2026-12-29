@@ -113,10 +113,11 @@ public sealed partial class MainWindow
         var model = RealtimeChatChoice();
         var run = _realtimeChat;
         var ready = run?.Session is not null || run?.Listening == true;
-        var voiceAction = run is not null || model is not null || !HasComposerDraft && _turn is null && VoiceChatChoice() is not null;
+        var voiceAction = run is not null || model is not null || DraftSchedule is null && !HasComposerDraft && _turn is null && VoiceChatChoice() is not null;
         SetVoiceStartupIndicator(run is not null && !ready);
         SetAction(_send, L.Text(voiceAction ? run is null ? "StartVoiceSession" : ready ? "StopVoiceSession" : "CancelVoiceConnection"
-            : "SendMessage"), voiceAction ? run is null ? Icon.Pulse : Icon.Stop : Icon.Send, _composerActionIcon);
+            : DraftSchedule is null ? "SendMessage" : "ChatSchedule"), voiceAction ? run is null ? Icon.Pulse : Icon.Stop
+                : DraftSchedule is null ? Icon.Send : Icon.Timer, _composerActionIcon);
         if (voiceAction)
         {
             _send.IsEnabled = run is not null || _edition.Gateway is not null && CanSubmitSpokenChat();

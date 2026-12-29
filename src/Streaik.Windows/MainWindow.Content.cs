@@ -29,6 +29,9 @@ public sealed partial class MainWindow
         _contentMedia = null;
         _contentLifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _storedHistory = null;
+        _scheduleTimer?.Stop();
+        _scheduleRetry.Clear();
+        _scheduleDraft = null;
         _runNotices.Clear();
         _centralContent = null;
         _conversationLibrary = null;

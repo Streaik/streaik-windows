@@ -256,6 +256,7 @@ public sealed partial class MainWindow
         _send.Visibility = _turn is null ? Visibility.Visible : Visibility.Collapsed;
         _stop.Visibility = _turn is null ? Visibility.Collapsed : Visibility.Visible;
         RefreshRealtimeChat();
+        RefreshScheduleSummary();
         RefreshComposerMetadata(route);
         _refreshSpeechPage?.Invoke();
         if (_realtimeChat is { Native: false } voice) _ = DrainVoiceChatAsync(voice);
@@ -314,6 +315,7 @@ public sealed partial class MainWindow
         _chatAgentSelection = null;
         _selectedModelId = null;
         _restoredModelRoute = null;
+        _scheduleDraft = null;
         _conversation = new();
         ClearChatAttachments();
         _prompt.Text = "";
@@ -432,37 +434,47 @@ public sealed partial class MainWindow
         else if (_realtimeChat is null && _send.IsEnabled && HasComposerDraft) await SendAsync();
     }
 
-    private async Task SendAsync(string? spoken = null, string? resolvedPrompt = null)
+    private async Task SendAsync(string? spoken = null, string? resolvedPrompt = null, ScheduledTurn? scheduled = null)
     {
-        if (!CanEditChat || (spoken is null && resolvedPrompt is null ? !_send.IsEnabled : !CanSubmitSpokenChat())
-            || _changingHistory || ActiveChatRoute is not { } route || _edition.Profile is not { } profile
+        if (scheduled is null && (!CanEditChat || (spoken is null && resolvedPrompt is null ? !_send.IsEnabled : !CanSubmitSpokenChat()))
+            || _changingHistory || (scheduled?.Route ?? ActiveChatRoute) is not { } route || _edition.Profile is not { } profile
             || _conversationLibrary is not { } library) return;
         var voiceRun = spoken is null ? null : _realtimeChat;
         string? replyToSpeak = null;
-        var input = spoken ?? resolvedPrompt?.Trim() ?? _prompt.Text.Trim();
-        var attachments = spoken is null ? _chatAttachments.ToArray() : [];
-        if (input.Length == 0 && attachments.Length == 0) return;
+        var input = scheduled is null ? spoken ?? resolvedPrompt?.Trim() ?? _prompt.Text.Trim() : "";
+        var attachments = scheduled is null && spoken is null ? _chatAttachments.ToArray() : [];
+        if (scheduled is null && input.Length == 0 && attachments.Length == 0) return;
         var convert = _preferences.ConvertAttachmentsToText;
         var uploadsEnabled = _preferences.ChatFileUploadsEnabled;
         var maxFileMb = _preferences.ChatMaxFileSizeMb;
         var reasoning = _preferences.Reasoning;
 
-        var conversation = _conversation;
-        var modelChoices = ModelChoices();
-        var agentChoices = _agentMode ? AgentChoices() : [];
+        async Task<List<UIMessagePart>> Prepare(CancellationToken ct) => attachments.Length == 0 ? [new TextUIPart { Text = input }] : await Task.Run(
+            () => ChatAttachments.PrepareAsync(input, attachments, convert, ct, uploadsEnabled, maxFileMb), ct);
+        if (scheduled is null && spoken is null && DraftSchedule is { } draft)
+        {
+            await ScheduleDraftAsync(draft, library, route, Prepare);
+            return;
+        }
+        var conversation = scheduled?.Chat ?? _conversation;
+        var modelChoices = scheduled?.Models ?? ModelChoices();
+        var agentChoices = scheduled?.Agents ?? (_agentMode ? AgentChoices() : []);
         var modelIds = modelChoices.Select(item => item.Id).ToArray();
         var agentKeys = agentChoices.Select(item => item.Id).ToArray();
-        CancelPendingWelcome();
-        var selection = new TurnSelection(_agentMode, _selectedAgentKey, SelectedAgentDefinition, _requestedAgentRoute,
+        if (scheduled is null) CancelPendingWelcome();
+        var agentMode = scheduled is null ? _agentMode : agentChoices.Length > 0;
+        var selection = new TurnSelection(agentMode, scheduled is null ? _selectedAgentKey : agentKeys.FirstOrDefault(),
+            scheduled is null ? SelectedAgentDefinition : FindLocalAgent(agentKeys.FirstOrDefault())?.Definition,
+            scheduled is null ? _requestedAgentRoute : route,
             SelectedChatMcp(conversation.Id).ToArray(), ChatMcpOptions, EnabledChatLocalTools(),
-            !_agentMode && modelChoices.FirstOrDefault() is { } first ? ActiveChatInstructions(first) : null);
+            scheduled is null && !agentMode && modelChoices.FirstOrDefault() is { } first ? ActiveChatInstructions(first) : null);
         var choice = _preferences.ToolChoice;
         var policy = _preferences.ToolPolicy;
         var toolOutput = _preferences.ToolOutput with { };
         if (_runs.Start(conversation, _lifetime.Token) is not { } execution) return;
         _runNotices.Remove(conversation.Id);
         var token = execution.Cancellation;
-        execution.Attach(_page == "chat" && _settingsDialog is null);
+        execution.Attach(Selected() && _page == "chat" && _settingsDialog is null);
         execution.InputChanged += RefreshRunHistory;
         var firstTurn = conversation.Messages.Count == 0;
         var sentAt = DateTimeOffset.UtcNow;
@@ -473,8 +485,7 @@ public sealed partial class MainWindow
         var completed = false;
         var runningLocalTool = false;
         var committed = false;
-        _prompt.IsReadOnly = true;
-        SetStatus("");
+        if (Selected()) { _prompt.IsReadOnly = true; SetStatus(""); }
         RefreshChatControls();
         _refreshSettingsConnectionActions?.Invoke();
         var tools = LocalPlugins.ForRoute(LocalPlugins.Enabled(_preferences.LocalPlugins), route.Target, route.Protocol);
@@ -483,10 +494,25 @@ public sealed partial class MainWindow
         {
             RefreshRunHistory();
             if (attachments.Length != 0) Progress("Preparing attachments…");
-            List<UIMessagePart> parts = attachments.Length == 0 ? [new TextUIPart { Text = input }] : await Task.Run(
-                () => ChatAttachments.PrepareAsync(input, attachments, convert, token.Token, uploadsEnabled, maxFileMb), token.Token);
-            var messageSent = PortableConversations.Message(Role.user, parts, timestamp: sentAt);
-            var history = conversation.Messages.Append(messageSent);
+            var reuse = scheduled is not null && conversation.ScheduleLast is null && conversation.Messages.LastOrDefault() == scheduled.Opening;
+            if (scheduled is not null)
+            {
+                try { await library.UpdateScheduleAsync(conversation, scheduled.At, token.Token); }
+                catch
+                {
+                    // RefreshHistory can complete synchronously for Local storage.
+                    // Don't immediately retry a stale claim from the selected chat.
+                    _scheduleRetry[conversation.Id] = DateTimeOffset.UtcNow.AddMinutes(1);
+                    throw;
+                }
+                _scheduleRetry.Remove(conversation.Id);
+                token.Token.ThrowIfCancellationRequested();
+                if (agentMode && route.Target == ChatTarget.Direct && selection.Agent is null)
+                    selection = selection with { Agent = await ReadChatAgentAsync(agentKeys[0], token.Token) };
+            }
+            List<UIMessagePart> parts = scheduled is null ? await Prepare(token.Token) : [.. scheduled.Opening.Parts];
+            var messageSent = reuse ? scheduled!.Opening : PortableConversations.Message(Role.user, parts, timestamp: sentAt);
+            var history = reuse ? conversation.Messages : conversation.Messages.Append(messageSent);
             var skills = choice == ChatToolChoice.None || selection.AgentMode ? null : await CaptureChatSkillsAsync(route, profile, token.Token,
                 selection: selection, progress: Progress, notice: Notice);
             run = await ResolveChatRunAsync(selection, route, modelChoices, agentChoices, profile, history, decisions,
@@ -500,15 +526,15 @@ public sealed partial class MainWindow
             var sciSpace = run.Route.Target == ChatTarget.Gateway && run.Model.Id == "scispace/agent" && run.Hosted is null;
             ChatAttachments.ValidateForRoute(sciSpace ? ChatProtocol.Responses : run.Route.Protocol, sciSpace ? new[] { messageSent } : history);
             token.Token.ThrowIfCancellationRequested();
-            conversation.Messages.Add(messageSent);
+            if (!reuse) conversation.Messages.Add(messageSent);
             committed = true;
-            if (Selected() && spoken is null)
+            if (Selected() && spoken is null && scheduled is null)
             {
                 ClearChatAttachments();
                 if (resolvedPrompt is null) _prompt.Text = "";
                 _prompt.IsReadOnly = false;
             }
-            if (Selected())
+            if (Selected() && !reuse)
             {
                 AppendUserTurn(messageSent);
                 PlaceComposer();

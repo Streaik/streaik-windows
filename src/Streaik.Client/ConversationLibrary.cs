@@ -16,6 +16,27 @@ public sealed class ConversationLibrary(LocalState state, string profile, Conten
     private readonly ConditionalWeakTable<Conversation, Revision> _revisions = new();
     public bool IsCentral => central is not null;
 
+    // Both clients claim before dispatch. A manual follow-up never moves this cursor.
+    public async Task UpdateScheduleAsync(Conversation chat, long? occurrence, CancellationToken token)
+    {
+        lifetime.ThrowIfCancellationRequested();
+        token.ThrowIfCancellationRequested();
+        var rule = ConversationSchedule.Parse(chat.Schedule) ?? throw new IOException("Invalid schedule.");
+        if (occurrence is { } due && (due <= chat.ScheduleLast || rule.Occurrence(chat.ScheduleLast,
+                DateTimeOffset.FromUnixTimeMilliseconds(due)) != due)) throw new IOException("Occurrence already claimed.");
+        var original = chat.Metadata;
+        var expected = central is null ? PortableConversations.Write(chat) : null;
+        chat.Metadata = new(original!);
+        if (occurrence is null || rule.Frequency == ScheduleFrequency.Once) chat.ClearSchedule();
+        else chat.ScheduleLast = occurrence;
+        try
+        {
+            if (central is null) state.SaveConversation(profile, chat, expected);
+            else await SaveAsync(chat, token);
+        }
+        catch { chat.Metadata = original; throw; }
+    }
+
     public async Task<IReadOnlyList<Conversation>> ListAsync(CancellationToken token)
     {
         if (central is null) return state.History(profile);

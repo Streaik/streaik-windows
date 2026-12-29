@@ -15,6 +15,16 @@ public sealed class Conversation
 
     [JsonIgnore] public string? Name { get => Get<string>("name"); set => Set("name", value); }
     [JsonIgnore] public string? Model { get => Get<string>("model"); set => Set("model", value); }
+    [JsonIgnore] public string? Schedule { get => Get<string>("schedule"); set => Set("schedule", value); }
+    [JsonIgnore] public long? ScheduleLast { get => Get<long?>("scheduleLast"); set => Set("scheduleLast", value); }
+    [JsonIgnore] public ScheduleRoute? ScheduleRoute { get => Get<ScheduleRoute>("scheduleRoute"); set => Set("scheduleRoute", value); }
+
+    public void ClearSchedule()
+    {
+        Schedule = null;
+        ScheduleLast = null;
+        ScheduleRoute = null;
+    }
     [JsonIgnore] public bool Pinned { get => Get<bool>("pinned"); set => Set("pinned", value); }
     [JsonIgnore] public DateTimeOffset Updated
     {

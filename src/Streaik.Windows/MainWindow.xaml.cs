@@ -74,6 +74,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            _scheduleTimer?.Stop();
             _stopModelSpeechPreview?.Invoke();
             LeaveSpeechPage();
             LeaveTranscriptionsPage();
@@ -525,6 +526,7 @@ public sealed partial class MainWindow : Window
             if (!Current()) return;
             _storedHistory = entries;
             RenderHistory(library, entries);
+            CheckSchedules();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested || !Current()) { }
         catch (Exception error) { if (Current()) HistoryItems.Children.Add(BodyText(error is ContentStorageFailure ? error.Message : Problem(error))); }
@@ -553,7 +555,8 @@ public sealed partial class MainWindow : Window
                 var text = new TextBlock { Text = entry.Title, TextTrimming = TextTrimming.CharacterEllipsis };
                 var row = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
                     Style = (Style)Application.Current.Resources["SubtleButtonStyle"] };
-                if (_runs.Find(entry.Id) is { } running)
+                var running = _runs.Find(entry.Id);
+                if (running is not null || ConversationSchedule.Parse(entry.Schedule) is not null)
                 {
                     var content = new Grid { ColumnSpacing = 6 };
                     content.ColumnDefinitions.Add(new());
@@ -561,8 +564,10 @@ public sealed partial class MainWindow : Window
                     row.Content = content;
                     row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                     content.Children.Add(text);
-                    FrameworkElement indicator = running.WaitingForInput ? FluentIconOf(Icon.Important)
+                    FrameworkElement indicator = running is null ? FluentIconOf(Icon.Timer)
+                        : running.WaitingForInput ? FluentIconOf(Icon.Important)
                         : new ProgressRing { Width = 14, Height = 14, IsActive = true };
+                    if (running is null) AutomationProperties.SetHelpText(row, L.Text("ChatScheduled"));
                     Grid.SetColumn(indicator, 1);
                     content.Children.Add(indicator);
                 }
@@ -573,6 +578,7 @@ public sealed partial class MainWindow : Window
                     if (!CanNavigateChat || _changingHistory || !ReferenceEquals(library, _conversationLibrary)) return;
                     CancelComposerDictation();
                     ResetWelcome();
+                    _scheduleDraft = null;
                     _conversation = _runs.Find(entry.Id)?.Conversation ?? entry;
                     RestoreChatMode(_conversation);
                     ClearChatAttachments();

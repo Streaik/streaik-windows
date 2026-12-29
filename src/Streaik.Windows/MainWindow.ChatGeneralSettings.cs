@@ -29,6 +29,7 @@ public sealed partial class MainWindow
             Children = { HostedChatToolTitle(L.Text("ChatArtificialIntelligence")), fields } });
         var (save, refreshSave) = BuildChatConfigurationSave(token);
         var panel = new StackPanel { Spacing = 8, Children = { card, save } };
+        if (CanScheduleDraft) panel.Children.Insert(1, BuildScheduleCard());
         Refresh();
         return (panel, Refresh);
 
