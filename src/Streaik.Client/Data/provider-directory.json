@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "1450e31cf37ad992241c1521fca5722aaaee95c0455d65b6097e046ec7eb79e6",
+  "sourceManifestSha256": "f60fcdbdc09061f269dbe4e50929a9bda2fc1087039ac3680d72b3860ee97056",
   "providers": [
     {
       "id": "openai",
@@ -5759,7 +5759,7 @@
       "id": "textsynth",
       "name": "TextSynth",
       "description": "TextSynth provides access to large language, text-to-image, text-to-speech or speech-to-text models such as Mistral, Llama, Stable Diffusion, Whisper thru a REST API and a playground.",
-      "category": "media_voice",
+      "category": "model_provider",
       "country": "FR",
       "regions": [
         "Europe"
@@ -10948,6 +10948,44 @@
           "/v1/responses",
           "/v1/messages"
         ]
+      },
+      "tokenPricing": {
+        "abliteration/arlen-1": {
+          "input": 0.000003,
+          "output": 0.00001,
+          "cacheRead": 3e-7,
+          "cacheWrite": 0.000003
+        },
+        "abliteration/abliterated-model": {
+          "input": 0.000001,
+          "output": 0.000003,
+          "cacheRead": 1e-7,
+          "cacheWrite": 0.000001
+        },
+        "abliteration/abliterated-model-large-flash-v2": {
+          "input": 0.000001,
+          "output": 0.000002,
+          "cacheRead": 1e-7,
+          "cacheWrite": 0.000001
+        },
+        "abliteration/abliterated-model-large-flash": {
+          "input": 0.000001,
+          "output": 0.000002,
+          "cacheRead": 1e-7,
+          "cacheWrite": 0.000001
+        },
+        "abliteration/abliterated-model-large-v2": {
+          "input": 0.000003,
+          "output": 0.000005,
+          "cacheRead": 3e-7,
+          "cacheWrite": 0.000003
+        },
+        "abliteration/abliterated-model-large": {
+          "input": 0.000003,
+          "output": 0.000005,
+          "cacheRead": 3e-7,
+          "cacheWrite": 0.000003
+        }
       }
     },
     {
@@ -15145,7 +15183,7 @@
     {
       "id": "readaloudai",
       "name": "ReadAloudAI",
-      "description": "Realtime text-to-speech and batch speech-to-text APIs for voice agents and apps.",
+      "description": "Realtime text-to-speech, instant voice cloning, and batch speech-to-text APIs for voice agents and apps.",
       "category": "media_voice",
       "homepageOrigin": "https://readaloudai.org",
       "urls": {
@@ -23713,11 +23751,42 @@
         "title": "Cohere transcription settings",
         "type": "object",
         "properties": {
-          "language": { "title": "Language", "type": "string" },
-          "temperature": { "title": "Temperature", "type": "number", "minimum": 0, "maximum": 1 },
-          "response_format": { "title": "Format", "type": "string", "enum": ["json", "verbose_json"] },
-          "timestamp_granularities": { "title": "Word timestamps", "type": "array", "items": { "type": "string", "enum": ["word"] } },
-          "transcript_mode": { "title": "Mode", "type": "string", "enum": ["verbatim", "clean"] }
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "response_format": {
+            "title": "Format",
+            "type": "string",
+            "enum": [
+              "json",
+              "verbose_json"
+            ]
+          },
+          "timestamp_granularities": {
+            "title": "Word timestamps",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "word"
+              ]
+            }
+          },
+          "transcript_mode": {
+            "title": "Mode",
+            "type": "string",
+            "enum": [
+              "verbatim",
+              "clean"
+            ]
+          }
         }
       }
     },
