@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "ef7b215bba9e231c21138281b452bed61f75391064644a79e301a85ffd53b7c9",
+  "sourceManifestSha256": "d2cc0d084a9885e65a2e4d3ef0f9d1a6c0f1ebccccc3b9ea5d1cba30659b3eb4",
   "providers": [
     {
       "id": "openai",
@@ -353,7 +353,9 @@
       "urls": {
         "homepage": "https://openrouter.ai/",
         "docs": "https://openrouter.ai/docs",
-        "pricing": "https://openrouter.ai/pricing"
+        "pricing": "https://openrouter.ai/pricing",
+        "termsOfService": "https://openrouter.ai/terms",
+        "privacyPolicy": "https://openrouter.ai/privacy"
       },
       "apiBaseUrl": "https://openrouter.ai/api",
       "endpoints": {
@@ -410,6 +412,7 @@
         "homepage": "https://fireworks.ai/",
         "docs": "https://docs.fireworks.ai/",
         "pricing": "https://fireworks.ai/pricing",
+        "termsOfService": "https://fireworks.ai/terms-of-service",
         "privacyPolicy": "https://fireworks.ai/privacy-policy",
         "console": "https://app.fireworks.ai/"
       }
@@ -4191,7 +4194,8 @@
       "urls": {
         "homepage": "https://aistudio.baidu.com/",
         "docs": "https://ai.baidu.com/docs",
-        "termsOfService": "https://www.baidu.com/duty"
+        "termsOfService": "https://www.baidu.com/duty",
+        "privacyPolicy": "https://www.baidu.com/duty/yinsiquan.html"
       }
     },
     {
@@ -4365,7 +4369,9 @@
       "urls": {
         "homepage": "https://ollama.com/",
         "docs": "https://docs.ollama.com/",
-        "pricing": "https://ollama.com/pricing"
+        "pricing": "https://ollama.com/pricing",
+        "termsOfService": "https://ollama.com/terms",
+        "privacyPolicy": "https://ollama.com/privacy"
       }
     },
     {
@@ -11660,7 +11666,8 @@
       "urls": {
         "homepage": "https://www.zyphra.com/",
         "docs": "https://cloud.zyphra.com/docs",
-        "termsOfService": "https://www.zyphra.com/terms-of-use",
+        "termsOfService": "https://www.zyphra.com/legal/terms-of-use",
+        "privacyPolicy": "https://www.zyphra.com/legal/privacy-policy",
         "console": "https://cloud.zyphra.com/"
       }
     },
@@ -12268,6 +12275,30 @@
         "termsOfService": "https://canopywave.com/terms",
         "privacyPolicy": "https://canopywave.com/privacy",
         "console": "https://cloud.canopywave.io/"
+      }
+    },
+    {
+      "id": "alemplus",
+      "name": "AlemPlus",
+      "description": "Kazakhstan AI platform from Alem.ai with OpenAI-compatible access to AlemLLM, KazLLM and open models, plus embeddings and reranking.",
+      "category": "model_provider",
+      "country": "KZ",
+      "homepageOrigin": "https://alem.ai",
+      "urls": {
+        "homepage": "https://alem.ai/",
+        "docs": "https://doc.alem.ai/"
+      },
+      "apiBaseUrl": "https://llm.alem.ai",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions"
+        ],
+        "embedding": [
+          "/v1/embeddings"
+        ],
+        "reranking": [
+          "/v1/rerank"
+        ]
       }
     },
     {
@@ -13064,6 +13095,7 @@
       "urls": {
         "homepage": "https://dust.tt/",
         "docs": "https://docs.dust.tt/",
+        "termsOfService": "https://dust.tt/terms",
         "privacyPolicy": "https://dust.tt/home/platform-privacy"
       },
       "headers": {
@@ -13159,7 +13191,9 @@
       "homepageOrigin": "https://vercel.com",
       "urls": {
         "homepage": "https://vercel.com/",
-        "docs": "https://vercel.com/docs/ai-gateway"
+        "docs": "https://vercel.com/docs/ai-gateway",
+        "termsOfService": "https://vercel.com/legal/terms",
+        "privacyPolicy": "https://vercel.com/legal/privacy-notice"
       }
     },
     {
@@ -13190,7 +13224,9 @@
       "homepageOrigin": "https://www.nomic.ai",
       "urls": {
         "homepage": "https://www.nomic.ai/",
-        "docs": "https://docs.nomic.ai/api/overview"
+        "docs": "https://docs.nomic.ai/api/overview",
+        "termsOfService": "https://www.nomic.ai/terms-of-service",
+        "privacyPolicy": "https://www.nomic.ai/privacy-policy"
       }
     },
     {
@@ -13252,7 +13288,9 @@
       "homepageOrigin": "https://www.lighton.ai",
       "urls": {
         "homepage": "https://www.lighton.ai/",
-        "docs": "https://developers.lighton.ai/"
+        "docs": "https://developers.lighton.ai/",
+        "termsOfService": "https://developers.lighton.ai/legal/terms-of-service",
+        "privacyPolicy": "https://developers.lighton.ai/legal/privacy-policy"
       }
     },
     {
@@ -13770,6 +13808,8 @@
       "homepageOrigin": "https://tilde.ai",
       "urls": {
         "homepage": "https://tilde.ai/",
+        "docs": "https://help.tilde.ai/tilde-mt/for-developers/tilde-mt-api/",
+        "privacyPolicy": "https://tilde.ai/privacy-policy/",
         "console": "https://translate.tilde.ai/"
       }
     },
@@ -16799,6 +16839,48 @@
         "termsOfService": "https://raon.krafton.ai/en/terms",
         "privacyPolicy": "https://raon.krafton.ai/en/privacy",
         "console": "https://raon.krafton.ai/"
+      }
+    },
+    {
+      "id": "lahja",
+      "name": "Lahja",
+      "description": "Arabic dialect router and OpenAI-compatible Arabic mode that makes AI models reply in the user's own dialect.",
+      "category": "app_tools",
+      "homepageOrigin": "https://lahja.dev",
+      "urls": {
+        "homepage": "https://lahja.dev/",
+        "docs": "https://lahja.dev/docs/",
+        "pricing": "https://lahja.dev/pricing/",
+        "termsOfService": "https://lahja.dev/terms/",
+        "privacyPolicy": "https://lahja.dev/privacy/"
+      }
+    },
+    {
+      "id": "tegeurinai",
+      "name": "TegeurinAI",
+      "description": "Kazakhstan AI services for Kazakh, Russian and English: chat, speech synthesis and recognition, text tools, video, music and document processing.",
+      "category": "model_provider",
+      "country": "KZ",
+      "homepageOrigin": "https://tegeurin.kz",
+      "urls": {
+        "homepage": "https://tegeurin.kz/",
+        "docs": "https://tegeurin.kz/docs",
+        "pricing": "https://tegeurin.kz/pricing"
+      }
+    },
+    {
+      "id": "skytells",
+      "name": "Skytells",
+      "description": "Enterprise AI platform with a unified Inference API for LLMs, reasoning, code and embeddings, plus predictions for image, video and audio generation models.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://skytells.ai",
+      "urls": {
+        "homepage": "https://skytells.ai/",
+        "docs": "https://learn.skytells.ai/",
+        "pricing": "https://skytells.ai/pricing",
+        "termsOfService": "https://skytells.ai/terms",
+        "privacyPolicy": "https://skytells.ai/privacy"
       }
     }
   ],
