@@ -21,16 +21,18 @@ public sealed partial class StreaikApi
             language, utterances: null, region, native, snapshotOnStop: snapshotOnStop).ConfigureAwait(false);
 
     public async Task ListenForChatTurnsAsync(ChatTranscriber transcriber, IPcmAudioSource source, IProgress<string> utterances,
-        CancellationToken cancellationToken, Action? onListening = null, IProgress<UIMessage>? usage = null)
+        CancellationToken cancellationToken, Action? onListening = null, IProgress<UIMessage>? usage = null,
+        Action? speechStarted = null, CancellationToken? stop = null)
     {
         if (!RealtimeTranscriptionModels.SupportsChatTurns(transcriber.Model)) throw new ClientFailure("Choose a compatible voice chat transcription model.");
-        await RunRealtimeTranscriptionAsync(transcriber.Model, source, cancellationToken, cancellationToken, preview: null,
-            onListening, transcriber.Language, utterances, native: transcriber.Native, usage: usage).ConfigureAwait(false);
+        await RunRealtimeTranscriptionAsync(transcriber.Model, source, stop ?? cancellationToken, cancellationToken, preview: null,
+            onListening, transcriber.Language, utterances, native: transcriber.Native, usage: usage, speechStarted: speechStarted).ConfigureAwait(false);
     }
 
     private async Task<Transcript> RunRealtimeTranscriptionAsync(CatalogItem model, IPcmAudioSource source, CancellationToken stop,
         CancellationToken cancellationToken, IProgress<RealtimeTranscriptionUpdate>? preview, Action? onListening, string? language,
-        IProgress<string>? utterances, string? region = null, JsonObject? native = null, IProgress<UIMessage>? usage = null, Action<string>? snapshotOnStop = null)
+        IProgress<string>? utterances, string? region = null, JsonObject? native = null, IProgress<UIMessage>? usage = null, Action<string>? snapshotOnStop = null,
+        Action? speechStarted = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (RealtimeTranscriptionModels.Provider(model) is not { } provider)
@@ -58,7 +60,8 @@ public sealed partial class StreaikApi
             }
             if (request.TicketedBinary)
                 return await TicketedBinaryTranscription.RunAsync(socket, source, stop, cancellationToken, startup.Token, preview, Listening).ConfigureAwait(false);
-            var session = new RealtimeTranscriptionSession(socket, request, target.InputToken) { ReportUsage = usage is null ? null : ReportUsage };
+            var session = new RealtimeTranscriptionSession(socket, request, target.InputToken)
+                { ReportUsage = usage is null ? null : ReportUsage, SpeechStarted = speechStarted };
             return await session.RunAsync(source, stop, cancellationToken, startup.Token, preview, Listening, utterances).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

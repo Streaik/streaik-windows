@@ -14,7 +14,7 @@ public static class RealtimeTranscriptionModels
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
     internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai" or "morph" or "breadtts" or "deepgram" or "deepl"
-        or "assemblyai" or "elevenlabs" or "soniox" or "gladia"
+        or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "shihab"
         || Provider(model) == "aircapsai" && model.Id == "aircapsai/aircaps-live-1"
         || Provider(model) == "cartesia" && model.Id.StartsWith("cartesia/transcription/realtime/auto/", StringComparison.Ordinal);
 
@@ -24,7 +24,7 @@ public static class RealtimeTranscriptionModels
         ? KnownProvider(model.Id) ?? (model.Id.Split('/', 2) is [var provider, { Length: > 0 }] && provider.Length > 0
             && provider.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')
             && provider is not ("openai" or "google" or "addisai" or "mistral" or "morph" or "fishaudio" or "breadtts" or "giggy"
-                or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai"
+                or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai" or "sm" or "shihab"
                 or "speechmatics" or "smallestai" or "cartesia" or "evomlabs" or "zeligate") ? provider : null) : null;
 
     internal static string? KnownProvider(string model) => model switch
@@ -40,6 +40,7 @@ public static class RealtimeTranscriptionModels
         "breadtts/bread-stt-1" => "breadtts",
         GiggyRealtime.Stt => "giggy",
         "deepgram/nova-2" or "deepgram/nova-3" => "deepgram",
+        "shihab/shihab-asr-v1" => "shihab",
         "assemblyai/assemblyai-stt-3-7-realtime" or "assemblyai/assemblyai-stt-3-7-realtime-agent" or "assemblyai/universal-3-6-pro" => "assemblyai",
         "elevenlabs/scribe_v2_realtime" or "elevenlabs/scribe_v2_realtime_turbo" or "elevenlabs/scribe_v2_realtime_lite" or "elevenlabs/scribe_v3_live" => "elevenlabs",
         var id when id.Length <= 96 && Soniox.IsMatch(id) => "soniox",
@@ -214,7 +215,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
             if (Language is { } hint && hint != "auto") config["inputAudioTranscription"] = new JsonObject { ["language"] = hint };
             return new() { ["sessionConfig"] = config };
         }
-        if (provider is "breadtts" or "deepgram" or "deepl") return new();
+        if (provider is "breadtts" or "deepgram" or "deepl" or "shihab") return new();
         if (provider == "voicemaker") { _ = VoiceMakerLanguage; return new(); }
         if (provider == "smallestai" && NativeModel == "pulse-2" && Locale is not (null or "en"))
             throw new ClientFailure("Smallest AI Pulse 2 supports English only.");
@@ -290,6 +291,27 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "shihab")
+        {
+            if (model.Id != "shihab/shihab-asr-v1" || url != "wss://api.shihab.co.uk/v1/listen/stream"
+                || expiry.GetInt64() > now.ToUnixTimeSeconds() + 65 || token is not { Length: > 4 and <= 4096 }
+                || !token.StartsWith("sht_", StringComparison.Ordinal) || !token.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
+                throw InvalidCredential();
+            var endpointing = chat ? 500 : 800;
+            if (native?["endpointing"] is { } timeout && (timeout is not JsonValue ms || !ms.TryGetValue(out endpointing) || endpointing is < 300 or > 3000))
+                throw new ClientFailure("Endpointing must be 300–3000 ms.");
+            var query = "?model=shihab-asr-v1&encoding=linear16&sample_rate=16000&channels=1&interim_results=true"
+                + $"&language={Uri.EscapeDataString(Language is null or "auto" ? "ar" : Language)}&endpointing={endpointing}";
+            if (chat || native?["vad_events"]?.ToJsonString() == "true") query += "&vad_events=true";
+            if (native?["numerals"]?.ToJsonString() == "true") query += "&numerals=true";
+            if (native?["tag"] is { } tags)
+            {
+                var values = tags is JsonArray array ? array.ToArray() : [tags];
+                if (values.Length > 5 || values.Any(v => Text(v) is null)) throw new ClientFailure("Expected up to five tags.");
+                foreach (var tag in values) query += "&tag=" + Uri.EscapeDataString(Text(tag)!);
+            }
+            return new(new(url + query), ["token", token]);
+        }
         if (provider == "speechall")
         {
             var expected = "wss://api.speechall.com/v1/transcribe?model=" + Uri.EscapeDataString(NativeModel)

@@ -6,6 +6,8 @@ namespace Streaik.Client;
 
 public sealed record ChatTranscriber(CatalogItem Model, string? Language)
 {
+    public bool SupportsSpeechStart => RealtimeTranscriptionModels.Provider(Model) == "shihab";
+    public bool ReportsFinalUsage => RealtimeTranscriptionModels.Provider(Model) == "shihab";
     internal JsonObject? Native { get; init; }
 
     public static ChatTranscriber? Choose(IEnumerable<CatalogItem> catalog, AppAgentDefinition? agent, AppAgentDefinition? fallback)
@@ -30,7 +32,9 @@ public sealed record ChatTranscriber(CatalogItem Model, string? Language)
             return new(model, language)
             {
                 Native = RealtimeTranscriptionModels.Provider(model) == "morph" && Field(settings, "session") is { ValueKind: JsonValueKind.Object } session
-                    ? JsonNode.Parse(session.GetRawText())?.AsObject() : null
+                    ? JsonNode.Parse(session.GetRawText())?.AsObject()
+                    : RealtimeTranscriptionModels.Provider(model) == "shihab" && settings.ValueKind == JsonValueKind.Object
+                        ? JsonNode.Parse(settings.GetRawText())?.AsObject() : null
             };
         }
         return null;

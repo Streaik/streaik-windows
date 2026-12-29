@@ -35,7 +35,8 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly MorphTranscript? morph = request.Provider == "morph" ? new(request.ManualCommit) : null;
     private readonly GoogleLiveTranscriptionMeter? googleMeter = request.GooglePricing();
     private readonly BinaryNativeTranscript? native = request.Provider is "speechmatics" or "smallestai" or "cartesia" ? new(request) : null;
-    private readonly NovaDeepLTranscript? liveText = request.Provider is "deepgram" or "deepl" ? new(request) : null;
+    private readonly NovaDeepLTranscript? liveText = request.Provider is "deepgram" or "deepl" or "shihab" ? new(request) : null;
+    internal Action? SpeechStarted { get; init; }
     private readonly StreamingSttTranscript? streamingStt = request.Provider is "assemblyai" or "elevenlabs" or "soniox" or "gladia" ? new(request) : null;
     private readonly AirCapsTranscript? airCaps = request.Provider == "aircapsai" ? new(request.NativeModel) : null;
     private readonly GiggyLiveTranscript? giggy = request.Provider == "giggy" ? new() : null;
@@ -251,7 +252,8 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         {
             token.ThrowIfCancellationRequested();
             if (!stop.IsCancellationRequested) onListening?.Invoke();
-            await foreach (var frame in capture.ReadAsync(token).WithCancellation(token).ConfigureAwait(false))
+            var frames = request.Provider == "shihab" ? WithKeepAlive(capture, token) : capture.ReadAsync(token);
+            await foreach (var frame in frames.WithCancellation(token).ConfigureAwait(false))
             {
                 if (frame.IsEmpty) continue;
                 if (frame.Length % 2 != 0 || frame.Length > 128_000) throw new ClientFailure("The microphone returned an invalid audio frame.");
@@ -280,7 +282,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             }
         }
         token.ThrowIfCancellationRequested();
-        if (chat && stop.IsCancellationRequested && airCaps is null) return false;
+        if (chat && stop.IsCancellationRequested && airCaps is null && request.Provider != "shihab") return false;
         if (!stop.IsCancellationRequested) throw new ClientFailure("The microphone stopped unexpectedly.");
         if (airCaps is not null)
         {
@@ -319,7 +321,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             }
             return true;
         }
-        if (sent == 0 && !IsVoiceMaker && native is null && giggy is null) return false;
+        if (sent == 0 && !IsVoiceMaker && native is null && giggy is null && request.Provider != "shihab") return false;
         if (morph is not null)
         {
             if (!request.ManualCommit) await Task.Delay(TimeSpan.FromMilliseconds(500), token).ConfigureAwait(false);
@@ -337,6 +339,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         }
         if (liveText is not null)
         {
+            if (request.Provider == "shihab") await SendAsync(new() { ["type"] = "Finalize" }, token).ConfigureAwait(false);
             if (pcmChunk is not null)
             {
                 if (buffered > 0) await Send(pcmChunk.AsMemory(0, buffered)).ConfigureAwait(false);
@@ -373,7 +376,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (request.Provider == "speechmatics") native.SendingFrame();
             return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         }
-        if (airCaps is not null || IsVoiceMaker || IsAddis || request.Provider == "deepgram") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
+        if (airCaps is not null || IsVoiceMaker || IsAddis || request.Provider is "deepgram" or "shihab") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         var audio = Convert.ToBase64String(frame.Span);
         if (request.Provider == "deepl") return SendAsync(new() { ["source_media_chunk"] = new JsonObject { ["data"] = audio } }, token);
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
@@ -440,7 +443,12 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             CheckError(root);
             if (liveText is not null)
             {
-                if (liveText.Receive(root, Ending, preview, turns)) return;
+                if (request.Provider == "shihab" && type == "SpeechStarted" && !Ending) SpeechStarted?.Invoke();
+                if (liveText.Receive(root, Ending, preview, turns))
+                {
+                    if (request.Provider == "shihab") ReportUsage?.Invoke(root.Clone(), "shihab");
+                    return;
+                }
                 continue;
             }
             if (native is not null)
@@ -576,6 +584,34 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             ProviderMetadata = JsonSerializer.SerializeToElement(new { openai = new { usage, turns } }) };
     }
     internal Action<JsonElement, string>? ReportUsage { get; init; }
+
+    // Keep control frames on the same writer as microphone frames. Never issue concurrent socket sends.
+    private async IAsyncEnumerable<ReadOnlyMemory<byte>> WithKeepAlive(IPcmAudioCapture capture,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
+    {
+        await using var frames = capture.ReadAsync(token).GetAsyncEnumerator(token);
+        while (true)
+        {
+            var next = frames.MoveNextAsync().AsTask();
+            while (!next.IsCompleted)
+            {
+                try { await next.WaitAsync(TimeSpan.FromSeconds(8)).ConfigureAwait(false); }
+                catch (TimeoutException) when (!next.IsFaulted)
+                {
+                    if (next.IsCompleted) break;
+                    try { await SendAsync(new() { ["type"] = "KeepAlive" }, token).ConfigureAwait(false); }
+                    catch
+                    {
+                        capture.Stop();
+                        await ((Task)next).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                        throw;
+                    }
+                }
+            }
+            if (!await next.ConfigureAwait(false)) yield break;
+            yield return frames.Current;
+        }
+    }
     private void Publish(IProgress<RealtimeTranscriptionUpdate>? preview) => preview?.Report(new(Snapshot(), partial.ToString().Trim()));
 
     private async ValueTask SendAsync(JsonObject json, CancellationToken token)

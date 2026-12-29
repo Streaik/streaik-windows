@@ -7,6 +7,7 @@ internal static class RealtimeProviderParityChecks
     internal static async Task RunAsync(CancellationToken token)
     {
         await NovaAsync(token);
+        await ShihabAsync(token);
         await DeepLAsync(token);
         await MistralAsync(token);
         await PalabraPreviewAsync(token);
@@ -41,6 +42,69 @@ internal static class RealtimeProviderParityChecks
         };
         var clip = await config.RunAsync(socket, null, token);
         Check(frames == 2 && clip.Bytes.SequenceEqual(SpeechWire.PcmWave([1, 2, 3, 4], 24000)));
+    }
+
+    private static async Task ShihabAsync(CancellationToken token)
+    {
+        const string url = "wss://api.shihab.co.uk/v1/listen/stream";
+        var model = Catalog("shihab/shihab-asr-v1", "transcription");
+        Check(model.SupportsRealtime() && RealtimeTranscriptionModels.SupportsChatTurns(model) && !(model with { Tags = [] }).SupportsRealtime());
+        Check(!Catalog("sm/sm-asr-v1", "transcription").SupportsRealtime() && !Catalog("shihab/shihab-tts-v1", "transcription").SupportsRealtime());
+        var config = new RealtimeTranscriptionRequest(model, "shihab", "ar-PS", chat: true);
+        var now = DateTimeOffset.UtcNow;
+        var lease = Lease(url, "sht_fixture");
+        var target = config.ReadTarget(lease, now);
+        Check(config.Path == "api/realtime/token/shihab/shihab-asr-v1" && target.Subprotocols.SequenceEqual(new[] { "token", "sht_fixture" }));
+        Check(target.Uri.Query.Contains("language=ar-PS&endpointing=500&vad_events=true") && !target.Uri.Query.Contains("sht_"));
+        Reject(() => config.ReadTarget(Lease(url, "shk_live_fixture"), now));
+        Reject(() => config.ReadTarget(Lease(url + "?token=bad", "sht_fixture"), now));
+        Reject(() => config.ReadTarget(lease, now.AddMinutes(2)));
+        Reject(() => config.ReadTarget(Lease("wss://example.test/v1/listen/stream", "sht_fixture"), now));
+        const string first = """{"type":"Results","is_final":true,"start":0,"duration":1,"transcript":"one"}""";
+        const string last = """{"type":"Results","is_final":true,"speech_final":true,"start":1,"duration":1,"transcript":"two"}""";
+        const string finished = """{"type":"Finished","request_id":"req_1","audio_seconds":2.1,"billed_seconds":3,"cost_usd":"0.0009"}""";
+        var transcript = new NovaDeepLTranscript(config);
+        var turns = new List<string>();
+        var sink = new ProgressSink<string>(turns.Add);
+        foreach (var packet in new[] { first, first, last, last, """{"type":"UtteranceEnd","last_word_end":2}""" })
+            Check(!transcript.Receive(Json(packet), false, null, sink));
+        Check(turns.SequenceEqual(new[] { "one two" }));
+        using var socket = new ScriptedSocket();
+        using var stop = new CancellationTokenSource();
+        var source = new AudioSource(new byte[8]);
+        var sent = new List<string>();
+        socket.OnBinarySend = frame => { Check(frame.Length == 8); stop.Cancel(); };
+        socket.OnSend = packet =>
+        {
+            sent.Add(packet.GetProperty("type").GetString()!);
+            if (sent.Count != 2) return;
+            socket.Push("""{"type":"Metadata","request_id":"req_1"}""");
+            socket.Push(first); socket.Push(last); socket.Push(finished);
+        };
+        var usage = 0;
+        var session = new RealtimeTranscriptionSession(socket, config) { ReportUsage = (sample, shape) =>
+            { Check(shape == "shihab" && sample.GetProperty("billed_seconds").GetInt32() == 3); usage++; } };
+        var result = await session.RunAsync(source, stop.Token, token, token, utterances: sink);
+        Check(sent.SequenceEqual(new[] { "Finalize", "CloseStream" }) && turns.Count == 1 && usage == 1);
+        Check(source.Disposed && source.SampleRate == 16000 && result.Text == "one two" && result.Segments.Length == 2
+            && result.DurationInSeconds == 2.1 && result.GatewayCost == 0.0009m);
+
+        using var failing = new ScriptedSocket();
+        var interrupted = false;
+        var capture = new AudioSource(new byte[8]);
+        failing.OnBinarySend = _ =>
+        {
+            failing.Push("""{"type":"SpeechStarted","timestamp":0.1}""", fragment: true);
+            failing.Push("""{"type":"Results","is_final":false,"start":0,"duration":1,"transcript":"draft"}""");
+            failing.Push("""{"type":"Error","code":"insufficient_credits"}""");
+        };
+        var failed = new RealtimeTranscriptionSession(failing, config) { SpeechStarted = () => interrupted = true };
+        try
+        {
+            await failed.RunAsync(capture, token, token, token, utterances: sink);
+            throw new InvalidOperationException("Expected the Shihab error to end the stream.");
+        }
+        catch (ClientFailure) { Check(interrupted && capture.Disposed && turns.Count == 1); }
     }
 
     private static async Task NovaAsync(CancellationToken token)

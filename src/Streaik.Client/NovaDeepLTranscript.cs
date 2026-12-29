@@ -13,17 +13,35 @@ internal sealed class NovaDeepLTranscript(RealtimeTranscriptionRequest request)
     private string? language = request.TranslationTarget;
     private double? duration;
     private double novaThrough = -1, novaPending = -1;
+    private readonly bool shihab = request.Provider == "shihab";
+    private JsonElement? metadata, usage;
 
-    internal Transcript Snapshot() => new(text.ToString(), segments.ToArray(), duration ?? (segments.Count == 0 ? null : segments.Max(x => x.EndSecond)), language);
+    internal Transcript Snapshot()
+    {
+        var result = new Transcript(text.ToString(), segments.ToArray(), duration ?? (segments.Count == 0 ? null : segments.Max(x => x.EndSecond)), language);
+        if (usage is not { } billed) return result;
+        var details = RealtimeUsage.ProviderMetadata("shihab", billed, "transcription", RealtimeUsage.Rate(Field(billed, "cost_usd")), final: true);
+        return result with { Usage = billed, ProviderMetadata = JsonSerializer.SerializeToElement(details), TranscriptionResponse = metadata };
+    }
 
     internal bool Receive(JsonElement packet, bool stopping, IProgress<RealtimeTranscriptionUpdate>? preview, IProgress<string>? turns)
     {
         var done = false;
         string? partial = null;
-        if (request.Provider == "deepgram")
+        if (request.Provider == "deepgram" || shihab)
         {
             switch (ReadString(packet, "type"))
             {
+                case "Error" when shihab: throw new ClientFailure("Shihab microphone transcription failed.");
+                case "Metadata" when shihab:
+                    metadata = packet.Clone();
+                    break;
+                case "Finished" when shihab:
+                    if (!stopping) throw Invalid();
+                    duration = Seconds(packet, "audio_seconds");
+                    usage = packet.Clone();
+                    done = true;
+                    break;
                 case "Metadata":
                     done = true;
                     duration = Seconds(packet, "duration");
@@ -35,10 +53,11 @@ internal sealed class NovaDeepLTranscript(RealtimeTranscriptionRequest request)
                     break;
                 case "Results":
                     var alternatives = Field(Field(packet, "channel"), "alternatives");
-                    if (alternatives.ValueKind != JsonValueKind.Array || alternatives.GetArrayLength() == 0) break;
-                    var best = alternatives[0];
+                    if (!shihab && (alternatives.ValueKind != JsonValueKind.Array || alternatives.GetArrayLength() == 0)) break;
+                    var best = shihab ? packet : alternatives[0];
                     var value = ReadString(best, "transcript")?.Trim() ?? "";
-                    if (Field(packet, "is_final").ValueKind != JsonValueKind.True) { partial = value; break; }
+                    if (Field(packet, "is_final").ValueKind != JsonValueKind.True && !(shihab && Field(packet, "speech_final").ValueKind == JsonValueKind.True))
+                    { partial = value; break; }
                     partial = "";
                     var start = Seconds(packet, "start");
                     var finish = Seconds(packet, "duration") is { } length ? start + length : null;
@@ -55,13 +74,13 @@ internal sealed class NovaDeepLTranscript(RealtimeTranscriptionRequest request)
                     if (added && turns is not null && (finish is null || finish > novaThrough))
                     {
                         Append(turn, value, " ");
-                        if (finish is { } to) novaPending = Math.Max(novaPending, to);
+                        if ((shihab ? start : finish) is { } to) novaPending = Math.Max(novaPending, to);
                     }
                     if (Field(packet, "speech_final").ValueKind == JsonValueKind.True && (finish is null || finish > novaThrough)
                         && (finish is null || finish >= novaPending))
                     {
                         CommitTurn(stopping, turns);
-                        novaThrough = Math.Max(novaThrough, novaPending);
+                        novaThrough = Math.Max(novaThrough, finish ?? novaPending);
                         novaPending = -1;
                     }
                     break;

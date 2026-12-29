@@ -28,6 +28,8 @@ public sealed partial class MainWindow
         public IRealtimeChatSession? Session;
         public CancellationTokenSource? Microphone, Camera;
         public WindowsMicrophone? TranscriptionMic;
+        public CancellationTokenSource? Playback;
+        public bool InterruptiblePlayback;
         public Queue<string> Utterances { get; } = new();
         public bool Listening, Dispatching;
         public UIMessage? Input, Output;

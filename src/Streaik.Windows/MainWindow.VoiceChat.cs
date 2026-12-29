@@ -10,6 +10,7 @@ public sealed partial class MainWindow
     private async Task RunVoiceChatAsync(RealtimeRun run, ChatTranscriber transcriber)
     {
         var microphone = run.TranscriptionMic = new WindowsMicrophone();
+        run.InterruptiblePlayback = transcriber.SupportsSpeechStart;
         var utterances = new Progress<string>(text =>
         {
             if (!CurrentRealtime(run) || microphone.PlaybackMuted) return;
@@ -17,7 +18,8 @@ public sealed partial class MainWindow
             run.Utterances.Enqueue(text);
             _ = DrainVoiceChatAsync(run);
         });
-        await run.Gateway.ListenForChatTurnsAsync(transcriber, microphone, utterances, run.Lifetime.Token,
+        await run.Gateway.ListenForChatTurnsAsync(transcriber, microphone, utterances,
+            transcriber.ReportsFinalUsage ? _lifetime.Token : run.Lifetime.Token,
             () => _chat.DispatcherQueue.TryEnqueue(() =>
             {
                 if (!CurrentRealtime(run)) return;
@@ -26,10 +28,14 @@ public sealed partial class MainWindow
                 RefreshChatControls();
             }), new Progress<UIMessage>(row =>
             {
-                if (!CurrentRealtime(run)) return;
+                if (!CurrentRealtime(run) && !(transcriber.ReportsFinalUsage && !_closed && ReferenceEquals(_conversation, run.Conversation)
+                    && ReferenceEquals(_edition.Gateway, run.Gateway))) return;
                 run.Conversation.Messages.Add(row);
                 SaveRealtimeConversation(run);
-            }));
+            }), speechStarted: () => _chat.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (CurrentRealtime(run)) run.Playback?.Cancel();
+            }), stop: run.Lifetime.Token);
     }
 
     private async Task DrainVoiceChatAsync(RealtimeRun run)
@@ -51,12 +57,13 @@ public sealed partial class MainWindow
             _agentMode ? null : ResolveAppAgent(AppAgentRole.Speech)?.Definition, _speechSettings);
         if (speaker is null || !CurrentRealtime(run) || run.TranscriptionMic is not { } microphone) return;
         using var playback = CancellationTokenSource.CreateLinkedTokenSource(run.Lifetime.Token);
+        run.Playback = playback;
         playback.CancelAfter(TimeSpan.FromMinutes(5));
         try
         {
             using var live = speaker.Settings.Route.Resolve(speaker.Model) == SpeechRoute.WebSocket ? new SpeechLivePreview(DispatcherQueue) : null;
             var receivedAudio = false;
-            if (live is not null) microphone.PlaybackMuted = true;
+            if (live is not null) microphone.PlaybackMuted = !run.InterruptiblePlayback;
             var clip = await run.Gateway.GenerateSpeechAsync(speaker.Model, text, speaker.Settings, playback.Token, live is null ? null : chunk =>
             {
                 receivedAudio = true;
@@ -76,13 +83,13 @@ public sealed partial class MainWindow
             var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             player.MediaEnded += (_, _) => ended.TrySetResult();
             player.MediaFailed += (_, _) => ended.TrySetException(new ClientFailure("Voice reply audio could not be played."));
-            microphone.PlaybackMuted = true;
+            microphone.PlaybackMuted = !run.InterruptiblePlayback;
             player.Play();
             await ended.Task.WaitAsync(playback.Token);
         }
         catch (OperationCanceledException) when (playback.IsCancellationRequested) { }
         catch (Exception error) when (error is ClientFailure or IOException or InvalidOperationException or ArgumentException or System.Runtime.InteropServices.COMException)
         { if (CurrentRealtime(run)) SetStatus("Voice reply audio is unavailable."); }
-        finally { microphone.PlaybackMuted = false; }
+        finally { run.Playback = null; microphone.PlaybackMuted = false; }
     }
 }
