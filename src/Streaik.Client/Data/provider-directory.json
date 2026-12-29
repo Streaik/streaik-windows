@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "d2cc0d084a9885e65a2e4d3ef0f9d1a6c0f1ebccccc3b9ea5d1cba30659b3eb4",
+  "sourceManifestSha256": "520d7933181b79784dbb884b1cf5e26018d0a9a792f4e580df24f56a28e0e04e",
   "providers": [
     {
       "id": "openai",
@@ -472,7 +472,9 @@
       "homepageOrigin": "https://deepdub.ai",
       "urls": {
         "homepage": "https://deepdub.ai/",
-        "docs": "https://docs.deepdub.ai/"
+        "docs": "https://docs.deepdub.ai/",
+        "termsOfService": "https://deepdub.ai/legal/terms-of-use",
+        "privacyPolicy": "https://deepdub.ai/legal/privacy"
       }
     },
     {
@@ -564,7 +566,8 @@
       "category": "inference_compute",
       "homepageOrigin": "https://raven.graphn.ai",
       "urls": {
-        "homepage": "https://raven.graphn.ai/"
+        "homepage": "https://raven.graphn.ai/",
+        "docs": "https://raven.graphn.ai/docs"
       },
       "apiBaseUrl": "https://raven.graphn.ai/api/inference",
       "endpoints": {
@@ -637,6 +640,8 @@
       "urls": {
         "homepage": "https://particle.ai/",
         "docs": "https://docs.particle.ai/",
+        "termsOfService": "https://particle.ai/legal/terms",
+        "privacyPolicy": "https://particle.ai/legal/privacy",
         "console": "https://platform.particle.ai/"
       },
       "apiBaseUrl": "https://api.particle.ai",
@@ -996,7 +1001,9 @@
       "homepageOrigin": "https://www.coze.com",
       "urls": {
         "homepage": "https://www.coze.com/",
-        "docs": "https://www.coze.com/open/docs"
+        "docs": "https://www.coze.com/open/docs",
+        "termsOfService": "https://www.coze.com/open/docs/guides/terms_of_service",
+        "privacyPolicy": "https://www.coze.com/legal/privacy"
       }
     },
     {
@@ -3600,6 +3607,22 @@
       }
     },
     {
+      "id": "shihab",
+      "name": "Shihab",
+      "description": "Arabic speech to text and text to speech API covering Palestinian Arabic and every other Arabic dialect, with pre-recorded, async and real-time streaming transcription.",
+      "category": "media_voice",
+      "country": "GB",
+      "homepageOrigin": "https://voice.shihab.co.uk",
+      "urls": {
+        "homepage": "https://voice.shihab.co.uk/",
+        "docs": "https://voice.shihab.co.uk/docs",
+        "pricing": "https://voice.shihab.co.uk/pricing",
+        "termsOfService": "https://voice.shihab.co.uk/legal/terms",
+        "privacyPolicy": "https://voice.shihab.co.uk/legal/privacy",
+        "console": "https://voice.shihab.co.uk/console"
+      }
+    },
+    {
       "id": "occludra",
       "name": "Occludra",
       "description": "The only AI governance gateway with DLP, SSO, RBAC, SIEM, and Hybrid VPC in one platform. PII redaction, prompt injection blocking, spend enforcement, and smart routing for 600+ LLMs. SAML SSO, 4-tier RBAC, native SIEM connectors, and Hybrid VPC deployment.",
@@ -3615,6 +3638,21 @@
         "pricing": "https://occludra.ai/pricing",
         "termsOfService": "https://occludra.ai/legal/terms",
         "privacyPolicy": "https://occludra.ai/legal/privacy"
+      }
+    },
+    {
+      "id": "oceantoken",
+      "name": "OceanToken",
+      "description": "OpenAI-compatible gateway with one API key and prepaid balance for language, image, video, speech, embedding and rerank models from many publishers.",
+      "category": "gateway_router",
+      "country": "US",
+      "homepageOrigin": "https://oceantoken.ai",
+      "urls": {
+        "homepage": "https://oceantoken.ai/",
+        "docs": "https://docs.oceantoken.ai/",
+        "pricing": "https://oceantoken.ai/models",
+        "termsOfService": "https://app.oceantoken.ai/legal/terms",
+        "privacyPolicy": "https://app.oceantoken.ai/legal/privacy"
       }
     },
     {
@@ -3682,6 +3720,25 @@
         "embedding": [
           "/v1/embeddings"
         ]
+      }
+    },
+    {
+      "id": "trustroute",
+      "name": "TrustRoute",
+      "description": "Swiss gateway for chat, embeddings, reranking, images and transcription. Data classification can tighten routing policy. Responses identify the serving provider, sovereignty tier and processing scope.",
+      "category": "gateway_router",
+      "country": "CH",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://trustroute.ch",
+      "urls": {
+        "homepage": "https://trustroute.ch/",
+        "docs": "https://trustroute.ch/docs",
+        "pricing": "https://trustroute.ch/pricing",
+        "termsOfService": "https://trustroute.ch/terms",
+        "privacyPolicy": "https://trustroute.ch/privacy",
+        "console": "https://app.trustroute.ch/dashboard"
       }
     },
     {
@@ -3777,7 +3834,9 @@
       "urls": {
         "homepage": "https://opengateway.ai/",
         "docs": "https://opengateway.ai/api-docs",
-        "pricing": "https://opengateway.ai/models"
+        "pricing": "https://opengateway.ai/models",
+        "termsOfService": "https://opengateway.ai/legal/terms-of-service",
+        "privacyPolicy": "https://opengateway.ai/legal/privacy-policy"
       }
     },
     {
@@ -3922,6 +3981,22 @@
         "termsOfService": "https://docs.fortytwo.network/docs/legal-legal-notice",
         "privacyPolicy": "https://docs.fortytwo.network/docs/legal-privacy-notice",
         "console": "https://platform.fortytwo.network/login"
+      }
+    },
+    {
+      "id": "fotohub",
+      "name": "FOTOhub",
+      "description": "FOTOhub is an AI creative platform and API with 200+ models for image, video, audio, music, chat and 3D generation, plus editing studios, agents and publishing tools.",
+      "category": "gateway_router",
+      "country": "PL",
+      "homepageOrigin": "https://fotohub.app",
+      "urls": {
+        "homepage": "https://fotohub.app/",
+        "docs": "https://docs.fotohub.app/",
+        "pricing": "https://fotohub.app/pricing",
+        "termsOfService": "https://fotohub.app/terms",
+        "privacyPolicy": "https://fotohub.app/privacy",
+        "console": "https://console.fotohub.app/"
       }
     },
     {
@@ -4473,6 +4548,21 @@
       }
     },
     {
+      "id": "mibyan",
+      "name": "Mibyan",
+      "description": "Arabic-first AI platform from Oman with an OpenAI-compatible API for Mibyan 4.1, a Kimi K2.5-based mixture-of-experts model, and a catalog of models from other providers.",
+      "category": "model_provider",
+      "country": "OM",
+      "homepageOrigin": "https://mibyanai.com",
+      "urls": {
+        "homepage": "https://mibyanai.com/",
+        "docs": "https://docs.mibyanai.com/",
+        "pricing": "https://mibyanai.com/pricing",
+        "termsOfService": "https://mibyanai.com/terms",
+        "privacyPolicy": "https://mibyanai.com/privacy"
+      }
+    },
+    {
       "id": "ambient",
       "name": "Ambient",
       "description": "Ambient is an SVM-compatible Proof of Work L1 supplying hyperscaled verified inference on a 600B+ parameter model and its finetunes.",
@@ -4741,6 +4831,21 @@
       }
     },
     {
+      "id": "gebai",
+      "name": "GebAI",
+      "description": "Canadian AI assistant powered by Geb, its own model trained for Arabic, English and French, with an OpenAI-compatible chat completions API.",
+      "category": "model_provider",
+      "country": "CA",
+      "homepageOrigin": "https://gebai.ca",
+      "urls": {
+        "homepage": "https://gebai.ca/",
+        "docs": "https://gebai.ca/developers",
+        "pricing": "https://gebai.ca/pricing",
+        "termsOfService": "https://gebai.ca/terms",
+        "privacyPolicy": "https://gebai.ca/privacy"
+      }
+    },
+    {
       "id": "ultrasafe",
       "name": "UltraSafe",
       "description": "Deploy expert agentic AI models with intelligent routing. Specialized models for healthcare, finance, coding, and conversation with enterprise-grade safety and performance.",
@@ -4808,6 +4913,21 @@
         "pricing": "https://messari.io/pricing",
         "termsOfService": "https://messari.io/terms-of-service",
         "privacyPolicy": "https://messari.io/privacy-policy"
+      }
+    },
+    {
+      "id": "metaconnect",
+      "name": "MetaConnect",
+      "description": "OpenAI-compatible AI APIs served from Vietnam, covering chat completions, Vietnamese speech-to-text and text-to-speech, embeddings and realtime voice, alongside governed agents and cloud phones.",
+      "category": "model_provider",
+      "country": "VN",
+      "homepageOrigin": "https://metaconnect.vn",
+      "urls": {
+        "homepage": "https://metaconnect.vn/",
+        "docs": "https://metaconnect.vn/docs",
+        "pricing": "https://metaconnect.vn/pricing",
+        "termsOfService": "https://metaconnect.vn/terms",
+        "privacyPolicy": "https://metaconnect.vn/privacy"
       }
     },
     {
@@ -5135,6 +5255,20 @@
         "docs": "https://tokenspend.dev/docs/router",
         "termsOfService": "https://tokenspend.dev/terms",
         "privacyPolicy": "https://tokenspend.dev/privacy"
+      }
+    },
+    {
+      "id": "tokenware",
+      "name": "Tokenware",
+      "description": "AI gateway with one API key and pay-as-you-go billing for language, image, video and audio models from leading AI providers, with OpenAI compatible routes.",
+      "category": "gateway_router",
+      "homepageOrigin": "https://www.tokenware.ai",
+      "urls": {
+        "homepage": "https://www.tokenware.ai/",
+        "docs": "https://www.tokenware.ai/docs",
+        "pricing": "https://www.tokenware.ai/pricing",
+        "termsOfService": "https://www.tokenware.ai/terms",
+        "privacyPolicy": "https://www.tokenware.ai/privacy"
       }
     },
     {
@@ -6634,6 +6768,25 @@
       }
     },
     {
+      "id": "siema_ai",
+      "name": "siema_ai",
+      "description": "OpenAI-compatible API for open-weight language models optimized for Polish, including Bielik and Qwen, with prepaid PLN billing, no prompt storage and processing within the European Union.",
+      "category": "model_provider",
+      "country": "PL",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://siema-ai.pl",
+      "urls": {
+        "homepage": "https://siema-ai.pl/",
+        "docs": "https://docs.siema-ai.pl/",
+        "pricing": "https://siema-ai.pl/pricing",
+        "termsOfService": "https://console.siema-ai.pl/legal/regulamin",
+        "privacyPolicy": "https://docs.siema-ai.pl/platform/data-handling/",
+        "console": "https://console.siema-ai.pl/"
+      }
+    },
+    {
       "id": "logicosllmhub",
       "name": "LogicosLLMHub",
       "description": "One API for 200+ models from OpenAI, Anthropic, Google, and more.",
@@ -6816,6 +6969,27 @@
       }
     },
     {
+      "id": "modelrush",
+      "name": "ModelRush",
+      "description": "Regional model gateway for streaming chat, image generation and editing, asynchronous video generation, speech synthesis and transcription.",
+      "category": "gateway_router",
+      "country": "US",
+      "regions": [
+        "Americas",
+        "Asia",
+        "Europe"
+      ],
+      "homepageOrigin": "https://modelrush.ai",
+      "urls": {
+        "homepage": "https://modelrush.ai/",
+        "docs": "https://modelrush.ai/docs",
+        "pricing": "https://modelrush.ai/pricing",
+        "termsOfService": "https://modelrush.ai/terms",
+        "privacyPolicy": "https://modelrush.ai/privacy",
+        "console": "https://modelrush.ai/dashboard"
+      }
+    },
+    {
       "id": "mixedbread",
       "name": "Mixedbread",
       "description": "The Search API for your data. Turn your documents into discoverable and understandable context for AI.",
@@ -6943,6 +7117,7 @@
       "name": "LitAI",
       "description": "The all-in-one platform for AI development. Code together. Prototype. Train. Scale. Serve. From your browser - with zero setup. From the creators of PyTorch Lightning.",
       "category": "inference_compute",
+      "country": "US",
       "regions": [
         "World"
       ],
@@ -7383,6 +7558,7 @@
         "homepage": "https://sherlock.cloudferro.com/",
         "docs": "https://docs.sherlock.cloudferro.com/",
         "pricing": "https://cloudferro.com/ai/sherlock-managed-generative-ai-service/#pricing",
+        "termsOfService": "https://cloudferro.com/terms-and-conditions",
         "privacyPolicy": "https://cloudferro.com/privacy-policy"
       }
     },
@@ -7804,7 +7980,8 @@
         "homepage": "https://aihubmix.com/",
         "docs": "https://docs.aihubmix.com/",
         "pricing": "https://aihubmix.com/models",
-        "termsOfService": "https://docs.aihubmix.com/cn/terms-of-use"
+        "termsOfService": "https://docs.aihubmix.com/cn/terms-of-use",
+        "privacyPolicy": "https://aihubmix.com/legal/privacy"
       }
     },
     {
@@ -8628,6 +8805,22 @@
       }
     },
     {
+      "id": "apollo11",
+      "name": "APOLLO11",
+      "description": "Japanese OpenAI-compatible LLM API with zero data retention, up to 1M token context and pay-as-you-go pricing, hosted in domestic data centers.",
+      "category": "model_provider",
+      "country": "JP",
+      "homepageOrigin": "https://apollo11.co.jp",
+      "urls": {
+        "homepage": "https://apollo11.co.jp/",
+        "docs": "https://platform.apollo11.ai/quickstart",
+        "pricing": "https://apollo11.co.jp/fusion-llm/#pricing",
+        "termsOfService": "https://apollo11.co.jp/terms/",
+        "privacyPolicy": "https://apollo11.co.jp/privacy-policy/",
+        "console": "https://platform.apollo11.ai/"
+      }
+    },
+    {
       "id": "zenmux",
       "name": "ZenMux",
       "description": "The Enterprise LLM Platform. Get a Unified API for all models, intelligent routing, and AI Model Insurance to eliminate hallucination risk.",
@@ -8925,7 +9118,9 @@
       "homepageOrigin": "https://byteit.ai",
       "urls": {
         "homepage": "https://byteit.ai/",
-        "docs": "https://github.com/byteit-ai/byteit-sdk"
+        "docs": "https://github.com/byteit-ai/byteit-sdk",
+        "termsOfService": "https://byteit.ai/terms",
+        "privacyPolicy": "https://byteit.ai/privacy-policy"
       }
     },
     {
@@ -9018,6 +9213,22 @@
         "pricing": "https://api.kissapi.ai/landing/#pricing",
         "termsOfService": "https://kissapi.ai/terms.html",
         "privacyPolicy": "https://kissapi.ai/privacy.html"
+      }
+    },
+    {
+      "id": "kittenml",
+      "name": "KittenML",
+      "description": "Small speech models with big voices: expressive multilingual text to speech with voice cloning and emotion-aware speech to text.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://kittenml.com",
+      "urls": {
+        "homepage": "https://kittenml.com/",
+        "docs": "https://docs.kittenml.com/",
+        "pricing": "https://kittenml.com/#pricing",
+        "termsOfService": "https://kittenml.com/terms",
+        "privacyPolicy": "https://kittenml.com/privacy",
+        "console": "https://platform.kittenml.com/"
       }
     },
     {
@@ -10303,7 +10514,8 @@
       "urls": {
         "homepage": "https://bytez.com/",
         "docs": "https://docs.bytez.com/",
-        "pricing": "https://bytez.com/api/pricing"
+        "pricing": "https://bytez.com/api/pricing",
+        "privacyPolicy": "https://cdn.bytez.com/privacy.html"
       }
     },
     {
@@ -10376,6 +10588,21 @@
         "termsOfService": "https://www.ohmygpt.com/tos",
         "privacyPolicy": "https://www.ohmygpt.com/privacy",
         "console": "https://www.ohmygpt.com/dashboard"
+      }
+    },
+    {
+      "id": "olaverselab",
+      "name": "OlaverseLab",
+      "description": "Small, task-specific open models for African and other languages, covering decisions, document extraction, language identification, diacritic restoration, text to speech and question generation.",
+      "category": "model_provider",
+      "country": "GB",
+      "homepageOrigin": "https://www.olaverselab.com",
+      "urls": {
+        "homepage": "https://www.olaverselab.com/",
+        "docs": "https://docs.olaverselab.com/",
+        "pricing": "https://docs.olaverselab.com/reference/billing",
+        "termsOfService": "https://www.olaverselab.com/terms",
+        "privacyPolicy": "https://www.olaverselab.com/privacy"
       }
     },
     {
@@ -11321,6 +11548,24 @@
       }
     },
     {
+      "id": "alphaedge",
+      "name": "AlphaEdge",
+      "description": "French sovereign AI lab offering efficient, brain-inspired foundation models for document OCR and speech-to-text.",
+      "category": "model_provider",
+      "country": "FR",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://alphaedge-ai.com",
+      "urls": {
+        "homepage": "https://alphaedge-ai.com/",
+        "docs": "https://api-docs.alphaedge-ai.com/",
+        "pricing": "https://api-docs.alphaedge-ai.com/docs/quickstart/models-pricing/",
+        "termsOfService": "https://alphaedge-ai.com/terms-of-sale/",
+        "privacyPolicy": "https://alphaedge-ai.com/privacy-policy/"
+      }
+    },
+    {
       "id": "clod",
       "name": "Clod",
       "description": "Discover Clod.io, your go-to platform for a vast array of free LLMs, optimized for low costs through energy-smart routing.",
@@ -11876,6 +12121,22 @@
       }
     },
     {
+      "id": "athanlab",
+      "name": "AthanLab",
+      "description": "Burmese (Myanmar) text-to-speech platform with voice cloning and an asynchronous developer API with MP3/WAV output.",
+      "category": "media_voice",
+      "country": "MM",
+      "homepageOrigin": "https://www.athanlab.com",
+      "urls": {
+        "homepage": "https://www.athanlab.com/",
+        "docs": "https://athanlab.com/docs",
+        "pricing": "https://athanlab.com/#pricing",
+        "termsOfService": "https://athanlab.com/terms",
+        "privacyPolicy": "https://athanlab.com/privacy",
+        "console": "https://athanlab.com/dashboard/api"
+      }
+    },
+    {
       "id": "azure",
       "name": "Azure",
       "description": "Invent with purpose, realize cost savings, and make your organization more efficient with Microsoft Azure’s open and flexible cloud computing platform.",
@@ -12013,6 +12274,21 @@
         "termsOfService": "https://avian.io/terms",
         "privacyPolicy": "https://avian.io/privacy",
         "console": "https://avian.io/dashboard"
+      }
+    },
+    {
+      "id": "avis",
+      "name": "AVIS",
+      "description": "AI gateway with one API key and prepaid credits for language, image, video and audio models from leading AI providers, with OpenAI, Anthropic and Gemini compatible routes.",
+      "category": "gateway_router",
+      "country": "VN",
+      "homepageOrigin": "https://www.avis.net",
+      "urls": {
+        "homepage": "https://www.avis.net/",
+        "docs": "https://docs.avis.net/",
+        "pricing": "https://docs.avis.net/guide/get-started/api-pricing",
+        "termsOfService": "https://docs.avis.net/guide/terms-and-conditions/api-service-terms-and-conditions",
+        "privacyPolicy": "https://docs.avis.net/guide/terms-and-conditions/personal-data-protection-policy"
       }
     },
     {
@@ -13312,7 +13588,9 @@
       "homepageOrigin": "https://mangoboost.io",
       "urls": {
         "homepage": "https://mangoboost.io/",
-        "docs": "https://inference.mangoboost.io/docs/"
+        "docs": "https://inference.mangoboost.io/docs/",
+        "termsOfService": "https://www.mangoboost.io/legal/terms",
+        "privacyPolicy": "https://www.mangoboost.io/legal/privacy"
       }
     },
     {
@@ -13320,10 +13598,13 @@
       "name": "ModelScope",
       "description": "A platform for accessing and using AI models and inference APIs.",
       "category": "model_provider",
+      "country": "CN",
       "homepageOrigin": "https://www.modelscope.ai",
       "urls": {
         "homepage": "https://www.modelscope.ai/",
-        "docs": "https://www.modelscope.ai/docs/model-service/API-Inference/limits"
+        "docs": "https://www.modelscope.ai/docs/model-service/API-Inference/limits",
+        "termsOfService": "https://www.modelscope.ai/docs/agreements/terms",
+        "privacyPolicy": "https://www.modelscope.ai/docs/agreements/privacy"
       }
     },
     {
@@ -13614,6 +13895,7 @@
       "homepageOrigin": "https://creeksidecompute.ai",
       "urls": {
         "homepage": "https://creeksidecompute.ai/",
+        "docs": "https://creeksidecompute.ai/docs",
         "termsOfService": "https://creeksidecompute.ai/terms",
         "privacyPolicy": "https://creeksidecompute.ai/privacy",
         "console": "https://creeksidecompute.ai/account"
@@ -14128,6 +14410,8 @@
         "homepage": "https://tryhamsa.com/",
         "docs": "https://docs.tryhamsa.com/",
         "pricing": "https://tryhamsa.com/pricing",
+        "termsOfService": "https://tryhamsa.com/terms-and-services",
+        "privacyPolicy": "https://tryhamsa.com/privacy-policy",
         "console": "https://agents.tryhamsa.com/"
       }
     },
@@ -15001,6 +15285,21 @@
       }
     },
     {
+      "id": "namu",
+      "name": "Namu",
+      "description": "Speech recognition, text-to-speech, translation and a voice agent for Hausa, Zarma, Fulfulde, Kanuri, Tamasheq and French.",
+      "category": "media_voice",
+      "homepageOrigin": "https://www.namuai-lab.com",
+      "urls": {
+        "homepage": "https://www.namuai-lab.com/",
+        "docs": "https://developers.namuai-lab.com/",
+        "pricing": "https://developers.namuai-lab.com/pricing-and-limits",
+        "termsOfService": "https://www.namuai-lab.com/terms",
+        "privacyPolicy": "https://www.namuai-lab.com/privacy",
+        "console": "https://platform.namuai-lab.com/"
+      }
+    },
+    {
       "id": "veralens",
       "name": "Veralens",
       "description": "Asynchronous document extraction API that returns schema-checked JSON, Markdown, or plaintext from images, PDFs, and office files.",
@@ -15726,6 +16025,22 @@
       }
     },
     {
+      "id": "bodhanai",
+      "name": "BodhanAI",
+      "description": "IIT Madras-incubated AI for education offering open Indic models for translation, transliteration, speech to text, text to speech and document OCR across Indian languages.",
+      "category": "model_provider",
+      "country": "IN",
+      "homepageOrigin": "https://bodhan.ai",
+      "urls": {
+        "homepage": "https://bodhan.ai/",
+        "docs": "https://bodhan.ai/api/docs",
+        "pricing": "https://bodhan.ai/api/pricing",
+        "termsOfService": "https://bodhan.ai/terms-and-conditions",
+        "privacyPolicy": "https://bodhan.ai/privacy-policy",
+        "console": "https://bodhan.ai/api"
+      }
+    },
+    {
       "id": "varmir",
       "name": "Varmir",
       "description": "Multilingual speech-to-text with optional real-time translation for file and live audio transcription.",
@@ -15786,6 +16101,23 @@
         "docs": "https://extella.dev/docs/",
         "termsOfService": "https://www.extella.ai/terms",
         "privacyPolicy": "https://www.extella.ai/privacy"
+      }
+    },
+    {
+      "id": "ezolabs",
+      "name": "EZOLabs",
+      "description": "Affordable OpenAI-compatible inference API serving the unmodified DeepSeek V4.1 Flash open weights on owned GPUs in Dallas, with automatic prompt caching, no queueing and no prompt or completion storage.",
+      "category": "inference_compute",
+      "country": "US",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://ezolabs.net",
+      "urls": {
+        "homepage": "https://ezolabs.net/",
+        "docs": "https://ezolabs.net/inference",
+        "pricing": "https://ezolabs.net/inference",
+        "privacyPolicy": "https://ezolabs.net/privacy-policy"
       }
     },
     {
@@ -16355,6 +16687,20 @@
       }
     },
     {
+      "id": "avernic",
+      "name": "Avernic",
+      "description": "Security research company offering proprietary models trained for vulnerability work, served through an OpenAI-compatible API.",
+      "category": "model_provider",
+      "regions": [
+        "Americas",
+        "Europe"
+      ],
+      "homepageOrigin": "https://www.avernic.com",
+      "urls": {
+        "homepage": "https://www.avernic.com/"
+      }
+    },
+    {
       "id": "dubheai",
       "name": "DubheAI",
       "description": "Unified AI infrastructure with OpenAI- and Anthropic-compatible APIs for chat, coding, agent, vision, and reasoning workloads.",
@@ -16510,6 +16856,25 @@
         "termsOfService": "https://www.nodus-compute.ai/terms/",
         "privacyPolicy": "https://www.nodus-compute.ai/privacy/",
         "console": "https://console.nodus-compute.ai/"
+      }
+    },
+    {
+      "id": "noirdoc",
+      "name": "Noirdoc",
+      "description": "European AI gateway with a single OpenAI- and Anthropic-compatible API for GPT, Claude, Gemini and open-source models, with GDPR-focused routing, per-key budgets and a ready-made data processing agreement.",
+      "category": "gateway_router",
+      "country": "DE",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://www.noirdoc.de",
+      "urls": {
+        "homepage": "https://www.noirdoc.de/",
+        "docs": "https://www.noirdoc.de/en/docs",
+        "pricing": "https://www.noirdoc.de/en/pricing",
+        "termsOfService": "https://www.noirdoc.de/en/terms",
+        "privacyPolicy": "https://www.noirdoc.de/en/privacy",
+        "console": "https://portal.noirdoc.de/"
       }
     },
     {
@@ -16844,7 +17209,7 @@
     {
       "id": "lahja",
       "name": "Lahja",
-      "description": "Arabic dialect router and OpenAI-compatible Arabic mode that makes AI models reply in the user's own dialect.",
+      "description": "OpenAI-compatible Gemma chat with automatic dialect selection or fixed Gulf, Egyptian, Levantine, Moroccan and Modern Standard Arabic modes.",
       "category": "app_tools",
       "homepageOrigin": "https://lahja.dev",
       "urls": {
@@ -16858,7 +17223,7 @@
     {
       "id": "tegeurinai",
       "name": "TegeurinAI",
-      "description": "Kazakhstan AI services for Kazakh, Russian and English: chat, speech synthesis and recognition, text tools, video, music and document processing.",
+      "description": "Multilingual chat with image input, speech synthesis, transcription and speaker diarization for Kazakh, Russian and English.",
       "category": "model_provider",
       "country": "KZ",
       "homepageOrigin": "https://tegeurin.kz",
@@ -16871,7 +17236,7 @@
     {
       "id": "skytells",
       "name": "Skytells",
-      "description": "Enterprise AI platform with a unified Inference API for LLMs, reasoning, code and embeddings, plus predictions for image, video and audio generation models.",
+      "description": "OpenAI-compatible Chat Completions, Responses and embeddings, with a separate Predictions API for image, video and audio generation.",
       "category": "gateway_router",
       "country": "US",
       "homepageOrigin": "https://skytells.ai",
@@ -16881,6 +17246,281 @@
         "pricing": "https://skytells.ai/pricing",
         "termsOfService": "https://skytells.ai/terms",
         "privacyPolicy": "https://skytells.ai/privacy"
+      }
+    },
+    {
+      "id": "infiniteware",
+      "name": "INFINITEWARE",
+      "description": "Bahrain-based AI company offering Bahar, a family of Arabic-first foundation language models served through an enterprise API, alongside on-premises AI products.",
+      "category": "model_provider",
+      "country": "BH",
+      "homepageOrigin": "https://infiniteware.com",
+      "urls": {
+        "homepage": "https://infiniteware.com/",
+        "termsOfService": "https://infiniteware.com/terms",
+        "privacyPolicy": "https://infiniteware.com/privacy"
+      }
+    },
+    {
+      "id": "qevron",
+      "name": "Qevron",
+      "description": "Arpanet-native AI gateway with an OpenAI-compatible API, first-party chat, speech, vision and embedding models, and routing to 40+ external providers.",
+      "category": "gateway_router",
+      "country": "TR",
+      "homepageOrigin": "https://qevron.ai",
+      "urls": {
+        "homepage": "https://qevron.ai/",
+        "docs": "https://docs.qevron.ai/",
+        "termsOfService": "https://qevron.ai/terms",
+        "privacyPolicy": "https://qevron.ai/privacy",
+        "console": "https://app.qevron.ai/"
+      }
+    },
+    {
+      "id": "waymore",
+      "name": "WayMore",
+      "description": "Enterprise-grade AI workspaces and API with OpenAI- and Anthropic-compatible endpoints, multimodal PDF and video input, live web search and deep research, hosted on SOC 3 European cloud infrastructure.",
+      "category": "model_provider",
+      "country": "CH",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://chat.waymore.ai",
+      "urls": {
+        "homepage": "https://chat.waymore.ai/",
+        "docs": "https://chat.waymore.ai/docs",
+        "pricing": "https://chat.waymore.ai/pricing",
+        "termsOfService": "https://chat.waymore.ai/terms",
+        "privacyPolicy": "https://chat.waymore.ai/privacy",
+        "console": "https://chat.waymore.ai/"
+      }
+    },
+    {
+      "id": "msingiai",
+      "name": "MsingiAI",
+      "description": "Nairobi-based AI platform with Sauti Swahili speech synthesis and transcription APIs for East African voice applications.",
+      "category": "media_voice",
+      "country": "KE",
+      "homepageOrigin": "https://www.msingiai.com",
+      "urls": {
+        "homepage": "https://www.msingiai.com/",
+        "docs": "https://platform.msingiai.com/docs",
+        "pricing": "https://platform.msingiai.com/pricing",
+        "termsOfService": "https://www.msingiai.com/legal/terms",
+        "privacyPolicy": "https://www.msingiai.com/legal/privacy",
+        "console": "https://platform.msingiai.com/"
+      }
+    },
+    {
+      "id": "finiflowlabs",
+      "name": "FiniFlowLabs",
+      "description": "African language voice AI research lab and API platform with SAUTI Swahili text-to-speech, speech recognition, voice cloning and voice agent APIs.",
+      "category": "media_voice",
+      "homepageOrigin": "https://www.finiflowlabs.com",
+      "urls": {
+        "homepage": "https://www.finiflowlabs.com/",
+        "docs": "https://www.finiflowlabs.com/docs"
+      }
+    },
+    {
+      "id": "s2speech",
+      "name": "s2speech",
+      "description": "Vietnamese speech AI platform with speech-to-text, text-to-speech, an OpenAI-style Vietnamese language model, live translation and AI voice experts.",
+      "category": "media_voice",
+      "country": "VN",
+      "homepageOrigin": "https://s2speech.com",
+      "urls": {
+        "homepage": "https://s2speech.com/",
+        "docs": "https://s2speech.com/developers",
+        "termsOfService": "https://s2speech.com/terms",
+        "privacyPolicy": "https://s2speech.com/privacy",
+        "console": "https://s2speech.com/login"
+      }
+    },
+    {
+      "id": "pindo",
+      "name": "Pindo",
+      "description": "Voice AI for African languages with speech-to-text in Kinyarwanda, Kiswahili and Luganda, Kinyarwanda text-to-speech and named entity recognition, plus SMS messaging and phone-based services.",
+      "category": "media_voice",
+      "country": "RW",
+      "homepageOrigin": "https://pindo.ai",
+      "urls": {
+        "homepage": "https://pindo.ai/",
+        "docs": "https://docs.pindo.ai/",
+        "pricing": "https://pindo.ai/pricing",
+        "termsOfService": "https://pindo.ai/terms-of-service",
+        "privacyPolicy": "https://pindo.ai/privacy-policy",
+        "console": "https://app.pindo.ai/"
+      }
+    },
+    {
+      "id": "nuextract",
+      "name": "NuExtract",
+      "description": "NuMind's document extraction platform for converting documents into structured JSON and Markdown, with localization and confidence scoring, via a managed API or private deployment.",
+      "category": "app_tools",
+      "country": "FR",
+      "homepageOrigin": "https://about.nuextract.ai",
+      "urls": {
+        "homepage": "https://about.nuextract.ai/",
+        "docs": "https://nuextract.ai/docs",
+        "pricing": "https://about.nuextract.ai/pricing",
+        "console": "https://nuextract.ai/"
+      }
+    },
+    {
+      "id": "shuntianchuang",
+      "name": "ShunTianChuang",
+      "description": "Shenzhen enterprise AI infrastructure platform offering GPU cloud computing and TokenHub, a model-as-a-service API for text, vision, embeddings, audio, image, video and decision models.",
+      "category": "inference_compute",
+      "country": "CN",
+      "homepageOrigin": "https://shuntianchuang.cn",
+      "urls": {
+        "homepage": "https://shuntianchuang.cn/",
+        "docs": "https://docs.shuntianchuang.cn/en/tokenhub/intro.html",
+        "console": "https://api-model.shuntianchuang.cn/console"
+      }
+    },
+    {
+      "id": "webvines",
+      "name": "Webvines",
+      "description": "Webvines AI API is an OpenAI-compatible interface for language and embedding models run in Germany, with per-key monthly budgets, content-free request logs and prepaid credit.",
+      "category": "inference_compute",
+      "country": "DE",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://webvines.de",
+      "urls": {
+        "homepage": "https://webvines.de/",
+        "docs": "https://webvines.de/en/products/ai-api",
+        "pricing": "https://webvines.de/en/products/ai-api/pricing",
+        "privacyPolicy": "https://webvines.de/en/privacy",
+        "console": "https://kunden.webvines.de/"
+      }
+    },
+    {
+      "id": "trueopen",
+      "name": "TrueOpen",
+      "description": "OpenAI-compatible inference API for open-weight and uncensored models served on dedicated GPUs with zero data retention, plus image, video and speech models.",
+      "category": "inference_compute",
+      "country": "HK",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://trueopen.ai",
+      "urls": {
+        "homepage": "https://trueopen.ai/",
+        "docs": "https://trueopen.ai/en/docs/",
+        "pricing": "https://platform.trueopen.ai/pricing",
+        "termsOfService": "https://platform.trueopen.ai/terms",
+        "privacyPolicy": "https://platform.trueopen.ai/privacy"
+      }
+    },
+    {
+      "id": "solheim",
+      "name": "Solheim",
+      "description": "EU-hosted private LLM instances on open-weight models, billed as a flat monthly fee with an OpenAI-compatible API.",
+      "category": "inference_compute",
+      "country": "EE",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://www.solheim.ai",
+      "urls": {
+        "homepage": "https://www.solheim.ai/",
+        "pricing": "https://www.solheim.ai/#pricing",
+        "termsOfService": "https://www.solheim.ai/terms",
+        "privacyPolicy": "https://www.solheim.ai/privacy"
+      }
+    },
+    {
+      "id": "eldrim",
+      "name": "Eldrim",
+      "description": "Run open models on approved European infrastructure. Account and residency policies determine which models support chat, Responses, Messages, embeddings and System One decisions.",
+      "category": "gateway_router",
+      "country": "SE",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://eldrim.ai",
+      "urls": {
+        "homepage": "https://eldrim.ai/",
+        "docs": "https://eldrim.ai/developers.html",
+        "termsOfService": "https://eldrim.ai/terms.html",
+        "privacyPolicy": "https://eldrim.ai/privacy.html",
+        "console": "https://api.eldrim.net/console"
+      }
+    },
+    {
+      "id": "somark",
+      "name": "SoMark",
+      "description": "Document intelligence infrastructure for AI agents: parses PDFs, Office files and images into structured Markdown and JSON.",
+      "category": "app_tools",
+      "country": "CN",
+      "homepageOrigin": "https://somark.ai",
+      "urls": {
+        "homepage": "https://somark.ai/",
+        "docs": "https://docs.somark.ai/en/documentation",
+        "pricing": "https://somark.ai/pricing",
+        "termsOfService": "https://somark.ai/terms",
+        "privacyPolicy": "https://somark.ai/privacy",
+        "console": "https://somark.ai/studio"
+      }
+    },
+    {
+      "id": "halx",
+      "name": "HALX",
+      "description": "THX-01 decision API that reads text or JSON and answers typed questions with calibrated probabilities in a single forward pass, without text generation.",
+      "category": "model_provider",
+      "country": "AZ",
+      "homepageOrigin": "https://api.hal-x.ai",
+      "urls": {
+        "homepage": "https://api.hal-x.ai/"
+      }
+    },
+    {
+      "id": "sawtakarabi",
+      "name": "SawtakArabi",
+      "description": "Arabic text-to-speech for voice agents with natural pronunciation, local dialects and voice cloning.",
+      "category": "media_voice",
+      "homepageOrigin": "https://sawtakarabi.ai",
+      "urls": {
+        "homepage": "https://sawtakarabi.ai/",
+        "docs": "https://sawtakarabi.ai/docs",
+        "pricing": "https://sawtakarabi.ai/pricing",
+        "termsOfService": "https://sawtakarabi.ai/terms",
+        "privacyPolicy": "https://sawtakarabi.ai/privacy",
+        "console": "https://sawtakarabi.ai/dashboard"
+      }
+    },
+    {
+      "id": "sm",
+      "name": "sm",
+      "description": "Arabic voice AI with dialect-aware text-to-speech and speech recognition for digital twins and voice agents.",
+      "category": "media_voice",
+      "country": "SA",
+      "homepageOrigin": "https://withsm.ai",
+      "urls": {
+        "homepage": "https://withsm.ai/",
+        "docs": "https://docs.withsm.ai/"
+      }
+    },
+    {
+      "id": "gputw",
+      "name": "GPUtw",
+      "description": "Taiwan GPU cloud with dedicated NVIDIA GPU instances billed by the second, plus a Sovereign Models API with OpenAI-compatible chat, speech and video models running on its own Taiwan hardware.",
+      "category": "inference_compute",
+      "country": "TW",
+      "regions": [
+        "Asia"
+      ],
+      "homepageOrigin": "https://gputw.ai",
+      "urls": {
+        "homepage": "https://gputw.ai/",
+        "docs": "https://gputw.ai/en/docs",
+        "pricing": "https://gputw.ai/pricing",
+        "termsOfService": "https://gputw.ai/terms",
+        "privacyPolicy": "https://gputw.ai/privacy"
       }
     }
   ],
@@ -17549,6 +18189,44 @@
             "title": "Image strength",
             "minimum": 0.1,
             "maximum": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/sawtakarabi/speech.json",
+      "provider": "sawtakarabi",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "SawtakArabi speech settings",
+        "type": "object",
+        "properties": {
+          "normalize_text": {
+            "title": "Normalize text",
+            "type": "boolean"
+          },
+          "enhance_pronunciation": {
+            "title": "Enhance pronunciation",
+            "type": "boolean"
+          },
+          "cfg_value": {
+            "title": "Guidance",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2
           }
         }
       }
