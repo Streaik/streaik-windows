@@ -11,7 +11,7 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _contentLifetime;
     private ContentClient? _centralContent;
     private ContentMediaCache? _contentMedia;
-    private IReadOnlyList<Conversation>? _centralHistory;
+    private IReadOnlyList<Conversation>? _storedHistory;
     private CancellationTokenSource? _historyRequest;
     private bool _changingHistory;
     private int _savingRealtime;
@@ -28,7 +28,8 @@ public sealed partial class MainWindow
         _contentMedia?.Dispose();
         _contentMedia = null;
         _contentLifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        _centralHistory = null;
+        _storedHistory = null;
+        _runNotices.Clear();
         _centralContent = null;
         _conversationLibrary = null;
         if (_edition.Profile is not { } profile) return;

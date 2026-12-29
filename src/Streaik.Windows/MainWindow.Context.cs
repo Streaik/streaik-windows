@@ -8,7 +8,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private RequestContext? _activeRequestContext;
+    private RequestContext? _activeRequestContext => CurrentRun?.Context;
     private (Conversation Conversation, RequestContext? Context, ReplyAccumulator Reply)? _mcpContextReply;
 
     private RequestContext? CaptureContext(ChatTarget target) => target is ChatTarget.Gateway or ChatTarget.Direct

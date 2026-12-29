@@ -69,14 +69,14 @@ public sealed partial class MainWindow
         _agentPicker.Flyout = ChatPicker(L.Text("SearchAgents"), ChatAgentOptions, () => ActiveChatRoute?.Target != ChatTarget.Direct && SelectorFor(AppAgentRole.SelectAgent) is not null,
             () => AgentChoices().Select(agent => agent.Id).ToArray(), (removed, added, multiple) =>
             {
-                if (!CanChangeConnection) return;
+                if (!CanEditChat) return;
                 ChangeCandidates(_agentCandidates, AgentChoices().Select(agent => agent.Id).ToArray(), removed, added, multiple);
                 LoadChatAgentDetails();
                 RefreshChatControls();
             });
         _clearAgent = IconButton(L.Ref("ClearAgentSelection"), Icon.Dismiss, (_, _) =>
         {
-            if (!CanChangeConnection || !_agentMode) return;
+            if (!CanEditChat || !_agentMode) return;
             if (_agentPicker.Flyout.IsOpen) _agentPicker.Flyout.Hide();
             _selectedAgentKey = null;
             LoadChatAgentDetails();
@@ -102,7 +102,7 @@ public sealed partial class MainWindow
             ToolTipService.SetToolTip(button, label);
             button.Click += (_, _) =>
             {
-                if (CanChangeConnection && _agentMode != agentMode)
+                if (CanEditChat && _agentMode != agentMode)
                 {
                     _agentMode = agentMode;
                     ResetWelcome();
@@ -125,7 +125,7 @@ public sealed partial class MainWindow
 
     private void StartAgentChat(string key, AgentChatRoute? requestedRoute = null)
     {
-        if (_closed || !CanChangeConnection) return;
+        if (_closed || !CanEditChat) return;
         _agentMode = true;
         _selectedAgentKey = key;
         _requestedAgentRoute = requestedRoute;
@@ -157,16 +157,16 @@ public sealed partial class MainWindow
         var hasLocal = _effectiveAppAgents.Defaults.Length > 0;
         var enabled = hasLocal || _edition.Routes.AgentDirectoryRoute != InferenceRoute.None || _agentMode;
         _modelModeButton.Visibility = _agentModeButton.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-        _modelModeButton.IsEnabled = _agentModeButton.IsEnabled = CanChangeConnection;
+        _modelModeButton.IsEnabled = _agentModeButton.IsEnabled = CanEditChat;
         _modelModeButton.IsChecked = !_agentMode;
         _agentModeButton.IsChecked = _agentMode;
         _model.Visibility = _agentMode ? Visibility.Collapsed : Visibility.Visible;
         _agentPicker.Visibility = _agentMode ? Visibility.Visible : Visibility.Collapsed;
         _modelFavorite.Visibility = _model.Visibility;
         _agentFavorite.Visibility = _agentPicker.Visibility;
-        _agentPicker.IsEnabled = CanChangeConnection && (hasLocal || _agents.Count > 0);
+        _agentPicker.IsEnabled = CanEditChat && (hasLocal || _agents.Count > 0);
         _clearAgent.Visibility = _agentMode && _agentCandidates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _clearAgent.IsEnabled = CanChangeConnection;
+        _clearAgent.IsEnabled = CanEditChat;
         var choices = AgentChoices();
         _agentFavorite.Update(choices.Select(agent => new FavoriteItem(agent.Id, agent.Name, agent.Id)));
         _agentCaption.Text = PickerCaption(choices, L.Text("SelectAgent"));

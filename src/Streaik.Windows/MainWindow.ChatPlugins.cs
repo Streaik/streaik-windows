@@ -294,17 +294,17 @@ public sealed partial class MainWindow
     }
 
     private async Task<(IReadOnlyDictionary<string, SkillDraft> Skills, IReadOnlyList<ChatMcpServer> Servers, JsonArray? Hosted)> CaptureChatPluginsAsync(
-        ChatRun run, string profile, CancellationToken token)
+        ChatRun run, string profile, CancellationToken token, string chat, TurnSelection turn, Action<string> progress, Action<string> notice)
     {
         Dictionary<string, SkillDraft> skills = new(StringComparer.Ordinal);
         List<ChatMcpServer> servers = [];
         if (run.Route.Target is not (ChatTarget.Gateway or ChatTarget.Direct)) return (skills, servers, null);
-        var scope = new ChatPluginScope(profile, _conversation.Id, run.AgentKey);
+        var scope = new ChatPluginScope(profile, chat, run.AgentKey);
         var selection = _chatPluginSelections.GetValueOrDefault(scope) ?? new();
         var preferences = _state.ReadChatPluginPreferences(profile);
         var hasInstalledSelection = preferences.EnabledIds is { Length: > 0 };
         if (run.Definition is null && !hasInstalledSelection) return (skills, servers, null);
-        SetChatProgress(L.Text("AgentPluginsLoading"));
+        progress(L.Text("AgentPluginsLoading"));
         var catalog = _chatPluginPreview is { Catalog: { } loaded } preview && preview.Scope == scope && preview.Route.Target == run.Route.Target &&
             ReferenceEquals(preview.Definition, run.Definition) ? loaded
             : await ReadChatPluginCatalogAsync(profile, run.Definition, run.Route.Target, hasInstalledSelection, token);
@@ -313,13 +313,14 @@ public sealed partial class MainWindow
             foreach (var (id, skill) in selection.Skills(plugin)) skills.TryAdd(id, skill);
         var pending = packages.SelectMany(plugin => selection.Servers(plugin).Select(item => item.Value)).ToArray();
         if (pending.Length > ClientChatPlugin.EndpointLimit) throw new ClientFailure("A turn supports at most 32 plugin MCP endpoints.");
-        var includeResources = (run.Definition is null ? ChatResourceRead : ResourceReadSettings.ForAgent(run.Definition)).Allows("client");
+        var options = ProjectChatMcpOptions(run.Route, turn.Options, run.Clock, turn, run.Definition);
+        var includeResources = options.ResourceRead.Allows("client");
         foreach (var server in pending)
         {
             var entry = DescribeChatPluginMcp(server);
-            if (ChatMcpExecution(run.Route, server, fromPlugin: true) == McpExecution.Client)
+            if (options.ForRoute(run.Route.Target, run.Route.Protocol, server, true) == McpExecution.Client)
                 entry = await DiscoverChatPluginMcpAsync(entry, includeResources, token);
-            if (entry.ClientDiscoveryFailed) SetStatus(L.Text("AgentPluginMcpUnavailable", server.Title));
+            if (entry.ClientDiscoveryFailed) notice(L.Text("AgentPluginMcpUnavailable", server.Title));
             else servers.Add(entry);
         }
         token.ThrowIfCancellationRequested();

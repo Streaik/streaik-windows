@@ -162,7 +162,7 @@ public sealed partial class MainWindow
                 if (name is null || request.IsCancellationRequested || _closed || _edition.Profile != profile
                     || library is null || !ReferenceEquals(library, _conversationLibrary)
                     || await library.FindAsync(id, request.Token) is not { Name: null } latest) return;
-                if (request.IsCancellationRequested || _closed || !ReferenceEquals(library, _conversationLibrary)) return;
+                if (request.IsCancellationRequested || _closed || !ReferenceEquals(library, _conversationLibrary) || _runs.Find(id) is not null) return;
                 if (library.IsCentral && _conversation.Id == id && _conversation.Name is null)
                 {
                     if (_turn is not null || _changingHistory || !library.SameRevision(latest, _conversation)) return;

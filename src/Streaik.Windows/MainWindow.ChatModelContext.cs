@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<string, (Button Button, TextBlock Caption)> _mcpToolBadges = [];
     private ChatMcpSettings _chatMcpSettings = new();
     private string? _chatMcpProfile;
-    private ChatMcpTurn? _activeMcpTurn;
+    private ChatMcpTurn? _activeMcpTurn => CurrentRun?.Mcp;
     private event Action? ChatMcpSelectionChanged;
     private event Action? ChatToolPreferencesChanged;
 
@@ -310,28 +310,32 @@ public sealed partial class MainWindow
             discover: discover, includeConfigured: false, packaged: packaged) : null;
     }
 
-    private ChatMcpSettings ProjectChatMcpOptions(AgentChatRoute route, ChatMcpSettings settings, DateTimeToolSettings? clock = null) => !_agentMode
-        ? settings.WithAgentDefaults(DefaultChatAgent) : settings with
+    private ChatMcpSettings ProjectChatMcpOptions(AgentChatRoute route, ChatMcpSettings settings, DateTimeToolSettings? clock = null,
+        TurnSelection? selection = null, AppAgentDefinition? definition = null)
     {
-        Execution = McpExecution.Client,
-        Servers = settings.Servers.ToDictionary(pair => pair.Key, pair => ChatMcpSettings.IsPluginServerKey(pair.Key)
-            ? pair.Value : pair.Value with { Execution = null }, StringComparer.Ordinal),
-        DateTime = clock ?? DateTimeToolSettings.ForAgent(SelectedAgentDefinition),
-        SkillDiscovery = McpSearchSettings.SkillDiscoveryForAgent(SelectedAgentDefinition),
-        ResourceRead = ResourceReadSettings.ForAgent(SelectedAgentDefinition)
-    };
+        if (!(selection?.AgentMode ?? _agentMode)) return settings.WithAgentDefaults(DefaultChatAgent);
+        var agent = definition ?? (selection is null ? SelectedAgentDefinition : selection.Agent);
+        return settings with
+        {
+            Execution = McpExecution.Client,
+            Servers = settings.Servers.ToDictionary(pair => pair.Key, pair => ChatMcpSettings.IsPluginServerKey(pair.Key)
+                ? pair.Value : pair.Value with { Execution = null }, StringComparer.Ordinal),
+            DateTime = clock ?? DateTimeToolSettings.ForAgent(agent),
+            SkillDiscovery = McpSearchSettings.SkillDiscoveryForAgent(agent),
+            ResourceRead = ResourceReadSettings.ForAgent(agent)
+        };
+    }
 
     private ChatMcpTurn? CaptureChatMcp(AgentChatRoute? route, DateTimeToolSettings? clock = null, ChatSkillTurn? skills = null, bool preview = false,
         bool ignoreToolChoice = false, IReadOnlyList<ChatMcpServer>? pluginServers = null, bool hostedPlugins = false, AppAgentDefinition? definition = null,
-        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null)
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicit = null, TurnSelection? selection = null)
     {
         if (route is not { } active || active.Target is not (ChatTarget.Gateway or ChatTarget.Direct) || _edition.Profile is null ||
             !ignoreToolChoice && _preferences.ToolChoice == ChatToolChoice.None) return null;
-        var options = ProjectChatMcpOptions(active, ChatMcpOptions, clock);
-        if (_agentMode && definition is not null) options = options with { ResourceRead = ResourceReadSettings.ForAgent(definition) };
+        var options = ProjectChatMcpOptions(active, selection?.Options ?? ChatMcpOptions, clock, selection, definition);
         var plugins = preview ? ConnectedChatPluginMcp().Select(item => item.Entry) : pluginServers ?? [];
-        var turn = new ChatMcpTurn(active.Target, active.Protocol, options, SelectedChatMcp(_conversation.Id).Concat(plugins),
-            (resources, model, goal, catalog, ct) => SearchMcpAsync(active, resources, model, goal, catalog, ct), EnabledChatLocalTools(),
+        var turn = new ChatMcpTurn(active.Target, active.Protocol, options, (selection?.Servers ?? SelectedChatMcp(_conversation.Id)).Concat(plugins),
+            (resources, model, goal, catalog, ct) => SearchMcpAsync(active, resources, model, goal, catalog, ct), selection?.Tools ?? EnabledChatLocalTools(),
             preview ? PreviewClientDiscovery(options) : skills, hostedPlugins, elicit);
         return turn.HasTools || turn.ResourceReplayScope is not null || hostedPlugins ? turn : null;
     }

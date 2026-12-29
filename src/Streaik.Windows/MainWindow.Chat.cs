@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         _model.Flyout = ChatPicker(L.Text("SearchModels"), () => ChatModels, () => CanChooseMultipleModels,
             () => ModelChoices().Select(item => item.Id).ToArray(), (removed, added, multiple) =>
         {
-            if (!CanChangeConnection) return;
+            if (!CanEditChat) return;
             var previous = ModelChoices();
             var realtime = added.FirstOrDefault(id => ChatModels.Any(model => model.Id == id && model.SupportsChat()));
             _modelCandidates = realtime is not null ? [realtime]
@@ -90,7 +90,7 @@ public sealed partial class MainWindow
         }, providerType: ModelProviderType.Language);
         _clearModel = IconButton(L.Ref("ClearModelSelection"), Icon.Dismiss, (_, _) =>
         {
-            if (!CanChangeConnection || _agentMode) return;
+            if (!CanEditChat || _agentMode) return;
             if (_model.Flyout.IsOpen) _model.Flyout.Hide();
             _modelCandidates = [];
             _chatAgentSelection = null;
@@ -238,9 +238,9 @@ public sealed partial class MainWindow
         RefreshModelFavorites(_modelFavorite, selectedModels);
         var caption = ModelPickerCaption(selectedModels, L.Text("SelectModel"), ModelProviderType.Language, ChatModels);
         _modelCaption.Text = caption;
-        _model.IsEnabled = CanChangeConnection && CanChatOn(ModelChatRoute.Target) && ChatModels.Any();
+        _model.IsEnabled = CanEditChat && CanChatOn(ModelChatRoute.Target) && ChatModels.Any();
         _clearModel.Visibility = !_agentMode && (selectedModels.Length != 0 || _modelCandidates is { Length: > 0 }) ? Visibility.Visible : Visibility.Collapsed;
-        _clearModel.IsEnabled = CanChangeConnection;
+        _clearModel.IsEnabled = CanEditChat;
         AutomationProperties.SetHelpText(_model, caption);
         ToolTipService.SetToolTip(_model, $"{caption}\n{ModelChatRoute.Target} · /{ModelChatRoute.Protocol.Path()}");
         RefreshAgentChatControls(route, selected);
@@ -325,6 +325,10 @@ public sealed partial class MainWindow
     private void RenderTurns()
     {
         StopRealtimeChat(refresh: false);
+        _liveOutput = null;
+        _displayedRounds.Clear();
+        SetChatProgress(CurrentRun?.Progress);
+        SetStatus(CurrentRun?.Notice ?? _runNotices.GetValueOrDefault(_conversation.Id) ?? "");
         _savedComposerUsage = default;
         _summarizedChatMessages = 0;
         _liveComposerReply = null;
@@ -332,6 +336,7 @@ public sealed partial class MainWindow
         _replyViews.Clear();
         _messageTimes.Clear();
         var messages = _conversation.Messages.Where(message => message.Parts.Count != 0 || !PortableConversations.HasRealtimeUsage(message)).ToList();
+        var lastPrompt = CurrentRun?.Reply is null ? messages.Count : messages.FindLastIndex(item => item.Role == Role.user);
         ReplyView? previousRound = null;
         for (var i = 0; i < messages.Count; i++)
         {
@@ -342,10 +347,12 @@ public sealed partial class MainWindow
                 var reply = AppendReply(_conversation.TargetFor(turn), PortableConversations.MetadataString(turn, "model"),
                     PortableConversations.MetadataString(turn, "provider"), previousRound);
                 UpdateReply(reply, turn, live: false, foldTrailing: i + 1 == messages.Count || messages[i + 1].Role != Role.assistant);
+                if (i > lastPrompt) _displayedRounds.Add((turn, turn.Parts, reply));
                 previousRound = reply;
             }
             else previousRound = null;
         }
+        if (CurrentRun is { Reply: not null } active) RenderStream(active);
         PlaceComposer();
         RefreshComposerMetadata(ActiveChatRoute);
         FollowTranscript();
@@ -409,9 +416,10 @@ public sealed partial class MainWindow
 
     private void FollowTranscript()
     {
+        var conversation = _conversation;
         _chat.DispatcherQueue.TryEnqueue(() =>
         {
-            if (!_closed) _transcript.ChangeView(null, _transcript.ScrollableHeight, null, disableAnimation: true);
+            if (!_closed && conversation == _conversation) _transcript.ChangeView(null, _transcript.ScrollableHeight, null, disableAnimation: true);
         });
     }
 
@@ -426,7 +434,7 @@ public sealed partial class MainWindow
 
     private async Task SendAsync(string? spoken = null, string? resolvedPrompt = null)
     {
-        if (!CanChangeConnection || (spoken is null && resolvedPrompt is null ? !_send.IsEnabled : !CanSubmitSpokenChat())
+        if (!CanEditChat || (spoken is null && resolvedPrompt is null ? !_send.IsEnabled : !CanSubmitSpokenChat())
             || _changingHistory || ActiveChatRoute is not { } route || _edition.Profile is not { } profile
             || _conversationLibrary is not { } library) return;
         var voiceRun = spoken is null ? null : _realtimeChat;
@@ -445,108 +453,120 @@ public sealed partial class MainWindow
         var modelIds = modelChoices.Select(item => item.Id).ToArray();
         var agentKeys = agentChoices.Select(item => item.Id).ToArray();
         CancelPendingWelcome();
-        var token = _turn = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var selection = new TurnSelection(_agentMode, _selectedAgentKey, SelectedAgentDefinition, _requestedAgentRoute,
+            SelectedChatMcp(conversation.Id).ToArray(), ChatMcpOptions, EnabledChatLocalTools(),
+            !_agentMode && modelChoices.FirstOrDefault() is { } first ? ActiveChatInstructions(first) : null);
+        var choice = _preferences.ToolChoice;
+        var policy = _preferences.ToolPolicy;
+        var toolOutput = _preferences.ToolOutput with { };
+        if (_runs.Start(conversation, _lifetime.Token) is not { } execution) return;
+        _runNotices.Remove(conversation.Id);
+        var token = execution.Cancellation;
+        execution.Attach(_page == "chat" && _settingsDialog is null);
+        execution.InputChanged += RefreshRunHistory;
         var firstTurn = conversation.Messages.Count == 0;
         var sentAt = DateTimeOffset.UtcNow;
         var decisions = new List<UIMessagePart>();
         ChatRun? run = null;
         CatalogItem? answer = null;
         ReplyAccumulator? assembler = null;
-        ReplyView? output = null;
         var completed = false;
         var runningLocalTool = false;
-        var reviewingTool = false;
         var committed = false;
         _prompt.IsReadOnly = true;
         SetStatus("");
         RefreshChatControls();
         _refreshSettingsConnectionActions?.Invoke();
         var tools = LocalPlugins.ForRoute(LocalPlugins.Enabled(_preferences.LocalPlugins), route.Target, route.Protocol);
-        var displayedMessages = conversation.Messages.Count;
-        var displayedRounds = new List<(UIMessage Message, List<UIMessagePart> Parts, ReplyView View)>();
         var renderQueued = false;
         try
         {
-            if (attachments.Length != 0) SetChatProgress("Preparing attachments…");
+            RefreshRunHistory();
+            if (attachments.Length != 0) Progress("Preparing attachments…");
             List<UIMessagePart> parts = attachments.Length == 0 ? [new TextUIPart { Text = input }] : await Task.Run(
                 () => ChatAttachments.PrepareAsync(input, attachments, convert, token.Token, uploadsEnabled, maxFileMb), token.Token);
             var messageSent = PortableConversations.Message(Role.user, parts, timestamp: sentAt);
             var history = conversation.Messages.Append(messageSent);
-            var skills = _preferences.ToolChoice == ChatToolChoice.None || _agentMode ? null : await CaptureChatSkillsAsync(route, profile, token.Token);
-            run = await ResolveChatRunAsync(route, modelChoices, agentChoices, profile, history, decisions,
-                _preferences.ToolChoice != ChatToolChoice.None && (tools.Count > 0 || skills is not null || CaptureChatMcp(route)?.HasTools == true), SetChatProgress, token.Token);
+            var skills = choice == ChatToolChoice.None || selection.AgentMode ? null : await CaptureChatSkillsAsync(route, profile, token.Token,
+                selection: selection, progress: Progress, notice: Notice);
+            run = await ResolveChatRunAsync(selection, route, modelChoices, agentChoices, profile, history, decisions,
+                choice != ChatToolChoice.None && (tools.Count > 0 || skills is not null || CaptureChatMcp(route, selection: selection)?.HasTools == true), Progress, token.Token);
             if (!CanChatOn(run.Route.Target)) throw new ClientFailure("The selected chat route is unavailable.");
-            var plugins = _preferences.ToolChoice != ChatToolChoice.None ? await CaptureChatPluginsAsync(run, profile, token.Token) : default;
-            if (_preferences.ToolChoice != ChatToolChoice.None && (_agentMode || plugins.Skills is { Count: > 0 }))
+            var plugins = choice != ChatToolChoice.None ? await CaptureChatPluginsAsync(run, profile, token.Token, conversation.Id, selection, Progress, Notice) : default;
+            if (choice != ChatToolChoice.None && (selection.AgentMode || plugins.Skills is { Count: > 0 }))
             {
-                skills = await CaptureChatSkillsAsync(run.Route, profile, token.Token, plugins.Skills, run.Definition);
+                skills = await CaptureChatSkillsAsync(run.Route, profile, token.Token, plugins.Skills, run.Definition, selection, Progress, Notice);
             }
             var sciSpace = run.Route.Target == ChatTarget.Gateway && run.Model.Id == "scispace/agent" && run.Hosted is null;
-            ChatAttachments.ValidateForRoute(sciSpace ? ChatProtocol.Responses : run.Route.Protocol, sciSpace ? [messageSent] : history);
+            ChatAttachments.ValidateForRoute(sciSpace ? ChatProtocol.Responses : run.Route.Protocol, sciSpace ? new[] { messageSent } : history);
             token.Token.ThrowIfCancellationRequested();
             conversation.Messages.Add(messageSent);
             committed = true;
-            if (spoken is null)
+            if (Selected() && spoken is null)
             {
                 ClearChatAttachments();
                 if (resolvedPrompt is null) _prompt.Text = "";
                 _prompt.IsReadOnly = false;
             }
-            AppendUserTurn(messageSent);
-            displayedMessages = conversation.Messages.Count;
-            PlaceComposer();
-            FollowTranscript();
-            var mcp = _activeMcpTurn = CaptureChatMcp(run.Route, run.Clock, skills, pluginServers: plugins.Servers,
-                hostedPlugins: plugins.Hosted is { Count: > 0 }, definition: run.Definition, elicit: ElicitProviderAsync);
+            if (Selected())
+            {
+                AppendUserTurn(messageSent);
+                PlaceComposer();
+                FollowTranscript();
+            }
+            var mcp = execution.Mcp = CaptureChatMcp(run.Route, run.Clock, skills, pluginServers: plugins.Servers,
+                hostedPlugins: plugins.Hosted is { Count: > 0 }, definition: run.Definition, elicit: ElicitProviderAsync, selection: selection);
             // Gateway and direct turns obtain local tools from the same projection as Configuration.
             if (run.Route.Target is ChatTarget.Gateway or ChatTarget.Direct) tools = Array.Empty<LocalTool>();
             if (run.Route.Target == ChatTarget.Agents && run.Clock is { Enabled: true, Hosted: false })
                 tools = (LocalTool[])[.. tools, LocalPlugins.CurrentDateTime];
             var context = CaptureContext(run.Route.Target);
-            _activeRequestContext = mcp is null ? context : mcp.Apply(context);
-            answer = run.Hosted is null ? run.Model : null;
-            assembler = new(answer, run.Route.Target, sentAt);
+            execution.Context = mcp is null ? context : mcp.Apply(context);
+            answer = execution.Answer = run.Hosted is null ? run.Model : null;
+            assembler = execution.Reply = new(answer, run.Route.Target, sentAt);
+            conversation.Target = run.Route.Target;
             if (sciSpace && ChatApi(run.Route.Target) is { } researchApi)
             {
                 var protocol = run.Route.Protocol;
                 var model = run.Model;
                 var reply = assembler;
-                _stopSciSpace = ct => researchApi.StopSciSpaceAsync(protocol, model, reply, ct);
+                execution.StopProvider = ct => researchApi.StopSciSpaceAsync(protocol, model, reply, ct);
             }
-            _mcpContextReply = (conversation, _activeRequestContext, assembler);
             for (var i = decisions.Count - 1; i >= 0; i--) assembler.PrependDecision(decisions[i]);
             if (answer is not null) RememberAnswer(answer);
-            output = AppendReply(run.Route.Target, answer?.Id, answer is null ? null : ReplyIdentity.ProviderId(run.Route.Target, answer));
-            SetMessageTime(output.Timestamp, sentAt);
-            UpdateReply(output, assembler.Snapshot(completed: false), live: true, foldTrailing: false);
-            if (run.Hosted is null) SetChatProgress(Responding);
-            var toolChoice = ChatRoutes.SupportsToolChoice(run.Route.Target) ? _preferences.ToolChoice : ChatToolChoice.Automatic;
+            conversation.Updated = sentAt;
+            if (Selected()) RenderStream(execution);
+            if (run.Hosted is null) Progress(Responding);
+            RefreshRunHistory();
+            try { await library.SaveAsync(conversation, _lifetime.Token); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Notice(Problem(e)); }
+            token.Token.ThrowIfCancellationRequested();
+            var toolChoice = ChatRoutes.SupportsToolChoice(run.Route.Target) ? choice : ChatToolChoice.Automatic;
             var localContext = new LocalToolContext(_models, _state, profile, conversation.Id, library)
-                { AllowHistoryDeletion = true, ReadVideo = WindowsVideoRead.ReadAsync };
+                { AllowHistoryDeletion = true, IsConversationRunning = id => _runs.Find(id) is not null, ReadVideo = WindowsVideoRead.ReadAsync };
             if (run.Route is { Target: ChatTarget.Gateway, Protocol: ChatProtocol.ApiChat } && toolChoice != ChatToolChoice.None
                 && mcp?.Tools.Any(tool => tool.RequiresGatewayApproval) == true)
             {
                 var native = new Tools.WindowsToolHost(DispatcherQueue, WinRT.Interop.WindowNative.GetWindowHandle(this),
-                    () => !_closed && !token.IsCancellationRequested && ReferenceEquals(_turn, token)
-                        && ReferenceEquals(_conversation, conversation) && _edition.Profile == profile);
+                    () => !_closed && !token.IsCancellationRequested && _runs.Find(conversation.Id) == execution && _edition.Profile == profile);
                 localContext = localContext with { RunWindowsTool = native.CallAsync };
             }
             if (run.Route.Target == ChatTarget.Direct)
             {
                 await foreach (var _ in Direct!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                     assembler, run.Instructions, toolChoice, run.ProviderSettings, QueueRender, reasoning: reasoning, approveTool: ReviewToolAsync,
-                    modelContext: mcp, toolContext: localContext, toolOutput: _preferences.ToolOutput with { }, onLocalToolActivity: OnLocalToolActivity,
-                    skills: skills, toolPolicy: _preferences.ToolPolicy)) { }
+                    modelContext: mcp, toolContext: localContext, toolOutput: toolOutput, onLocalToolActivity: OnLocalToolActivity,
+                    skills: skills, toolPolicy: policy)) { }
             }
             else
             {
                 await foreach (var _ in ChatApi(run.Route.Target)!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
-                    assembler, run.Instructions, toolChoice, tools, localContext, _preferences.ToolOutput with { }, QueueRender,
+                    assembler, run.Instructions, toolChoice, tools, localContext, toolOutput, QueueRender,
                     run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity, reasoning: reasoning, approveTool: ReviewToolAsync,
-                    skills: skills, modelContext: mcp, toolPolicy: _preferences.ToolPolicy, hostedPlugins: plugins.Hosted,
+                    skills: skills, modelContext: mcp, toolPolicy: policy, hostedPlugins: plugins.Hosted,
                     elicitProvider: ElicitProviderAsync, onRetryWait: status =>
                     {
-                        if (!_closed && !token.IsCancellationRequested) SetChatProgress(status switch
+                        if (!_closed && !token.IsCancellationRequested) Progress(status switch
                         {
                             System.Net.HttpStatusCode.TooManyRequests => L.Text("ChatRateLimitRetry"),
                             System.Net.HttpStatusCode.ServiceUnavailable => L.Text("ChatServiceBusyRetry"),
@@ -556,19 +576,19 @@ public sealed partial class MainWindow
             }
             completed = true;
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { SetStatus(L.Text("ReplyStopped")); }
-        catch (ChatAttachmentLimitFailure failure) when (!_closed) { SetStatus(AttachmentLimitText(failure)); }
-        catch (Exception e) when (!_closed) { SetStatus(Problem(e)); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested && !_closed) { Notice(L.Text("ReplyStopped")); }
+        catch (ChatAttachmentLimitFailure failure) when (!_closed) { Notice(AttachmentLimitText(failure).ToString()); }
+        catch (Exception e) when (!_closed) { Notice(Problem(e)); }
         catch (Exception) when (_closed) { }
         finally
         {
-            if (committed && run?.Hosted is { } selection && answer is null && !token.IsCancellationRequested)
-                assembler?.PrependDecision(ChatDecisions.Activity(DecisionKind.Model, selection.Request, null));
+            if (committed && run?.Hosted is { } hosted && answer is null && !token.IsCancellationRequested)
+                assembler?.PrependDecision(ChatDecisions.Activity(DecisionKind.Model, hosted.Request, null));
             var message = committed ? assembler?.Snapshot(completed) : null;
             if (completed && !token.IsCancellationRequested && voiceRun is not null && message is not null)
                 replyToSpeak = PortableConversations.Text(message);
-            var following = !_closed && IsFollowingTranscript();
-            if (!_closed && output is not null) ShowFinishedRounds();
+            if (Selected() && execution.Reply is not null) RenderStream(execution);
+            execution.Reply = null;
             var saved = false;
             if (committed)
             {
@@ -577,20 +597,21 @@ public sealed partial class MainWindow
                 conversation.Updated = DateTimeOffset.UtcNow;
                 try { await library.SaveAsync(conversation, _lifetime.Token); saved = true; }
                 catch (OperationCanceledException) when (_closed) { }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                { if (!_closed) SetStatus(e is ContentStorageFailure ? e.Message : L.Text("WindowsCouldNotSaveThisConversation")); }
+                catch (Exception e)
+                { Notice(e is ContentStorageFailure ? e.Message : L.Text("WindowsCouldNotSaveThisConversation")); }
             }
-            token.Dispose();
-            _turn = null;
-            _stopSciSpace = null;
-            _activeRequestContext = null;
-            _activeMcpTurn = null;
-            _liveComposerReply = null;
-            if (!_closed)
+            var selected = Selected();
+            if (!selected && execution.Notice is { Length: > 0 } notice) _runNotices[conversation.Id] = notice;
+            _runs.Finish(execution);
+            if (selected)
             {
+                var following = IsFollowingTranscript();
+                var output = _liveOutput;
+                _liveOutput = null;
+                _displayedRounds.Clear();
+                _liveComposerReply = null;
                 _prompt.IsReadOnly = false;
                 SetChatProgress(null);
-                _refreshImagePage?.Invoke();
                 if (committed && message is not { Parts.Count: > 0 })
                 {
                     if (output is not null)
@@ -604,8 +625,15 @@ public sealed partial class MainWindow
                         UpdateReply(last, previous, live: false, foldTrailing: true);
                     else if (completed) SetStatus(L.Text("TheServiceFinishedWithoutAReply"));
                 }
-                else if (message is { Parts.Count: > 0 }) UpdateReply(output ?? AppendReply(conversation.Target, null, null), message, live: false, foldTrailing: true);
+                else if (output is not null && message is { Parts.Count: > 0 }) UpdateReply(output, message, live: false, foldTrailing: true);
                 if (following) FollowTranscript();
+            }
+            if (!_closed)
+            {
+                _refreshImagePage?.Invoke();
+                // Clear the indicator immediately, even when a cloud refresh takes time.
+                if (committed && saved) _storedHistory = [conversation, .. (_storedHistory ?? []).Where(item => item.Id != conversation.Id)];
+                RefreshRunHistory();
                 RefreshHistory();
                 if (committed) _refreshFilesPage?.Invoke(saved);
                 RefreshChatControls();
@@ -620,51 +648,55 @@ public sealed partial class MainWindow
         void RememberAnswer(CatalogItem model)
         {
             // The routing winner belongs to the reply, not to the composer selection.
-            if (!_agentMode) _modelCandidates ??= modelIds;
-            conversation.SetChatSelection(run!.Route, run.AgentKey, model.Id, modelIds, agentKeys, run.OriginalProtocol, _requestedAgentRoute is null);
+            if (Selected() && !selection.AgentMode) _modelCandidates ??= modelIds;
+            conversation.SetChatSelection(run!.Route, run.AgentKey, model.Id, modelIds, agentKeys, run.OriginalProtocol, selection.RequestedRoute is null);
+        }
+
+        bool Selected() => !_closed && execution == CurrentRun;
+
+        void Notice(string text)
+        {
+            execution.Notice = text;
+            if (Selected()) SetStatus(text);
+        }
+
+        void Progress(string text)
+        {
+            execution.Progress = text;
+            if (Selected()) SetChatProgress(text);
         }
 
         void OnModelSelected(CatalogItem selected)
         {
-            answer = selected;
+            answer = execution.Answer = selected;
             RememberAnswer(selected);
             assembler!.PrependDecision(ChatDecisions.Activity(DecisionKind.Model, run!.Hosted!.Request, selected.Id));
-            if (_closed || output is null) return;
+            Progress(Responding);
+            if (!Selected() || _liveOutput is not { } output) return;
             output.Model = selected.Id;
             output.Provider = ReplyIdentity.ProviderId(run.Route.Target, selected);
             output.ProviderLogo = null;
             UpdateReplyHeader(output);
-            SetChatProgress(Responding);
         }
 
         void OnLocalToolActivity(bool active)
         {
             runningLocalTool = active;
-            SetChatProgress(active ? RunningTool : Responding);
+            Progress(active ? RunningTool : Responding);
         }
 
         async Task<bool> ReviewToolAsync(ChatToolApproval request, CancellationToken ct)
         {
-            reviewingTool = true;
-            SetChatProgress("Waiting for tool approval…");
-            try { return await ShowToolApprovalAsync(request, ct); }
-            finally
-            {
-                reviewingTool = false;
-                if (!_closed) SetChatProgress(Responding);
-            }
+            Progress("Waiting for tool approval…");
+            try { return await execution.RequestInputAsync(token => ShowToolApprovalAsync(request, token), ct); }
+            finally { Progress(Responding); }
         }
 
         async Task<ProviderInputAnswer> ElicitProviderAsync(ProviderInputForm request, CancellationToken ct)
         {
-            reviewingTool = true;
-            SetChatProgress("Waiting for provider input…");
-            try { return await ShowProviderInputAsync(request, ct); }
-            finally
-            {
-                reviewingTool = false;
-                if (!_closed) SetChatProgress(Responding);
-            }
+            Progress("Waiting for provider input…");
+            try { return await execution.RequestInputAsync(token => ShowProviderInputAsync(request, token), ct); }
+            finally { Progress(Responding); }
         }
 
         void QueueRender()
@@ -676,46 +708,61 @@ public sealed partial class MainWindow
         void RenderPendingReply()
         {
             renderQueued = false;
-            if (_closed || _turn != token || output is null || assembler is null) return;
-            var following = IsFollowingTranscript();
-            ShowFinishedRounds();
-            if (!reviewingTool && (run?.Hosted is null || answer is not null))
-                SetChatProgress(runningLocalTool || assembler.IsCallingTool ? RunningTool : Responding);
-            var snapshot = _liveComposerReply = assembler.Snapshot(completed: false);
-            UpdateReply(output!, snapshot, live: true, foldTrailing: false);
-            RefreshComposerUsage();
-            if (following) FollowTranscript();
-        }
-
-        void ShowFinishedRounds()
-        {
-            for (var i = 0; i < displayedRounds.Count; i++)
-            {
-                var (round, parts, view) = displayedRounds[i];
-                if (ReferenceEquals(parts, round.Parts)) continue;
-                displayedRounds[i] = (round, round.Parts, view);
-                UpdateReply(view, round, live: false, foldTrailing: false);
-                _savedComposerUsage = default;
-                _summarizedChatMessages = 0;
-            }
-            while (displayedMessages < conversation.Messages.Count)
-            {
-                var round = conversation.Messages[displayedMessages++];
-                UpdateReply(output!, round, live: false, foldTrailing: false);
-                displayedRounds.Add((round, round.Parts, output!));
-                output = AppendReply(conversation.Target, answer?.Id, answer is null ? null : ReplyIdentity.ProviderId(conversation.Target, answer), output);
-            }
+            if (_closed || execution.Reply is null) return;
+            if (!execution.WaitingForInput && (run?.Hosted is null || answer is not null))
+                Progress(runningLocalTool || execution.Reply.IsCallingTool ? RunningTool : Responding);
+            if (Selected()) RenderStream(execution);
         }
     }
 
-    private Func<CancellationToken, Task<bool?>>? _stopSciSpace;
-    private bool _stoppingSciSpace;
+    // Only the attached transcript owns WinUI controls. Rebind directly from
+    // the accumulator and the completed native tool rounds, never by replay.
+    private readonly Dictionary<string, string> _runNotices = new();
+    private ReplyView? _liveOutput;
+    private int _displayedMessages;
+    private readonly List<(UIMessage Message, List<UIMessagePart> Parts, ReplyView View)> _displayedRounds = [];
+
+    private void RenderStream(ConversationRun execution)
+    {
+        if (execution != CurrentRun || execution.Reply is not { } assembler) return;
+        var following = IsFollowingTranscript();
+        var conversation = execution.Conversation;
+        var answer = execution.Answer;
+        var provider = answer is null ? null : ReplyIdentity.ProviderId(conversation.Target, answer);
+        if (_liveOutput is null)
+        {
+            _mcpContextReply = (conversation, execution.Context, assembler);
+            _displayedMessages = conversation.Messages.Count;
+            _liveOutput = AppendReply(conversation.Target, answer?.Id, provider, _displayedRounds.LastOrDefault().View);
+            SetMessageTime(_liveOutput.Timestamp, conversation.Updated);
+        }
+        for (var i = 0; i < _displayedRounds.Count; i++)
+        {
+            var (round, parts, view) = _displayedRounds[i];
+            if (ReferenceEquals(parts, round.Parts)) continue;
+            _displayedRounds[i] = (round, round.Parts, view);
+            UpdateReply(view, round, live: false, foldTrailing: false);
+            _savedComposerUsage = default;
+            _summarizedChatMessages = 0;
+        }
+        while (_displayedMessages < conversation.Messages.Count)
+        {
+            var round = conversation.Messages[_displayedMessages++];
+            UpdateReply(_liveOutput, round, live: false, foldTrailing: false);
+            _displayedRounds.Add((round, round.Parts, _liveOutput));
+            _liveOutput = AppendReply(conversation.Target, answer?.Id, provider, _liveOutput);
+        }
+        _liveComposerReply = assembler.Snapshot(completed: false);
+        UpdateReply(_liveOutput, _liveComposerReply, live: true, foldTrailing: false);
+        RefreshComposerUsage();
+        if (following) FollowTranscript();
+    }
 
     private async Task StopChatReplyAsync()
     {
-        if (_stopSciSpace is not { } stop) { _turn?.Cancel(); return; }
-        if (_stoppingSciSpace) return;
-        _stoppingSciSpace = true;
+        if (CurrentRun is not { } run || run.Stopping) return;
+        if (run.WaitingForInput || run.StopProvider is not { } stop) { run.Cancellation.Cancel(); return; }
+        run.Stopping = true;
         var current = _turn;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
@@ -731,7 +778,7 @@ public sealed partial class MainWindow
         }
         catch (Exception) when (_closed) { }
         catch (Exception) { if (ReferenceEquals(current, _turn)) SetStatus("SciSpace may still be running."); }
-        finally { _stoppingSciSpace = false; }
+        finally { run.Stopping = false; }
     }
 
     private bool IsFollowingTranscript() => _transcript.ScrollableHeight - _transcript.VerticalOffset < 100;

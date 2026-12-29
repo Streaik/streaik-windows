@@ -8,6 +8,7 @@ public sealed record LocalToolContext(IReadOnlyList<CatalogItem> Catalog, LocalS
     ConversationLibrary? History = null)
 {
     public bool AllowHistoryDeletion { get; init; }
+    public Func<string, bool>? IsConversationRunning { get; init; }
     public Func<byte[], string, JsonElement, int, CancellationToken, Task<JsonElement>>? ReadVideo { get; init; }
     public Func<string, JsonElement, CancellationToken, Task<JsonElement>>? RunWindowsTool { get; init; }
     internal bool MemoryImages { get; init; }
@@ -243,7 +244,8 @@ public static class LocalPlugins
         if (!c.AllowHistoryDeletion) throw new ClientFailure("Chat history deletion is not available on this route.");
         var history = History(c);
         var record = await FindHistory(args, history, ct);
-        if (record.Id == c.ActiveConversation) throw new ClientFailure("The active conversation cannot be deleted by a tool.");
+        if (record.Id == c.ActiveConversation || c.IsConversationRunning?.Invoke(record.Id) == true)
+            throw new ClientFailure("The active conversation cannot be deleted by a tool.");
         ct.ThrowIfCancellationRequested();
         await history.DeleteAsync(record, ct);
         return new { deletedId = record.Id, status = "deleted" };

@@ -23,7 +23,9 @@ public sealed partial class MainWindow : Window
     private readonly Preferences _preferences;
     private readonly Edition _edition;
     private readonly CancellationTokenSource _lifetime = new();
-    private CancellationTokenSource? _turn;
+    private readonly ConversationRuns _runs = new();
+    private ConversationRun? CurrentRun => _runs.Find(_conversation.Id);
+    private CancellationTokenSource? _turn => CurrentRun?.Cancellation;
     private bool _connecting;
     private bool _closed;
     private string _page = "chat";
@@ -221,7 +223,7 @@ public sealed partial class MainWindow : Window
         }));
         Rail.Children.Add(IconButton(L.Ref("NewChat"), Icon.Compose, (_, _) =>
         {
-            if (_turn is not null) { ShowPage("chat"); return; }
+            if (_connecting || _changingHistory) return;
             ResetConversation();
             ShowPage("chat");
             _prompt.Focus(FocusState.Programmatic);
@@ -426,7 +428,9 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    private bool CanChangeConnection => !_connecting && _turn is null && !_generating && _speechRun is null && _transcriptionRun is null && !_pickingTranscriptionFiles;
+    private bool CanNavigateChat => !_connecting && !_generating && _speechRun is null && _transcriptionRun is null && !_pickingTranscriptionFiles;
+    private bool CanEditChat => CanNavigateChat && _turn is null;
+    private bool CanChangeConnection => CanNavigateChat && !_runs.Active.Any();
 
     private void SelectRoute(ChatTarget target, ChatProtocol route)
     {
@@ -477,6 +481,7 @@ public sealed partial class MainWindow : Window
         _refreshProviderAvailability = null;
         PageHost.Children.Clear();
         PageHost.Children.Add(page == "chat" ? _chat : BuildPage(page));
+        foreach (var run in _runs.Active) run.Attach(page == "chat" && run == CurrentRun && _settingsDialog is null);
         if (page == "chat") { RefreshChatControls(); QueueWelcome(); }
     }
 
@@ -491,10 +496,7 @@ public sealed partial class MainWindow : Window
     private void HistorySearchChanged(object sender, TextChangedEventArgs e)
     {
         if (_edition is null) return;
-        if (_centralContent is not null)
-        {
-            if (_centralHistory is { } entries && _conversationLibrary is { } library) RenderHistory(library, entries);
-        }
+        if (_centralContent is not null) RefreshRunHistory();
         else RefreshHistory();
     }
 
@@ -508,9 +510,10 @@ public sealed partial class MainWindow : Window
     private async void RefreshHistory()
     {
         _historyRequest?.Cancel();
-        HistoryItems.Children.Clear();
+        if (_storedHistory is null) HistoryItems.Children.Clear();
         if (_conversationLibrary is not { } library)
         {
+            HistoryItems.Children.Clear();
             HistoryItems.Children.Add(BodyText(L.Ref("SignInToSeeYourChatHistory")));
             return;
         }
@@ -518,10 +521,9 @@ public sealed partial class MainWindow : Window
         _historyRequest = request;
         try
         {
-            if (library.IsCentral) _centralHistory = null;
             var entries = await library.ListAsync(request.Token);
             if (!Current()) return;
-            if (library.IsCentral) _centralHistory = entries;
+            _storedHistory = entries;
             RenderHistory(library, entries);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested || !Current()) { }
@@ -531,10 +533,17 @@ public sealed partial class MainWindow : Window
         bool Current() => !_closed && !request.IsCancellationRequested && ReferenceEquals(library, _conversationLibrary);
     }
 
+    private void RefreshRunHistory()
+    {
+        if (!_closed && _conversationLibrary is { } library) RenderHistory(library, _storedHistory ?? []);
+    }
+
     private void RenderHistory(ConversationLibrary library, IReadOnlyList<Conversation> history)
     {
         HistoryItems.Children.Clear();
-        var entries = history.Where(entry => ConversationLibrary.Matches(entry, HistorySearch.Text)).ToArray();
+        var entries = _runs.Active.Select(run => run.Conversation).Concat(history).DistinctBy(entry => entry.Id)
+            .Where(entry => ConversationLibrary.Matches(entry, HistorySearch.Text))
+            .OrderByDescending(entry => entry.Pinned).ThenByDescending(entry => entry.Updated).ToArray();
         if (entries.Length == 0) HistoryItems.Children.Add(BodyText(L.Ref("NoConversationsFound")));
         foreach (var group in entries.GroupBy(c => c.Pinned))
         {
@@ -542,16 +551,30 @@ public sealed partial class MainWindow : Window
             foreach (var entry in group)
             {
                 var text = new TextBlock { Text = entry.Title, TextTrimming = TextTrimming.CharacterEllipsis };
-                var row = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+                var row = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
                     Style = (Style)Application.Current.Resources["SubtleButtonStyle"] };
+                if (_runs.Find(entry.Id) is { } running)
+                {
+                    var content = new Grid { ColumnSpacing = 6 };
+                    content.ColumnDefinitions.Add(new());
+                    content.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                    row.Content = content;
+                    row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                    content.Children.Add(text);
+                    FrameworkElement indicator = running.WaitingForInput ? FluentIconOf(Icon.Important)
+                        : new ProgressRing { Width = 14, Height = 14, IsActive = true };
+                    Grid.SetColumn(indicator, 1);
+                    content.Children.Add(indicator);
+                }
+                else row.Content = text;
                 ToolTipService.SetToolTip(row, entry.Title);
                 row.Click += (_, _) =>
                 {
-                    if (!CanChangeConnection || _changingHistory || !ReferenceEquals(library, _conversationLibrary)) return;
+                    if (!CanNavigateChat || _changingHistory || !ReferenceEquals(library, _conversationLibrary)) return;
                     CancelComposerDictation();
                     ResetWelcome();
-                    _conversation = entry;
-                    RestoreChatMode(entry);
+                    _conversation = _runs.Find(entry.Id)?.Conversation ?? entry;
+                    RestoreChatMode(_conversation);
                     ClearChatAttachments();
                     _prompt.Text = "";
                     RenderTurns();
@@ -571,7 +594,7 @@ public sealed partial class MainWindow : Window
 
     private async void ChangeHistory(ConversationLibrary library, Conversation entry, bool delete)
     {
-        if (!CanChangeConnection || _changingHistory || library.IsCentral && (_realtimeChat is not null || _savingRealtime != 0)
+        if (!CanNavigateChat || _runs.Find(entry.Id) is not null || _changingHistory || library.IsCentral && (_realtimeChat is not null || _savingRealtime != 0)
             || !ReferenceEquals(library, _conversationLibrary)) return;
         _changingHistory = true;
         try
@@ -580,11 +603,12 @@ public sealed partial class MainWindow : Window
             {
                 var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot,  Content = entry.Title,
                       DefaultButton = ContentDialogButton.Close }.Localize(ContentDialog.CloseButtonTextProperty, "Cancel").Localize(ContentDialog.PrimaryButtonTextProperty, "Deletef6fdb").Localize(ContentDialog.TitleProperty, "DeleteConversation");
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary || !CanChangeConnection || !ReferenceEquals(library, _conversationLibrary)) return;
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary || !CanNavigateChat || _runs.Find(entry.Id) is not null || !ReferenceEquals(library, _conversationLibrary)) return;
                 if (_nameRequests.Remove(entry.Id, out var naming)) naming.Cancel();
                 await library.DeleteAsync(entry, _lifetime.Token);
                 if (_closed || !ReferenceEquals(library, _conversationLibrary)) return;
                 _mcpSelections.Remove(entry.Id);
+                _runNotices.Remove(entry.Id);
                 if (_conversation.Id == entry.Id) ResetConversation();
             }
             else

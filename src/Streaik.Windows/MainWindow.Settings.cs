@@ -15,7 +15,15 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private ContentDialog? _settingsDialog;
+    private ContentDialog? _settingsDialog
+    {
+        get;
+        set
+        {
+            field = value;
+            CurrentRun?.Attach(!_closed && _page == "chat" && value is null);
+        }
+    }
     private Action? _refreshSettingsConnectionActions;
 
     private bool CanShowSettings => !_closed && _settingsDialog is null && Shell.XamlRoot is not null;

@@ -24,7 +24,7 @@ public sealed partial class MainWindow
 
     private IReadOnlyDictionary<string, JsonObject>? ModelChatOptions(string profile, AgentChatRoute route, string[] candidates)
     {
-        if (_agentMode || route.Target == ChatTarget.Agents) return null;
+        if (route.Target == ChatTarget.Agents) return null;
         LoadChatProviderSettings(profile);
         return ChatProviderSettings.WithAgentDefaults(DefaultChatAgent, _chatProviderOptions, candidates);
     }

@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private StackPanel _attachmentBadges = null!;
     private InfoBar _attachmentDraftNotice = null!;
     private bool _loadingAttachments;
-    private bool CanEditChatAttachments => !_closed && CanChangeConnection && !_loadingAttachments;
+    private bool CanEditChatAttachments => !_closed && CanEditChat && !_loadingAttachments;
 
     private Button BuildChatAttachmentMenu()
     {
@@ -202,7 +202,7 @@ public sealed partial class MainWindow
             RefreshChatControls();
         }
 
-        bool Current() => !_closed && CanChangeConnection && ReferenceEquals(conversation, _conversation);
+        bool Current() => !_closed && CanEditChat && ReferenceEquals(conversation, _conversation);
     }
 
     private static string AttachmentCountError => $"Attach up to {ChatAttachments.CountLimit} items per message.";

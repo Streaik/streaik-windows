@@ -72,22 +72,25 @@ public sealed partial class MainWindow
             ? new(model, entry.Definition.Instructions) : null;
     }
 
-    private async Task<ChatRun> ResolveChatRunAsync(AgentChatRoute route, CatalogItem[] models, CatalogItem[] agents, string profile,
+    private sealed record TurnSelection(bool AgentMode, string? AgentKey, AppAgentDefinition? Agent, AgentChatRoute? RequestedRoute,
+        ChatMcpServer[] Servers, ChatMcpSettings Options, IReadOnlyList<LocalTool> Tools, string? Instructions);
+
+    private async Task<ChatRun> ResolveChatRunAsync(TurnSelection selection, AgentChatRoute route, CatalogItem[] models, CatalogItem[] agents, string profile,
         IEnumerable<UIMessage> history, List<UIMessagePart> activity, bool hasTools, Action<string> progress, CancellationToken token)
     {
         if (route.Target == ChatTarget.Direct)
         {
-            var definition = _agentMode ? SelectedAgentDefinition : null;
-            var model = (_agentMode ? DirectAgentModel(definition, route.Protocol) : models.FirstOrDefault())
+            var definition = selection.AgentMode ? selection.Agent : null;
+            var model = (selection.AgentMode ? DirectAgentModel(definition, route.Protocol) : models.FirstOrDefault())
                 ?? throw new ClientFailure("No compatible model is available on the selected Direct route.");
             if (Direct?.Supports(model, route.Protocol) != true)
                 throw new ClientFailure("This model does not support the selected Direct route.");
-            var options = _agentMode ? ChatProviderSettings.AgentOptions(definition, model.Id, direct: true)
+            var options = selection.AgentMode ? ChatProviderSettings.AgentOptions(definition, model.Id, direct: true)
                 : ModelChatOptions(profile, route, [model.Id]);
             token.ThrowIfCancellationRequested();
-            return new(route, route.Protocol, model, _agentMode ? _selectedAgentKey : null,
-                _agentMode ? definition?.Instructions : ActiveChatInstructions(model), null, options, null,
-                _agentMode ? DateTimeToolSettings.ForAgent(definition) : null, definition);
+            return new(route, route.Protocol, model, selection.AgentMode ? selection.AgentKey : null,
+                selection.AgentMode ? definition?.Instructions : selection.Instructions, null, options, null,
+                selection.AgentMode ? DateTimeToolSettings.ForAgent(definition) : null, definition);
         }
         var source = _edition.Gateway;
         var endpoint = _preferences.DecisionEndpoint;
@@ -99,7 +102,7 @@ public sealed partial class MainWindow
         string? instructions = null;
         var agentModels = Array.Empty<CatalogItem>();
 
-        if (_agentMode)
+        if (selection.AgentMode)
         {
             var choice = agents.FirstOrDefault() ?? throw new ClientFailure("Select an available agent.");
             if (agents.Length > 1 && SelectorFor(AppAgentRole.SelectAgent) is { } selector)
@@ -120,7 +123,7 @@ public sealed partial class MainWindow
 
             var remote = choice.Id.StartsWith(RemoteAgentPrefix, StringComparison.Ordinal);
             agentKey = choice.Id;
-            route = AgentChatRoute.Resolve(_requestedAgentRoute, source is not null,
+            route = AgentChatRoute.Resolve(selection.RequestedRoute, source is not null,
                 _edition.Agents is not null && (remote || agent is not null), agent?.Transport)
                 ?? throw new ClientFailure("No chat route is available for the selected agent.");
             if (route.Target == ChatTarget.Gateway)
@@ -142,13 +145,13 @@ public sealed partial class MainWindow
         else
         {
             selected = models.FirstOrDefault();
-            if (selected is not null) instructions = ActiveChatInstructions(selected);
+            instructions = selection.Instructions;
         }
 
         if (selected is null) throw new ClientFailure("No compatible model is available on the selected route.");
         var originalProtocol = route.Protocol;
         HostedModelSelection? hosted = null;
-        if (route.Target == ChatTarget.Gateway && !_agentMode && models.Length > 1 && SelectorFor(AppAgentRole.SelectModel) is { } modelSelector)
+        if (route.Target == ChatTarget.Gateway && !selection.AgentMode && models.Length > 1 && SelectorFor(AppAgentRole.SelectModel) is { } modelSelector)
         {
             var request = ModelRequest(modelSelector, models);
             progress(ChoosingModel);
@@ -173,7 +176,7 @@ public sealed partial class MainWindow
 
         var routeSelector = route.Target == ChatTarget.Gateway && execution == DecisionExecution.Client && _preferences.RouteDecision
             && AgentChatRoute.ParseTransport(agent?.Transport) is null ? SelectorFor(AppAgentRole.SelectRoute) : null;
-        var settings = _agentMode ? ChatProviderSettings.AgentOptions(agent, selected.Id)
+        var settings = selection.AgentMode ? ChatProviderSettings.AgentOptions(agent, selected.Id)
             : ModelChatOptions(profile, route, hosted?.Candidates.Select(item => item.Id).ToArray() ?? [selected.Id]);
         if (routeSelector is not null && ChatDecisions.RouteRequest(endpoint, routeSelector.Model, routeSelector.Instructions,
             route.Protocol, selected.Id, history, settings, hasTools) is { } routeRequest)
@@ -186,7 +189,7 @@ public sealed partial class MainWindow
 
         token.ThrowIfCancellationRequested();
         return new(route, originalProtocol, selected, agentKey, instructions, inline, settings, hosted,
-            _agentMode ? DateTimeToolSettings.ForAgent(agent ?? SelectedAgentDefinition) : null, agent);
+            selection.AgentMode ? DateTimeToolSettings.ForAgent(agent ?? selection.Agent) : null, agent);
 
         DecisionRequest ModelRequest(Selector selector, CatalogItem[] candidates, AppAgentDefinition? context = null) => new(endpoint,
             selector.Model, selector.Instructions, candidates.Select(ChatDecisions.ModelOption).ToArray(), ChatDecisions.ConversationInput(history, context), context);

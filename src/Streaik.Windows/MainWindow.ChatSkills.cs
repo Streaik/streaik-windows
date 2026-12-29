@@ -440,14 +440,16 @@ public sealed partial class MainWindow
     }
 
     private async Task<ChatSkillTurn?> CaptureChatSkillsAsync(AgentChatRoute route, string profile, CancellationToken token,
-        IReadOnlyDictionary<string, SkillDraft>? packaged = null, AppAgentDefinition? agent = null)
+        IReadOnlyDictionary<string, SkillDraft>? packaged = null, AppAgentDefinition? agent = null,
+        TurnSelection? selection = null, Action<string>? progress = null, Action<string>? notice = null)
     {
         if (route.Target is not (ChatTarget.Gateway or ChatTarget.Direct)) return null;
         var gateway = _edition.Gateway;
-        var discovery = _agentMode ? McpSearchSettings.SkillDiscoveryForAgent(agent ?? SelectedAgentDefinition)
-            : ChatMcpOptions.WithAgentDefaults(DefaultChatAgent).SkillDiscovery;
+        var agentMode = selection?.AgentMode ?? _agentMode;
+        var discovery = agentMode ? McpSearchSettings.SkillDiscoveryForAgent(agent ?? (selection is null ? SelectedAgentDefinition : selection.Agent))
+            : (selection?.Options ?? ChatMcpOptions).WithAgentDefaults(DefaultChatAgent).SkillDiscovery;
         var discover = discovery is { Enabled: true, Hosted: false };
-        var configured = !_agentMode && route.Target == ChatTarget.Gateway && gateway is not null;
+        var configured = !agentMode && route.Target == ChatTarget.Gateway && gateway is not null;
         if (!configured && !discover) return packaged is { Count: > 0 }
             ? ChatSkillTurn.Create(SkillExecution.Client, [], [], gateway, packaged: packaged) : null;
         var preferences = configured ? _state.ReadChatSkillPreferences(profile, gateway!.SkillGatewayScope) : null;
@@ -455,11 +457,11 @@ public sealed partial class MainWindow
         try { local = _state.ReadSkills(profile); }
         catch (Exception error) when (error is ClientFailure or IOException or UnauthorizedAccessException)
         {
-            SetStatus(L.Text("WindowsCouldNotReadTheLocalSkillLibraryThisTurnWillNotUseLocalSki"));
+            (notice ?? SetStatus)(L.Text("WindowsCouldNotReadTheLocalSkillLibraryThisTurnWillNotUseLocalSki"));
             local = [];
         }
         var ids = preferences?.SelectedIds() ?? [];
-        if (ids.Length > 0) SetChatProgress("Loading selected skills…");
+        if (ids.Length > 0) (progress ?? SetChatProgress)("Loading selected skills…");
         var central = configured ? await gateway!.SelectedSkillsAsync(ids, token) : [];
         // When discovery is enabled outside the existing configured-skill route, don't alter the configured skill set.
         return ChatSkillTurn.Create(preferences?.Execution ?? SkillExecution.Client, local, central, gateway, discover,
