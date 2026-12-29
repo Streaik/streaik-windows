@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "91ff576bec1411087065fb30104dcafafd5b3714e7dcfab0e57fce6532fbd23b",
+  "sourceManifestSha256": "618f72044489de515aa6558be1f10ebc5f57e2240909f7bf90fdda07263dc63f",
   "providers": [
     {
       "id": "openai",
@@ -317,7 +317,9 @@
       "urls": {
         "homepage": "https://deepgram.com/",
         "docs": "https://developers.deepgram.com/",
-        "pricing": "https://deepgram.com/pricing"
+        "pricing": "https://deepgram.com/pricing",
+        "termsOfService": "https://deepgram.com/terms",
+        "privacyPolicy": "https://deepgram.com/privacy"
       }
     },
     {
@@ -408,6 +410,7 @@
         "homepage": "https://fireworks.ai/",
         "docs": "https://docs.fireworks.ai/",
         "pricing": "https://fireworks.ai/pricing",
+        "privacyPolicy": "https://fireworks.ai/privacy-policy",
         "console": "https://app.fireworks.ai/"
       }
     },
@@ -13050,13 +13053,15 @@
       "name": "Dust",
       "description": "Create and deploy AI agents that connect to company knowledge and tools to automate work.",
       "category": "app_tools",
+      "country": "FR",
       "regions": [
         "World"
       ],
       "homepageOrigin": "https://dust.tt",
       "urls": {
         "homepage": "https://dust.tt/",
-        "docs": "https://docs.dust.tt/"
+        "docs": "https://docs.dust.tt/",
+        "privacyPolicy": "https://dust.tt/home/platform-privacy"
       },
       "headers": {
         "WorkspaceId": "Dust workspace ID"
@@ -13187,10 +13192,13 @@
       "name": "WaveSpeed",
       "description": "API access to generative AI models for images, video, and audio.",
       "category": "media_voice",
+      "country": "SG",
       "homepageOrigin": "https://wavespeed.ai",
       "urls": {
         "homepage": "https://wavespeed.ai/",
-        "docs": "https://wavespeed.ai/docs/docs-api"
+        "docs": "https://wavespeed.ai/docs/docs-api",
+        "termsOfService": "https://wavespeed.ai/static/terms",
+        "privacyPolicy": "https://wavespeed.ai/static/privacy"
       }
     },
     {
