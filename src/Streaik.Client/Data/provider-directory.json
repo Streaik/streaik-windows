@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "ff0fd80508d3630a4d3687cae84d3cce43037eb6df50dd44e90f50b1f43812de",
+  "sourceManifestSha256": "9493ff9be6dd3c62808e8e6ae976c62d3e0cbdfdade05255a3bc99dfbe69a224",
   "providers": [
     {
       "id": "openai",
@@ -1754,7 +1754,9 @@
       "country": "SA",
       "homepageOrigin": "https://hetaf.ai",
       "urls": {
-        "homepage": "https://hetaf.ai/"
+        "homepage": "https://hetaf.ai/",
+        "termsOfService": "https://hetaf.ai/en/legal/terms",
+        "privacyPolicy": "https://hetaf.ai/en/legal/privacy"
       }
     },
     {
@@ -14258,6 +14260,8 @@
         "homepage": "https://palabra.ai/",
         "docs": "https://docs.palabra.ai/",
         "pricing": "https://palabra.ai/pricing",
+        "termsOfService": "https://app.palabra.ai/legal/terms",
+        "privacyPolicy": "https://app.palabra.ai/legal/privacy",
         "console": "https://platform.palabra.ai/"
       }
     },
@@ -14292,7 +14296,9 @@
       "homepageOrigin": "https://kugelaudio.com",
       "urls": {
         "homepage": "https://kugelaudio.com/",
-        "docs": "https://docs.kugelaudio.com/api-reference/tts/generate"
+        "docs": "https://docs.kugelaudio.com/api-reference/tts/generate",
+        "termsOfService": "https://kugelaudio.com/terms/",
+        "privacyPolicy": "https://kugelaudio.com/privacy/"
       }
     },
     {
@@ -15362,17 +15368,6 @@
         "termsOfService": "https://proto.cx/legal/terms-of-use/",
         "privacyPolicy": "https://proto.cx/legal/privacy-policy/",
         "console": "https://v3.proto.cx/login/sign-in/"
-      },
-      "apiBaseUrl": "https://v3-api.proto.cx",
-      "endpoints": {
-        "speech": [
-          "/api/platform/v1/voice/{teamspaceId}/tts"
-        ],
-        "transcription": [
-          "/api/platform/v1/voice/{teamspaceId}/asr",
-          "/api/platform/v1/voice/{teamspaceId}/asr-async",
-          "/api/platform/v1/voice/{teamspaceId}/asr-async/{jobId}"
-        ]
       }
     },
     {
@@ -17345,7 +17340,7 @@
     {
       "id": "waibee",
       "name": "Waibee",
-      "description": "Unified enterprise AI platform with a multi-model router compatible with OpenAI and Anthropic request formats.",
+      "description": "Multi-provider router for Chat Completions, Messages, Responses, embeddings and structured System One decisions.",
       "category": "gateway_router",
       "country": "EE",
       "homepageOrigin": "https://waibee.com",
@@ -17540,8 +17535,8 @@
     },
     {
       "id": "shisaai",
-      "name": "ShisaAI",
-      "description": "Japanese-first AI platform with OpenAI-compatible chat completions, speech recognition, text-to-speech, and translation.",
+      "name": "Shisa AI",
+      "description": "Japanese-first AI platform with chat completions, text translation, timestamped batch transcription and HTTP speech synthesis with selectable voices.",
       "category": "model_provider",
       "country": "JP",
       "regions": [
@@ -17658,7 +17653,7 @@
     {
       "id": "waymore",
       "name": "WayMore",
-      "description": "Enterprise-grade AI workspaces and API with OpenAI- and Anthropic-compatible endpoints, multimodal PDF and video input, live web search and deep research, hosted on SOC 3 European cloud infrastructure.",
+      "description": "OpenAI-compatible Chat Completions and Anthropic-compatible Messages with image, PDF and video input, standalone audio on selected models, PDF OCR and Deep Research.",
       "category": "model_provider",
       "country": "CH",
       "regions": [
@@ -17855,7 +17850,8 @@
       "country": "AZ",
       "homepageOrigin": "https://api.hal-x.ai",
       "urls": {
-        "homepage": "https://api.hal-x.ai/"
+        "homepage": "https://api.hal-x.ai/",
+        "docs": "https://api.hal-x.ai/docs/thx-01/"
       }
     },
     {
@@ -18067,7 +18063,7 @@
     {
       "id": "freedomspeech",
       "name": "FreedomSpeech",
-      "description": "Speech recognition, speech synthesis, voice cloning and voice design for Kazakh, Russian and English, including mixed Kazakh-Russian speech and noisy calls.",
+      "description": "Speech recognition with speaker diarization and WAV speech synthesis for Kazakh, Russian and English.",
       "category": "media_voice",
       "country": "KZ",
       "homepageOrigin": "https://freedomspeech.kz",
@@ -18149,7 +18145,7 @@
       "homepageOrigin": "https://laya-model.com",
       "urls": {
         "homepage": "https://laya-model.com/",
-        "docs": "https://laya-model.com/docs",
+        "docs": "https://laya-model.com/docs/api",
         "pricing": "https://laya-model.com/pricing",
         "termsOfService": "https://laya-model.com/terms",
         "privacyPolicy": "https://laya-model.com/privacy",
