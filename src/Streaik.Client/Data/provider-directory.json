@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "9493ff9be6dd3c62808e8e6ae976c62d3e0cbdfdade05255a3bc99dfbe69a224",
+  "sourceManifestSha256": "44f6881a39e958871b2e03a442bdc7ec2bfbc49435ae722e4bb446054fb3e02e",
   "providers": [
     {
       "id": "openai",
@@ -3929,6 +3929,7 @@
       "name": "OpenGateway",
       "description": "OpenAI-compatible gateway connecting OpenAI, Anthropic, Google, and Azure with automatic failover, real-time logs, and cost tracking. One API key, one dashboard, one invoice.",
       "category": "gateway_router",
+      "country": "KR",
       "regions": [
         "World"
       ],
@@ -5664,6 +5665,8 @@
       "urls": {
         "homepage": "https://sarashina.ai/",
         "docs": "https://docs.sarashina.ai/",
+        "termsOfService": "https://sarashina.ai/terms",
+        "privacyPolicy": "https://www.sbintuitions.co.jp/privacy-policy/",
         "console": "https://chat.sarashina.ai/dashboard/api-keys"
       }
     },
@@ -16891,7 +16894,9 @@
       "homepageOrigin": "https://agentency.com",
       "urls": {
         "homepage": "https://agentency.com/",
-        "docs": "https://agentency.com/developers"
+        "docs": "https://agentency.com/developers",
+        "termsOfService": "https://agentency.com/terms",
+        "privacyPolicy": "https://agentency.com/privacy"
       }
     },
     {
