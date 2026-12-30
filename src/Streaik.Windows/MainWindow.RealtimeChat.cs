@@ -210,7 +210,7 @@ public sealed partial class MainWindow
             if (model.SupportsFishRealtime()) { await RunFishRealtimeChatAsync(run); return; }
             if (model.SupportsGeminiLiveInteraction()) { await RunGeminiLiveInteractionAsync(run); return; }
             if (model.SupportsOpenAIRealtime()) { await RunOpenAIRealtimeChatAsync(run); return; }
-            if (model.SupportsTelenow()) { await RunTelenowChatAsync(run); return; }
+            if (model.SupportsTelenow() || model.SupportsDb60()) { await RunPhoneAudioChatAsync(run); return; }
             if (model.SupportsSuisseSpeech()) { await RunSuisseSpeechChatAsync(run); return; }
             if (model.SupportsAgentVoice()) { await RunAgentVoiceChatAsync(run); return; }
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
