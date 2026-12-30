@@ -216,6 +216,18 @@ internal static class SpeechChecks
 
     private static async Task CheckGatewaySpeechProvidersAsync(CancellationToken token)
     {
+        using var sawtak = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+            "data: {\"type\":\"audio\",\"audio\":\"AQIDBA==\",\"audioFormat\":{\"type\":\"pcm\",\"rate\":44100}}\n\n"
+            + "data: {\"type\":\"finish\"}\n\n", Encoding.UTF8, "text/event-stream") };
+        var saved = await SpeechWire.ReadAsync(sawtak, SpeechRoute.ApiStream, "sawtakarabi", "pcm", null, token);
+        Check(saved.MediaType == "audio/wav" && saved.GatewayCost == null && BinaryPrimitives.ReadInt32LittleEndian(saved.Bytes.AsSpan(24)) == 44100,
+            "Sawtak preserves native PCM rate, no guessed cost");
+        var unfinished = saved.Bytes.ToArray();
+        unfinished.AsSpan(4, 4).Fill(255); unfinished.AsSpan(40, 4).Fill(255);
+        using var wav = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(unfinished) };
+        wav.Content.Headers.ContentType = new("audio/wav");
+        var finalized = await SpeechWire.ReadAsync(wav, SpeechRoute.AudioSpeech, "sawtakarabi", "wav", null, token);
+        Check(finalized.Bytes.SequenceEqual(saved.Bytes), "Sawtak finalizes both WAV length fields");
         var raya = new CatalogItem("raya/bakbak-tts/m1/mr/voice_001", "Bakbak", null, ["raya"], "speech") { Tags = ["voice"] };
         Check(SpeechRoute.Automatic.Resolve(raya) == SpeechRoute.ApiStream && !raya.SupportsRealtimeSpeech(), "Raya defaults to HTTP streaming");
         var rayaBody = StreaikApi.SpeechBody(raya.Id, "raya", "नमस्कार", new SpeechSettings { Route = SpeechRoute.ApiStream });

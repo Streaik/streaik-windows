@@ -34,6 +34,8 @@ internal static class RealtimeTranscriptionChecks
 
         await CredentialsAsync(token, validateForms);
         await VatisAsync(token);
+        await MeetWaveAsync();
+        await MeetWaveReconnectAsync(token);
         var native = JsonNode.Parse("""{"inputAudioTranscription":{"languageCodes":["nl-NL"],"mode":"SMART","sourceText":"Sample","future":[0,false,null]}}""")!.AsObject();
         var settings = new TranscriptionSettings { LiveOptions = new() { [Google.Id] = native } };
         var configured = new RealtimeTranscriptionRequest(Google, "google", null, native: settings.LiveDraft(Google));
@@ -548,6 +550,83 @@ internal static class RealtimeTranscriptionChecks
     private sealed class TurnSink(Action<string> report) : IProgress<string>
     { public void Report(string value) => report(value); }
 
+    private static async Task MeetWaveReconnectAsync(CancellationToken token)
+    {
+        using var stop = new CancellationTokenSource();
+        var request = new RealtimeTranscriptionRequest(Model("meetwave/realtime/fr"), "meetwave", null);
+        var session = new MeetWaveSession(request, stop.Token, null, null, null);
+        var capture = new AudioSource(new byte[3200]);
+        var attempts = 0;
+        Task<WebSocket> Connect(CancellationToken ct)
+        {
+            var socket = new ScriptedSocket();
+            var attempt = ++attempts;
+            socket.OnSend = frame =>
+            {
+                if (frame.GetProperty("type").ValueEquals("stop"))
+                {
+                    socket.Push("""{"type":"stopped","transcript_id":"tr_x","status":"processing","audio_s":0.1}""");
+                    return;
+                }
+                Check(frame.GetProperty("language").ValueEquals("fr") && frame.GetProperty("sample_rate").GetInt32() == 16000, "MeetWave native setup");
+                if (attempt == 2)
+                {
+                    var resume = frame.GetProperty("resume");
+                    Check(resume.GetProperty("session_id").ValueEquals("s") && resume.GetProperty("from_s").GetDouble() == 0.05
+                        && resume.GetProperty("last_final_end").GetDouble() == 0.04, "MeetWave acknowledged resume position");
+                }
+                socket.Push("""{"type":"ready","session_id":"s","transcript_id":"tr_x","live":true}""", fragment: true);
+            };
+            socket.OnBinarySend = bytes =>
+            {
+                Check(bytes.Length == (attempt == 1 ? 3200 : 1600), "MeetWave replays only unacknowledged PCM");
+                if (attempt == 1)
+                {
+                    socket.Push("""{"type":"ack","audio_s":0.05}""");
+                    socket.Push("""{"type":"final","text":"test","start":0,"end":0.04}""");
+                    socket.ServerCloseStatus = (WebSocketCloseStatus)1012;
+                    socket.CloseFromServer();
+                }
+                else stop.Cancel();
+            };
+            return Task.FromResult<WebSocket>(socket);
+        }
+        var id = await session.RunAsync(Connect, capture, () => { }, token);
+        Check(id == "tr_x" && attempts == 2 && capture.Disposed && capture.Stopped, "MeetWave drains stop and releases capture");
+    }
+
+    private static async Task MeetWaveAsync()
+    {
+        var model = Model("meetwave/realtime/en");
+        Check(RealtimeTranscriptionModels.SupportsChatTurns(model) && !RealtimeTranscriptionModels.SupportsChatTurns(Model("meetwave/realtime"))
+            && !Model("meetwave/batch").SupportsRealtime() && !Model("meetwave/realtime/nl").SupportsRealtime(), "MeetWave live languages only");
+        var request = new RealtimeTranscriptionRequest(model, "meetwave", null, chat: true);
+        var lease = JsonSerializer.SerializeToElement(new { url = "wss://stream.meetwave.io/v1/stream", token = "mwst_fixture",
+            expiresAt = DateTimeOffset.UtcNow.AddSeconds(60).ToUnixTimeSeconds() });
+        var target = request.ReadTarget(lease, DateTimeOffset.UtcNow);
+        Check(target.Uri.Query == "?token=mwst_fixture" && target.Bearer == null && request.Body().Count == 0, "MeetWave broker ticket only");
+        using var stop = new CancellationTokenSource();
+        var turns = new List<string>();
+        var session = new MeetWaveSession(request, stop.Token, null, new TurnSink(turns.Add), null);
+        var speech = Enumerable.Repeat((byte)64, 3200).ToArray();
+        for (var i = 0; i < 200; i++) await session.AudioAsync(speech);
+        session.Phrase(JsonSerializer.SerializeToElement(new { type = "final", start = 0, end = 20, text = "un" }));
+        session.Phrase(JsonSerializer.SerializeToElement(new { type = "partial", start = 20, end = 20.5, text = "done", joins_previous = true }));
+        for (var i = 0; i < 5; i++) await session.AudioAsync(speech);
+        for (var i = 0; i < 8; i++) await session.AudioAsync(new byte[3200]);
+        Check(turns.Count == 0, "Forced MeetWave boundary and partial cannot submit");
+        var final = JsonSerializer.SerializeToElement(new { type = "final", start = 20, end = 20.5, text = "done", joins_previous = true });
+        session.Phrase(final); session.Phrase(final);
+        Check(turns.SequenceEqual(["undone"]), "MeetWave late joined final submits once after pause");
+        await session.AudioAsync(speech);
+        session.Phrase(JsonSerializer.SerializeToElement(new { type = "final", start = 21.3, end = 21.4, text = "yes" }));
+        Check(turns.Count == 1, "MeetWave cannot reuse a pause");
+        for (var i = 0; i < 8; i++) await session.AudioAsync(new byte[3200]);
+        stop.Cancel();
+        session.Phrase(JsonSerializer.SerializeToElement(new { type = "final", start = 22.2, end = 23, text = "tail" }));
+        Check(turns.SequenceEqual(["undone", "yes"]), "MeetWave early final waits for pause and shutdown cannot submit");
+    }
+
     private static async Task VatisAsync(CancellationToken token)
     {
         var model = Model("vatistech/vatis_ro_v9_realtime");
@@ -639,6 +718,7 @@ internal static class RealtimeTranscriptionChecks
         public Action<string>? OnTextSend { get; set; }
         public Action<ReadOnlyMemory<byte>>? OnBinarySend { get; set; }
         private WebSocketCloseStatus? close;
+        public WebSocketCloseStatus ServerCloseStatus { get; set; } = WebSocketCloseStatus.NormalClosure;
         public override WebSocketCloseStatus? CloseStatus => close;
         public override string? CloseStatusDescription => null;
         public override string? SubProtocol => null;
@@ -656,7 +736,7 @@ internal static class RealtimeTranscriptionChecks
         {
             var (data, type, end) = await incoming.Reader.ReadAsync(cancellationToken);
             data.CopyTo(buffer);
-            if (type == WebSocketMessageType.Close) close = WebSocketCloseStatus.NormalClosure;
+            if (type == WebSocketMessageType.Close) close = ServerCloseStatus;
             return new(data.Length, type, end);
         }
         public override ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken = default)
