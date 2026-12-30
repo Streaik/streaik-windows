@@ -19,7 +19,7 @@ public sealed partial class MainWindow
             _ = DrainVoiceChatAsync(run);
         });
         await run.Gateway.ListenForChatTurnsAsync(transcriber, microphone, utterances,
-            transcriber.ReportsFinalUsage ? _lifetime.Token : run.Lifetime.Token,
+            transcriber.DrainOnStop ? _lifetime.Token : run.Lifetime.Token,
             () => _chat.DispatcherQueue.TryEnqueue(() =>
             {
                 if (!CurrentRealtime(run)) return;

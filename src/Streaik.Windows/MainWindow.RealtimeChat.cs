@@ -97,7 +97,7 @@ public sealed partial class MainWindow
 
     private ChatTranscriber? VoiceChatChoice() => _edition.Gateway is null || RealtimeChatChoice() is not null ? null
         : ChatTranscriber.Choose(_models, _agentMode ? SelectedAgentDefinition : ResolveAppAgent(AppAgentRole.Chat)?.Definition,
-            _agentMode ? null : ResolveAppAgent(AppAgentRole.Transcription)?.Definition);
+            _agentMode ? null : ResolveAppAgent(AppAgentRole.Transcription)?.Definition, _transcriptionSettings.LiveOptions);
 
     private bool CanSubmitSpokenChat() => CanEditChatAttachments && !ChatMcpPending && CanChatOn(ActiveChatRoute?.Target)
         && (SelectedChatItem(ActiveChatRoute) is not null || _agentMode && AgentChoices().Length > 1) && !ComposerDictating(_prompt);

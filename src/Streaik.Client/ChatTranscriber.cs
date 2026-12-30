@@ -6,11 +6,13 @@ namespace Streaik.Client;
 
 public sealed record ChatTranscriber(CatalogItem Model, string? Language)
 {
-    public bool SupportsSpeechStart => RealtimeTranscriptionModels.Provider(Model) == "shihab";
+    public bool SupportsSpeechStart => RealtimeTranscriptionModels.Provider(Model) is "shihab" or "vatistech";
+    public bool DrainOnStop => ReportsFinalUsage || RealtimeTranscriptionModels.Provider(Model) == "vatistech";
     public bool ReportsFinalUsage => RealtimeTranscriptionModels.Provider(Model) == "shihab";
     internal JsonObject? Native { get; init; }
 
-    public static ChatTranscriber? Choose(IEnumerable<CatalogItem> catalog, AppAgentDefinition? agent, AppAgentDefinition? fallback)
+    public static ChatTranscriber? Choose(IEnumerable<CatalogItem> catalog, AppAgentDefinition? agent, AppAgentDefinition? fallback,
+        IReadOnlyDictionary<string, JsonObject>? liveOptions = null)
     {
         var candidates = new List<AppAgentModel>();
         if (agent?.Extra?.GetValueOrDefault("transcription") is { ValueKind: JsonValueKind.Object } primary
@@ -26,6 +28,14 @@ public sealed record ChatTranscriber(CatalogItem Model, string? Language)
             var model = catalog.FirstOrDefault(item => item.Id == candidate.Id && RealtimeTranscriptionModels.SupportsChatTurns(item));
             if (model is null) continue;
             var settings = Field(candidate.Extra?.GetValueOrDefault("providerMetadata") ?? default, model.Id.Split('/')[0]);
+            if (RealtimeTranscriptionModels.Provider(model) == "vatistech")
+            {
+                var options = liveOptions?.GetValueOrDefault(model.Id)?.DeepClone().AsObject() ?? new JsonObject();
+                if (settings.ValueKind == JsonValueKind.Object)
+                    foreach (var item in settings.EnumerateObject()) options[item.Name] = JsonNode.Parse(item.Value.GetRawText());
+                options["commit"] = "turn";
+                return new(model, null) { Native = options };
+            }
             var input = Field(Field(Field(Field(settings, "session"), "audio"), "input"), "transcription");
             var language = ReadString(input, "language") ?? FirstLanguage(Field(input, "languages")) ?? ReadString(settings, "language")
                 ?? FirstLanguage(Field(Field(Field(settings, "bidiGenerateContentSetup"), "inputAudioTranscription"), "languageCodes"));

@@ -39,6 +39,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     internal Action? SpeechStarted { get; init; }
     private readonly StreamingSttTranscript? streamingStt = request.Provider is "assemblyai" or "elevenlabs" or "soniox" or "gladia" ? new(request) : null;
     private readonly AirCapsTranscript? airCaps = request.Provider == "aircapsai" ? new(request.NativeModel) : null;
+    private readonly VatisTranscript? vatis = request.Provider == "vatistech" ? new(request.NativeModel, request.VatisCommit) : null;
     private readonly GiggyLiveTranscript? giggy = request.Provider == "giggy" ? new() : null;
     private string? googleLanguage;
     private string? committedOpenAIItem;
@@ -66,6 +67,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         var capture = await source.StartAsync(request.SampleRate, startup).ConfigureAwait(false);
         using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var onStop = stop.Register(() => run.CancelAfter(TimeSpan.FromSeconds(15)));
+        using var vatisStop = vatis is null ? default : stop.Register(() => Volatile.Write(ref ending, 1));
         var receive = ReceiveAsync(preview, run.Token, utterances);
         var send = SendAudioAsync(capture, stop, run.Token, onListening, utterances is not null);
         try
@@ -75,6 +77,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 await receive.ConfigureAwait(false);
                 if (addisCompletion is { } completed) return completed;
                 if (airCaps is not null) return airCaps.Snapshot();
+                if (vatis is not null) return vatis.Snapshot();
             }
             if (await send.ConfigureAwait(false))
             {
@@ -127,6 +130,12 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
                 if (giggy.Ready(packet.RootElement)) return;
             }
+        }
+        if (vatis is not null)
+        {
+            using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
+            vatis.Start(packet.RootElement);
+            return;
         }
         if (airCaps is not null)
         {
@@ -242,7 +251,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         var sentLimit = request.Provider == "elevenlabs" ? ScribeMinimumBytes : OpenAIMinimumBytes;
         var lastHeartbeat = Environment.TickCount64;
         var chatAudio = chat && request.IsOpenAIWire && request.ManualCommit ? new OpenAIChatAudio(request.SampleRate) : null;
-        var pcmChunk = airCaps is not null ? new byte[640] : request.Provider is "deepl" or "assemblyai" or "elevenlabs" or "addisai" ? new byte[3200] : null;
+        var pcmChunk = airCaps is not null ? new byte[640] : request.Provider is "deepl" or "assemblyai" or "elevenlabs" or "addisai" or "vatistech" ? new byte[3200] : null;
         var buffered = 0;
         ValueTask Send(ReadOnlyMemory<byte> frame) => SendFrameAsync(frame, token);
         ValueTask Commit() => SendAsync(new() { ["type"] = "input_audio_buffer.commit" }, token);
@@ -252,7 +261,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         {
             token.ThrowIfCancellationRequested();
             if (!stop.IsCancellationRequested) onListening?.Invoke();
-            var frames = request.Provider == "shihab" ? WithKeepAlive(capture, token) : capture.ReadAsync(token);
+            var frames = request.Provider is "shihab" or "vatistech" ? WithKeepAlive(capture, token) : capture.ReadAsync(token);
             await foreach (var frame in frames.WithCancellation(token).ConfigureAwait(false))
             {
                 if (frame.IsEmpty) continue;
@@ -282,8 +291,15 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             }
         }
         token.ThrowIfCancellationRequested();
-        if (chat && stop.IsCancellationRequested && airCaps is null && request.Provider != "shihab") return false;
+        if (chat && stop.IsCancellationRequested && airCaps is null && vatis is null && request.Provider != "shihab") return false;
         if (!stop.IsCancellationRequested) throw new ClientFailure("The microphone stopped unexpectedly.");
+        if (vatis is not null)
+        {
+            if (buffered > 0) await Send(pcmChunk!.AsMemory(0, buffered)).ConfigureAwait(false);
+            if (request.VatisCommit == "manual") await SendAsync(new() { ["type"] = "commit" }, token).ConfigureAwait(false);
+            await SendAsync(new() { ["type"] = "end" }, token).ConfigureAwait(false);
+            return true;
+        }
         if (airCaps is not null)
         {
             Volatile.Write(ref ending, 1);
@@ -376,7 +392,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (request.Provider == "speechmatics") native.SendingFrame();
             return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         }
-        if (airCaps is not null || IsVoiceMaker || IsAddis || request.Provider is "deepgram" or "shihab") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
+        if (vatis is not null || airCaps is not null || IsVoiceMaker || IsAddis || request.Provider is "deepgram" or "shihab") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         var audio = Convert.ToBase64String(frame.Span);
         if (request.Provider == "deepl") return SendAsync(new() { ["source_media_chunk"] = new JsonObject { ["data"] = audio } }, token);
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
@@ -387,7 +403,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ReceiveAsync(IProgress<RealtimeTranscriptionUpdate>? preview, CancellationToken token, IProgress<string>? turns)
     {
-        var utterances = turns is null || airCaps is not null || native is not null || liveText is not null || streamingStt is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
+        var utterances = turns is null || vatis is not null || airCaps is not null || native is not null || liveText is not null || streamingStt is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
         while (true)
         {
             using var packet = await ReceivePacketAsync(token).ConfigureAwait(false);
@@ -402,6 +418,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (giggy is not null)
             {
                 if (giggy.Receive(root, Ending, preview)) return;
+                continue;
+            }
+            if (vatis is not null)
+            {
+                if (vatis.Receive(root, Ending, preview, turns, SpeechStarted)) return;
                 continue;
             }
             if (airCaps is not null)
@@ -575,6 +596,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private Transcript Snapshot()
     {
         if (giggy?.Result is { } completed) return completed;
+        if (vatis is not null) return vatis.Snapshot();
         var transcript = liveText?.Snapshot() ?? native?.Snapshot() ?? new(confirmed.ToString(), voiceMakerSegments.ToArray(), Language: googleLanguage);
         if (googleMeter?.Metadata() is { } google) return transcript with { ProviderMetadata = google };
         if (openAIUsage.Count == 0) return transcript;
@@ -599,7 +621,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 catch (TimeoutException) when (!next.IsFaulted)
                 {
                     if (next.IsCompleted) break;
-                    try { await SendAsync(new() { ["type"] = "KeepAlive" }, token).ConfigureAwait(false); }
+                    try { await SendAsync(new() { ["type"] = vatis is null ? "KeepAlive" : "ping" }, token).ConfigureAwait(false); }
                     catch
                     {
                         capture.Stop();

@@ -418,9 +418,32 @@ public sealed partial class MainWindow
         {
             var transcription = Group(panel, "Transcription");
             var savedTranscription = _data["transcription"] as JsonObject;
+            var sensitivity = new NumberBox { Header = "Turn sensitivity", Minimum = 0, Maximum = 1, SmallChange = 0.01,
+                LargeChange = 0.1, PlaceholderText = "0.5", IsEnabled = _edit };
+            void ShowSensitivity()
+            {
+                var current = _data["transcription"] as JsonObject;
+                sensitivity.Visibility = Text(current?["id"]).StartsWith("vatistech/vatis_ro_", StringComparison.Ordinal) ? Visibility.Visible : Visibility.Collapsed;
+                sensitivity.Value = (current?["providerMetadata"] as JsonObject)?["vatistech"] is JsonObject settings
+                    && settings["turn_sensitivity"] is JsonValue value && value.TryGetValue<double>(out var number) ? number : double.NaN;
+            }
             AudioModel(transcription, "TranscriptionModel", Text(savedTranscription?["id"]).StartsWith("speechall/", StringComparison.Ordinal) ? null : savedTranscription,
-                model => Set(_data, "transcription", model), model => model.Type == "transcription" && model.Tags.Contains("realtime")
+                model => { Set(_data, "transcription", model); ShowSensitivity(); }, model => model.Type == "transcription" && model.Tags.Contains("realtime")
+                    && !model.Id.StartsWith("superagentslabs/", StringComparison.Ordinal)
+                    && (!model.Id.StartsWith("vatistech/", StringComparison.Ordinal) || model.Id.StartsWith("vatistech/vatis_ro_", StringComparison.Ordinal))
                     && !model.Id.StartsWith("speechall/", StringComparison.Ordinal));
+            ShowSensitivity();
+            transcription.Children.Add(sensitivity);
+            if (_edit) _commit.Add(() =>
+            {
+                if (sensitivity.Visibility != Visibility.Visible || _data["transcription"] is not JsonObject current) return;
+                var metadata = current["providerMetadata"] as JsonObject ?? new();
+                var options = metadata["vatistech"] as JsonObject ?? new();
+                if (double.IsFinite(sensitivity.Value)) options["turn_sensitivity"] = sensitivity.Value;
+                else options.Remove("turn_sensitivity");
+                SetChild(metadata, "vatistech", options);
+                SetChild(current, "providerMetadata", metadata);
+            });
             var speech = Group(panel, "Speech");
             var speechData = _data["speech"] as JsonObject ?? new();
             void CommitSpeech() { SetChild(_data, "speech", speechData); }

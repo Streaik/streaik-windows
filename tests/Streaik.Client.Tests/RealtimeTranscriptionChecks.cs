@@ -33,6 +33,7 @@ internal static class RealtimeTranscriptionChecks
             && !(OpenAI with { Tags = [] }).SupportsRealtime() && !(OpenAI with { Type = "audio" }).SupportsRealtime(), "realtime gates on type, tag and supported protocol");
 
         await CredentialsAsync(token, validateForms);
+        await VatisAsync(token);
         var native = JsonNode.Parse("""{"inputAudioTranscription":{"languageCodes":["nl-NL"],"mode":"SMART","sourceText":"Sample","future":[0,false,null]}}""")!.AsObject();
         var settings = new TranscriptionSettings { LiveOptions = new() { [Google.Id] = native } };
         var configured = new RealtimeTranscriptionRequest(Google, "google", null, native: settings.LiveDraft(Google));
@@ -542,6 +543,54 @@ internal static class RealtimeTranscriptionChecks
         };
         var result = await new RealtimeTranscriptionSession(wire, request, "one-use-fixture").RunAsync(audio, token, token, token);
         Check(audio.SampleRate == 0 && result.Text == "Recovered" && result.Segments is [{ Speaker: "1" }], "AddisAI replay bypasses capture and keeps speaker labels");
+    }
+
+    private sealed class TurnSink(Action<string> report) : IProgress<string>
+    { public void Report(string value) => report(value); }
+
+    private static async Task VatisAsync(CancellationToken token)
+    {
+        var model = Model("vatistech/vatis_ro_v9_realtime");
+        Check(RealtimeTranscriptionModels.SupportsChatTurns(model) && !RealtimeTranscriptionModels.SupportsChatTurns(Model("vatistech/vatis_en_v9_realtime"))
+            && !Model("superagentslabs/scribe_v2_realtime").SupportsRealtime(), "Vatis Romanian turns only; no Super Agents realtime STT");
+        var request = new RealtimeTranscriptionRequest(model, "vatistech", null, chat: true, native: new()
+            { ["turn_sensitivity"] = 0.75, ["diarize"] = true, ["speaker_updates"] = true, ["store"] = true, ["improve_model"] = true });
+        var lease = JsonSerializer.SerializeToElement(new { url = "wss://api.eu.vatis.tech/v1/speech-to-text/realtime?model_id=vatis_ro_v9_realtime",
+            token = "vatis_tk_test", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds() });
+        var target = request.ReadTarget(lease, DateTimeOffset.UtcNow).Uri;
+        Check(target.Query.Contains("commit=turn") && target.Query.Contains("turn_sensitivity=0.75") && target.Query.Contains("store=false")
+            && target.Query.Contains("improve_model=false") && target.Query.Contains("encoding=pcm_s16le"), "Vatis privacy and turn config");
+        using var stop = new CancellationTokenSource();
+        using var socket = new ScriptedSocket();
+        var audio = new AudioSource(new byte[3200]);
+        var turns = new List<string>();
+        var interruptions = 0;
+        socket.OnBinarySend = frame =>
+        {
+            Check(frame.Length == 3200 && audio.SampleRate == 16000, "Vatis 100ms PCM");
+            socket.Push("""{"type":"partial","segment_id":1,"text":"draft"}""");
+            socket.Push("""{"type":"final","segment_id":1,"text":"A","start":0.1,"end":0.5,"end_reason":"commit","words":[{"text":"A","confidence":0.8}]}""");
+            socket.Push("""{"type":"final.speakers","segment_id":1,"speaker":"speaker_0","words":[{"text":"changed","speaker":"speaker_0"}]}""");
+            socket.Push("""{"type":"final","segment_id":2,"text":"","end_reason":"turn"}""");
+            socket.Push("""{"type":"final","segment_id":3,"text":"B","start":0.6,"end":1,"end_reason":"turn"}""");
+            socket.Push("""{"type":"final","segment_id":3,"text":"B","start":0.6,"end":1,"end_reason":"turn"}""");
+            socket.Push("""{"type":"final","segment_id":4,"text":"C","start":1.2,"end":1.5,"end_reason":"pause"}""");
+        };
+        socket.OnSend = frame =>
+        {
+            Check(frame.GetProperty("type").ValueEquals("end"), "Vatis native stop");
+            socket.Push("""{"type":"final","segment_id":5,"text":"tail","start":1.6,"end":2,"end_reason":"end"}""");
+            socket.Push("""{"type":"session.ended","duration_s":2.1}""");
+        };
+        var session = new RealtimeTranscriptionSession(socket, request) { SpeechStarted = () => interruptions++ };
+        var running = session.RunAsync(audio, stop.Token, token, token, utterances: new TurnSink(text => { turns.Add(text); if (text == "C") stop.Cancel(); }));
+        Check(audio.SampleRate == 0, "Vatis waits for session.started");
+        socket.Push("""{"type":"session.started","model_id":"vatis_ro_v9_realtime","config":{"commit":"turn"}}""");
+        var result = await running;
+        Check(interruptions == 1 && turns.SequenceEqual(["A B", "C"]) && result.Text == "A B C tail" && result.DurationInSeconds == 2.1,
+            "Vatis separates segment finals, interruption, chat boundaries and shutdown");
+        Check(result.Segments[0].Speaker == "speaker_0" && result.Segments[0].StartSecond == 0.1 && result.Words!.Value[0].GetProperty("text").ValueEquals("A")
+            && result.Words.Value[0].GetProperty("speaker").ValueEquals("speaker_0"), "delayed updates change speakers only");
     }
 
     private static CatalogItem Model(string id) => new(id, id, null, [id.Split('/')[0]], "transcription") { Tags = ["realtime"] };

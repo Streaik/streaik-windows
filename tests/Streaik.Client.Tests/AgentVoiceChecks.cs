@@ -22,6 +22,32 @@ internal static class AgentVoiceChecks
         Reject(() => AgentVoiceChat.ReadTarget(atoms, Lease(atomsUrl, "wct_other"), now));
         Reject(() => AgentVoiceChat.ReadTarget(cartesia, cartesiaLease, now.AddMinutes(2)));
 
+        var super = Catalog("superagentslabs/agents/agent_a");
+        const string endpoint = "wss://api.superagentslabs.co/v1/convai/conversation";
+        const string signed = endpoint + "?agent_id=agent_a&signature=fixture%2Btest";
+        Check(super.SupportsChat() && !Catalog("superagentslabs/voice1").SupportsChat()
+            && AgentVoiceChat.ReadTarget(super, Lease(endpoint, signed), now).OriginalString == signed, "signed agent target");
+        Reject(() => AgentVoiceChat.ReadTarget(super, Lease(endpoint, signed.Replace("agent_a", "agent_b")), now));
+        Reject(() => AgentVoiceChat.ReadTarget(super, Lease(endpoint, signed.Replace("api.", "other.")), now));
+        using var ws = new RealtimeTranscriptionChecks.ScriptedSocket();
+        var sent = new List<JsonElement>();
+        ws.OnSend = packet => sent.Add(packet.Clone());
+        await using var sal = new AgentVoiceChat(ws, super, new Dictionary<string, LocalTool>(), null, new(), token);
+        ws.Push("""{"type":"conversation_initiation_metadata","conversation_initiation_metadata_event":{"conversation_id":"fixture"}}""");
+        await sal.StartAsync(token);
+        Check(await sal.SendPromptAsync("Hello"), "Super Agents typed input");
+        ws.Push("""{"type":"ping","ping_event":{"event_id":42}}""");
+        ws.Push("""{"type":"audio","audio_event":{"audio_base_64":"/38="}}""");
+        ws.Push("""{"type":"interruption"}""");
+        ws.Push("""{"type":"user_transcript","user_transcription_event":{"user_transcript":"Hello"}}""");
+        ws.Push("""{"type":"agent_response","agent_response_event":{"agent_response":"Hi"}}""");
+        ws.Push("""{"type":"conversation_ended"}""");
+        var messages = new List<RealtimeChatUpdate>();
+        await sal.ReceiveTurnsAsync(new ProgressFixture<RealtimeChatUpdate>(messages.Add));
+        Check(sent[0].GetProperty("conversation_config_override").GetProperty("tts").GetProperty("agent_output_audio_format").ValueEquals("pcm_16000")
+            && sent[1].GetProperty("type").ValueEquals("user_message") && sent[2].GetProperty("event_id").GetInt32() == 42
+            && messages.Count == 2 && messages[1].TurnComplete, "Super Agents PCM, pong, transcript and agent response");
+
         using var a = new RealtimeTranscriptionChecks.ScriptedSocket();
         var rows = new List<RealtimeChatUpdate>();
         a.OnSend = frame =>
