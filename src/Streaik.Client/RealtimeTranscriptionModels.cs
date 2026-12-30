@@ -13,8 +13,9 @@ public static class RealtimeTranscriptionModels
 
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
-    internal static bool SupportsChatTurns(CatalogItem model) => Provider(model) is "google" or "openai" or "morph" or "breadtts" or "deepgram" or "deepl"
+    internal static bool SupportsChatTurns(CatalogItem model, string? language = null) => Provider(model) is "google" or "openai" or "morph" or "breadtts" or "deepgram" or "deepl"
         or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "shihab"
+        || Provider(model) == "meetwave" && MeetWaveSession.Live(model.Id.Split('/').ElementAtOrDefault(2) ?? language)
         || Provider(model) == "vatistech" && model.Id.StartsWith("vatistech/vatis_ro_", StringComparison.Ordinal)
         || Provider(model) == "aircapsai" && model.Id == "aircapsai/aircaps-live-1"
         || Provider(model) == "cartesia" && model.Id.StartsWith("cartesia/transcription/realtime/auto/", StringComparison.Ordinal);
@@ -26,10 +27,12 @@ public static class RealtimeTranscriptionModels
             && provider.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')
             && provider is not ("openai" or "google" or "addisai" or "mistral" or "morph" or "fishaudio" or "breadtts" or "giggy"
                 or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai" or "sm" or "shihab"
-            or "speechmatics" or "smallestai" or "cartesia" or "evomlabs" or "zeligate" or "vatistech" or "superagentslabs") ? provider : null) : null;
+            or "speechmatics" or "smallestai" or "cartesia" or "evomlabs" or "zeligate" or "vatistech" or "superagentslabs" or "meetwave") ? provider : null) : null;
 
     internal static string? KnownProvider(string model) => model switch
     {
+        "meetwave/realtime" => "meetwave",
+        _ when model.Split('/') is ["meetwave", "realtime", var code] && MeetWaveSession.Live(code) => "meetwave",
         _ when Regex.IsMatch(model, @"\Avatistech/vatis_[a-z0-9_]+_realtime\z") => "vatistech",
         _ when model.StartsWith("speechall/", StringComparison.Ordinal) => "speechall",
         var id when IsGoogleLive(id) => "google",
@@ -86,6 +89,8 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     internal JsonObject GiggySetup() => GiggyLiveTranscript.Setup(TranscriptionLanguage, Options());
     internal JsonObject AirCapsSetup() => AirCapsTranscript.Setup(NativeModel, Language, chat, Options());
     internal string VatisCommit => chat ? "turn" : Text(native?["commit"]) ?? "vad";
+    internal string MeetWaveLanguage => model.Id.Split('/').ElementAtOrDefault(2) ?? Text(native?["language"]) ?? language ?? "auto";
+    internal string MeetWaveTier => Text(native?["tier"]) ?? "text";
     internal bool IsOpenAIWire => provider is "openai" or "morph";
     private JsonObject? MorphInput => (native?["audio"] as JsonObject)?["input"] as JsonObject;
     internal bool ManualCommit => provider != "morph" || MorphInput?["turn_detection"] is null;
@@ -218,7 +223,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
             if (Language is { } hint && hint != "auto") config["inputAudioTranscription"] = new JsonObject { ["language"] = hint };
             return new() { ["sessionConfig"] = config };
         }
-        if (provider is "breadtts" or "deepgram" or "deepl" or "shihab" or "vatistech") return new();
+        if (provider is "breadtts" or "deepgram" or "deepl" or "shihab" or "vatistech" or "meetwave") return new();
         if (provider == "voicemaker") { _ = VoiceMakerLanguage; return new(); }
         if (provider == "smallestai" && NativeModel == "pulse-2" && Locale is not (null or "en"))
             throw new ClientFailure("Smallest AI Pulse 2 supports English only.");
@@ -294,6 +299,12 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "meetwave")
+        {
+            if (url != "wss://stream.meetwave.io/v1/stream" || token == null || !Regex.IsMatch(token, @"\Amwst_[A-Za-z0-9._~-]{1,4091}\z"))
+                throw InvalidCredential();
+            return new(new Uri(url + "?token=" + Uri.EscapeDataString(token)), []);
+        }
         if (provider == "vatistech") return VatisTranscript.Target(NativeModel, VatisCommit, Options(), url, token);
         if (provider == "shihab")
         {

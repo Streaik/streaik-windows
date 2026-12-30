@@ -653,23 +653,25 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         await socket.SendAsync(frame, type, true, deadline.Token).ConfigureAwait(false);
     }
 
-    private async ValueTask<JsonDocument?> ReceivePacketAsync(CancellationToken token)
+    private ValueTask<JsonDocument?> ReceivePacketAsync(CancellationToken token) => ReadPacketAsync(socket, receiveBuffer, token, IsFish);
+
+    internal static async ValueTask<JsonDocument?> ReadPacketAsync(WebSocket socket, byte[] receiveBuffer, CancellationToken token, bool fish = false)
     {
         var result = await socket.ReceiveAsync(receiveBuffer.AsMemory(), token).ConfigureAwait(false);
         if (result.MessageType == WebSocketMessageType.Close) return null;
-        if (IsFish && result.MessageType != WebSocketMessageType.Binary) throw InvalidEvent();
+        if (fish && result.MessageType != WebSocketMessageType.Binary) throw InvalidEvent();
         if (result.EndOfMessage) return Decode(receiveBuffer.AsMemory(0, result.Count));
         // Google may deliver JSON in binary frames. Reassemble fragmented messages before parsing either form.
         using var message = new MemoryStream();
         while (true)
         {
             if (result.MessageType == WebSocketMessageType.Close) throw Disconnected();
-            if (message.Length + result.Count > (IsFish ? 1024 * 1024 : MaxMessage)) throw InvalidEvent();
+            if (message.Length + result.Count > (fish ? 1024 * 1024 : MaxMessage)) throw InvalidEvent();
             message.Write(receiveBuffer, 0, result.Count);
             if (result.EndOfMessage) return Decode(message.GetBuffer().AsMemory(0, (int)message.Length));
             result = await socket.ReceiveAsync(receiveBuffer.AsMemory(), token).ConfigureAwait(false);
         }
-        JsonDocument Decode(ReadOnlyMemory<byte> bytes) => IsFish ? FishAudioWire.Decode(bytes) : JsonDocument.Parse(bytes);
+        JsonDocument Decode(ReadOnlyMemory<byte> bytes) => fish ? FishAudioWire.Decode(bytes) : JsonDocument.Parse(bytes);
     }
 
     private static bool EqualsInt(JsonElement value, string key, int expected) => Field(value, key) is { ValueKind: JsonValueKind.Number } number

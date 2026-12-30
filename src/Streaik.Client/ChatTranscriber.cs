@@ -6,9 +6,9 @@ namespace Streaik.Client;
 
 public sealed record ChatTranscriber(CatalogItem Model, string? Language)
 {
-    public bool SupportsSpeechStart => RealtimeTranscriptionModels.Provider(Model) is "shihab" or "vatistech";
+    public bool SupportsSpeechStart => RealtimeTranscriptionModels.Provider(Model) is "shihab" or "vatistech" or "meetwave";
     public bool DrainOnStop => ReportsFinalUsage || RealtimeTranscriptionModels.Provider(Model) == "vatistech";
-    public bool ReportsFinalUsage => RealtimeTranscriptionModels.Provider(Model) == "shihab";
+    public bool ReportsFinalUsage => RealtimeTranscriptionModels.Provider(Model) is "shihab" or "meetwave";
     internal JsonObject? Native { get; init; }
 
     public static ChatTranscriber? Choose(IEnumerable<CatalogItem> catalog, AppAgentDefinition? agent, AppAgentDefinition? fallback,
@@ -25,14 +25,17 @@ public sealed record ChatTranscriber(CatalogItem Model, string? Language)
         foreach (var candidate in candidates)
         {
             if (candidate.Type is not (null or "transcription")) continue;
-            var model = catalog.FirstOrDefault(item => item.Id == candidate.Id && RealtimeTranscriptionModels.SupportsChatTurns(item));
+            var model = catalog.FirstOrDefault(item => item.Id == candidate.Id);
             if (model is null) continue;
             var settings = Field(candidate.Extra?.GetValueOrDefault("providerMetadata") ?? default, model.Id.Split('/')[0]);
-            if (RealtimeTranscriptionModels.Provider(model) == "vatistech")
+            if (!RealtimeTranscriptionModels.SupportsChatTurns(model, ReadString(settings, "language"))) continue;
+            if (RealtimeTranscriptionModels.Provider(model) is "vatistech" or "meetwave")
             {
                 var options = liveOptions?.GetValueOrDefault(model.Id)?.DeepClone().AsObject() ?? new JsonObject();
                 if (settings.ValueKind == JsonValueKind.Object)
                     foreach (var item in settings.EnumerateObject()) options[item.Name] = JsonNode.Parse(item.Value.GetRawText());
+                if (model.Id.StartsWith("meetwave/", StringComparison.Ordinal))
+                    return new(model, model.Id.Split('/').ElementAtOrDefault(2) ?? ReadString(settings, "language")) { Native = options };
                 options["commit"] = "turn";
                 return new(model, null) { Native = options };
             }

@@ -145,7 +145,9 @@ internal static partial class TranscriptionWire
         var whissle = nativeWhissle ? item : Property(metadata, "whissle");
         var diarized = Property(whissle, "diarized").ValueKind == JsonValueKind.True;
         var scribe = Property(Property(addis, "response"), "data");
-        var providerSegments = whissle.ValueKind == JsonValueKind.Object ? Segments(Property(whissle, "segments"), diarized)
+        var meetwave = Property(Property(metadata, "meetwave"), "transcript");
+        var providerSegments = meetwave.ValueKind == JsonValueKind.Object ? Segments(Property(meetwave, "segments"), true)
+            : whissle.ValueKind == JsonValueKind.Object ? Segments(Property(whissle, "segments"), diarized)
             : addis.ValueKind == JsonValueKind.Object ? AddisRealtime.Segments(Property(scribe, "segments"))
             : readAloud.ValueKind == JsonValueKind.Object && Property(readAloud, "speakers") is { ValueKind: JsonValueKind.Object } speakers
                 ? Segments(Property(speakers, "utterances"), true)
@@ -165,7 +167,7 @@ internal static partial class TranscriptionWire
               Property(moses, "words") is { ValueKind: JsonValueKind.Array } mosesWords ? mosesWords.Clone() :
               Property(pyai, "words") is { ValueKind: JsonValueKind.Array } pyaiWords ? pyaiWords.Clone() : null,
           Usage = Property(item, "usage") is { ValueKind: JsonValueKind.Object } usage ? usage.Clone() : null,
-          ProviderMetadata = addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
+          ProviderMetadata = meetwave.ValueKind == JsonValueKind.Object || addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
               || !native && (whissle.ValueKind == JsonValueKind.Object || readAloud.ValueKind == JsonValueKind.Object || moses.ValueKind == JsonValueKind.Object
                   || pyai.ValueKind == JsonValueKind.Object) ? metadata.Clone() :
               CostMetadata(GatewayAudioCost.Read(metadata) ?? (native && Property(item, "cost") is { ValueKind: JsonValueKind.Number } price

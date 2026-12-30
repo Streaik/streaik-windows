@@ -24,7 +24,7 @@ public sealed partial class StreaikApi
         CancellationToken cancellationToken, Action? onListening = null, IProgress<UIMessage>? usage = null,
         Action? speechStarted = null, CancellationToken? stop = null)
     {
-        if (!RealtimeTranscriptionModels.SupportsChatTurns(transcriber.Model)) throw new ClientFailure("Choose a compatible voice chat transcription model.");
+        if (!RealtimeTranscriptionModels.SupportsChatTurns(transcriber.Model, transcriber.Language)) throw new ClientFailure("Choose a compatible voice chat transcription model.");
         await RunRealtimeTranscriptionAsync(transcriber.Model, source, stop ?? cancellationToken, cancellationToken, preview: null,
             onListening, transcriber.Language, utterances, native: transcriber.Native, usage: usage, speechStarted: speechStarted).ConfigureAwait(false);
     }
@@ -45,6 +45,34 @@ public sealed partial class StreaikApi
         var listening = false;
         try
         {
+            if (provider == "meetwave")
+            {
+                async Task<WebSocket> Connect(CancellationToken token)
+                {
+                    var lease = await RequestRealtimeTargetAsync(model, request, token).ConfigureAwait(false);
+                    var connection = new ClientWebSocket();
+                    try { await connection.ConnectAsync(lease.Uri, RealtimeSocketHttp, token).ConfigureAwait(false); return connection; }
+                    catch { connection.Dispose(); throw; }
+                }
+                var sessionId = await new MeetWaveSession(request, stop, preview, utterances, speechStarted)
+                    .RunAsync(Connect, source, Listening, cancellationToken).ConfigureAwait(false);
+                using var resultRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(root, "api/transcriptions"))
+                {
+                    Content = JsonContent.Create(new { model = model.Id, audio = "", providerOptions = new { meetwave = new { transcript_id = sessionId } } })
+                };
+                resultRequest.Headers.CacheControl = new() { NoStore = true };
+                using var response = await SendAsync(resultRequest, new(ApiOperation.Transcription, model, provider), cancellationToken).ConfigureAwait(false);
+                var result = await TranscriptionWire.ReadAsync(response, TranscriptionRoute.ApiTranscriptions, null, null, cancellationToken, model.Id).ConfigureAwait(false);
+                preview?.Report(new(result, ""));
+                if (usage != null && result.GatewayCost is { } cost)
+                {
+                    var row = PortableConversations.Message(Role.assistant, [], timestamp: DateTimeOffset.UtcNow);
+                    row.Metadata!["model"] = model.Id;
+                    row.Metadata["providerMetadata"] = new JsonObject { ["gateway"] = new JsonObject { ["cost"] = cost } };
+                    usage.Report(row);
+                }
+                return result;
+            }
             var target = await RequestRealtimeTargetAsync(model, request, startup.Token).ConfigureAwait(false);
             if (provider == "breadtts")
                 return await BreadTranscriptionSession.RunAsync(target, RealtimeSocketHttp, source, stop, cancellationToken, startup.Token,

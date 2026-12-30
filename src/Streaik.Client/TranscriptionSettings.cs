@@ -111,7 +111,8 @@ public sealed record OpenAITranscriptionSettings
     public string[] Timestamps { get; init; } = [];
 
     public static bool IsDiarized(string model) => model.Contains("transcribe-diarize", StringComparison.Ordinal);
-    public static string[] Formats(string model) => model is "openai/whisper-1" or "moses/stt" or "sm/sm-asr-v1" or "sm/sm-asr-v2" || model.StartsWith("breadtts/", StringComparison.Ordinal) ? ["verbose_json", "json", "text", "srt", "vtt"]
+    public static string[] Formats(string model) => model is "openai/whisper-1" or "moses/stt" or "sm/sm-asr-v1" or "sm/sm-asr-v2" or "meetwave/batch"
+        || model.StartsWith("breadtts/", StringComparison.Ordinal) || model.StartsWith("fluence/", StringComparison.Ordinal) ? ["verbose_json", "json", "text", "srt", "vtt"]
         : model == "readaloudai/speech-to-text" ? ["verbose_json", "json", "text"]
         : IsDiarized(model) ? ["diarized_json", "json", "text"] : ["json", "text"];
 
@@ -142,7 +143,7 @@ public sealed record OpenAITranscriptionSettings
         else if (route != TranscriptionRoute.ApiStream) options["chunking_strategy"] = "auto";
 
         if (native) options["response_format"] = format;
-        if ((model == "openai/whisper-1" || model.StartsWith("breadtts/", StringComparison.Ordinal)) && Timestamps.Length > 0)
+        if ((model == "openai/whisper-1" || model.StartsWith("breadtts/", StringComparison.Ordinal) || model.StartsWith("fluence/", StringComparison.Ordinal)) && Timestamps.Length > 0)
         {
             // Native multipart repeats the field. The SDK batch adapter accepts one value per key.
             if (native && format == "verbose_json") options["timestamp_granularities[]"] = new JsonArray(Timestamps.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());

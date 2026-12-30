@@ -66,7 +66,7 @@ internal sealed class RealtimeChatUtterances(string provider, IProgress<string> 
 
 // OpenAI's transcription socket uses explicit commits. The standalone dictation
 // flow commits on stop; chat needs a silence boundary while capture stays open.
-internal sealed class OpenAIChatAudio(int sampleRate = 24000)
+internal sealed class OpenAIChatAudio(int sampleRate = 24000, int quietMs = 650, int? maxMs = 20000, Action? onSpeech = null)
 {
     private readonly int bytesPerMillisecond = sampleRate * 2 / 1000;
     private readonly Queue<byte[]> preroll = new();
@@ -75,6 +75,7 @@ internal sealed class OpenAIChatAudio(int sampleRate = 24000)
     internal async Task PushAsync(ReadOnlyMemory<byte> frame, Func<ReadOnlyMemory<byte>, ValueTask> send, Func<ValueTask> commit)
     {
         var speaking = IsSpeech(frame.Span);
+        if (speaking) onSpeech?.Invoke();
         if (bytes == 0)
         {
             preroll.Enqueue(frame.ToArray());
@@ -91,7 +92,7 @@ internal sealed class OpenAIChatAudio(int sampleRate = 24000)
             await send(frame).ConfigureAwait(false);
             bytes += frame.Length;
             quiet = speaking ? 0 : quiet + frame.Length;
-            if (quiet < 650 * bytesPerMillisecond && bytes < 20_000 * bytesPerMillisecond) return;
+            if (quiet < quietMs * bytesPerMillisecond && (maxMs == null || bytes < maxMs * bytesPerMillisecond)) return;
             await commit().ConfigureAwait(false);
             bytes = quiet = 0;
         }
