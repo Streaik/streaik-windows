@@ -86,6 +86,9 @@ public sealed partial class StreaikApi
                 if (stop.IsCancellationRequested && !cancellationToken.IsCancellationRequested) snapshotOnStop?.Invoke(snapshot);
                 return new("", []);
             }
+            if (provider is "duudlaga" or "voicelab")
+                return await new UtteranceSession(socket, request, stop, preview, utterances, speechStarted)
+                    .RunAsync(source, Listening, startup.Token, cancellationToken).ConfigureAwait(false);
             if (request.TicketedBinary)
                 return await TicketedBinaryTranscription.RunAsync(socket, source, stop, cancellationToken, startup.Token, preview, Listening).ConfigureAwait(false);
             var session = new RealtimeTranscriptionSession(socket, request, target.InputToken)

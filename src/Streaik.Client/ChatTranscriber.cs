@@ -6,8 +6,8 @@ namespace Streaik.Client;
 
 public sealed record ChatTranscriber(CatalogItem Model, string? Language)
 {
-    public bool SupportsSpeechStart => RealtimeTranscriptionModels.Provider(Model) is "shihab" or "vatistech" or "meetwave";
-    public bool DrainOnStop => ReportsFinalUsage || RealtimeTranscriptionModels.Provider(Model) == "vatistech";
+    public bool SupportsSpeechStart => RealtimeTranscriptionModels.Provider(Model) is "shihab" or "vatistech" or "meetwave" or "duudlaga" or "voicelab";
+    public bool DrainOnStop => ReportsFinalUsage || RealtimeTranscriptionModels.Provider(Model) is "vatistech" or "duudlaga" or "voicelab";
     public bool ReportsFinalUsage => RealtimeTranscriptionModels.Provider(Model) is "shihab" or "meetwave";
     internal JsonObject? Native { get; init; }
 
@@ -29,11 +29,12 @@ public sealed record ChatTranscriber(CatalogItem Model, string? Language)
             if (model is null) continue;
             var settings = Field(candidate.Extra?.GetValueOrDefault("providerMetadata") ?? default, model.Id.Split('/')[0]);
             if (!RealtimeTranscriptionModels.SupportsChatTurns(model, ReadString(settings, "language"))) continue;
-            if (RealtimeTranscriptionModels.Provider(model) is "vatistech" or "meetwave")
+            if (RealtimeTranscriptionModels.Provider(model) is "vatistech" or "meetwave" or "duudlaga" or "voicelab")
             {
                 var options = liveOptions?.GetValueOrDefault(model.Id)?.DeepClone().AsObject() ?? new JsonObject();
                 if (settings.ValueKind == JsonValueKind.Object)
                     foreach (var item in settings.EnumerateObject()) options[item.Name] = JsonNode.Parse(item.Value.GetRawText());
+                if (RealtimeTranscriptionModels.Provider(model) is "duudlaga" or "voicelab") return new(model, ReadString(settings, "language")) { Native = options };
                 if (model.Id.StartsWith("meetwave/", StringComparison.Ordinal))
                     return new(model, model.Id.Split('/').ElementAtOrDefault(2) ?? ReadString(settings, "language")) { Native = options };
                 options["commit"] = "turn";

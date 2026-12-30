@@ -28,6 +28,7 @@ public static class RealtimeSpeechModels
         var id when ReadAloudModel.IsMatch(id) => "readaloudai",
         var id when AddisRealtime.VoiceModel.IsMatch(id) => "addisai",
         var id when HasabModel.IsMatch(id) => "hasabai",
+        var id when Regex.IsMatch(id, @"\Avoicelab/lison(?:-v[12])?(?:/[\w-]+/[\w-]+)?\z") => "voicelab",
         "voicemaker/tts" => "voicemaker",
         "evomlabs/loly-3.5" => "evomlabs",
         "zeligate/zeli-turbo" => "zeligate",
@@ -57,6 +58,7 @@ internal sealed partial class RealtimeSpeechRequest
     private readonly JsonObject? _smallestConfig;
     private readonly JsonObject? _palabraInit;
     private readonly JsonObject? _hasabOptions;
+    private readonly JsonObject? _voiceLabInput;
     private readonly JsonObject? _giggyInput;
     private readonly string? _giggyQuery;
 
@@ -168,6 +170,17 @@ internal sealed partial class RealtimeSpeechRequest
                 if (split is not JsonValue json || !json.TryGetValue<bool>(out var enabled)) throw Unsupported("First chunk split");
                 _readAloudInput["first_chunk_split"] = enabled;
             }
+            return;
+        }
+        if (Provider == "voicelab")
+        {
+            var parts = model.Id.Split('/');
+            var language = parts.ElementAtOrDefault(2) ?? ProviderText(providerOptions, "language") ?? _options.Language;
+            _voice = parts.ElementAtOrDefault(3) ?? ProviderText(providerOptions, "voice_id") ?? _options.Voice ?? "";
+            if (string.IsNullOrWhiteSpace(language) || string.IsNullOrWhiteSpace(_voice) || _options.Speed is < 0.5 or > 2
+                || parts[1] == "lison-v2" && _options.Speed is not (null or 1)
+                || providerOptions?.Any(p => p.Key is not ("voice_id" or "language")) == true) throw Unsupported("VoiceLab speech settings");
+            _voiceLabInput = new() { ["text"] = text, ["language"] = language, ["voice_id"] = _voice, ["model_id"] = parts[1], ["speed"] = _options.Speed ?? 1 };
             return;
         }
         if (Provider == "hasabai")
@@ -312,6 +325,7 @@ internal sealed partial class RealtimeSpeechRequest
 
     internal RealtimeSocketTarget ReadTarget(JsonElement lease, DateTimeOffset now)
     {
+        if (_voiceLabInput != null) return new(VoiceLabSocket.Target(lease, "tts/stream", now), []);
         if (Provider == "addisai") return AddisRealtime.Target(lease, AddisRealtime.VoiceSocket, now);
         if (_voiceMakerQuery is not null) return VoiceMakerWire.Target(lease, "tts", _voiceMakerQuery, now);
         if (_openAI is not null) return OpenAIRealtimeSocket.FromLease(_openAI.NativeModel, lease, now);
@@ -360,7 +374,7 @@ internal sealed partial class RealtimeSpeechRequest
 
     internal IEnumerable<JsonObject> Input(string? inputToken = null)
     {
-        if (_hasabOptions is not null) yield break;
+        if (_hasabOptions is not null || _voiceLabInput != null) yield break;
         if (_giggyInput is not null)
         {
             yield return (JsonObject)_giggyInput.DeepClone();
@@ -466,7 +480,7 @@ internal sealed partial class RealtimeSpeechRequest
             using var drain = wavesDraining ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
             drain?.CancelAfter(wavesQuietPeriod ?? TimeSpan.FromSeconds(5));
             ValueWebSocketReceiveResult packet;
-            try { packet = _readAloudInput is not null || _giggyInput is not null ? await ReceiveWithCancelAsync().ConfigureAwait(false)
+            try { packet = _voiceLabInput != null || _readAloudInput is not null || _giggyInput is not null ? await ReceiveWithCancelAsync().ConfigureAwait(false)
                     : await socket.ReceiveAsync(buffer.AsMemory(), drain?.Token ?? token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (drain?.IsCancellationRequested == true && !token.IsCancellationRequested) { break; }
             if (packet.MessageType == WebSocketMessageType.Close)
@@ -503,7 +517,7 @@ internal sealed partial class RealtimeSpeechRequest
                     if (!readAloudChunk || frame.Length == 0 || frame.Length % 2 != 0) throw InvalidAudio();
                     readAloudChunk = false;
                 }
-                else if (Provider == "evomlabs")
+                else if (Provider is "evomlabs" or "voicelab")
                 {
                     if (!ready || frame.Length == 0 || frame.Length % 2 != 0) throw InvalidAudio();
                 }
@@ -557,6 +571,15 @@ internal sealed partial class RealtimeSpeechRequest
                         && ReadString(data, "format") == "pcm16") ready = true;
                     else if (type == "done" && ready) break;
                     else throw InvalidAudio();
+                }
+                if (_voiceLabInput != null)
+                {
+                    var kind = ReadString(data, "event");
+                    if (kind == "done" && ready) break;
+                    if (kind != "ready" || ready || !IsInteger(data, "channels", 1) || !IsInteger(data, "sample_rate", 24000)
+                        || ReadString(data, "format") != "pcm_s16le") throw InvalidAudio();
+                    ready = true;
+                    await SendAsync(_voiceLabInput).ConfigureAwait(false);
                 }
                 if (_hasabOptions is not null)
                 {
@@ -684,7 +707,8 @@ internal sealed partial class RealtimeSpeechRequest
                 if (socket.State == WebSocketState.Open)
                 {
                     using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
-                    var message = _giggyInput is null ? "{\"type\":\"stop\"}"u8.ToArray() : "{\"type\":\"cancel\"}"u8.ToArray();
+                    var message = _voiceLabInput != null ? "{\"action\":\"interrupt\"}"u8.ToArray()
+                        : _giggyInput is null ? "{\"type\":\"stop\"}"u8.ToArray() : "{\"type\":\"cancel\"}"u8.ToArray();
                     try { await socket.SendAsync(message.AsMemory(), WebSocketMessageType.Text, true, stop.Token).ConfigureAwait(false); }
                     catch (Exception error) when (error is WebSocketException or OperationCanceledException or InvalidOperationException) { }
                 }

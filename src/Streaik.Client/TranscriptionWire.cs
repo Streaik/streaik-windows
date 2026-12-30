@@ -146,7 +146,12 @@ internal static partial class TranscriptionWire
         var diarized = Property(whissle, "diarized").ValueKind == JsonValueKind.True;
         var scribe = Property(Property(addis, "response"), "data");
         var meetwave = Property(Property(metadata, "meetwave"), "transcript");
-        var providerSegments = meetwave.ValueKind == JsonValueKind.Object ? Segments(Property(meetwave, "segments"), true)
+        var voiceLab = Property(metadata, "voicelab");
+        var providerSegments = Property(voiceLab, "segments") is { ValueKind: JsonValueKind.Array } captions
+            ? captions.EnumerateArray().Where(x => Number(x, "start_ms") != null && Number(x, "end_ms") != null)
+                .Select(x => new TranscriptSegment(Text(x, "text") ?? "", Number(x, "start_ms")!.Value / 1000,
+                    Number(x, "end_ms")!.Value / 1000, Text(x, "speaker"))).ToArray()
+            : meetwave.ValueKind == JsonValueKind.Object ? Segments(Property(meetwave, "segments"), true)
             : whissle.ValueKind == JsonValueKind.Object ? Segments(Property(whissle, "segments"), diarized)
             : addis.ValueKind == JsonValueKind.Object ? AddisRealtime.Segments(Property(scribe, "segments"))
             : readAloud.ValueKind == JsonValueKind.Object && Property(readAloud, "speakers") is { ValueKind: JsonValueKind.Object } speakers
@@ -167,7 +172,8 @@ internal static partial class TranscriptionWire
               Property(moses, "words") is { ValueKind: JsonValueKind.Array } mosesWords ? mosesWords.Clone() :
               Property(pyai, "words") is { ValueKind: JsonValueKind.Array } pyaiWords ? pyaiWords.Clone() : null,
           Usage = Property(item, "usage") is { ValueKind: JsonValueKind.Object } usage ? usage.Clone() : null,
-          ProviderMetadata = meetwave.ValueKind == JsonValueKind.Object || addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
+          ProviderMetadata = voiceLab.ValueKind == JsonValueKind.Object || Property(metadata, "duudlaga").ValueKind == JsonValueKind.Object
+              || meetwave.ValueKind == JsonValueKind.Object || addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
               || !native && (whissle.ValueKind == JsonValueKind.Object || readAloud.ValueKind == JsonValueKind.Object || moses.ValueKind == JsonValueKind.Object
                   || pyai.ValueKind == JsonValueKind.Object) ? metadata.Clone() :
               CostMetadata(GatewayAudioCost.Read(metadata) ?? (native && Property(item, "cost") is { ValueKind: JsonValueKind.Number } price

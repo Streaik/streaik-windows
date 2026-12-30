@@ -8,10 +8,12 @@ public sealed partial class MainWindow
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(run.Lifetime.Token);
         var token = lifetime.Token;
-        await using IRealtimeChatSession session = run.Model.SupportsDb60()
+        await using IRealtimeChatSession session = run.Model.SupportsLison()
+            ? await run.Gateway.ConnectLisonAsync(run.Model, _chatProviderOptions.GetValueOrDefault("voicelab"), token)
+            : run.Model.SupportsDb60()
             ? await run.Gateway.ConnectDb60Async(run.Model, token)
             : await run.Gateway.ConnectTelenowAsync(run.Model, token);
-        var audio = session is Db60Chat call ? call.Audio : ((TelenowChat)session).Audio;
+        var audio = session switch { LisonChat live => live.Audio, Db60Chat call => call.Audio, _ => ((TelenowChat)session).Audio };
         using var speaker = await WindowsOmnioSpeaker.StartAsync(audio, token);
         if (!CurrentRealtime(run)) return;
         run.Session = session;

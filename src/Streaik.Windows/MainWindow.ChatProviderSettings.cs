@@ -143,10 +143,10 @@ public sealed partial class MainWindow
             if (pluginExecution is { } settings) settings.Refresh();
         };
         _refreshSettingsConnectionActions = refreshTools;
-        if (profile is not null && RealtimeChatChoice() is { } suisseModel && suisseModel.SupportsSuisseSpeech() &&
-            ProviderDirectory.Form(suisseModel, "audio", "suissespeech") is { } suisseForm)
+        if (profile is not null && RealtimeChatChoice() is { } suisseModel && (suisseModel.SupportsSuisseSpeech() || suisseModel.SupportsLison()) &&
+            ProviderDirectory.Form(suisseModel, "audio", suisseModel.Id.Split('/')[0]) is { } suisseForm)
         {
-            const string suisseProvider = "suissespeech";
+            var suisseProvider = suisseModel.Id.Split('/')[0];
             var editor = new ProviderSchemaEditor(suisseForm.Schema, _chatProviderOptions.GetValueOrDefault(suisseProvider) ?? new(), () => { });
             sections.Add((ModelPickerPresentation.ProviderLabel(suisseProvider), editor.View, null));
             try

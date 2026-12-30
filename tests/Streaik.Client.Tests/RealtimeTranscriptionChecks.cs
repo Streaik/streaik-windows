@@ -35,6 +35,7 @@ internal static class RealtimeTranscriptionChecks
         await CredentialsAsync(token, validateForms);
         await VatisAsync(token);
         await MeetWaveAsync();
+        await VoiceLabAndDuudlagaAsync(token);
         await MeetWaveReconnectAsync(token);
         var native = JsonNode.Parse("""{"inputAudioTranscription":{"languageCodes":["nl-NL"],"mode":"SMART","sourceText":"Sample","future":[0,false,null]}}""")!.AsObject();
         var settings = new TranscriptionSettings { LiveOptions = new() { [Google.Id] = native } };
@@ -545,6 +546,78 @@ internal static class RealtimeTranscriptionChecks
         };
         var result = await new RealtimeTranscriptionSession(wire, request, "one-use-fixture").RunAsync(audio, token, token, token);
         Check(audio.SampleRate == 0 && result.Text == "Recovered" && result.Segments is [{ Speaker: "1" }], "AddisAI replay bypasses capture and keeps speaker labels");
+    }
+
+    private static async Task VoiceLabAndDuudlagaAsync(CancellationToken token)
+    {
+        var duudlaga = Model("duudlaga/duudlaga-stt-1");
+        var voiceLab = Model("voicelab/stt");
+        Check(RealtimeTranscriptionModels.SupportsChatTurns(duudlaga) && RealtimeTranscriptionModels.SupportsChatTurns(voiceLab), "Custom realtime supports native socket STT");
+        Check(!Model("voicelab/sado-v2-live").SupportsRealtime(), "No Sado on Windows");
+        var now = DateTimeOffset.UtcNow;
+        var lease = JsonSerializer.SerializeToElement(new { url = "wss://api.voicelab.uz/v1/stt/stream", token = "a+b", expiresAt = now.ToUnixTimeSeconds() + 60 });
+        Check(VoiceLabSocket.Target(lease, "stt/stream", now).Query == "?ticket=a%2Bb", "Ticket escaping");
+        try { VoiceLabSocket.Target(lease, "tts/stream", now); throw new InvalidOperationException("Accepted wrong service"); } catch (ClientFailure) { }
+        Check(LisonChat.Start(null)["builtin_agent_id"]!.ToString() == "voicelab-support", "Lison builtin selection");
+        try { LisonChat.Start(new() { ["agent_id"] = "agent" }); throw new InvalidOperationException("Missing version"); } catch (ClientFailure) { }
+        using var socket = new ScriptedSocket();
+        var messages = new List<string>();
+        var session = new UtteranceSession(socket, new(duudlaga, "duudlaga", null), default, null, new TurnSink(messages.Add), null);
+        foreach (var seq in new[] { 1, 2 })
+            foreach (var type in new[] { "interim", "final", "utterance_end", "utterance_end" })
+                session.ReceiveDuudlaga(JsonSerializer.SerializeToElement(new { seq, type, text = "yes" }));
+        Check(messages.SequenceEqual(["yes", "yes"]), "One Duudlaga turn per sequence");
+        messages.Clear();
+        var controls = new List<string>();
+        using var stop = new CancellationTokenSource();
+        socket.OnBinarySend = frame => Check(frame.Length is > 0 and <= 1280 && frame.Length % 2 == 0, "VoiceLab PCM16 frame");
+        socket.Push("""{"event":"ready","sample_rate":16000,"channels":1,"audio_format":"pcm_s16le"}""");
+        socket.OnSend = frame =>
+        {
+            var type = frame.GetProperty("type").GetString()!;
+            controls.Add(type);
+            if (type == "start") Check(frame.GetProperty("word_timestamps").GetBoolean() && !frame.TryGetProperty("model", out _), "Native start options");
+            if (type == "commit") socket.Push("""{"event":"final","text":"hi","language":"en","duration_ms":800,"segments":[{"text":"hi","start_ms":100,"end_ms":500}]}""", fragment: true);
+        };
+        var starts = 0;
+        byte[] clip = [.. Enumerable.Repeat((byte)30, 6400), .. new byte[19200]];
+        var mic = new AudioSource([.. clip, .. clip]);
+        var result = await new UtteranceSession(socket, new(voiceLab, "voicelab", null), stop.Token, null,
+            new TurnSink(text => { messages.Add(text); if (messages.Count == 2) stop.Cancel(); }), () => starts++)
+            .RunAsync(mic, () => { }, token, token);
+        Check(controls.SequenceEqual(["start", "commit", "start", "commit"]) && starts == 2 && mic.SampleRate == 16000, "VoiceLab serial commits and interruption");
+        Check(result.Text == "hi hi" && result.Segments[1].StartSecond == 0.9 && mic.Disposed, "VoiceLab timing and cleanup");
+
+        using var speechSocket = new ScriptedSocket();
+        var tts = new RealtimeSpeechRequest(Model("voicelab/lison-v2/en/voice_A") with { Type = "speech" }, "Hi", new());
+        Check(!tts.Input().Any(), "VoiceLab waits for ready");
+        speechSocket.OnSend = input =>
+        {
+            Check(input.GetProperty("voice_id").ValueEquals("voice_A") && input.GetProperty("language").ValueEquals("en"), "Opaque VoiceLab voice");
+            speechSocket.Push(new byte[] { 1, 2, 3, 4 }, WebSocketMessageType.Binary, 2);
+            speechSocket.Push("""{"event":"done"}""");
+        };
+        speechSocket.Push("""{"event":"ready","format":"pcm_s16le","sample_rate":24000,"channels":1}""");
+        await tts.RunAsync(speechSocket, null, token);
+        using var liveSocket = new ScriptedSocket();
+        await using var live = new LisonChat(liveSocket, token);
+        liveSocket.Push(new byte[2400], WebSocketMessageType.Binary, 640);
+        liveSocket.Push("""{"event":"interrupted"}""");
+        liveSocket.Push("""{"event":"turn.done"}""");
+        liveSocket.Push("""{"event":"session.ended"}""");
+        await live.ReceiveTurnsAsync(new Progress<RealtimeChatUpdate>());
+        Check(live.Audio.SampleRate == 24000, "Lison output rate");
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var closing = new ScriptedSocket();
+        var ended = 0;
+        closing.OnSend = packet => { if (packet.GetProperty("type").ValueEquals("session.end")) ended++; };
+        await using (var call = new LisonChat(closing, cancel.Token))
+        {
+            var receive = call.ReceiveTurnsAsync(new Progress<RealtimeChatUpdate>());
+            cancel.Cancel();
+            await receive;
+        }
+        Check(ended == 1, "Lison sends one session.end before cancelling a pending read");
     }
 
     private sealed class TurnSink(Action<string> report) : IProgress<string>

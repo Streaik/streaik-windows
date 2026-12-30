@@ -20,7 +20,7 @@ public static class TranscriptionRoutes
         ? 25 * 1024 * 1024 - 16 * 1024 : (30_000_000 - 64 * 1024) * 3 / 4;
 
     // The chosen route or provider reports unsupported uploads; realtime tags only describe live sessions.
-    public static bool SupportsFile(this TranscriptionRoute route, CatalogItem model) => model.Type == "transcription";
+    public static bool SupportsFile(this TranscriptionRoute route, CatalogItem model) => model.Type == "transcription" && model.Id != "voicelab/sado-v2-live";
 }
 
 public sealed record TranscriptionSettings
