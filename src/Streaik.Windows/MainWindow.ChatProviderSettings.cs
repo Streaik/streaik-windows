@@ -107,17 +107,18 @@ public sealed partial class MainWindow
     {
         var route = ActiveChatRoute;
         var hostedTools = new StackPanel { Spacing = 8 };
-        var hostedSection = new StackPanel { Spacing = 8, Children = { hostedTools } };
+        var extensions = new StackPanel { Spacing = 8 };
         var skillExecution = BuildChatSkillExecution(route);
-        if (skillExecution is { } execution) hostedSection.Children.Add(execution.Panel);
+        if (skillExecution is { } execution) extensions.Children.Add(execution.Panel);
         var pluginExecution = BuildChatPluginExecution(route);
-        if (pluginExecution is { } pluginFields) hostedSection.Children.Add(pluginFields.Panel);
+        if (pluginExecution is { } pluginFields) extensions.Children.Add(pluginFields.Panel);
         var tools = SectionNavigation(L.Text("ToolSections"), NavigationViewPaneDisplayMode.Left);
         tools.OpenPaneLength = 152;
         tools.IsPaneOpen = true;
-        AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedSection), FluentIconOf(Icon.Cloud));
+        AddSection(tools, L.Text("Hosted"), SettingsScroll(hostedTools), FluentIconOf(Icon.Cloud));
         AddSection(tools, L.Text("Local"), SettingsScroll(CompactToolSwitches(localSwitches)), FluentIconOf(Icon.Desktop));
         AddSection(tools, L.Text("Choice"), SettingsScroll(choice), FluentIconOf(Icon.RadioButton));
+        if (extensions.Children.Count > 0) AddSection(tools, L.Text("Extensions"), SettingsScroll(extensions), FluentIconOf(Icon.PlugConnected));
         tools.Content = SectionContent(tools);
         var sections = new List<(string Label, FrameworkElement Panel, Icon? Icon)> { (L.Text("Tools"), tools, null) };
         NavigationViewItem? toolTab = null;
@@ -127,7 +128,7 @@ public sealed partial class MainWindow
             hostedCount = count;
             RefreshToolCounts();
         });
-        if (hostedTools.Children.Count == 0 && skillExecution is null && pluginExecution is null) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
+        if (hostedTools.Children.Count == 0) hostedTools.Children.Add(Caption(L.Text("NoHostedChatTools")));
         var model = !_agentMode && route?.Target is ChatTarget.Gateway or ChatTarget.Direct ? SelectedChatItem(route) : null;
         var profile = _edition.Profile;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);

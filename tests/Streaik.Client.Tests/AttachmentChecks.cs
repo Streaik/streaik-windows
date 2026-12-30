@@ -19,6 +19,11 @@ internal static class AttachmentChecks
             File.WriteAllText(Path.Combine(stateDirectory.FullName, "settings.json"), """{"convertAttachmentsToText":false}""");
             var preferences = state.ReadPreferences();
             Require(!preferences.ConvertAttachmentsToText, "Conversion must default to off.");
+            var hosted = state.ReadChatMcpSettings("test");
+            Require(!hosted.FileReadPreference(false).Enabled && hosted.FileReadPreference(true).Allows("client"), "Legacy File read migration failed.");
+            state.SaveChatMcpSettings("test", hosted with { FileRead = new(false, "server") });
+            Require(state.ReadChatMcpSettings("test").FileReadPreference(true) is { Enabled: false, Execution: "server" },
+                "Disabled File read must override the legacy value and retain execution.");
             Require(preferences.ChatFileUploadsEnabled && preferences.ChatMaxFileSizeMb == 25, "Older settings must default to uploads on and 25 MB per file.");
             preferences.ConvertAttachmentsToText = true;
             preferences.ChatFileUploadsEnabled = false;
@@ -45,6 +50,30 @@ internal static class AttachmentChecks
         var link = ChatAttachments.Link(Page)!;
         var raw = await ChatAttachments.PrepareAsync("  ", [document, link], false, token);
         Require(raw is [FileUIPart { MediaType: "text/html" }, FileUIPart { Url: Page }], "Conversion ran while off or attachment-only send added empty text.");
+        var stored = new Conversation { Target = ChatTarget.Gateway, Messages = [
+            new UIMessage { Id = "original", Role = Role.user, Parts = [raw[0], raw[1], raw[0], new FileUIPart
+                { Filename = "photo.png", MediaType = "image/png", Url = "data:image/png;base64,AQID" }] },
+            new UIMessage { Id = "reply", Role = Role.assistant, Parts = [raw[0]] }] };
+        var before = PortableConversations.Write(stored);
+        var outgoing = await ChatAttachments.ReadFilesAsync(stored.Messages, token);
+        Require(outgoing[0].Parts is [TextUIPart note, FileUIPart { Url: Page }, TextUIPart repeated, FileUIPart { Filename: "photo.png" }]
+            && ReferenceEquals(note, repeated) && note.Text.Contains("notes.html") && note.Text.Contains("Extracted document text")
+            && ReferenceEquals(outgoing[1], stored.Messages[1]) && before == PortableConversations.Write(stored), "File read changed stored or non-user content.");
+        stored.Messages.Add(new UIMessage { Id = "continuation", Role = Role.assistant, Parts = [new TextUIPart { Text = "continued" }] });
+        Require(ChatAttachments.ForRequest(stored, outgoing).Messages.Last().Id == "continuation" && ReferenceEquals(stored, ChatAttachments.ForRequest(stored, null)),
+            "File read lost a continuation or changed the disabled path.");
+        var broken = await ChatAttachments.PrepareAsync("", [Inline("bad.json", "{")], false, token);
+        await Reject(() => ChatAttachments.ReadFilesAsync([new UIMessage { Role = Role.user, Parts = broken }], token), "Could not extract text");
+        try { await ChatAttachments.ReadFilesAsync(stored.Messages, new CancellationToken(true)); throw new Exception("File read ignored cancellation."); }
+        catch (OperationCanceledException) { }
+        var server = new Conversation { Target = ChatTarget.Gateway, Messages = [new UIMessage { Id = "original", Role = Role.user, Parts = raw }] };
+        foreach (var protocol in new[] { ChatProtocol.ApiChat, ChatProtocol.Responses, ChatProtocol.Messages, ChatProtocol.ChatCompletions })
+        {
+            var request = ChatWire.Request(protocol, "echo/model", server, null, null, ChatToolChoice.None, preserveFiles: true);
+            var payload = JsonSerializer.SerializeToElement(ChatWire.WithFileRead(request, protocol), PortableConversations.Json);
+            Require(payload.GetProperty("tools").GetArrayLength() == 1 && payload.GetRawText().Contains("file_read") &&
+                payload.GetRawText().Contains("notes.html") && !payload.GetRawText().Contains("Extracted document text"), "Incorrect File read wire format: " + protocol);
+        }
         var converted = await ChatAttachments.PrepareAsync("  Ask  ", [document, markdown, yaml, Inline("photo.png", "png"), link], true, token);
         Require(converted is [TextUIPart { Text: "Ask" }, TextUIPart html, TextUIPart md, TextUIPart yml, FileUIPart { MediaType: "image/png" }, FileUIPart { Url: Page }]
             && html.Text.TrimEnd() == "\n\nFile: \"notes.html\"\nExtracted document text"

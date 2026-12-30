@@ -53,7 +53,7 @@ internal static class LocalToolWire
 
     internal static object NativeRequest(ChatProtocol protocol, string model, Conversation conversation, List<string> context,
         IReadOnlyList<LocalTool> tools, Func<UIMessagePart, UIMessage, bool> replay, ToolOutputPreferences? toolOutput = null,
-        IReadOnlyList<string>? deferredToolNames = null, string? replayModel = null)
+        IReadOnlyList<string>? deferredToolNames = null, string? replayModel = null, bool preserveFiles = false)
     {
         var messages = new List<object>();
         var native = tools.FirstOrDefault(tool => tool.NativeEditorType is not null);
@@ -91,7 +91,7 @@ internal static class LocalToolWire
                         ? (object)thought : new { type = "text", text = PartText(part) }).ToArray() });
                     continue;
                 }
-                if (content.HasContent) messages.Add(new { role, content = content.ForProtocol(protocol) });
+                if (content.HasContent) messages.Add(new { role, content = content.ForProtocol(protocol, preserveFiles && message.Role == Role.user) });
                 continue;
             }
             switch (protocol)

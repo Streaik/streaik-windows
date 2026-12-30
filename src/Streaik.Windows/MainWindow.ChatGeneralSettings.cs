@@ -91,6 +91,7 @@ public sealed partial class MainWindow
             var preview = _chatPluginPreview is { } current && IsCurrent(current) ? current : null;
             var count = ChatConfigurationSave.StandaloneCount(definition, servers, (skills?.Local.Length ?? 0) + (skills?.Providers.Length ?? 0));
             return (definition, servers, skills, preview, count, count > 0 || ChatConfigurationSave.HasPlugins(definition) ||
+                (!isAgent && ChatMcpOptions.FileReadPreference(_preferences.ConvertAttachmentsToText).Enabled) ||
                 preview?.Catalog?.Selected(preview.Preferences).Any() == true);
         }
 
@@ -141,6 +142,8 @@ public sealed partial class MainWindow
                 draft["tools"] = tools;
                 if (!isAgent)
                 {
+                    if (!asPlugin && ChatMcpOptions.FileReadPreference(_preferences.ConvertAttachmentsToText) is { Enabled: true } fileRead)
+                        tools.Add(new JsonObject { ["type"] = ChatAttachments.FileReadKind, ["execution"] = fileRead.Execution });
                     LoadChatProviderSettings(profile);
                     draft["models"] = new JsonArray(ModelChoices().Select(model =>
                     {

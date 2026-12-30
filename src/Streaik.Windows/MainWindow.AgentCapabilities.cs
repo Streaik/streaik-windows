@@ -100,10 +100,11 @@ public sealed partial class MainWindow
             var models = _catalog.Where(model => model.Type == "decision").DistinctBy(model => model.Id)
                 .Select(model => (model.Id, ModelName(model))).ToArray();
             foreach (var (type, title) in new[] { ("date_time", "DateTimeTool"), ("tool_search", "ToolSearch"),
-                (ResourceReadSettings.Kind, "ReadResources"), ("resource_search", "ResourceSearch"), ("skill_discovery", "SkillDiscovery") })
+                (ResourceReadSettings.Kind, "ReadResources"), ("resource_search", "ResourceSearch"), ("skill_discovery", "SkillDiscovery"),
+                (ChatAttachments.FileReadKind, "FileRead") })
             {
                 var tool = ToolsOfType(type).FirstOrDefault();
-                var picksLocation = type is "date_time" or ResourceReadSettings.Kind;
+                var picksLocation = type is "date_time" or ResourceReadSettings.Kind or ChatAttachments.FileReadKind;
                 if (!_edit && tool is null) continue;
                 var row = Columns(panel, 4);
                 var execution = new StackPanel { MinWidth = 0 };
@@ -129,7 +130,7 @@ public sealed partial class MainWindow
                     if (tool is null) return;
                     var mode = Text(tool["execution"]);
                     Choice(execution, "Execution", picksLocation && mode != "server" ? "client" : mode,
-                        picksLocation ? [("client", L.Text("Client")), ("server", L.Text("Hosted"))] : ExecutionChoices(), value =>
+                        picksLocation ? [("client", L.Text("Client")), ("server", L.Text(type == ChatAttachments.FileReadKind ? "Server" : "Hosted"))] : ExecutionChoices(), value =>
                     {
                         if (tool is null) return;
                         Set(tool, "execution", NonEmpty(value));
@@ -145,7 +146,7 @@ public sealed partial class MainWindow
                         if (savedModel.Length > 0 && !models.Any(item => item.Id == savedModel) && picker?.SelectedItem is ComboBoxItem unavailable)
                             unavailable.IsEnabled = false;
                     }
-                    if (type is not ("tool_search" or ResourceReadSettings.Kind))
+                    if (type is not ("tool_search" or ResourceReadSettings.Kind or ChatAttachments.FileReadKind))
                     {
                         var saved = Text(tool["require_approval"]);
                         Choice(approval, "RequireApproval", saved is "always" or "never" ? saved : "",
@@ -157,7 +158,7 @@ public sealed partial class MainWindow
             }
             if (!_edit)
             {
-                foreach (var tool in ToolItems().Where(tool => Text(tool["type"]) is not ("date_time" or "tool_search" or "resource_search" or ResourceReadSettings.Kind or "skill_discovery" or "mcp" or "skills" or "function" or "read_resource")))
+                foreach (var tool in ToolItems().Where(tool => Text(tool["type"]) is not ("date_time" or "tool_search" or "resource_search" or ResourceReadSettings.Kind or ChatAttachments.FileReadKind or "skill_discovery" or "mcp" or "skills" or "function" or "read_resource")))
                     Display(panel, "Tools", Text(tool["type"]));
                 if (panel.Children.Count == 0) Empty(panel, "NoAgentSettings");
             }

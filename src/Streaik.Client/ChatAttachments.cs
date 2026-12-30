@@ -102,6 +102,52 @@ public static class ChatAttachments
             if (file.Size <= 0) throw new ClientFailure($"“{file.Name}” is empty.");
     }
 
+    public const string FileReadKind = "file_read";
+
+    // Prepare a turn-local view. Never replace the parts held by the conversation library.
+    public static async Task<List<UIMessage>> ReadFilesAsync(IEnumerable<UIMessage> messages, CancellationToken token)
+    {
+        var result = new List<UIMessage>();
+        var converted = new Dictionary<(string Name, string Url), UIMessagePart>();
+        foreach (var message in messages)
+        {
+            token.ThrowIfCancellationRequested();
+            if (message.Role != Role.user || !message.Parts.Any(part => part.Type == "file")) { result.Add(message); continue; }
+            var parts = message.Parts.ToList();
+            for (var i = 0; i < parts.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (parts[i].Type != "file") continue;
+                var file = ChatAttachmentWire.ReadFile(ChatProtocol.ApiChat, parts[i]);
+                if (file.Link) continue;
+                var media = MediaTypeForFile(file.Name, file.Media);
+                if (!DocumentDecoder.Default.Supports(new MediaTypeHeaderValue(media)) && !IsTextLike(media)) continue;
+                if (converted.TryGetValue((file.Name, file.Url), out var previous)) { parts[i] = previous; continue; }
+                if (file.Url.Length - file.DataStart > (DocumentDecoder.MaxInputBytes + 2) / 3 * 4)
+                    throw new ClientFailure($"“{file.Name}” is too large to convert to text (8 MB limit). Turn off conversion to attach the original file.");
+                byte[] bytes;
+                try { bytes = file.Url.StartsWith($"data:{file.Media},", StringComparison.OrdinalIgnoreCase)
+                    ? Encoding.UTF8.GetBytes(Uri.UnescapeDataString(file.Data)) : Convert.FromBase64String(file.Data); }
+                catch (FormatException) { throw new ClientFailure($"“{file.Name}” is not a valid attachment."); }
+                var content = await ConvertToTextAsync(file.Name, media, bytes, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (content is not null) parts[i] = converted[(file.Name, file.Url)] = AsText(file.Name, content);
+            }
+            result.Add(new UIMessage { Id = message.Id, Role = message.Role, Metadata = message.Metadata, Parts = parts });
+        }
+        return result;
+    }
+
+    private static TextUIPart AsText(string name, string text) => new() { Text = $"\n\nFile: {JsonSerializer.Serialize(name)}\n{text}",
+        ProviderMetadata = new() { ["streaik"] = new Dictionary<string, string> { ["attachmentName"] = name } } };
+
+    // Later tool rounds are appended to the real conversation. Reuse the prepared prefix on every request.
+    internal static Conversation ForRequest(Conversation stored, IReadOnlyList<UIMessage>? prepared) => prepared is null ? stored : new()
+    {
+        Id = stored.Id, Metadata = stored.Metadata, Extra = stored.Extra,
+        Messages = [.. prepared, .. stored.Messages.Skip(prepared.Count)]
+    };
+
     public static async Task<List<UIMessagePart>> PrepareAsync(string text, IReadOnlyList<ChatAttachment> attachments,
         bool convert, CancellationToken token, bool uploadsEnabled = true, int maxFileMb = DefaultFileMb)
     {
@@ -130,8 +176,7 @@ public static class ChatAttachments
             var bytes = await ReadAsync(file, fileByteLimit, maxFileMb, remaining, token).ConfigureAwait(false);
             remaining -= bytes.Length;
             if (convert && await ConvertToTextAsync(file.Name, media, bytes, token).ConfigureAwait(false) is { } converted)
-                parts.Add(new TextUIPart { Text = $"\n\nFile: {JsonSerializer.Serialize(file.Name)}\n{converted}",
-                    ProviderMetadata = new() { ["streaik"] = new Dictionary<string, string> { ["attachmentName"] = file.Name } } });
+                parts.Add(AsText(file.Name, converted));
             else
                 parts.Add(new FileUIPart { Filename = file.Name, MediaType = media, Url = DataUrl(media, bytes) });
         }

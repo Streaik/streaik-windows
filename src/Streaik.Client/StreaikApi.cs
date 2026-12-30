@@ -220,7 +220,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         Action<CatalogItem>? onModelSelected = null, Action<bool>? onLocalToolActivity = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
         Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatSkillTurn? skills = null, ChatMcpTurn? modelContext = null,
         ChatToolPolicy? toolPolicy = null, JsonArray? hostedPlugins = null,
-        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicitProvider = null, Action<HttpStatusCode?>? onRetryWait = null)
+        Func<ProviderInputForm, CancellationToken, Task<ProviderInputAnswer>>? elicitProvider = null, Action<HttpStatusCode?>? onRetryWait = null,
+        IReadOnlyList<UIMessage>? preparedFiles = null, bool serverFileRead = false)
     {
         if (conversation.Target == ChatTarget.Direct) throw new ClientFailure("A Direct request cannot use the Streaik service client.");
         if (inlineAgent is not null && conversation.Target != ChatTarget.Agents)
@@ -302,10 +303,10 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
             var apiMcpScope = supportsApiMcp ? ApiChatApprovals.Scope(url, conversation.Id, provider, pluginBinding) : null;
             var roundTools = MemoryTools.WithNative(EditorTools.WithNative(enabled, roundEditor), roundMemory);
             var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : policy.EffectiveChoice(toolChoice, roundTools.Select(tool => tool.Name));
-            var stream = StreamRoundAsync(protocol, model, conversation, token, context, reply, instructions, roundChoice, roundTools,
+            var stream = StreamRoundAsync(protocol, model, ChatAttachments.ForRequest(conversation, preparedFiles), token, context, reply, instructions, roundChoice, roundTools,
                 native, toolOutput, onProgress,
                 inlineAgent, offeredOptions, hosted, ReportWinner, reasoning, apiMcpScope, approvalFrontier, mcp, decisions, url,
-                toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders, modelContext, hostedPlugins, onRetryWait);
+                toolContext is null ? null : skills?.CatalogText, hostedSkills, skills?.HostedProviders, modelContext, hostedPlugins, onRetryWait, serverFileRead);
             if (decisions.Any(decision => decision.Approved) || approvalFrontier?.Parts.Any(part => LocalToolWire.Invocation(part) is { } call
                 && ApiChatApprovals.IsMcpRequest(call) && LocalToolWire.Name(call) != ApiChatApprovals.Review && call.Approval?.Approved == true) == true)
                 stream = ChatEventStream.ConfirmApprovalOutcome(stream, token);
@@ -480,7 +481,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         AppAgentDefinition? inlineAgent, IReadOnlyList<ChatProviderRequest> providers, HostedModelSelection? hosted,
         Action<CatalogItem> onModelSelected, ChatReasoningLevel reasoning, string? apiMcpScope, UIMessage? approvalFrontier,
         ResponsesMcp? mcp, IReadOnlyList<ResponsesMcp.Decision> decisions, string url, string? skillCatalogText, JsonArray? hostedSkills,
-        IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext, JsonArray? hostedPlugins, Action<HttpStatusCode?>? onRetryWait)
+        IReadOnlyList<string>? skillProviders, ChatMcpTurn? modelContext, JsonArray? hostedPlugins, Action<HttpStatusCode?>? onRetryWait, bool serverFileRead)
     {
         var lyria = conversation.Target == ChatTarget.Gateway && model.Id == LyriaChatWire.Model && hosted is null;
         var sciSpace = conversation.Target == ChatTarget.Gateway && model.Id == SciSpaceChat.Model && hosted is null ? new SciSpaceChat() : null;
@@ -493,7 +494,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         var payload = lyria ? LyriaChatWire.Request(protocol, conversation, providers.FirstOrDefault(provider => provider.Provider == "google"))
             : ChatWire.Request(protocol, model.Id, protocol == ChatProtocol.Responses && video is not null ? video.PrepareNative() : conversation, context, instructions, toolChoice, tools, toolOutput,
             replayTools: hosted is null, apiMcpScope: apiMcpScope, approvalFrontier: approvalFrontier, skillCatalogText: skillCatalogText,
-            deferredToolNames: modelContext?.DeferredNames(protocol, model.Id), resourceReplayScope: modelContext?.ResourceReplayScope);
+            deferredToolNames: modelContext?.DeferredNames(protocol, model.Id), resourceReplayScope: modelContext?.ResourceReplayScope, preserveFiles: serverFileRead);
         var openAIManaged = !lyria && hosted is null && providers.Any(OpenAIManagedChat.Configured);
         if (payload is ChatRequest chat && conversation.Target == ChatTarget.Gateway
             && (openAIManaged || !model.Id.StartsWith("openai/agent/", StringComparison.Ordinal)))
@@ -531,6 +532,7 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         if (!lyria && toolChoice == ChatToolChoice.Required && ChatRoutes.SupportsToolChoice(conversation.Target))
             payload = ChatWire.WithRequiredToolChoice(payload, protocol);
         if (protocol == ChatProtocol.Responses && video is not null) payload = video.Native(payload);
+        if (serverFileRead && conversation.Target == ChatTarget.Gateway) payload = ChatWire.WithFileRead(payload, protocol);
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = JsonContent.Create(payload, payload.GetType(), options: PortableConversations.Json)

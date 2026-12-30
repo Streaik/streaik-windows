@@ -143,7 +143,7 @@ public sealed class DirectChatClient : IDisposable
         IReadOnlyDictionary<string, JsonObject>? providerSettings = null, Action? onProgress = null, ChatReasoningLevel reasoning = ChatReasoningLevel.Default,
         Func<ChatToolApproval, CancellationToken, Task<bool>>? approveTool = null, ChatMcpTurn? modelContext = null,
         LocalToolContext? toolContext = null, ToolOutputPreferences? toolOutput = null, Action<bool>? onLocalToolActivity = null, ChatSkillTurn? skills = null,
-        ChatToolPolicy? toolPolicy = null)
+        ChatToolPolicy? toolPolicy = null, IReadOnlyList<Streaik.Vercel.Models.UIMessage>? preparedFiles = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (conversation.Target != ChatTarget.Direct || Resolve(model, protocol) is not { } target)
@@ -188,8 +188,9 @@ public sealed class DirectChatClient : IDisposable
             var mcp = supportsMcp ? new ResponsesMcp(gateway: false) : null;
             var native = tools.Count != 0 ? new NativeToolCalls(protocol, editor?.Name == EditorTools.ApplyPatch, asyncTools is not null) : null;
             var roundChoice = progress?.Stopped == true ? ChatToolChoice.None : effectiveChoice;
-            var video = videoMode is null && !persistent ? null : new VideoReadWire(conversation, model.Id, videoMode, persistent);
-            var payload = ChatWire.Request(protocol, nativeModel, video?.PrepareNative() ?? conversation, context, instructions, roundChoice, tools, toolOutput,
+            var outgoing = ChatAttachments.ForRequest(conversation, preparedFiles);
+            var video = videoMode is null && !persistent ? null : new VideoReadWire(outgoing, model.Id, videoMode, persistent);
+            var payload = ChatWire.Request(protocol, nativeModel, video?.PrepareNative() ?? outgoing, context, instructions, roundChoice, tools, toolOutput,
                 replayTools: tools.Count != 0 || modelContext?.ResourceReplayScope is not null, replayModel: model.Id,
                 deferredToolNames: modelContext?.DeferredNames(protocol, model.Id), resourceReplayScope: modelContext?.ResourceReplayScope);
             // Don't assume every OpenAI-compatible endpoint accepts stream_options.

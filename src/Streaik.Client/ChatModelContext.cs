@@ -96,6 +96,15 @@ public sealed record ChatMcpSettings
     public int ToolTimeoutMinutes { get; init; } = DefaultToolTimeoutMinutes;
     public bool ResetTimeoutOnProgress { get; init; } = true;
     public WaitToolSettings Wait { get; init; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ResourceReadSettings? FileRead { get; init; }
+
+    public ResourceReadSettings FileReadPreference(bool legacy) => FileRead is { } saved
+        ? saved with { Execution = ResourceReadSettings.NormalizeExecution(saved.Execution) } : new(legacy);
+
+    public static ResourceReadSettings AgentFileRead(AppAgentDefinition? agent) =>
+        AgentTool(agent, ChatAttachments.FileReadKind) is { } tool && !tool.TryGetProperty("enabled", out _)
+            ? new(true, ResourceReadSettings.NormalizeExecution(String(tool, "execution"))) : new();
     // Missing preferences inherit; an explicitly saved disabled tool does not.
     [JsonInclude, JsonPropertyName("dateTime"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     private DateTimeToolSettings? SavedDateTime { get; init; }

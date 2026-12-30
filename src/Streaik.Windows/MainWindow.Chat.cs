@@ -444,13 +444,13 @@ public sealed partial class MainWindow
         var input = scheduled is null ? spoken ?? resolvedPrompt?.Trim() ?? _prompt.Text.Trim() : "";
         var attachments = scheduled is null && spoken is null ? _chatAttachments.ToArray() : [];
         if (scheduled is null && input.Length == 0 && attachments.Length == 0) return;
-        var convert = _preferences.ConvertAttachmentsToText;
+        var savedFileRead = ChatMcpOptions.FileReadPreference(_preferences.ConvertAttachmentsToText);
         var uploadsEnabled = _preferences.ChatFileUploadsEnabled;
         var maxFileMb = _preferences.ChatMaxFileSizeMb;
         var reasoning = _preferences.Reasoning;
 
         async Task<List<UIMessagePart>> Prepare(CancellationToken ct) => attachments.Length == 0 ? [new TextUIPart { Text = input }] : await Task.Run(
-            () => ChatAttachments.PrepareAsync(input, attachments, convert, ct, uploadsEnabled, maxFileMb), ct);
+            () => ChatAttachments.PrepareAsync(input, attachments, false, ct, uploadsEnabled, maxFileMb), ct);
         if (scheduled is null && spoken is null && DraftSchedule is { } draft)
         {
             await ScheduleDraftAsync(draft, library, route, Prepare);
@@ -524,7 +524,13 @@ public sealed partial class MainWindow
                 skills = await CaptureChatSkillsAsync(run.Route, profile, token.Token, plugins.Skills, run.Definition, selection, Progress, Notice);
             }
             var sciSpace = run.Route.Target == ChatTarget.Gateway && run.Model.Id == "scispace/agent" && run.Hosted is null;
-            ChatAttachments.ValidateForRoute(sciSpace ? ChatProtocol.Responses : run.Route.Protocol, sciSpace ? new[] { messageSent } : history);
+            var fileRead = selection.AgentMode ? ChatMcpSettings.AgentFileRead(run.Definition) : savedFileRead;
+            var readFiles = fileRead.Enabled && history.Any(message => message.Role == Role.user && message.Parts.Any(part => part.Type == "file"));
+            var serverFileRead = readFiles && (run.Route.Target == ChatTarget.Agents || fileRead.Execution == "server");
+            if (serverFileRead && run.Route.Target == ChatTarget.Direct) throw new ClientFailure(L.Text("FileReadRequiresGateway"));
+            var preparedFiles = readFiles && !serverFileRead ? await Task.Run(() => ChatAttachments.ReadFilesAsync(history, token.Token), token.Token) : null;
+            ChatAttachments.ValidateForRoute(sciSpace || serverFileRead ? ChatProtocol.Responses : run.Route.Protocol,
+                sciSpace ? new[] { preparedFiles?.Last() ?? messageSent } : preparedFiles ?? history);
             token.Token.ThrowIfCancellationRequested();
             if (!reuse) conversation.Messages.Add(messageSent);
             committed = true;
@@ -582,7 +588,7 @@ public sealed partial class MainWindow
                 await foreach (var _ in Direct!.StreamChatAsync(run.Route.Protocol, run.Model, conversation, token.Token, context,
                     assembler, run.Instructions, toolChoice, run.ProviderSettings, QueueRender, reasoning: reasoning, approveTool: ReviewToolAsync,
                     modelContext: mcp, toolContext: localContext, toolOutput: toolOutput, onLocalToolActivity: OnLocalToolActivity,
-                    skills: skills, toolPolicy: policy)) { }
+                    skills: skills, toolPolicy: policy, preparedFiles: preparedFiles)) { }
             }
             else
             {
@@ -590,6 +596,7 @@ public sealed partial class MainWindow
                     assembler, run.Instructions, toolChoice, tools, localContext, toolOutput, QueueRender,
                     run.InlineAgent, run.ProviderSettings, run.Hosted, OnModelSelected, OnLocalToolActivity, reasoning: reasoning, approveTool: ReviewToolAsync,
                     skills: skills, modelContext: mcp, toolPolicy: policy, hostedPlugins: plugins.Hosted,
+                    preparedFiles: preparedFiles, serverFileRead: serverFileRead,
                     elicitProvider: ElicitProviderAsync, onRetryWait: status =>
                     {
                         if (!_closed && !token.IsCancellationRequested) Progress(status switch

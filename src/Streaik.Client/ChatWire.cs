@@ -139,7 +139,7 @@ internal static class ChatWire
     public static object Request(ChatProtocol protocol, string model, Conversation conversation, RequestContext? context, string? instructions,
         ChatToolChoice toolChoice, IReadOnlyList<LocalTool>? localTools = null, ToolOutputPreferences? toolOutput = null, bool replayTools = true,
         string? apiMcpScope = null, UIMessage? approvalFrontier = null, string? skillCatalogText = null, string? replayModel = null,
-        IReadOnlyList<string>? deferredToolNames = null, Func<string, JsonElement, bool>? resourceReplayScope = null)
+        IReadOnlyList<string>? deferredToolNames = null, Func<string, JsonElement, bool>? resourceReplayScope = null, bool preserveFiles = false)
     {
         if (conversation.Target == ChatTarget.Gateway && model == SciSpaceChat.Model)
             return SciSpaceChat.Request(protocol, conversation, toolChoice);
@@ -216,7 +216,7 @@ internal static class ChatWire
         {
             var payload = LocalToolWire.NativeRequest(protocol, model, conversation, blocks, localTools,
                 (part, message) => ReplayPart(part, protocol, message, replayModel ?? model, localTools, replayTools, CurrentTurn(message), resourceReplayScope), toolOutput, deferredToolNames,
-                replayModel ?? model);
+                replayModel ?? model, preserveFiles);
             // A continuation can replay tool output without allowing another call.
             if (choice is null) return payload;
             var body = JsonSerializer.SerializeToNode(payload, payload.GetType(), Json)!.AsObject();
@@ -232,17 +232,17 @@ internal static class ChatWire
         {
             ChatProtocol.Responses => new ResponseRequest { Model = model, Stream = true, Store = false, ToolChoice = choice,
                 Input = new ResponseInput(withContext.Select(turn => new ResponseInputMessage
-                    { Role = Enum.Parse<ResponseRole>(turn.Role.ToString(), ignoreCase: true), Content = turn.Content.ForResponses() })) },
+                    { Role = Enum.Parse<ResponseRole>(turn.Role.ToString(), ignoreCase: true), Content = turn.Content.ForResponses(preserveFiles && turn.Role == Role.user) })) },
             ChatProtocol.Messages => new MessagesRequest { Model = model, Stream = true, MaxTokens = 4096,
                 ToolChoice = choice is null ? null : new MessageToolChoice { Type = choice },
                 Messages = turns.Where(turn => turn.Role != Role.system).Select(turn => new MessageParam
-                    { Role = turn.Role.ToString(), Content = turn.Content.ForMessages() }).ToList(),
+                    { Role = turn.Role.ToString(), Content = turn.Content.ForMessages(preserveFiles && turn.Role == Role.user) }).ToList(),
                 System = withContext.Where(turn => turn.Role == Role.system).Select(turn => new MessageContentBlock
                     { Type = "text", Text = turn.Content.Text }).ToList() is { Count: > 0 } system ? new MessagesContent(system) : null },
             ChatProtocol.ChatCompletions => new ChatCompletionOptions { Model = model, Stream = true, ToolChoice = choice,
                 Store = conversation.Target != ChatTarget.Direct && blocks.Count > 0 ? false : null,
                 StreamOptions = conversation.Target == ChatTarget.Gateway ? new() { IncludeUsage = true } : null,
-                Messages = withContext.Select(turn => new ChatMessage { Role = turn.Role.ToString(), Content = turn.Content.ForCompletions() }) },
+                Messages = withContext.Select(turn => new ChatMessage { Role = turn.Role.ToString(), Content = turn.Content.ForCompletions(preserveFiles && turn.Role == Role.user) }) },
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))
         };
     }
@@ -343,6 +343,14 @@ internal static class ChatWire
                 _ => throw new ArgumentOutOfRangeException(nameof(protocol))
             });
         }
+        return body;
+    }
+
+    internal static object WithFileRead(object payload, ChatProtocol protocol)
+    {
+        var body = payload as JsonObject ?? JsonSerializer.SerializeToNode(payload, payload.GetType(), PortableConversations.Json)!.AsObject();
+        var tools = (body["tools"] ??= new JsonArray()).AsArray();
+        tools.Add(HostedDescriptor(protocol, ChatAttachments.FileReadKind, new()));
         return body;
     }
 

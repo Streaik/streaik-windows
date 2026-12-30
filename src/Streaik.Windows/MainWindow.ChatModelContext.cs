@@ -205,6 +205,9 @@ public sealed partial class MainWindow
             (value, _) => value with { Wait = value.Wait with { Enabled = false } });
         ShowToolBadge("ToolSearch", Icon.Search, available.ToolSearch && options.ToolSearch.Enabled,
             (value, effective) => value with { ToolSearch = effective.ToolSearch with { Enabled = false } });
+        var fileRead = options.FileReadPreference(_preferences.ConvertAttachmentsToText);
+        ShowToolBadge("FileRead", Icon.Wrench, active && !_agentMode && fileRead.Enabled && RealtimeChatChoice() is null,
+            (value, _) => value with { FileRead = fileRead with { Enabled = false } });
         ShowToolBadge("ReadResources", Icon.Wrench, active && !_agentMode && options.ResourceRead.Enabled && RealtimeChatChoice() is null,
             (value, effective) => value with { ResourceRead = effective.ResourceRead with { Enabled = false } });
         ShowToolBadge("ResourceSearch", Icon.Search, available.ResourceSearch && options.ResourceSearch.Enabled,
@@ -654,6 +657,15 @@ public sealed partial class MainWindow
             if (!_agentMode)
                 AddSearchToolRow(L.Text("SkillDiscovery"), effective.SkillDiscovery, true,
                     value => Update(current with { SkillDiscovery = value }, true), decisions: true, approval: true);
+            if (!_agentMode && RealtimeChatChoice() is null)
+            {
+                var fileRead = current.FileReadPreference(_preferences.ConvertAttachmentsToText);
+                var row = AddToolRow(L.Text("FileRead"), fileRead.Enabled,
+                    enabled => Update(current with { FileRead = fileRead with { Enabled = enabled } }, true));
+                if (fileRead.Enabled)
+                    AddChoice(row, 0, Choice(L.Text("Execution"), [L.Text("Client"), L.Text("Server")], fileRead.Execution == "server" ? 1 : 0,
+                        index => Update(current with { FileRead = fileRead with { Execution = index == 1 ? "server" : "client" } }, true)));
+            }
             setHostedCount(enabledHostedCount);
         }
 

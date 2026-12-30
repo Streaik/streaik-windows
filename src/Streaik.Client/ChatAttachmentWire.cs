@@ -10,7 +10,7 @@ namespace Streaik.Client;
 
 internal static class ChatAttachmentWire
 {
-    private sealed record File(string Name, string Media, string Url, int DataStart)
+    internal sealed record File(string Name, string Media, string Url, int DataStart)
     {
         public bool Link => DataStart == 0;
         public bool Image => Media.StartsWith("image/", StringComparison.Ordinal);
@@ -25,7 +25,7 @@ internal static class ChatAttachmentWire
             foreach (var part in message.Parts.Where(part => part.Type == "file")) ReadFile(protocol, part);
     }
 
-    private static File ReadFile(ChatProtocol protocol, UIMessagePart part)
+    internal static File ReadFile(ChatProtocol protocol, UIMessagePart part)
     {
         var element = part is FileUIPart ? default : Element(part);
         var name = (part as FileUIPart)?.Filename ?? String(element, "filename") ?? "attachment";
@@ -97,11 +97,11 @@ internal static class ChatAttachmentWire
             return new ChatMessageTextPart { Text = file.LinkText };
         }));
 
-        public object ForProtocol(ChatProtocol protocol) => !HasFiles ? Text : protocol switch
+        public object ForProtocol(ChatProtocol protocol, bool agentFiles = false) => !HasFiles ? Text : protocol switch
         {
-            ChatProtocol.Responses => ForResponses(),
-            ChatProtocol.Messages => ForMessages(),
-            ChatProtocol.ChatCompletions => ForCompletions(),
+            ChatProtocol.Responses => ForResponses(agentFiles),
+            ChatProtocol.Messages => ForMessages(agentFiles),
+            ChatProtocol.ChatCompletions => ForCompletions(agentFiles),
             _ => throw new ArgumentOutOfRangeException(nameof(protocol))
         };
 

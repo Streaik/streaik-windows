@@ -301,12 +301,6 @@ public sealed partial class MainWindow
     {
         var panel = SettingsPanel(L.Ref("Attachments"));
         var uploads = LabelSwitch(L.Ref("ChatFileUploads"), _preferences.ChatFileUploadsEnabled);
-        var toggle = LabelSwitch(L.Ref("ChatConvertToText"), _preferences.ConvertAttachmentsToText);
-        toggle.Toggled += (_, _) =>
-        {
-            _preferences.ConvertAttachmentsToText = toggle.IsOn;
-            SavePreferences();
-        };
         var sizeLabel = new Grid { ColumnSpacing = 8 };
         sizeLabel.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         sizeLabel.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -335,7 +329,6 @@ public sealed partial class MainWindow
         fileSize.Children.Add(sizeLabel);
         fileSize.Children.Add(slider);
         panel.Children.Add(uploads);
-        panel.Children.Add(toggle);
         panel.Children.Add(fileSize);
         refreshActions.Add(Refresh);
         return panel;
