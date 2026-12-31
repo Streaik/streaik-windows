@@ -52,6 +52,7 @@ if (args is ["--realtime-chat"])
     await TelenowChatChecks.RunAsync(timeout.Token);
     await Db60ChatChecks.RunAsync(timeout.Token);
     await SuisseSpeechAirCapsChecks.RunAsync(timeout.Token);
+    await PlotWeaverChecks.RunAsync(timeout.Token);
     await GeminiLiveInteractionChecks.RunAsync(timeout.Token);
     await FourHzChecks.RunAsync();
     Console.WriteLine("Realtime chat checks passed.");
@@ -93,6 +94,7 @@ await OmnioChatChecks.RunAsync(token);
 await TelenowChatChecks.RunAsync(token);
 await Db60ChatChecks.RunAsync(token);
 await SuisseSpeechAirCapsChecks.RunAsync(token);
+await PlotWeaverChecks.RunAsync(token);
 await GeminiLiveInteractionChecks.RunAsync(token);
 await AgentPluginPackageChecks.RunAsync(token);
 await CatalogExportChecks.RunAsync(token);

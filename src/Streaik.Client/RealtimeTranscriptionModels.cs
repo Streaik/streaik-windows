@@ -14,7 +14,7 @@ public static class RealtimeTranscriptionModels
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
     internal static bool SupportsChatTurns(CatalogItem model, string? language = null) => Provider(model) is "google" or "openai" or "morph" or "breadtts" or "deepgram" or "deepl"
-        or "fourhz" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "shihab" or "duudlaga" or "voicelab"
+        or "fourhz" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "shihab" or "duudlaga" or "voicelab" or "plotweaver"
         || Provider(model) == "meetwave" && MeetWaveSession.Live(model.Id.Split('/').ElementAtOrDefault(2) ?? language)
         || Provider(model) == "vatistech" && model.Id.StartsWith("vatistech/vatis_ro_", StringComparison.Ordinal)
         || Provider(model) == "aircapsai" && model.Id == "aircapsai/aircaps-live-1"
@@ -26,7 +26,7 @@ public static class RealtimeTranscriptionModels
         ? KnownProvider(model.Id) ?? (model.Id.Split('/', 2) is [var provider, { Length: > 0 }] && provider.Length > 0
             && provider.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')
             && provider is not ("fourhz" or "kittenml" or "duudlaga" or "voicelab" or "openai" or "google" or "addisai" or "mistral" or "morph" or "fishaudio" or "breadtts" or "giggy"
-                or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai" or "sm" or "shihab"
+                or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai" or "sm" or "shihab" or "plotweaver"
             or "speechmatics" or "smallestai" or "cartesia" or "evomlabs" or "zeligate" or "vatistech" or "superagentslabs" or "meetwave") ? provider : null) : null;
 
     internal static string? KnownProvider(string model) => model switch
@@ -55,6 +55,7 @@ public static class RealtimeTranscriptionModels
         "gladia/solaria-3" => "gladia",
         var id when id.Length <= 96 && id.StartsWith("deepl/", StringComparison.Ordinal) && DeepL.IsMatch(id) => "deepl",
         "voicemaker/transcribe" => "voicemaker",
+        "plotweaver/storm-asr-2.0" => "plotweaver",
         "aircapsai/aircaps-live-1" or "aircapsai/a5s-streaming-v1" => "aircapsai",
         "speechmatics/standard" or "speechmatics/enhanced" or "speechmatics/melia-1" or "speechmatics/oak-1" or "speechmatics/linden-1" => "speechmatics",
         "smallestai/pulse" or "smallestai/pulse-2" => "smallestai",
@@ -93,6 +94,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     internal bool TicketedBinary => RealtimeTranscriptionModels.KnownProvider(model.Id) is null && RealtimeTranscriptionModels.Provider(model) == provider;
     internal JsonObject GiggySetup() => GiggyLiveTranscript.Setup(TranscriptionLanguage, Options());
     internal JsonObject AirCapsSetup() => AirCapsTranscript.Setup(NativeModel, Language, chat, Options());
+    internal JsonObject? PlotWeaverSetup() => PlotWeaverTranscript.Setup(Options());
     internal string VatisCommit => chat ? "turn" : Text(native?["commit"]) ?? "vad";
     internal string MeetWaveLanguage => model.Id.Split('/').ElementAtOrDefault(2) ?? Text(native?["language"]) ?? language ?? "auto";
     internal string MeetWaveTier => Text(native?["tier"]) ?? "text";
@@ -304,6 +306,21 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "plotweaver")
+        {
+            if (model.Id != "plotweaver/storm-asr-2.0" || url != "wss://api.plotweaver.app/v1/transcriptions/stream"
+                || token is null || !Regex.IsMatch(token, @"\Apw_tmp_[A-Za-z0-9._-]{1,4096}\z")
+                || expiry.GetInt64() > now.ToUnixTimeSeconds() + 65) throw InvalidCredential();
+            var query = $"?api_key={Uri.EscapeDataString(token)}&encoding=pcm_s16le&sample_rate={SampleRate}";
+            if ((Language ?? language) is { Length: > 0 } hint && hint != "auto") query += "&language=" + Uri.EscapeDataString(hint);
+            if (native?["endpoint_ms"] is { } pause)
+            {
+                if (pause is not JsonValue value || !value.TryGetValue<int>(out var ms) || ms is < 200 or > 5000)
+                    throw new ClientFailure("Invalid PlotWeaver pause.");
+                query += $"&endpoint_ms={ms}";
+            }
+            return new(new Uri(url + query), []);
+        }
         if (provider == "fourhz")
         {
             if (url != $"wss://api.fourhz.ai/v1/asr/realtime?speech_model={NativeModel}" || token is not { Length: > 0 and <= 8192 }

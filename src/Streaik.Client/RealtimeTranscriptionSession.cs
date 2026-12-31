@@ -39,6 +39,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     internal Action? SpeechStarted { get; init; }
     private readonly StreamingSttTranscript? streamingStt = request.Provider is "fourhz" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" ? new(request) : null;
     private readonly AirCapsTranscript? airCaps = request.Provider == "aircapsai" ? new(request.NativeModel) : null;
+    private readonly PlotWeaverTranscript? plotWeaver = request.Provider == "plotweaver" ? new() : null;
     private readonly VatisTranscript? vatis = request.Provider == "vatistech" ? new(request.NativeModel, request.VatisCommit) : null;
     private readonly GiggyLiveTranscript? giggy = request.Provider == "giggy" ? new() : null;
     private string? googleLanguage;
@@ -77,6 +78,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 await receive.ConfigureAwait(false);
                 if (addisCompletion is { } completed) return completed;
                 if (airCaps is not null) return airCaps.Snapshot();
+                if (plotWeaver is not null) return plotWeaver.Snapshot();
                 if (vatis is not null) return vatis.Snapshot();
             }
             if (await send.ConfigureAwait(false))
@@ -85,6 +87,17 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 {
                     if (await Task.WhenAny(receive, morph.Drained).WaitAsync(run.Token).ConfigureAwait(false) == receive)
                         await receive.ConfigureAwait(false);
+                }
+                else if (plotWeaver is not null)
+                {
+                    // The end event flushes speech but does not require the server to close the session.
+                    try { await receive.WaitAsync(TimeSpan.FromMilliseconds(2500), run.Token).ConfigureAwait(false); }
+                    catch (TimeoutException)
+                    {
+                        await run.CancelAsync().ConfigureAwait(false);
+                        try { await receive.ConfigureAwait(false); } catch (OperationCanceledException) when (run.IsCancellationRequested) { }
+                        if (plotWeaver.Pending) throw new ClientFailure("PlotWeaver did not finish the last utterance.");
+                    }
                 }
                 else if (IsGoogle)
                 {
@@ -106,7 +119,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 try { await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, run.Token).ConfigureAwait(false); }
                 catch (WebSocketException) { /* Already disconnected after the final result. */ }
             }
-            return morph?.Result() ?? addisCompletion ?? airCaps?.Snapshot() ?? streamingStt?.Snapshot() ?? Snapshot();
+            return morph?.Result() ?? addisCompletion ?? plotWeaver?.Snapshot() ?? airCaps?.Snapshot() ?? streamingStt?.Snapshot() ?? Snapshot();
         }
         finally
         {
@@ -122,6 +135,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ConfigureAsync(CancellationToken token)
     {
+        if (plotWeaver is not null)
+        {
+            if (request.PlotWeaverSetup() is { } setup) await SendAsync(setup, token).ConfigureAwait(false);
+            return;
+        }
         if (giggy is not null)
         {
             await SendAsync(request.GiggySetup(), token).ConfigureAwait(false);
@@ -254,7 +272,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         var sentLimit = request.Provider == "elevenlabs" ? ScribeMinimumBytes : OpenAIMinimumBytes;
         var lastHeartbeat = Environment.TickCount64;
         var chatAudio = chat && request.IsOpenAIWire && request.ManualCommit ? new OpenAIChatAudio(request.SampleRate) : null;
-        var pcmChunk = request.Provider == "fourhz" ? new byte[16000] : airCaps is not null ? new byte[640] : request.Provider is "deepl" or "assemblyai" or "elevenlabs" or "addisai" or "vatistech" ? new byte[3200] : null;
+        var pcmChunk = request.Provider == "fourhz" ? new byte[16000] : plotWeaver is not null ? new byte[1280] : airCaps is not null ? new byte[640] : request.Provider is "deepl" or "assemblyai" or "elevenlabs" or "addisai" or "vatistech" ? new byte[3200] : null;
         var buffered = 0;
         ValueTask Send(ReadOnlyMemory<byte> frame) => SendFrameAsync(frame, token);
         ValueTask Commit() => SendAsync(new() { ["type"] = "input_audio_buffer.commit" }, token);
@@ -294,8 +312,15 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             }
         }
         token.ThrowIfCancellationRequested();
-        if (chat && stop.IsCancellationRequested && airCaps is null && vatis is null && request.Provider != "shihab") return false;
+        if (chat && stop.IsCancellationRequested && airCaps is null && plotWeaver is null && vatis is null && request.Provider != "shihab") return false;
         if (!stop.IsCancellationRequested) throw new ClientFailure("The microphone stopped unexpectedly.");
+        if (plotWeaver is not null)
+        {
+            Volatile.Write(ref ending, 1);
+            if (buffered > 0) await Send(pcmChunk!.AsMemory(0, buffered)).ConfigureAwait(false);
+            await SendAsync(new() { ["event"] = "end" }, token).ConfigureAwait(false);
+            return true;
+        }
         if (vatis is not null)
         {
             if (buffered > 0) await Send(pcmChunk!.AsMemory(0, buffered)).ConfigureAwait(false);
@@ -401,7 +426,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (request.Provider == "speechmatics") native.SendingFrame();
             return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         }
-        if (vatis is not null || airCaps is not null || IsVoiceMaker || IsAddis || request.Provider is "deepgram" or "shihab") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
+        if (plotWeaver is not null || vatis is not null || airCaps is not null || IsVoiceMaker || IsAddis || request.Provider is "deepgram" or "shihab") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         var audio = Convert.ToBase64String(frame.Span);
         if (request.Provider == "deepl") return SendAsync(new() { ["source_media_chunk"] = new JsonObject { ["data"] = audio } }, token);
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
@@ -412,18 +437,24 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ReceiveAsync(IProgress<RealtimeTranscriptionUpdate>? preview, CancellationToken token, IProgress<string>? turns)
     {
-        var utterances = turns is null || vatis is not null || airCaps is not null || native is not null || liveText is not null || streamingStt is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
+        var utterances = turns is null || plotWeaver is not null || vatis is not null || airCaps is not null || native is not null || liveText is not null || streamingStt is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
         while (true)
         {
             using var packet = await ReceivePacketAsync(token).ConfigureAwait(false);
             if (packet is null)
             {
                 if (IsGoogle && Ending && socket.CloseStatus == WebSocketCloseStatus.NormalClosure) return;
+                if (plotWeaver is { Pending: false } && Ending && socket.CloseStatus == WebSocketCloseStatus.NormalClosure) return;
                 if (request.Provider == "cartesia" && Ending && socket.CloseStatus == WebSocketCloseStatus.NormalClosure)
                 { native!.Finish(preview); return; }
                 throw Disconnected();
             }
             var root = packet.RootElement;
+            if (plotWeaver is not null)
+            {
+                if (plotWeaver.Receive(root, Ending, preview, turns, SpeechStarted)) return;
+                continue;
+            }
             if (giggy is not null)
             {
                 if (giggy.Receive(root, Ending, preview)) return;

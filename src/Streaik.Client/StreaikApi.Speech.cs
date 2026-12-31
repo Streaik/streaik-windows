@@ -167,7 +167,7 @@ internal static class SpeechWire
         var voicely = provider == "voicely";
         var pyai = provider == "pyai";
         var raya = provider == "raya";
-        var variablePcm = provider is "shihab" or "sawtakarabi";
+        var variablePcm = provider is "shihab" or "sawtakarabi" or "plotweaver";
         var nativeAudio = variablePcm || provider is "mayaresearch" or "navana" or "voicely" or "pyai" or "raya";
         bool ValidRate(int hz) => pyai || variablePcm ? hz is >= 8000 and <= 48000 : hz is 8000 or 16000 or 24000 || raya && hz == 22050;
         bool IsPcm() => mediaType == "audio/pcm" || (mediaType == "audio/l16" && provider is "google" or "mayaresearch")
@@ -221,6 +221,7 @@ internal static class SpeechWire
         {
             if (contentType != Sse) throw new ClientFailure("The gateway did not return a speech event stream.");
             if (native) mediaType = TypeFor(format ?? "mp3");
+            if (provider == "plotweaver") (mediaType, format, rate) = ("audio/pcm", "pcm", 24000);
             if (native && variablePcm && format == "pcm") { mediaType = "audio/pcm"; ReadAudioRate(); }
             if (native && voicely)
             {
@@ -294,6 +295,7 @@ internal static class SpeechWire
             }
             if (voicely) format = mediaType switch { "audio/pcm" => "pcm", "audio/basic" => "mulaw", "audio/mpeg" => "mp3", _ => format };
             if (pyai && mediaType == "audio/pcm") { format = "pcm"; rate ??= requestedRate ?? 24000; }
+            if (provider == "plotweaver" && mediaType == "audio/pcm") { format = "pcm"; rate = 24000; }
             if (pyai && mediaType == "audio/basic") { format = format == "g711_alaw" ? format : "g711_ulaw"; rate = 8000; }
             if (response.Content.Headers.ContentLength > SpeechRoutes.MaxAudioBytes) throw new ClientFailure("Speech audio is too large.");
             await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -378,7 +380,7 @@ internal static class SpeechWire
         if (bytes.Length is 0 or > SpeechRoutes.MaxAudioBytes + 59) throw new ClientFailure("Invalid saved speech audio size.");
         if (bytes.Length >= 12 && bytes.AsSpan().StartsWith("RIFF"u8) && bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8)) return ("audio/wav", bytes);
         var provider = ChatDecisions.QualifiedProvider(model);
-        if (provider is "mayaresearch" or "navana" or "voicely" or "pyai" or "shihab" or "sawtakarabi")
+        if (provider is "plotweaver" or "mayaresearch" or "navana" or "voicely" or "pyai" or "shihab" or "sawtakarabi")
         {
             var native = Property(Property(result, "providerMetadata"), provider);
             var (codec, width) = Text(native, "audioFormat") switch

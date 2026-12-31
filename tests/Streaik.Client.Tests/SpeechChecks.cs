@@ -216,6 +216,11 @@ internal static class SpeechChecks
 
     private static async Task CheckGatewaySpeechProvidersAsync(CancellationToken token)
     {
+        using var plot = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3, 4]) };
+        plot.Content.Headers.ContentType = new("audio/pcm");
+        var plotClip = await SpeechWire.ReadAsync(plot, SpeechRoute.AudioSpeech, "plotweaver", null, null, token);
+        Check(plotClip.MediaType == "audio/wav" && plotClip.Bytes.Length == 48 && BinaryPrimitives.ReadInt32LittleEndian(plotClip.Bytes.AsSpan(24)) == 24000,
+            "PlotWeaver streaming audio is signed 16-bit mono at 24 kHz");
         using var sawtak = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
             "data: {\"type\":\"audio\",\"audio\":\"AQIDBA==\",\"audioFormat\":{\"type\":\"pcm\",\"rate\":44100}}\n\n"
             + "data: {\"type\":\"finish\"}\n\n", Encoding.UTF8, "text/event-stream") };
