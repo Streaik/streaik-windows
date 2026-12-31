@@ -25,7 +25,7 @@ public static class RealtimeTranscriptionModels
     internal static string? Provider(CatalogItem model) => model.Type == "transcription" && model.Tags.Contains("realtime")
         ? KnownProvider(model.Id) ?? (model.Id.Split('/', 2) is [var provider, { Length: > 0 }] && provider.Length > 0
             && provider.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')
-            && provider is not ("duudlaga" or "voicelab" or "openai" or "google" or "addisai" or "mistral" or "morph" or "fishaudio" or "breadtts" or "giggy"
+            && provider is not ("kittenml" or "duudlaga" or "voicelab" or "openai" or "google" or "addisai" or "mistral" or "morph" or "fishaudio" or "breadtts" or "giggy"
                 or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai" or "sm" or "shihab"
             or "speechmatics" or "smallestai" or "cartesia" or "evomlabs" or "zeligate" or "vatistech" or "superagentslabs" or "meetwave") ? provider : null) : null;
 

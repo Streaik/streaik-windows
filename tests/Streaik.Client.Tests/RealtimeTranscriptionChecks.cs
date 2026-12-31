@@ -28,6 +28,9 @@ internal static class RealtimeTranscriptionChecks
             && TranscriptionRoute.ApiTranscriptions.SupportsFile(Model("google/gemini-transcribe-1") with { Tags = [] }), "Google file and microphone model eligibility");
         var fileOnly = Model("openai/gpt-transcribe");
         Check(!fileOnly.SupportsRealtime() && Enum.GetValues<TranscriptionRoute>().All(route => route.SupportsFile(fileOnly)), "GPT Transcribe stays file-only");
+        var kitten = Model("kittenml/kitten-asr-pro-enhanced");
+        Check(!kitten.SupportsRealtime() && !RealtimeTranscriptionModels.SupportsChatTurns(kitten)
+            && Enum.GetValues<TranscriptionRoute>().All(route => route.SupportsFile(kitten)), "KittenML is HTTP-only on Windows");
         Check(!Model("openai/gpt-live-transcribe-latest").SupportsRealtime() && !Model("openai/gpt-realtime-2-transcribe").SupportsRealtime()
             && !Model("google/gemini-3.1-flash-live-preview").SupportsRealtime() && !Model("deepgram/nova-1").SupportsRealtime()
             && !(OpenAI with { Tags = [] }).SupportsRealtime() && !(OpenAI with { Type = "audio" }).SupportsRealtime(), "realtime gates on type, tag and supported protocol");

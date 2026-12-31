@@ -68,7 +68,7 @@ internal static partial class TranscriptionWire
             if (result["response"] is JsonObject details) MediaResponseHeaders.RetainSafe(details);
             return transcript with { TranscriptionResponse = JsonSerializer.SerializeToElement(result) };
         }
-        if (native && format is ("text" or "srt" or "vtt") && mediaType is ("text/plain" or "text/vtt" or "application/octet-stream"))
+        if (native && format is ("text" or "srt" or "vtt") && mediaType is ("text/plain" or "text/vtt" or "application/x-subrip" or "application/octet-stream"))
         {
             var raw = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
             var transcript = format == "text" ? new Transcript(raw, []) : ReadSubtitles(raw, format);
@@ -82,9 +82,11 @@ internal static partial class TranscriptionWire
         var text = new StringBuilder();
         var metadata = new JsonObject { ["modelId"] = model, ["timestamp"] = DateTimeOffset.UtcNow };
         JsonNode warnings = new JsonArray();
+        Transcript? kittenFinal = null;
         await foreach (var (name, data) in ServerEvents.ReadAsync(stream, "A transcription stream event is too large.", token).ConfigureAwait(false))
         {
             token.ThrowIfCancellationRequested();
+            if (data.Trim() == "[DONE]" && kittenFinal is not null) return kittenFinal;
             if (data.Trim() == "[DONE]") break;
             if (name == "error") throw new ClientFailure("The transcription stream failed.");
             using var document = JsonDocument.Parse(data);
@@ -108,7 +110,10 @@ internal static partial class TranscriptionWire
                     fields["warnings"] ??= warnings;
                     fields["response"] ??= metadata;
                     if (fields["response"] is JsonObject details) MediaResponseHeaders.RetainSafe(details);
-                    return Read(item, native) with { TranscriptionResponse = JsonSerializer.SerializeToElement(fields) };
+                    var result = Read(item, native, model) with { TranscriptionResponse = JsonSerializer.SerializeToElement(fields) };
+                    if (!native || model != "kittenml/kitten-asr-pro-enhanced") return result;
+                    kittenFinal = result;
+                    break;
                 case "transcript-delta" or "transcript.text.delta" when Text(item, "delta") is { } delta:
                     Append(delta, separate: false);
                     break;
@@ -135,7 +140,9 @@ internal static partial class TranscriptionWire
 
     private static Transcript Read(JsonElement item, bool native, string? model = null)
     {
-        var text = Text(item, "text") ?? throw new ClientFailure("The gateway returned an unreadable transcript.");
+        var provider = model?.Split('/', 2)[0];
+        var text = Text(item, "text") ?? (provider == "kittenml" ? Text(item, "clean_text") : null)
+            ?? throw new ClientFailure("The gateway returned an unreadable transcript.");
         var metadata = Property(item, "providerMetadata");
         var addis = Property(metadata, "addisai");
         var readAloud = native && model == "readaloudai/speech-to-text" ? item : Property(metadata, "readaloudai");
@@ -172,11 +179,12 @@ internal static partial class TranscriptionWire
               Property(moses, "words") is { ValueKind: JsonValueKind.Array } mosesWords ? mosesWords.Clone() :
               Property(pyai, "words") is { ValueKind: JsonValueKind.Array } pyaiWords ? pyaiWords.Clone() : null,
           Usage = Property(item, "usage") is { ValueKind: JsonValueKind.Object } usage ? usage.Clone() : null,
-          ProviderMetadata = voiceLab.ValueKind == JsonValueKind.Object || Property(metadata, "duudlaga").ValueKind == JsonValueKind.Object
+          ProviderMetadata = native && provider == "kittenml" ? JsonSerializer.SerializeToElement(new { kittenml = item }) :
+              Property(metadata, "kittenml").ValueKind == JsonValueKind.Object || voiceLab.ValueKind == JsonValueKind.Object || Property(metadata, "duudlaga").ValueKind == JsonValueKind.Object
               || meetwave.ValueKind == JsonValueKind.Object || addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
               || !native && (whissle.ValueKind == JsonValueKind.Object || readAloud.ValueKind == JsonValueKind.Object || moses.ValueKind == JsonValueKind.Object
                   || pyai.ValueKind == JsonValueKind.Object) ? metadata.Clone() :
-              CostMetadata(GatewayAudioCost.Read(metadata) ?? (native && Property(item, "cost") is { ValueKind: JsonValueKind.Number } price
+              CostMetadata(GatewayAudioCost.Read(metadata) ?? (native && provider is not ("aiand" or "qevron" or "kittenml") && Property(item, "cost") is { ValueKind: JsonValueKind.Number } price
                   && price.TryGetDecimal(out var cost) && cost >= 0 ? cost : null)) };
     }
 

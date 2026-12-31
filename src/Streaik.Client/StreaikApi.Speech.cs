@@ -95,7 +95,7 @@ public sealed partial class StreaikApi
         var pyaiRate = provider == "pyai" && body["sample_rate"] is JsonValue value && value.TryGetValue<int>(out var hz) && hz is >= 8000 and <= 48000
             ? hz : (int?)null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromMinutes(5));
+        deadline.CancelAfter(TimeSpan.FromMinutes(provider == "kittenml" ? 30 : 5));
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(root, settings.Route.Path()))
         { Content = JsonContent.Create(body) };
         request.Headers.Accept.ParseAdd(settings.Route switch
@@ -172,7 +172,7 @@ internal static class SpeechWire
         bool ValidRate(int hz) => pyai || variablePcm ? hz is >= 8000 and <= 48000 : hz is 8000 or 16000 or 24000 || raya && hz == 22050;
         bool IsPcm() => mediaType == "audio/pcm" || (mediaType == "audio/l16" && provider is "google" or "mayaresearch")
             || (mediaType == Binary && format?.ToLowerInvariant() is ("pcm" or "pcm16" or "pcm_s16le"));
-        int? PcmRate() => IsPcm() ? rate ?? (provider is "openai" or "google" or "evomlabs" ? 24000 : (int?)null) : null;
+        int? PcmRate() => IsPcm() ? rate ?? (provider is "openai" or "google" or "evomlabs" or "kittenml" ? 24000 : (int?)null) : null;
 
         void ApplyNativeFormat(JsonElement root)
         {
@@ -388,7 +388,7 @@ internal static class SpeechWire
                 return ("audio/wav", PcmWave(bytes, hz, codec));
         }
         var pcm = type == "audio/pcm" || type == "audio/l16" && provider == "google" || type == Binary && format is "pcm" or "pcm16" or "pcm_s16le";
-        return pcm && provider is "openai" or "google" && bytes.Length % 2 == 0 ? ("audio/wav", PcmWave(bytes, 24000)) : (type, bytes);
+        return pcm && provider is "openai" or "google" or "kittenml" && bytes.Length % 2 == 0 ? ("audio/wav", PcmWave(bytes, 24000)) : (type, bytes);
     }
 
     internal static byte[] PcmWave(byte[] pcm, int rate, int codec = 1)

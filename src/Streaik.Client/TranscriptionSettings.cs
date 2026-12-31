@@ -112,6 +112,7 @@ public sealed record OpenAITranscriptionSettings
 
     public static bool IsDiarized(string model) => model.Contains("transcribe-diarize", StringComparison.Ordinal);
     public static string[] Formats(string model) => model is "openai/whisper-1" or "moses/stt" or "sm/sm-asr-v1" or "sm/sm-asr-v2" or "meetwave/batch"
+        || model == "kittenml/kitten-asr-pro-enhanced" || model.StartsWith("qevron/", StringComparison.Ordinal)
         || model.StartsWith("breadtts/", StringComparison.Ordinal) || model.StartsWith("fluence/", StringComparison.Ordinal) ? ["verbose_json", "json", "text", "srt", "vtt"]
         : model == "readaloudai/speech-to-text" ? ["verbose_json", "json", "text"]
         : IsDiarized(model) ? ["diarized_json", "json", "text"] : ["json", "text"];
