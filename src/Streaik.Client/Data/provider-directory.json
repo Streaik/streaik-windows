@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "09a085ca84b44aacda17655aa7899082ec2e67003b90dac359c6a35241704528",
+  "sourceManifestSha256": "ae985f22d9d58b22c4b909f49f16dbb61b83a5010309c1d110d39c1908617119",
   "providers": [
     {
       "id": "openai",
@@ -500,7 +500,9 @@
       "country": "CH",
       "homepageOrigin": "https://pyrois.ai",
       "urls": {
-        "homepage": "https://pyrois.ai/"
+        "homepage": "https://pyrois.ai/",
+        "termsOfService": "https://pyrois.ai/terms",
+        "privacyPolicy": "https://pyrois.ai/privacy"
       },
       "endpoints": {
         "language": [
@@ -996,6 +998,42 @@
       }
     },
     {
+      "id": "plotweaver",
+      "name": "PlotWeaver",
+      "description": "Speech synthesis, recorded and realtime transcription, and translation for African languages.",
+      "category": "media_voice",
+      "country": "NG",
+      "homepageOrigin": "https://www.plotweaver.app",
+      "urls": {
+        "homepage": "https://www.plotweaver.app/",
+        "docs": "https://www.plotweaver.app/docs",
+        "pricing": "https://www.plotweaver.app/pricing",
+        "termsOfService": "https://www.plotweaver.app/terms",
+        "privacyPolicy": "https://www.plotweaver.app/privacy",
+        "console": "https://app.plotweaver.app/"
+      }
+    },
+    {
+      "id": "plugsky",
+      "name": "Plugsky",
+      "description": "Plugsky is a flat-rate, OpenAI-compatible AI API that serves frontier, open-weight and specialist models behind one endpoint, with plans without per-token billing.",
+      "category": "gateway_router",
+      "country": "US",
+      "regions": [
+        "Americas",
+        "Europe",
+        "Asia"
+      ],
+      "homepageOrigin": "https://plugsky.com",
+      "urls": {
+        "homepage": "https://plugsky.com/",
+        "docs": "https://plugsky.com/docs",
+        "pricing": "https://plugsky.com/pricing",
+        "termsOfService": "https://plugsky.com/terms",
+        "privacyPolicy": "https://plugsky.com/privacy"
+      }
+    },
+    {
       "id": "connect0",
       "name": "Connect0",
       "description": "connect0 gives every AI agent what a new hire gets on day one: an identity, a budget, a memory, and the business systems to do real work — every action audited, every dollar approved before it's spent, over OAuth 2.1 and MCP.",
@@ -1011,6 +1049,20 @@
         "pricing": "https://connect0.ai/pricing",
         "termsOfService": "https://connect0.ai/terms",
         "privacyPolicy": "https://connect0.ai/privacy"
+      }
+    },
+    {
+      "id": "context",
+      "name": "Context",
+      "description": "Agents and the platform they run on, inside your own cloud. Enterprise AI workspace with agents, data connectors, model gateway, governance and an Agent API.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://www.context.ai",
+      "urls": {
+        "homepage": "https://www.context.ai/",
+        "docs": "https://docs.context.ai/",
+        "termsOfService": "https://www.context.ai/terms",
+        "privacyPolicy": "https://www.context.ai/privacy-policy"
       }
     },
     {
@@ -1518,6 +1570,25 @@
       }
     },
     {
+      "id": "tarout",
+      "name": "Tarout",
+      "description": "Tarout is a Saudi cloud platform for coding agents and AI. It offers application hosting, managed PostgreSQL, object storage, cloud and GPU servers, and an OpenAI-compatible AI Gateway and OCR service billed in SAR, hosted in Dammam, Saudi Arabia.",
+      "category": "inference_compute",
+      "country": "SA",
+      "regions": [
+        "Asia"
+      ],
+      "homepageOrigin": "https://tarout.sa",
+      "urls": {
+        "homepage": "https://tarout.sa/",
+        "docs": "https://tarout.sa/docs",
+        "pricing": "https://tarout.sa/pricing",
+        "termsOfService": "https://tarout.sa/terms",
+        "privacyPolicy": "https://tarout.sa/privacy",
+        "console": "https://tarout.sa/auth/login"
+      }
+    },
+    {
       "id": "oneinfer",
       "name": "OneInfer",
       "description": "The infrastructure for Multimodal AI Agents. AI generated optimised kernels and cost and latency optimised cloud aggregation.",
@@ -1745,6 +1816,7 @@
       "urls": {
         "homepage": "https://brave.com/search/api",
         "docs": "https://api-dashboard.search.brave.com/app/documentation",
+        "pricing": "https://api-dashboard.search.brave.com/documentation/pricing",
         "termsOfService": "https://brave.com/terms-of-use",
         "privacyPolicy": "https://search.brave.com/help/privacy-policy"
       }
@@ -2907,6 +2979,22 @@
       }
     },
     {
+      "id": "wity",
+      "name": "Wity",
+      "description": "Wity by AlphaNimble is a System 1.5 model that returns typed decisions (choice, noul, score) with confidence, plus extract, split and generate, across text, images, screenshots and scans.",
+      "category": "model_provider",
+      "country": "IN",
+      "homepageOrigin": "https://wity.alphanimble.com",
+      "urls": {
+        "homepage": "https://wity.alphanimble.com/",
+        "docs": "https://wity.alphanimble.com/docs",
+        "pricing": "https://wity.alphanimble.com/pricing",
+        "termsOfService": "https://wity.alphanimble.com/terms",
+        "privacyPolicy": "https://wity.alphanimble.com/privacy",
+        "console": "https://wity.alphanimble.com/console"
+      }
+    },
+    {
       "id": "xalen",
       "name": "XALEN",
       "description": "OpenAI-compatible AI gateway with frontier models and Vedika astrology models.",
@@ -3920,6 +4008,25 @@
         "homepage": "https://orbigpu.com/",
         "docs": "https://orbigpu.com/docs",
         "pricing": "https://orbigpu.com/pricing"
+      }
+    },
+    {
+      "id": "orbitali",
+      "name": "Orbitali",
+      "description": "Managed AI voice agents for realtime, interruptible phone, web and SIP conversations.",
+      "category": "media_voice",
+      "country": "ES",
+      "regions": [
+        "Europe",
+        "Americas"
+      ],
+      "homepageOrigin": "https://orbitali.ai",
+      "urls": {
+        "homepage": "https://orbitali.ai/",
+        "docs": "https://docs.orbitali.ai/",
+        "pricing": "https://orbitali.ai/pricing",
+        "termsOfService": "https://orbitali.ai/terms",
+        "privacyPolicy": "https://orbitali.ai/privacy"
       }
     },
     {
@@ -5824,6 +5931,22 @@
       }
     },
     {
+      "id": "aniwaffle",
+      "name": "Aniwaffle",
+      "description": "Expressive, real-time text-to-speech for characters, with emotion control, vocal effects, stereo audio, voice cloning and Japanese pronunciation.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://aniwaffle.com",
+      "urls": {
+        "homepage": "https://aniwaffle.com/",
+        "docs": "https://aniwaffle.com/docs",
+        "pricing": "https://aniwaffle.com/pricing",
+        "termsOfService": "https://aniwaffle.com/terms",
+        "privacyPolicy": "https://aniwaffle.com/privacy",
+        "console": "https://aniwaffle.com/studio"
+      }
+    },
+    {
       "id": "onekey",
       "name": "OneKey",
       "description": "Access OpenAI, Anthropic, Google, and xAI models with a single API key. Prepaid credits, no subscriptions.",
@@ -7592,6 +7715,26 @@
       }
     },
     {
+      "id": "elbic",
+      "name": "elbic",
+      "description": "European voice AI platform by KugelAudio with text-to-speech, speech-to-text, speech-to-speech voice agents and speech enhancement.",
+      "category": "media_voice",
+      "country": "DE",
+      "regions": [
+        "Europe",
+        "Americas"
+      ],
+      "homepageOrigin": "https://elbic.com",
+      "urls": {
+        "homepage": "https://elbic.com/",
+        "docs": "https://docs.elbic.com/",
+        "pricing": "https://elbic.com/pricing",
+        "termsOfService": "https://elbic.com/terms",
+        "privacyPolicy": "https://elbic.com/privacy",
+        "console": "https://elbic.com/dashboard"
+      }
+    },
+    {
       "id": "libertai",
       "name": "LibertAI",
       "description": "LibertAI is a decentralized, private AI platform powered by Aleph Cloud. Open-source models, confidential inference API, and AI agents — with privacy you can verify.",
@@ -8867,6 +9010,17 @@
         "pricing": "https://www.qiniu.com/ai/models",
         "termsOfService": "https://www.qiniu.com/user-agreement",
         "privacyPolicy": "https://www.qiniu.com/agreements/privacy-right"
+      }
+    },
+    {
+      "id": "qualquermodelo",
+      "name": "qualquermodelo",
+      "description": "qualquermodelo is a Brazilian OpenAI-compatible gateway for open-source language, image and video models, with prepaid token billing via PIX.",
+      "category": "gateway_router",
+      "country": "BR",
+      "homepageOrigin": "https://www.qualquermodelo.com",
+      "urls": {
+        "homepage": "https://www.qualquermodelo.com/"
       }
     },
     {
@@ -11495,6 +11649,25 @@
       }
     },
     {
+      "id": "reson8",
+      "name": "Reson8",
+      "description": "European speech-to-text API for prerecorded, realtime and turn-aware transcription with custom vocabulary models.",
+      "category": "media_voice",
+      "country": "NL",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://www.reson8.dev",
+      "urls": {
+        "homepage": "https://www.reson8.dev/",
+        "docs": "https://docs.reson8.dev/",
+        "pricing": "https://www.reson8.dev/pricing",
+        "termsOfService": "https://www.reson8.dev/terms",
+        "privacyPolicy": "https://www.reson8.dev/privacy-policy",
+        "console": "https://console.reson8.dev/"
+      }
+    },
+    {
       "id": "abliteration",
       "name": "Abliteration",
       "description": "Developer-controlled, less-censored LLM API with OpenAI-compatible /v1/chat/completions plus a Policy Gateway for enterprise AI governance (policy-as-code, quotas, rollouts, audit logs). Zero prompt/output retention and usage-based pricing.",
@@ -12044,6 +12217,21 @@
         "termsOfService": "https://www.runpod.io/legal/terms-of-service",
         "privacyPolicy": "https://www.runpod.io/legal/privacy-policy",
         "console": "https://console.runpod.io/"
+      }
+    },
+    {
+      "id": "runta",
+      "name": "Runta",
+      "description": "Agent execution layer for token efficiency, secret protection, and governed network access, with secure runtimes for running AI agents.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://runta.com",
+      "urls": {
+        "homepage": "https://runta.com/",
+        "docs": "https://runta.com/docs/",
+        "pricing": "https://runta.com/pricing",
+        "termsOfService": "https://runta.com/terms-of-use/",
+        "privacyPolicy": "https://runta.com/privacy-policy/"
       }
     },
     {
@@ -12777,6 +12965,20 @@
         "pricing": "https://www.vidu.com/pricing",
         "termsOfService": "https://www.vidu.com/terms",
         "privacyPolicy": "https://www.vidu.com/privacy"
+      }
+    },
+    {
+      "id": "vieneu",
+      "name": "VieNeu",
+      "description": "Vietnamese text-to-speech with 700+ voices across northern, central and southern accents, plus speech-to-text and voice agents.",
+      "category": "media_voice",
+      "country": "VN",
+      "homepageOrigin": "https://www.vieneu.io",
+      "urls": {
+        "homepage": "https://www.vieneu.io/",
+        "docs": "https://docs.vieneu.io/",
+        "pricing": "https://www.vieneu.io/",
+        "console": "https://www.vieneu.io/#/developer"
       }
     },
     {
@@ -15671,6 +15873,21 @@
       }
     },
     {
+      "id": "synapseorch",
+      "name": "SynapseOrch",
+      "description": "Open-source AI agents and automated workflows for business, with human approval steps, per-step cost tracking and an OpenAI-compatible endpoint for every agent.",
+      "category": "app_tools",
+      "country": "IN",
+      "homepageOrigin": "https://synapseorch.com",
+      "urls": {
+        "homepage": "https://synapseorch.com/",
+        "docs": "https://docs.synapseorch.com/",
+        "pricing": "https://synapseorch.com/pricing",
+        "termsOfService": "https://synapseorch.com/terms",
+        "privacyPolicy": "https://synapseorch.com/privacy"
+      }
+    },
+    {
       "id": "pennyocr",
       "name": "PennyOCR",
       "description": "OCR API for PDFs and images with Markdown or plain-text extraction.",
@@ -16626,6 +16843,20 @@
       }
     },
     {
+      "id": "supero",
+      "name": "Supero",
+      "description": "Production platform for AI-built applications: multi-tenant backend, security, APIs, workflows, admin and customer interfaces, and deployment.",
+      "category": "app_tools",
+      "homepageOrigin": "https://www.supero.dev",
+      "urls": {
+        "homepage": "https://www.supero.dev/",
+        "docs": "https://docs.supero.dev/",
+        "pricing": "https://www.supero.dev/pricing/",
+        "termsOfService": "https://www.supero.dev/terms/",
+        "privacyPolicy": "https://www.supero.dev/privacy/"
+      }
+    },
+    {
       "id": "ocrrouter",
       "name": "OCRRouter",
       "description": "OCR API and online tools that route documents across multiple OCR models and return structured text outputs.",
@@ -17240,6 +17471,21 @@
       }
     },
     {
+      "id": "keiki",
+      "name": "Keiki",
+      "description": "Keiki gives your agent a number people can text. Build, deploy and scale conversational agents on iMessage, WhatsApp and other messaging channels.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://onkeiki.com",
+      "urls": {
+        "homepage": "https://onkeiki.com/",
+        "docs": "https://onkeiki.com/docs",
+        "pricing": "https://onkeiki.com/pricing",
+        "termsOfService": "https://onkeiki.com/terms",
+        "privacyPolicy": "https://onkeiki.com/privacy"
+      }
+    },
+    {
       "id": "indierouter",
       "name": "IndieRouter",
       "description": "OpenAI-compatible sovereign inference API for chat, coding, and agents hosted on Indian GPUs.",
@@ -17684,6 +17930,22 @@
         "pricing": "https://lahja.dev/pricing/",
         "termsOfService": "https://lahja.dev/terms/",
         "privacyPolicy": "https://lahja.dev/privacy/"
+      }
+    },
+    {
+      "id": "langa",
+      "name": "Langa",
+      "description": "Language AI for Nigeria: OpenAI-compatible chat and translation, language detection, speech to text and text to speech in Hausa, Igbo, Yoruba and English, powered by N-ATLaS.",
+      "category": "model_provider",
+      "country": "NG",
+      "homepageOrigin": "https://langa.julimer.com",
+      "urls": {
+        "homepage": "https://langa.julimer.com/",
+        "docs": "https://langa.julimer.com/developers",
+        "pricing": "https://langa.julimer.com/#pricing",
+        "termsOfService": "https://langa.julimer.com/terms",
+        "privacyPolicy": "https://langa.julimer.com/privacy",
+        "console": "https://langa.julimer.com/login"
       }
     },
     {
@@ -18389,6 +18651,27 @@
       }
     },
     {
+      "id": "tandemhealth",
+      "name": "TandemHealth",
+      "description": "Secure AI for healthcare: speech transcription, clinical documentation and clinical decision support.",
+      "category": "app_tools",
+      "country": "SE",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://tandemhealth.ai",
+      "urls": {
+        "homepage": "https://tandemhealth.ai/",
+        "pricing": "https://tandemhealth.ai/product/pricing",
+        "termsOfService": "https://tandemhealth.ai/legal/general-terms-of-service",
+        "privacyPolicy": "https://tandemhealth.ai/legal/privacy-policy"
+      },
+      "headers": {
+        "JuvolyApiKey": "Juvoly API key",
+        "JuvolyClientId": "Juvoly client ID"
+      }
+    },
+    {
       "id": "miyang",
       "name": "Miyang",
       "description": "Miyang Gateway provides OpenAI-compatible access to language, image, video, 3D, speech and web search models through a single API.",
@@ -18585,9 +18868,770 @@
         "privacyPolicy": "https://www.retellai.com/privacy-policy",
         "console": "https://dashboard.retellai.com/"
       }
+    },
+    {
+      "id": "mutawwir",
+      "name": "Mutawwir",
+      "description": "Mutawwir is a Saudi AI platform offering an OpenAI- and Anthropic-compatible API with prepaid billing in Saudi riyals, plus a chat assistant that searches the web and builds websites and presentations.",
+      "category": "gateway_router",
+      "country": "SA",
+      "homepageOrigin": "https://mutawwir.com",
+      "urls": {
+        "homepage": "https://mutawwir.com/",
+        "pricing": "https://mutawwir.com/pricing"
+      }
+    },
+    {
+      "id": "dense2",
+      "name": "dense2",
+      "description": "dense2 is a Mexican AI cloud offering dedicated NVIDIA B300 GPU infrastructure and a per-token inference API for open models, hosted in Monterrey.",
+      "category": "inference_compute",
+      "country": "MX",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://dense2.ai",
+      "urls": {
+        "homepage": "https://dense2.ai/"
+      }
+    },
+    {
+      "id": "talklabs",
+      "name": "TalkLabs",
+      "description": "Brazilian voice AI platform with speech-to-text, text-to-speech, voice cloning, language models and customer service voice agents.",
+      "category": "media_voice",
+      "country": "BR",
+      "regions": [
+        "Americas"
+      ],
+      "homepageOrigin": "https://talklabs.com.br",
+      "urls": {
+        "homepage": "https://talklabs.com.br/",
+        "docs": "https://talklabs.com.br/docs",
+        "pricing": "https://talklabs.com.br/pricing",
+        "termsOfService": "https://talklabs.com.br/terms-of-service",
+        "privacyPolicy": "https://talklabs.com.br/privacy-policy"
+      }
+    },
+    {
+      "id": "omnara",
+      "name": "Omnara",
+      "description": "Omnara is an open-source managed agent platform for deploying and running durable AI agents on any model and any machine through one API.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://www.omnara.com",
+      "urls": {
+        "homepage": "https://www.omnara.com/",
+        "docs": "https://docs.omnara.com/",
+        "pricing": "https://www.omnara.com/pricing",
+        "termsOfService": "https://www.omnara.com/terms",
+        "privacyPolicy": "https://www.omnara.com/privacy"
+      }
+    },
+    {
+      "id": "fourhz",
+      "name": "4Hz",
+      "description": "Speech AI APIs for speech-to-text, target speech recognition, voice sentiment analysis, audio deepfake detection and full-duplex voice interaction.",
+      "category": "media_voice",
+      "homepageOrigin": "https://fourhz.ai",
+      "urls": {
+        "homepage": "https://fourhz.ai/",
+        "docs": "https://fourhz.ai/docs/",
+        "pricing": "https://fourhz.ai/pricing",
+        "console": "https://fourhz.ai/console/"
+      }
+    },
+    {
+      "id": "atlantica",
+      "name": "Atlantica",
+      "description": "Moroccan AI models for chat, speech to text and text to speech in Darija, Tamazight, Arabic and French, with source-backed answers.",
+      "category": "model_provider",
+      "country": "MA",
+      "homepageOrigin": "https://atlantica.ma",
+      "urls": {
+        "homepage": "https://atlantica.ma/",
+        "docs": "https://atlantica.ma/docs",
+        "pricing": "https://atlantica.ma/docs/pricing",
+        "termsOfService": "https://atlantica.ma/terms",
+        "privacyPolicy": "https://atlantica.ma/privacy",
+        "console": "https://atlantica.ma/console"
+      }
+    },
+    {
+      "id": "ingfah",
+      "name": "ingfah",
+      "description": "AI voice agent platform for customer service, with inbound and outbound calls in Thai and English.",
+      "category": "app_tools",
+      "country": "TH",
+      "homepageOrigin": "https://ingfah.ai",
+      "urls": {
+        "homepage": "https://ingfah.ai/",
+        "docs": "https://developers.ingfah.ai/"
+      }
+    },
+    {
+      "id": "ngamiaai",
+      "name": "NgamiaAI",
+      "description": "OpenAI-compatible AI gateway built in Tanzania, with chat, Kiswahili voice, images, embeddings and documents through one API key and TZS credits.",
+      "category": "gateway_router",
+      "country": "TZ",
+      "homepageOrigin": "https://ngamia.cc",
+      "urls": {
+        "homepage": "https://ngamia.cc/",
+        "docs": "https://docs.ngamia.cc/",
+        "pricing": "https://www.ngamia.cc/pricing",
+        "termsOfService": "https://www.ngamia.cc/terms-condition",
+        "privacyPolicy": "https://www.ngamia.cc/privacy-policy",
+        "console": "https://console.ngamia.cc/"
+      }
+    },
+    {
+      "id": "verbex",
+      "name": "Verbex",
+      "description": "Voice AI platform for building conversational agents that handle phone, web and app interactions with natural speech, tools and knowledge bases.",
+      "category": "media_voice",
+      "country": "BD",
+      "homepageOrigin": "https://verbex.ai",
+      "urls": {
+        "homepage": "https://verbex.ai/",
+        "docs": "https://docs.verbex.ai/",
+        "pricing": "https://verbex.ai/pricing",
+        "termsOfService": "https://verbex.ai/legal/terms-and-condition",
+        "privacyPolicy": "https://verbex.ai/legal/privacy-policy"
+      }
+    },
+    {
+      "id": "orinode",
+      "name": "Orinode",
+      "description": "Nigerian speech AI: speech recognition and text-to-speech models for Hausa, Yoruba, Igbo, Nigerian Pidgin and Nigerian English, including code-switching.",
+      "category": "media_voice",
+      "country": "NG",
+      "homepageOrigin": "https://orinode.ai",
+      "urls": {
+        "homepage": "https://orinode.ai/",
+        "termsOfService": "https://orinode.ai/terms.html",
+        "privacyPolicy": "https://orinode.ai/privacy.html"
+      }
+    },
+    {
+      "id": "sqwish",
+      "name": "Sqwish",
+      "description": "OneHot decision API with kettei models that return a probability for each allowed answer, with fine-tuning on your own data.",
+      "category": "model_provider",
+      "country": "GB",
+      "homepageOrigin": "https://sqwish.ai",
+      "urls": {
+        "homepage": "https://sqwish.ai/",
+        "docs": "https://docs.sqwish.ai/",
+        "pricing": "https://docs.sqwish.ai/guides/pricing",
+        "termsOfService": "https://console.sqwish.ai/terms",
+        "privacyPolicy": "https://console.sqwish.ai/privacy",
+        "console": "https://console.sqwish.ai/"
+      }
+    },
+    {
+      "id": "launchables",
+      "name": "Launchables",
+      "description": "Certified Myles decision models that return a calibrated probability for every option, hosted or on hardware you own.",
+      "category": "model_provider",
+      "country": "GB",
+      "homepageOrigin": "https://www.launchables.ai",
+      "urls": {
+        "homepage": "https://www.launchables.ai/",
+        "docs": "https://www.launchables.ai/docs",
+        "pricing": "https://www.launchables.ai/docs/pricing",
+        "termsOfService": "https://www.launchables.ai/terms",
+        "privacyPolicy": "https://www.launchables.ai/privacy",
+        "console": "https://console.launchables.ai/"
+      }
+    },
+    {
+      "id": "pagespace",
+      "name": "PageSpace",
+      "description": "PageSpace is an AI-powered workspace where documents, tasks, channels, spreadsheets, and code live as pages in one tree, and agents work across all of them.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://pagespace.ai",
+      "urls": {
+        "homepage": "https://pagespace.ai/",
+        "docs": "https://pagespace.ai/docs",
+        "pricing": "https://pagespace.ai/pricing",
+        "termsOfService": "https://pagespace.ai/terms",
+        "privacyPolicy": "https://pagespace.ai/privacy"
+      }
+    },
+    {
+      "id": "almyty",
+      "name": "almyty",
+      "description": "almyty is a platform for building AI assistants and apps visually or from your own AI chat over MCP, with choice of models, tools, memory and approvals.",
+      "category": "app_tools",
+      "country": "US",
+      "homepageOrigin": "https://almyty.com",
+      "urls": {
+        "homepage": "https://almyty.com/",
+        "docs": "https://docs.almyty.com/",
+        "pricing": "https://almyty.com/pricing",
+        "termsOfService": "https://almyty.com/terms",
+        "privacyPolicy": "https://almyty.com/privacy"
+      }
+    },
+    {
+      "id": "polyant",
+      "name": "Polyant",
+      "description": "Self-hosted AGPLv3 platform for building governed teams of AI agents, with multi-channel access, persistent memory, audit logging and an OpenAI-compatible API.",
+      "category": "app_tools",
+      "country": "IT",
+      "homepageOrigin": "https://polyant.ai",
+      "urls": {
+        "homepage": "https://polyant.ai/",
+        "docs": "https://docs.polyant.ai/",
+        "pricing": "https://polyant.ai/pricing",
+        "termsOfService": "https://polyant.ai/terms/",
+        "privacyPolicy": "https://polyant.ai/privacy-policy/"
+      }
+    },
+    {
+      "id": "paranine",
+      "name": "paranine",
+      "description": "Pakistan's sovereign AI gateway: one OpenAI-compatible API to leading open-source models, with rupee billing, per-key limits and models served inside Pakistan.",
+      "category": "gateway_router",
+      "country": "PK",
+      "regions": [
+        "Asia"
+      ],
+      "homepageOrigin": "https://paranine.com",
+      "urls": {
+        "homepage": "https://paranine.com/",
+        "docs": "https://docs.paranine.com/",
+        "pricing": "https://paranine.com/models",
+        "termsOfService": "https://paranine.com/terms",
+        "privacyPolicy": "https://paranine.com/privacy"
+      }
+    },
+    {
+      "id": "classairouter",
+      "name": "ClassaiRouter",
+      "description": "Indonesian AI router with one OpenAI- and Anthropic-compatible API key for Claude, GPT, Gemini, DeepSeek, GLM, Kimi, Qwen and more, plus speech, image, video and embedding models, billed in rupiah.",
+      "category": "gateway_router",
+      "country": "ID",
+      "homepageOrigin": "https://router.classai.id",
+      "urls": {
+        "homepage": "https://router.classai.id/",
+        "docs": "https://router.classai.id/docs",
+        "pricing": "https://router.classai.id/model",
+        "termsOfService": "https://router.classai.id/syarat",
+        "privacyPolicy": "https://router.classai.id/privasi"
+      },
+      "apiBaseUrl": "https://router.classai.id",
+      "endpoints": {
+        "language": [
+          "/v1/chat/completions",
+          "/v1/messages",
+          "/v1/responses"
+        ],
+        "embedding": [
+          "/v1/embeddings"
+        ],
+        "reranking": [
+          "/v1/rerank"
+        ],
+        "image": [
+          "/v1/images/generations",
+          "/v1/images/edits"
+        ],
+        "speech": [
+          "/v1/audio/speech"
+        ],
+        "transcription": [
+          "/v1/audio/transcriptions"
+        ]
+      }
+    },
+    {
+      "id": "clatterlabs",
+      "name": "ClatterLabs",
+      "description": "Storage and cloud lab offering Buckets with image and file CDN, an MCP server and a REST API, alongside a Model API and agent runs.",
+      "category": "app_tools",
+      "country": "EG",
+      "homepageOrigin": "https://www.clatterlabs.com",
+      "urls": {
+        "homepage": "https://www.clatterlabs.com/",
+        "docs": "https://developers.clatterlabs.com/",
+        "pricing": "https://www.clatterlabs.com/pricing",
+        "termsOfService": "https://www.clatterlabs.com/terms",
+        "privacyPolicy": "https://www.clatterlabs.com/privacy",
+        "console": "https://console.clatterlabs.com/"
+      }
+    },
+    {
+      "id": "aquavoice",
+      "name": "Aqua Voice",
+      "description": "Avalon 2 batch transcription with speaker diarization and transcription jobs, plus realtime dictation.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://aquavoice.com",
+      "urls": {
+        "homepage": "https://aquavoice.com/",
+        "docs": "https://aquavoice.com/docs/api",
+        "pricing": "https://aquavoice.com/docs/api",
+        "termsOfService": "https://aquavoice.com/terms",
+        "privacyPolicy": "https://aquavoice.com/privacy",
+        "console": "https://app.aquavoice.com/api-dashboard"
+      }
+    },
+    {
+      "id": "vuilabs",
+      "name": "VUI Labs",
+      "description": "Expressive text-to-speech with Luna-TTS, voice cloning and voice design in English, Chinese, Japanese and Korean.",
+      "category": "media_voice",
+      "country": "HK",
+      "homepageOrigin": "https://www.vuilabs.ai",
+      "urls": {
+        "homepage": "https://www.vuilabs.ai/",
+        "docs": "https://doc.vuilabs.ai/",
+        "pricing": "https://doc.vuilabs.ai/billing/pricing/",
+        "privacyPolicy": "https://www.vuilabs.ai/privacy",
+        "console": "https://www.vuilabs.ai/developer/overview"
+      }
+    },
+    {
+      "id": "returnzero",
+      "name": "ReturnZero",
+      "description": "RTZR batch speech recognition with speaker diarization and keyword boosting.",
+      "category": "media_voice",
+      "country": "KR",
+      "homepageOrigin": "https://www.rtzr.ai",
+      "urls": {
+        "homepage": "https://www.rtzr.ai/",
+        "docs": "https://developers.rtzr.ai/docs/en/",
+        "pricing": "https://developers.rtzr.ai/docs/en/pricing/",
+        "console": "https://developers.rtzr.ai/console/"
+      }
+    },
+    {
+      "id": "reapi",
+      "name": "reAPI",
+      "description": "Unified API for image, video, chat, music and code models with one key, prepaid usage-based billing and automatic failover.",
+      "category": "gateway_router",
+      "homepageOrigin": "https://reapi.ai",
+      "urls": {
+        "homepage": "https://reapi.ai/",
+        "docs": "https://reapi.ai/docs",
+        "pricing": "https://reapi.ai/pricing",
+        "termsOfService": "https://reapi.ai/terms",
+        "privacyPolicy": "https://reapi.ai/privacy",
+        "console": "https://reapi.ai/settings/apikeys"
+      }
+    },
+    {
+      "id": "phonic",
+      "name": "Phonic",
+      "description": "Speech-to-speech model company for real-time voice agents with natural turn-taking, tool calling and 50+ languages.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://phonic.ai",
+      "urls": {
+        "homepage": "https://phonic.ai/",
+        "docs": "https://docs.phonic.ai/",
+        "pricing": "https://phonic.ai/pricing",
+        "termsOfService": "https://phonic.ai/legal/terms-of-service",
+        "privacyPolicy": "https://phonic.ai/legal/privacy-policy",
+        "console": "https://phonic.ai/signup"
+      }
+    },
+    {
+      "id": "deepslate",
+      "name": "Deepslate",
+      "description": "Speech-to-speech voice AI platform for realtime voice agents over WebRTC, SIP and WebSocket, hosted in the EU.",
+      "category": "media_voice",
+      "country": "DE",
+      "regions": [
+        "Europe"
+      ],
+      "homepageOrigin": "https://deepslate.eu",
+      "urls": {
+        "homepage": "https://deepslate.eu/",
+        "docs": "https://docs.deepslate.eu/",
+        "pricing": "https://deepslate.eu/#pricing",
+        "termsOfService": "https://deepslate.eu/terms-of-service",
+        "privacyPolicy": "https://deepslate.eu/privacy-policy"
+      }
     }
   ],
   "forms": [
+    {
+      "id": "forms/launchables/decision.json",
+      "provider": "launchables",
+      "type": "decision",
+      "routes": [
+        "/api/decisions",
+        "/v1/decisions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Launchables decision",
+        "type": "object",
+        "properties": {
+          "systemone": {
+            "title": "System One",
+            "type": "boolean"
+          },
+          "image_budget": {
+            "title": "Image budget",
+            "type": "integer",
+            "enum": [
+              70,
+              140,
+              280
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/plotweaver/speech.json",
+      "provider": "plotweaver",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "PlotWeaver speech",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "minLength": 1
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string",
+            "enum": [
+              "quality",
+              "speed"
+            ]
+          },
+          "fast": {
+            "title": "Fast",
+            "type": "boolean"
+          },
+          "normalize": {
+            "title": "Normalize",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/plotweaver/language.json",
+      "provider": "plotweaver",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "PlotWeaver language",
+        "type": "object",
+        "properties": {
+          "source_language": {
+            "title": "Source",
+            "type": "string",
+            "minLength": 1
+          },
+          "target_language": {
+            "title": "Target",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/plotweaver/transcription/model/storm-asr-2.0.json",
+      "provider": "plotweaver",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "models": [
+        "plotweaver/storm-asr-2.0"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "PlotWeaver transcription",
+        "type": "object",
+        "properties": {
+          "timestamps": {
+            "title": "Timestamps",
+            "type": "string",
+            "enum": [
+              "segment"
+            ]
+          },
+          "response_format": {
+            "title": "Output",
+            "type": "string",
+            "enum": [
+              "json",
+              "srt",
+              "vtt"
+            ]
+          },
+          "keyterms": {
+            "title": "Keyterms",
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string",
+            "enum": [
+              "medical"
+            ]
+          },
+          "format": {
+            "title": "Format",
+            "type": "string",
+            "enum": [
+              "smart",
+              "verbatim"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/plotweaver/transcription/model/storm-asr-3.0.json",
+      "provider": "plotweaver",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "models": [
+        "plotweaver/storm-asr-3.0"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "PlotWeaver transcription",
+        "type": "object",
+        "properties": {
+          "timestamps": {
+            "title": "Timestamps",
+            "type": "string",
+            "enum": [
+              "segment"
+            ]
+          },
+          "response_format": {
+            "title": "Output",
+            "type": "string",
+            "enum": [
+              "json",
+              "srt",
+              "vtt"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/plotweaver/transcription/route/websocket.json",
+      "provider": "plotweaver",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "priority": 1,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "PlotWeaver transcription",
+        "type": "object",
+        "properties": {
+          "endpoint_ms": {
+            "title": "Pause (ms)",
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 5000
+          },
+          "keyterms": {
+            "title": "Keyterms",
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string",
+            "enum": [
+              "medical"
+            ]
+          },
+          "format": {
+            "title": "Format",
+            "type": "string",
+            "enum": [
+              "smart",
+              "verbatim"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/reson8/transcription/model/rumble-2.json",
+      "provider": "reson8",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "models": [
+        "reson8/rumble-2",
+        "reson8/rumble-2"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Reson8 Rumble-2 transcription",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "diarize": {
+            "title": "Speaker diarization",
+            "type": "boolean"
+          },
+          "max_speakers": {
+            "title": "Maximum speakers",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "custom_model_id": {
+            "title": "Custom model ID",
+            "type": "string"
+          },
+          "filler_mode": {
+            "title": "Filler words",
+            "enum": [
+              "clean",
+              "natural",
+              "verbatim"
+            ]
+          },
+          "number_format": {
+            "title": "Number format",
+            "enum": [
+              "digits",
+              "words"
+            ]
+          }
+        },
+        "dependencies": {
+          "max_speakers": [
+            "diarize"
+          ]
+        }
+      }
+    },
+    {
+      "id": "forms/reson8/transcription.json",
+      "provider": "reson8",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "reson8/rumble-2",
+        "reson8/resonant-1"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Reson8 live",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "mode": {
+            "title": "Mode",
+            "enum": [
+              "realtime",
+              "turns"
+            ]
+          },
+          "diarize": {
+            "title": "Diarization",
+            "type": "boolean"
+          },
+          "max_speakers": {
+            "title": "Speakers",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "eager_turn_probability": {
+            "title": "Eager threshold",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "final_turn_probability": {
+            "title": "Final threshold",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "custom_model_id": {
+            "title": "Custom model",
+            "type": "string"
+          },
+          "filler_mode": {
+            "title": "Fillers",
+            "enum": [
+              "clean",
+              "natural",
+              "verbatim"
+            ]
+          },
+          "number_format": {
+            "title": "Numbers",
+            "enum": [
+              "digits",
+              "words"
+            ]
+          }
+        }
+      }
+    },
     {
       "id": "forms/abliteration/language.json",
       "provider": "abliteration",
@@ -19119,6 +20163,122 @@
       }
     },
     {
+      "id": "forms/aquavoice/transcription.json",
+      "provider": "aquavoice",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Aqua Voice transcription",
+        "type": "object",
+        "properties": {
+          "job": {
+            "title": "Use job",
+            "type": "boolean"
+          },
+          "diarize": {
+            "title": "Speaker diarization",
+            "type": "boolean"
+          },
+          "max_speakers": {
+            "title": "Maximum speakers",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8
+          }
+        },
+        "dependencies": {
+          "max_speakers": [
+            "diarize"
+          ]
+        }
+      }
+    },
+    {
+      "id": "forms/aquavoice/transcription/tag/realtime.json",
+      "provider": "aquavoice",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Aqua Voice dictation",
+        "type": "object",
+        "properties": {
+          "partials": {
+            "title": "Previews",
+            "type": "boolean",
+            "default": true
+          },
+          "context": {
+            "title": "Context",
+            "type": "object",
+            "properties": {
+              "instructions": {
+                "title": "Instructions",
+                "type": "string",
+                "maxLength": 32768
+              },
+              "dictionary": {
+                "title": "Dictionary",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "maxItems": 1000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/orbitali/audio.json",
+      "provider": "orbitali",
+      "type": "audio",
+      "routes": [
+        "websocket"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Orbitali voice",
+        "type": "object",
+        "properties": {
+          "context": {
+            "title": "Context",
+            "type": "object",
+            "properties": {
+              "scenario": {
+                "title": "Scenario",
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+              },
+              "locale": {
+                "title": "Language",
+                "type": "string",
+                "enum": [
+                  "en-US",
+                  "es-ES",
+                  "it-IT"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "id": "forms/duudlaga/transcription.json",
       "provider": "duudlaga",
       "type": "transcription",
@@ -19143,6 +20303,160 @@
               "type": "string",
               "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$"
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/fourhz/audio.json",
+      "provider": "fourhz",
+      "type": "audio",
+      "routes": [
+        "fourhz"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "AmphionLive-Pro",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "enum": [
+              "en",
+              "zh"
+            ]
+          },
+          "asrLanguage": {
+            "title": "Recognition",
+            "type": "string",
+            "enum": [
+              "auto",
+              "en",
+              "zh"
+            ]
+          },
+          "voiceStart": {
+            "title": "Greeting",
+            "type": "boolean"
+          },
+          "backgroundSpeechRejection": {
+            "title": "Reject background",
+            "type": "boolean"
+          },
+          "speakerMode": {
+            "title": "Speaker",
+            "type": "string",
+            "enum": [
+              "plain",
+              "target"
+            ]
+          },
+          "speakerId": {
+            "title": "Enrollment",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/fourhz/transcription/model/fourhz-spectrum.json",
+      "provider": "fourhz",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat",
+        "websocket"
+      ],
+      "models": [
+        "fourhz/fourhz-spectrum"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "4Hz Spectrum",
+        "type": "object",
+        "properties": {
+          "language_code": {
+            "title": "Language",
+            "type": "string",
+            "enum": [
+              "en",
+              "zh"
+            ]
+          },
+          "cleanup_level": {
+            "title": "Cleanup",
+            "type": "string",
+            "enum": [
+              "off",
+              "light",
+              "standard"
+            ]
+          },
+          "cleanup_text_emotion": {
+            "title": "Emotion",
+            "type": "boolean"
+          },
+          "translate_mode": {
+            "title": "Translate",
+            "type": "boolean"
+          },
+          "target_language": {
+            "title": "Target",
+            "type": "string"
+          },
+          "keyterms_prompt": {
+            "title": "Keyterms",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hotword_pool_id": {
+            "title": "Hotword pool",
+            "type": "string"
+          },
+          "reject_background_speech": {
+            "title": "Reject background",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/fourhz/transcription/model/fourhz-focus.json",
+      "provider": "fourhz",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat",
+        "websocket"
+      ],
+      "models": [
+        "fourhz/fourhz-focus"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "4Hz Focus",
+        "type": "object",
+        "properties": {
+          "fourhz_enrollment_id": {
+            "title": "Enrollment",
+            "type": "string",
+            "minLength": 1
+          },
+          "speaker_vad": {
+            "title": "Speaker VAD",
+            "type": "boolean"
+          },
+          "reject_background_speech": {
+            "title": "Reject background",
+            "type": "boolean"
           }
         }
       }
@@ -20326,6 +21640,63 @@
                 "type": "boolean"
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/phonic/audio.json",
+      "provider": "phonic",
+      "type": "audio",
+      "routes": [
+        "phonic"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Phonic",
+        "type": "object",
+        "properties": {
+          "voice_id": {
+            "type": "string",
+            "title": "Voice"
+          },
+          "default_language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "audio_speed": {
+            "type": "number",
+            "title": "Speed",
+            "minimum": 0.5,
+            "maximum": 1.5
+          },
+          "turn_taking": {
+            "title": "Turn taking",
+            "enum": [
+              "eager",
+              "standard",
+              "relaxed",
+              "measured",
+              "patient",
+              "very_patient"
+            ]
+          },
+          "push_to_talk": {
+            "type": "boolean",
+            "title": "Push to talk"
+          },
+          "welcome_message": {
+            "type": "string",
+            "title": "Greeting",
+            "maxLength": 1000
+          },
+          "intelligence_level": {
+            "title": "Intelligence",
+            "enum": [
+              "standard",
+              "high"
+            ]
           }
         }
       }
@@ -26951,6 +28322,55 @@
       }
     },
     {
+      "id": "forms/returnzero/transcription.json",
+      "provider": "returnzero",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "ReturnZero transcription settings",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "use_diarization": {
+            "title": "Diarization",
+            "type": "boolean"
+          },
+          "use_word_timestamp": {
+            "title": "Word timestamps",
+            "type": "boolean"
+          },
+          "domain": {
+            "title": "Domain",
+            "enum": [
+              "GENERAL",
+              "CALL"
+            ]
+          },
+          "use_itn": {
+            "title": "Inverse text normalization",
+            "type": "boolean"
+          },
+          "use_disfluency_filter": {
+            "title": "Disfluency filter",
+            "type": "boolean"
+          },
+          "use_profanity_filter": {
+            "title": "Profanity filter",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
       "id": "forms/asrge/transcription.json",
       "provider": "asrge",
       "type": "transcription",
@@ -28449,6 +29869,80 @@
                 "maxLength": 80
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/vuilabs/speech/route/api/speech/stream.json",
+      "provider": "vuilabs",
+      "type": "speech",
+      "routes": [
+        "/api/speech/stream"
+      ],
+      "priority": 1,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VUI Labs streaming speech",
+        "type": "object",
+        "properties": {
+          "similarity": {
+            "title": "Similarity",
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          },
+          "text_normalization": {
+            "title": "Text normalization",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/vuilabs/speech.json",
+      "provider": "vuilabs",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VUI Labs speech settings",
+        "type": "object",
+        "properties": {
+          "expressivity": {
+            "title": "Expressivity",
+            "type": "string",
+            "enum": [
+              "auto",
+              "normal",
+              "strong"
+            ]
+          },
+          "similarity": {
+            "title": "Similarity",
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          },
+          "volume": {
+            "title": "Volume (dB)",
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "text_normalization": {
+            "title": "Text normalization",
+            "type": "boolean"
           }
         }
       }
