@@ -45,6 +45,7 @@ public partial class App : Application
             var speechOnly = Environment.GetCommandLineArgs().Contains("--speech-only", StringComparer.Ordinal);
             var previewOnly = Environment.GetCommandLineArgs().Contains("--speech-preview-only", StringComparer.Ordinal);
             var providersOnly = Environment.GetCommandLineArgs().Contains("--providers-only", StringComparer.Ordinal);
+            var providerMapOnly = Environment.GetCommandLineArgs().Contains("--provider-map-only", StringComparer.Ordinal);
             var filesOnly = Environment.GetCommandLineArgs().Contains("--files-only", StringComparer.Ordinal);
             var chatParityOnly = Environment.GetCommandLineArgs().Contains("--chat-parity-only", StringComparer.Ordinal);
             var chatUiOnly = Environment.GetCommandLineArgs().Contains("--chat-ui-only", StringComparer.Ordinal);
@@ -58,7 +59,7 @@ public partial class App : Application
             else if (modelContextOnly) await window.CheckModelContextSettingsAsync();
             else if (chatUiOnly) await window.RunChatUiSmokeAsync();
             else if (chatParityOnly) await window.RunChatParitySmokeAsync();
-            else if (providersOnly) await window.RunProviderDetailsSmokeAsync();
+            else if (providersOnly || providerMapOnly) await window.RunProviderDetailsSmokeAsync(providerMapOnly);
             else if (filesOnly) await window.RunFilesSmokeAsync();
             else if (speechOnly) await window.RunSpeechSmokeAsync();
             else if (previewOnly) await window.RunSpeechPreviewSmokeAsync();
@@ -69,7 +70,7 @@ public partial class App : Application
                 : composerSkillsOnly ? "Windows composer Skills and Plugins passed." : modelContextOnly ? "Windows Model Context settings passed."
                 : chatUiOnly ? "Windows chat selectors, welcome padding and decision dialogs passed."
                 : chatParityOnly ? "Windows welcome spacing, native tool badges and reply attachments passed."
-                : providersOnly ? "Windows provider details passed."
+                : providerMapOnly ? "Windows provider map passed." : providersOnly ? "Windows provider details passed."
                 : filesOnly ? "Windows Files tabs, cards and folder affordance passed."
                 : previewOnly ? "Windows speech previews and settings passed."
                 : speechOnly ? "Windows audio card UI, image prompts, and chat voice startup passed." : clipboardOnly ? "Windows composer clipboard passed." : dictationOnly ? "Windows dictation passed." : chatSettingsOnly ? "Windows chat settings passed." : contextOnly ? "Windows chat context passed." : agentsOnly

@@ -938,6 +938,10 @@
   <data name="ImageModelType" xml:space="preserve"><value>Imagen</value></data>
   <data name="SpeechModelType" xml:space="preserve"><value>Síntesis de voz</value></data>
   <data name="NoModelsAvailableForProvider" xml:space="preserve"><value>No hay modelos disponibles para este proveedor.</value></data>
+  <data name="ProviderCards" xml:space="preserve"><value>Tarjetas</value></data>
+  <data name="ProviderMap" xml:space="preserve"><value>Mapa</value></data>
+  <data name="ProviderMapOne" xml:space="preserve"><value>{0}: {1:N0} proveedor</value></data>
+  <data name="ProviderMapMany" xml:space="preserve"><value>{0}: {1:N0} proveedores</value></data>
   <data name="Providers" xml:space="preserve">
     <value>Proveedores</value>
   </data>

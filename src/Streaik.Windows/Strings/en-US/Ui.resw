@@ -1113,6 +1113,10 @@
   <data name="ModelInputPrice" xml:space="preserve"><value>Input price: {0} USD per million tokens</value></data>
   <data name="ModelOutputPrice" xml:space="preserve"><value>Output price: {0} USD per million tokens</value></data>
   <data name="NoModelsAvailableForProvider" xml:space="preserve"><value>No models available for this provider.</value><comment>Web: No models available for this provider.</comment></data>
+  <data name="ProviderCards" xml:space="preserve"><value>Cards</value></data>
+  <data name="ProviderMap" xml:space="preserve"><value>Map</value></data>
+  <data name="ProviderMapOne" xml:space="preserve"><value>{0}: {1:N0} provider</value></data>
+  <data name="ProviderMapMany" xml:space="preserve"><value>{0}: {1:N0} providers</value></data>
   <data name="Providers" xml:space="preserve">
     <value>Providers</value>
     <comment>Web: Providers</comment>

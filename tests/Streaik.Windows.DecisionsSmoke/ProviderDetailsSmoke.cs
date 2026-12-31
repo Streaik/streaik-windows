@@ -12,7 +12,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    internal async Task RunProviderDetailsSmokeAsync()
+    internal async Task RunProviderDetailsSmokeAsync(bool mapOnly = false)
     {
         await WaitFor(() => !_connecting && _models.Count > 0 && CanShowSettings);
         L.Use(UiLanguage.English);
@@ -27,6 +27,36 @@ public sealed partial class MainWindow
         ItemsRepeater? repeater = null;
         await WaitFor(() => (repeater = VideoVisuals<ItemsRepeater>(PageHost).SingleOrDefault(view => view.ItemsSource is IEnumerable<CatalogCardData>)) is not null);
         var overviewCards = repeater!;
+        var views = VideoVisuals<NavigationView>(PageHost).Single(view => AutomationProperties.GetName(view) == "Providers");
+        var viewItems = views.MenuItems.OfType<NavigationViewItem>().ToArray();
+        Check(views.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact && ReferenceEquals(views.SelectedItem, viewItems[0])
+            && viewItems.All(item => item.Content is null && item.Icon != null)
+            && viewItems.Select(ToolTipService.GetToolTip).SequenceEqual(new[] { "Cards", "Map" }), "Provider view tabs must be icon-only.");
+        views.SelectedItem = viewItems[1];
+        var map = (Viewbox)viewItems[1].Tag;
+        await WaitFor(() => map.Child is Canvas && map.ActualWidth > 0);
+        var shapes = ((Canvas)map.Child).Children.OfType<Microsoft.UI.Xaml.Shapes.Shape>().ToDictionary(shape => (string)shape.Tag);
+        foreach (var group in ProviderDirectory.All.Where(p => !string.IsNullOrWhiteSpace(p.Country)).GroupBy(p => p.Country!))
+        {
+            var shape = shapes[group.Key];
+            Check(shape.IsTabStop && shape.Visibility == Visibility.Visible && shape.Opacity > 0.13
+                && Equals(ToolTipService.GetToolTip(shape), L.Text(group.Count() == 1 ? "ProviderMapOne" : "ProviderMapMany",
+                    L.RegionName(group.Key), group.Count())), $"Map count mismatch for {group.Key}.");
+        }
+        Check(shapes["SG"] is Microsoft.UI.Xaml.Shapes.Ellipse && shapes["US"] is Microsoft.UI.Xaml.Shapes.Path,
+            "Expected a Singapore marker and a native United States path.");
+        L.Use("nl");
+        overviewTabs.SelectedItem = overviewTabs.MenuItems[1];
+        await WaitFor(() => shapes["SG"].Visibility == Visibility.Collapsed);
+        var us = shapes["US"];
+        Check(Equals(ToolTipService.GetToolTip(us), "Verenigde Staten: 0 providers"),
+            $"Expected a localized empty Enabled tooltip, got {ToolTipService.GetToolTip(us)}.");
+        Check(Math.Abs(us.Opacity - 0.13) < 0.001, $"Expected neutral land, got opacity {us.Opacity}.");
+        L.Use(UiLanguage.English);
+        overviewTabs.SelectedItem = overviewTabs.MenuItems[0];
+        views.SelectedItem = viewItems[0];
+        await WaitFor(() => overviewCards.IsLoaded);
+        if (mapOnly) return;
         (string Key, string Label, Icon Icon)[] categories =
         [
             ("model_provider", "Model builder", Icon.BrainCircuit), ("gateway_router", "Gateway", Icon.ArrowRouting),

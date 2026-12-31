@@ -85,11 +85,12 @@ public sealed partial class MainWindow
         Place(results, scroll, 1);
         var capabilities = providers ? [] : ModelCapabilities.Tabs(catalog).ToArray();
         var tabs = providers ? BuildProviderTabs() : BuildModelTabs(capabilities);
+        var world = providers ? new ProviderWorldMap() : null;
         if (providers) _refreshProviderAvailability = () => Update(resetScroll: false, availabilityChanged: true);
         Place(page, heading, 0);
         Place(page, filters, 1);
         Place(page, tabs, 2);
-        Place(page, results, 3);
+        Place(page, world is null ? results : ProviderViews(results, world, countryFilter!), 3);
         tabs.SelectionChanged += (_, _) => Update(resetScroll: true);
         search.TextChanged += (_, _) => Update(resetScroll: true);
         foreach (var filter in filters.Children.OfType<ComboBox>())
@@ -127,6 +128,7 @@ public sealed partial class MainWindow
                 var visible = selected switch { "all" => matches, "available" => enabled, _ => byCategory[selected].ToArray() };
                 // Discovery changes Enabled, not the directory or its category grids.
                 if (!availabilityChanged || selected == "available") cards.ItemsSource = visible.Select(ProviderCard).ToArray();
+                world!.Update(visible);
                 summary.Text = visible.Length > 0 ? "" : selected == "available" && _connecting ? L.Text("LoadingModels")
                     : selected == "available" && available.Count == 0 && query.Length == 0 && country is null && region is null ? L.Text("NoProvidersHaveAvailableModels")
                     : L.Text("NoProvidersMatchTheseFilters");
@@ -156,6 +158,35 @@ public sealed partial class MainWindow
             }
             summary.Visibility = summary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (resetScroll) scroll.ChangeView(null, 0, null, disableAnimation: true);
+        }
+    }
+
+    private static NavigationView ProviderViews(Grid cards, ProviderWorldMap world, ComboBox countryFilter)
+    {
+        var views = SectionNavigation("", NavigationViewPaneDisplayMode.LeftCompact)
+            .Localize(AutomationProperties.NameProperty, "Providers");
+        views.IsPaneOpen = false;
+        views.CompactPaneLength = 48;
+        AddView("ProviderCards", Icon.Apps, cards);
+        AddView("ProviderMap", Icon.Globe, world.View);
+        views.Content = SectionContent(views);
+        foreach (var item in countryFilter.Items.OfType<ComboBoxItem>())
+        {
+            if (item.Tag is not string code) continue;
+            world.Countries[code] = () =>
+            {
+                views.SelectedItem = views.MenuItems[0];
+                countryFilter.SelectedItem = item;
+                ((NavigationViewItem)views.SelectedItem).Focus(FocusState.Programmatic);
+            };
+        }
+        return views;
+
+        void AddView(string key, Icon icon, FrameworkElement panel)
+        {
+            var item = new NavigationViewItem { Tag = panel, Icon = FluentIconOf(icon) };
+            item.Localize(AutomationProperties.NameProperty, key).Localize(ToolTipService.ToolTipProperty, key);
+            views.MenuItems.Add(item);
         }
     }
 

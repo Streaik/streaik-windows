@@ -938,6 +938,10 @@
   <data name="ImageModelType" xml:space="preserve"><value>Afbeelding</value></data>
   <data name="SpeechModelType" xml:space="preserve"><value>Spraak</value></data>
   <data name="NoModelsAvailableForProvider" xml:space="preserve"><value>Geen modellen beschikbaar voor deze provider.</value></data>
+  <data name="ProviderCards" xml:space="preserve"><value>Kaarten</value></data>
+  <data name="ProviderMap" xml:space="preserve"><value>Wereldkaart</value></data>
+  <data name="ProviderMapOne" xml:space="preserve"><value>{0}: {1:N0} provider</value></data>
+  <data name="ProviderMapMany" xml:space="preserve"><value>{0}: {1:N0} providers</value></data>
   <data name="Providers" xml:space="preserve">
     <value>Providers</value>
   </data>

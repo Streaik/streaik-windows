@@ -39,6 +39,15 @@
                 <Setter Property="CornerRadius" Value="8" />
                 <Setter Property="Padding" Value="12,8" />
             </Style>
+            <Style x:Key="ProviderLandStyle" TargetType="Shape">
+                <Setter Property="Fill" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Setter Property="Stroke" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
+                <Setter Property="StrokeThickness" Value="0.65" />
+                <Setter Property="StrokeLineJoin" Value="Round" />
+            </Style>
+            <Style x:Key="ProviderOriginStyle" TargetType="Shape" BasedOn="{StaticResource ProviderLandStyle}">
+                <Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+            </Style>
             <Style x:Key="CatalogCardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />

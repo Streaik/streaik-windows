@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- Country labels from Intl.DisplayNames (Node v24.20.0, CLDR 48.0). -->
+  <data name="AD" xml:space="preserve"><value>Andorra</value></data>
+  <data name="AE" xml:space="preserve"><value>Verenigde Arabische Emiraten</value></data>
+  <data name="AF" xml:space="preserve"><value>Afghanistan</value></data>
+  <data name="AI" xml:space="preserve"><value>Anguilla</value></data>
+  <data name="AL" xml:space="preserve"><value>Albanië</value></data>
+  <data name="AM" xml:space="preserve"><value>Armenië</value></data>
+  <data name="AO" xml:space="preserve"><value>Angola</value></data>
+  <data name="AQ" xml:space="preserve"><value>Antarctica</value></data>
+  <data name="AR" xml:space="preserve"><value>Argentinië</value></data>
+  <data name="AS" xml:space="preserve"><value>Amerikaans-Samoa</value></data>
+  <data name="AT" xml:space="preserve"><value>Oostenrijk</value></data>
+  <data name="AU" xml:space="preserve"><value>Australië</value></data>
+  <data name="AW" xml:space="preserve"><value>Aruba</value></data>
+  <data name="AX" xml:space="preserve"><value>Åland</value></data>
+  <data name="AZ" xml:space="preserve"><value>Azerbeidzjan</value></data>
+  <data name="BA" xml:space="preserve"><value>Bosnië en Herzegovina</value></data>
+  <data name="BB" xml:space="preserve"><value>Barbados</value></data>
+  <data name="BD" xml:space="preserve"><value>Bangladesh</value></data>
+  <data name="BE" xml:space="preserve"><value>België</value></data>
+  <data name="BF" xml:space="preserve"><value>Burkina Faso</value></data>
+  <data name="BG" xml:space="preserve"><value>Bulgarije</value></data>
+  <data name="BH" xml:space="preserve"><value>Bahrein</value></data>
+  <data name="BI" xml:space="preserve"><value>Burundi</value></data>
+  <data name="BJ" xml:space="preserve"><value>Benin</value></data>
+  <data name="BL" xml:space="preserve"><value>Saint-Barthélemy</value></data>
+  <data name="BM" xml:space="preserve"><value>Bermuda</value></data>
+  <data name="BN" xml:space="preserve"><value>Brunei</value></data>
+  <data name="BO" xml:space="preserve"><value>Bolivia</value></data>
+  <data name="BR" xml:space="preserve"><value>Brazilië</value></data>
+  <data name="BS" xml:space="preserve"><value>Bahama’s</value></data>
+  <data name="BT" xml:space="preserve"><value>Bhutan</value></data>
+  <data name="BW" xml:space="preserve"><value>Botswana</value></data>
+  <data name="BY" xml:space="preserve"><value>Belarus</value></data>
+  <data name="BZ" xml:space="preserve"><value>Belize</value></data>
+  <data name="CA" xml:space="preserve"><value>Canada</value></data>
+  <data name="CD" xml:space="preserve"><value>Congo-Kinshasa</value></data>
+  <data name="CF" xml:space="preserve"><value>Centraal-Afrikaanse Republiek</value></data>
+  <data name="CG" xml:space="preserve"><value>Congo-Brazzaville</value></data>
+  <data name="CH" xml:space="preserve"><value>Zwitserland</value></data>
+  <data name="CI" xml:space="preserve"><value>Ivoorkust</value></data>
+  <data name="CK" xml:space="preserve"><value>Cookeilanden</value></data>
+  <data name="CL" xml:space="preserve"><value>Chili</value></data>
+  <data name="CM" xml:space="preserve"><value>Kameroen</value></data>
+  <data name="CN" xml:space="preserve"><value>China</value></data>
+  <data name="CO" xml:space="preserve"><value>Colombia</value></data>
+  <data name="CR" xml:space="preserve"><value>Costa Rica</value></data>
+  <data name="CU" xml:space="preserve"><value>Cuba</value></data>
+  <data name="CV" xml:space="preserve"><value>Kaapverdië</value></data>
+  <data name="CW" xml:space="preserve"><value>Curaçao</value></data>
+  <data name="CY" xml:space="preserve"><value>Cyprus</value></data>
+  <data name="CZ" xml:space="preserve"><value>Tsjechië</value></data>
+  <data name="DE" xml:space="preserve"><value>Duitsland</value></data>
+  <data name="DJ" xml:space="preserve"><value>Djibouti</value></data>
+  <data name="DK" xml:space="preserve"><value>Denemarken</value></data>
+  <data name="DM" xml:space="preserve"><value>Dominica</value></data>
+  <data name="DO" xml:space="preserve"><value>Dominicaanse Republiek</value></data>
+  <data name="DZ" xml:space="preserve"><value>Algerije</value></data>
+  <data name="EC" xml:space="preserve"><value>Ecuador</value></data>
+  <data name="EE" xml:space="preserve"><value>Estland</value></data>
+  <data name="EG" xml:space="preserve"><value>Egypte</value></data>
+  <data name="EH" xml:space="preserve"><value>Westelijke Sahara</value></data>
+  <data name="ER" xml:space="preserve"><value>Eritrea</value></data>
+  <data name="ES" xml:space="preserve"><value>Spanje</value></data>
+  <data name="ET" xml:space="preserve"><value>Ethiopië</value></data>
+  <data name="FI" xml:space="preserve"><value>Finland</value></data>
+  <data name="FJ" xml:space="preserve"><value>Fiji</value></data>
+  <data name="FK" xml:space="preserve"><value>Falklandeilanden</value></data>
+  <data name="FM" xml:space="preserve"><value>Micronesia</value></data>
+  <data name="FO" xml:space="preserve"><value>Faeröer</value></data>
+  <data name="FR" xml:space="preserve"><value>Frankrijk</value></data>
+  <data name="GA" xml:space="preserve"><value>Gabon</value></data>
+  <data name="GB" xml:space="preserve"><value>Verenigd Koninkrijk</value></data>
+  <data name="GD" xml:space="preserve"><value>Grenada</value></data>
+  <data name="GE" xml:space="preserve"><value>Georgië</value></data>
+  <data name="GG" xml:space="preserve"><value>Guernsey</value></data>
+  <data name="GH" xml:space="preserve"><value>Ghana</value></data>
+  <data name="GI" xml:space="preserve"><value>Gibraltar</value></data>
+  <data name="GL" xml:space="preserve"><value>Groenland</value></data>
+  <data name="GM" xml:space="preserve"><value>Gambia</value></data>
+  <data name="GN" xml:space="preserve"><value>Guinee</value></data>
+  <data name="GQ" xml:space="preserve"><value>Equatoriaal-Guinea</value></data>
+  <data name="GR" xml:space="preserve"><value>Griekenland</value></data>
+  <data name="GT" xml:space="preserve"><value>Guatemala</value></data>
+  <data name="GU" xml:space="preserve"><value>Guam</value></data>
+  <data name="GW" xml:space="preserve"><value>Guinee-Bissau</value></data>
+  <data name="GY" xml:space="preserve"><value>Guyana</value></data>
+  <data name="HK" xml:space="preserve"><value>Hongkong SAR van China</value></data>
+  <data name="HM" xml:space="preserve"><value>Heard en McDonaldeilanden</value></data>
+  <data name="HN" xml:space="preserve"><value>Honduras</value></data>
+  <data name="HR" xml:space="preserve"><value>Kroatië</value></data>
+  <data name="HT" xml:space="preserve"><value>Haïti</value></data>
+  <data name="HU" xml:space="preserve"><value>Hongarije</value></data>
+  <data name="ID" xml:space="preserve"><value>Indonesië</value></data>
+  <data name="IE" xml:space="preserve"><value>Ierland</value></data>
+  <data name="IL" xml:space="preserve"><value>Israël</value></data>
+  <data name="IM" xml:space="preserve"><value>Isle of Man</value></data>
+  <data name="IN" xml:space="preserve"><value>India</value></data>
+  <data name="IO" xml:space="preserve"><value>Brits Indische Oceaanterritorium</value></data>
+  <data name="IQ" xml:space="preserve"><value>Irak</value></data>
+  <data name="IR" xml:space="preserve"><value>Iran</value></data>
+  <data name="IS" xml:space="preserve"><value>IJsland</value></data>
+  <data name="IT" xml:space="preserve"><value>Italië</value></data>
+  <data name="JE" xml:space="preserve"><value>Jersey</value></data>
+  <data name="JM" xml:space="preserve"><value>Jamaica</value></data>
+  <data name="JO" xml:space="preserve"><value>Jordanië</value></data>
+  <data name="JP" xml:space="preserve"><value>Japan</value></data>
+  <data name="KE" xml:space="preserve"><value>Kenia</value></data>
+  <data name="KG" xml:space="preserve"><value>Kirgizië</value></data>
+  <data name="KH" xml:space="preserve"><value>Cambodja</value></data>
+  <data name="KI" xml:space="preserve"><value>Kiribati</value></data>
+  <data name="KM" xml:space="preserve"><value>Comoren</value></data>
+  <data name="KN" xml:space="preserve"><value>Saint Kitts en Nevis</value></data>
+  <data name="KP" xml:space="preserve"><value>Noord-Korea</value></data>
+  <data name="KR" xml:space="preserve"><value>Zuid-Korea</value></data>
+  <data name="KW" xml:space="preserve"><value>Koeweit</value></data>
+  <data name="KY" xml:space="preserve"><value>Kaaimaneilanden</value></data>
+  <data name="KZ" xml:space="preserve"><value>Kazachstan</value></data>
+  <data name="LA" xml:space="preserve"><value>Laos</value></data>
+  <data name="LB" xml:space="preserve"><value>Libanon</value></data>
+  <data name="LC" xml:space="preserve"><value>Saint Lucia</value></data>
+  <data name="LI" xml:space="preserve"><value>Liechtenstein</value></data>
+  <data name="LK" xml:space="preserve"><value>Sri Lanka</value></data>
+  <data name="LR" xml:space="preserve"><value>Liberia</value></data>
+  <data name="LS" xml:space="preserve"><value>Lesotho</value></data>
+  <data name="LT" xml:space="preserve"><value>Litouwen</value></data>
+  <data name="LU" xml:space="preserve"><value>Luxemburg</value></data>
+  <data name="LV" xml:space="preserve"><value>Letland</value></data>
+  <data name="LY" xml:space="preserve"><value>Libië</value></data>
+  <data name="MA" xml:space="preserve"><value>Marokko</value></data>
+  <data name="MC" xml:space="preserve"><value>Monaco</value></data>
+  <data name="MD" xml:space="preserve"><value>Moldavië</value></data>
+  <data name="ME" xml:space="preserve"><value>Montenegro</value></data>
+  <data name="MF" xml:space="preserve"><value>Saint-Martin</value></data>
+  <data name="MG" xml:space="preserve"><value>Madagaskar</value></data>
+  <data name="MH" xml:space="preserve"><value>Marshalleilanden</value></data>
+  <data name="MK" xml:space="preserve"><value>Noord-Macedonië</value></data>
+  <data name="ML" xml:space="preserve"><value>Mali</value></data>
+  <data name="MM" xml:space="preserve"><value>Myanmar (Birma)</value></data>
+  <data name="MN" xml:space="preserve"><value>Mongolië</value></data>
+  <data name="MO" xml:space="preserve"><value>Macau SAR van China</value></data>
+  <data name="MP" xml:space="preserve"><value>Noordelijke Marianen</value></data>
+  <data name="MR" xml:space="preserve"><value>Mauritanië</value></data>
+  <data name="MS" xml:space="preserve"><value>Montserrat</value></data>
+  <data name="MT" xml:space="preserve"><value>Malta</value></data>
+  <data name="MU" xml:space="preserve"><value>Mauritius</value></data>
+  <data name="MV" xml:space="preserve"><value>Maldiven</value></data>
+  <data name="MW" xml:space="preserve"><value>Malawi</value></data>
+  <data name="MX" xml:space="preserve"><value>Mexico</value></data>
+  <data name="MY" xml:space="preserve"><value>Maleisië</value></data>
+  <data name="MZ" xml:space="preserve"><value>Mozambique</value></data>
+  <data name="NA" xml:space="preserve"><value>Namibië</value></data>
+  <data name="NC" xml:space="preserve"><value>Nieuw-Caledonië</value></data>
+  <data name="NE" xml:space="preserve"><value>Niger</value></data>
+  <data name="NF" xml:space="preserve"><value>Norfolk</value></data>
+  <data name="NG" xml:space="preserve"><value>Nigeria</value></data>
+  <data name="NI" xml:space="preserve"><value>Nicaragua</value></data>
+  <data name="NL" xml:space="preserve"><value>Nederland</value></data>
+  <data name="NO" xml:space="preserve"><value>Noorwegen</value></data>
+  <data name="NP" xml:space="preserve"><value>Nepal</value></data>
+  <data name="NR" xml:space="preserve"><value>Nauru</value></data>
+  <data name="NU" xml:space="preserve"><value>Niue</value></data>
+  <data name="NZ" xml:space="preserve"><value>Nieuw-Zeeland</value></data>
+  <data name="OM" xml:space="preserve"><value>Oman</value></data>
+  <data name="PA" xml:space="preserve"><value>Panama</value></data>
+  <data name="PE" xml:space="preserve"><value>Peru</value></data>
+  <data name="PF" xml:space="preserve"><value>Frans-Polynesië</value></data>
+  <data name="PG" xml:space="preserve"><value>Papoea-Nieuw-Guinea</value></data>
+  <data name="PH" xml:space="preserve"><value>Filipijnen</value></data>
+  <data name="PK" xml:space="preserve"><value>Pakistan</value></data>
+  <data name="PL" xml:space="preserve"><value>Polen</value></data>
+  <data name="PM" xml:space="preserve"><value>Saint-Pierre en Miquelon</value></data>
+  <data name="PN" xml:space="preserve"><value>Pitcairneilanden</value></data>
+  <data name="PR" xml:space="preserve"><value>Puerto Rico</value></data>
+  <data name="PS" xml:space="preserve"><value>Palestijnse gebieden</value></data>
+  <data name="PT" xml:space="preserve"><value>Portugal</value></data>
+  <data name="PW" xml:space="preserve"><value>Palau</value></data>
+  <data name="PY" xml:space="preserve"><value>Paraguay</value></data>
+  <data name="QA" xml:space="preserve"><value>Qatar</value></data>
+  <data name="RO" xml:space="preserve"><value>Roemenië</value></data>
+  <data name="RS" xml:space="preserve"><value>Servië</value></data>
+  <data name="RU" xml:space="preserve"><value>Rusland</value></data>
+  <data name="RW" xml:space="preserve"><value>Rwanda</value></data>
+  <data name="SA" xml:space="preserve"><value>Saoedi-Arabië</value></data>
+  <data name="SB" xml:space="preserve"><value>Salomonseilanden</value></data>
+  <data name="SC" xml:space="preserve"><value>Seychellen</value></data>
+  <data name="SD" xml:space="preserve"><value>Soedan</value></data>
+  <data name="SE" xml:space="preserve"><value>Zweden</value></data>
+  <data name="SG" xml:space="preserve"><value>Singapore</value></data>
+  <data name="SH" xml:space="preserve"><value>Sint-Helena</value></data>
+  <data name="SI" xml:space="preserve"><value>Slovenië</value></data>
+  <data name="SK" xml:space="preserve"><value>Slowakije</value></data>
+  <data name="SL" xml:space="preserve"><value>Sierra Leone</value></data>
+  <data name="SM" xml:space="preserve"><value>San Marino</value></data>
+  <data name="SN" xml:space="preserve"><value>Senegal</value></data>
+  <data name="SO" xml:space="preserve"><value>Somalië</value></data>
+  <data name="SR" xml:space="preserve"><value>Suriname</value></data>
+  <data name="SS" xml:space="preserve"><value>Zuid-Soedan</value></data>
+  <data name="SV" xml:space="preserve"><value>El Salvador</value></data>
+  <data name="SX" xml:space="preserve"><value>Sint-Maarten</value></data>
+  <data name="SY" xml:space="preserve"><value>Syrië</value></data>
+  <data name="SZ" xml:space="preserve"><value>Eswatini</value></data>
+  <data name="TC" xml:space="preserve"><value>Turks- en Caicoseilanden</value></data>
+  <data name="TD" xml:space="preserve"><value>Tsjaad</value></data>
+  <data name="TF" xml:space="preserve"><value>Franse Gebieden in de zuidelijke Indische Oceaan</value></data>
+  <data name="TG" xml:space="preserve"><value>Togo</value></data>
+  <data name="TH" xml:space="preserve"><value>Thailand</value></data>
+  <data name="TJ" xml:space="preserve"><value>Tadzjikistan</value></data>
+  <data name="TL" xml:space="preserve"><value>Oost-Timor</value></data>
+  <data name="TM" xml:space="preserve"><value>Turkmenistan</value></data>
+  <data name="TN" xml:space="preserve"><value>Tunesië</value></data>
+  <data name="TO" xml:space="preserve"><value>Tonga</value></data>
+  <data name="TR" xml:space="preserve"><value>Turkije</value></data>
+  <data name="TT" xml:space="preserve"><value>Trinidad en Tobago</value></data>
+  <data name="TV" xml:space="preserve"><value>Tuvalu</value></data>
+  <data name="TW" xml:space="preserve"><value>Taiwan</value></data>
+  <data name="TZ" xml:space="preserve"><value>Tanzania</value></data>
+  <data name="UA" xml:space="preserve"><value>Oekraïne</value></data>
+  <data name="UG" xml:space="preserve"><value>Oeganda</value></data>
+  <data name="UM" xml:space="preserve"><value>Kleine afgelegen eilanden van de Verenigde Staten</value></data>
+  <data name="US" xml:space="preserve"><value>Verenigde Staten</value></data>
+  <data name="UY" xml:space="preserve"><value>Uruguay</value></data>
+  <data name="UZ" xml:space="preserve"><value>Oezbekistan</value></data>
+  <data name="VA" xml:space="preserve"><value>Vaticaanstad</value></data>
+  <data name="VE" xml:space="preserve"><value>Venezuela</value></data>
+  <data name="VG" xml:space="preserve"><value>Britse Maagdeneilanden</value></data>
+  <data name="VI" xml:space="preserve"><value>Amerikaanse Maagdeneilanden</value></data>
+  <data name="VN" xml:space="preserve"><value>Vietnam</value></data>
+  <data name="VU" xml:space="preserve"><value>Vanuatu</value></data>
+  <data name="WF" xml:space="preserve"><value>Wallis en Futuna</value></data>
+  <data name="WS" xml:space="preserve"><value>Samoa</value></data>
+  <data name="XK" xml:space="preserve"><value>Kosovo</value></data>
+  <data name="YE" xml:space="preserve"><value>Jemen</value></data>
+  <data name="ZA" xml:space="preserve"><value>Zuid-Afrika</value></data>
+  <data name="ZM" xml:space="preserve"><value>Zambia</value></data>
+  <data name="ZW" xml:space="preserve"><value>Zimbabwe</value></data>
+</root>

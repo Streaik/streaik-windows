@@ -42,6 +42,8 @@ internal static class L
     internal static string? TryText(string? key) => string.IsNullOrWhiteSpace(key) ? null
         : (Strings.TryGetValue(key, _context) ?? Strings.TryGetValue(key, English))?.ValueAsString;
 
+    internal static string RegionName(string code) => Manager.MainResourceMap.TryGetValue($"Regions/{code}", _context)?.ValueAsString ?? code;
+
     internal static string Text(string key, params object?[] args)
     {
         var translation = TryText(key);
