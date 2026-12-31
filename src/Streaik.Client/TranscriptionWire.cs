@@ -156,7 +156,10 @@ internal static partial class TranscriptionWire
         var voiceLab = Property(metadata, "voicelab");
         var reson8 = Property(metadata, "reson8");
         var returnZero = Property(metadata, "returnzero");
-        var providerSegments = reson8.ValueKind == JsonValueKind.Object ? MillisecondSegments(Property(reson8, "segments"), "text", "start_ms", "duration_ms", "speaker_id")
+        var aqua = native && provider == "aquavoice" ? item : Property(metadata, "aquavoice");
+        var turns = Property(aqua, "turns");
+        var providerSegments = turns.ValueKind == JsonValueKind.Array ? Segments(turns, true)
+            : reson8.ValueKind == JsonValueKind.Object ? MillisecondSegments(Property(reson8, "segments"), "text", "start_ms", "duration_ms", "speaker_id")
             : returnZero.ValueKind == JsonValueKind.Object ? MillisecondSegments(Property(Property(returnZero, "results"), "utterances"), "msg", "start_at", "duration", "spk")
             : Property(voiceLab, "segments") is { ValueKind: JsonValueKind.Array } captions
             ? captions.EnumerateArray().Where(x => Number(x, "start_ms") != null && Number(x, "end_ms") != null)
@@ -177,7 +180,13 @@ internal static partial class TranscriptionWire
             Number(item, "duration") ?? Number(item, "durationInSeconds") ?? Number(whissle, "duration_seconds") ?? Number(readAloud, "audio_duration_secs")
                 ?? Number(pyai, "duration_seconds"),
             Text(item, "language") ?? Text(readAloud, "language_code"))
-        { Words = Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() :
+        { Words = turns.ValueKind == JsonValueKind.Array ? JsonSerializer.SerializeToElement(turns.EnumerateArray()
+              .Where(t => Property(t, "words").ValueKind == JsonValueKind.Array).SelectMany(t => Property(t, "words").EnumerateArray().Select(w =>
+              {
+                  var word = JsonNode.Parse(w.GetRawText())!.AsObject();
+                  word["speaker"] = Text(t, "speaker");
+                  return word;
+              }))) : Property(item, "words") is { ValueKind: JsonValueKind.Array } words ? words.Clone() :
               Property(scribe, "words") is { ValueKind: JsonValueKind.Array } scribeWords ? scribeWords.Clone() :
               Property(readAloud, "words") is { ValueKind: JsonValueKind.Array } readAloudWords ? readAloudWords.Clone() :
               Property(moses, "words") is { ValueKind: JsonValueKind.Array } mosesWords ? mosesWords.Clone() :
@@ -185,7 +194,8 @@ internal static partial class TranscriptionWire
           Usage = Property(item, "usage") is { ValueKind: JsonValueKind.Object } usage ? usage.Clone() : null,
           ProviderMetadata = native && provider == "fourhz" ? JsonSerializer.SerializeToElement(new { fourhz = item }) :
               native && provider == "kittenml" ? JsonSerializer.SerializeToElement(new { kittenml = item }) :
-              reson8.ValueKind == JsonValueKind.Object || returnZero.ValueKind == JsonValueKind.Object ||
+              native && provider == "aquavoice" ? JsonSerializer.SerializeToElement(new { aquavoice = item }) :
+              aqua.ValueKind == JsonValueKind.Object || reson8.ValueKind == JsonValueKind.Object || returnZero.ValueKind == JsonValueKind.Object ||
               Property(metadata, "fourhz").ValueKind == JsonValueKind.Object || Property(metadata, "kittenml").ValueKind == JsonValueKind.Object || voiceLab.ValueKind == JsonValueKind.Object || Property(metadata, "duudlaga").ValueKind == JsonValueKind.Object
               || meetwave.ValueKind == JsonValueKind.Object || addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
               || !native && (whissle.ValueKind == JsonValueKind.Object || readAloud.ValueKind == JsonValueKind.Object || moses.ValueKind == JsonValueKind.Object

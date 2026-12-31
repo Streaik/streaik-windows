@@ -215,7 +215,7 @@ public sealed partial class MainWindow
             if (model.SupportsFishRealtime() || model.SupportsAmphion()) { await RunFishRealtimeChatAsync(run); return; }
             if (model.SupportsGeminiLiveInteraction()) { await RunGeminiLiveInteractionAsync(run); return; }
             if (model.SupportsOpenAIRealtime()) { await RunOpenAIRealtimeChatAsync(run); return; }
-            if (model.SupportsTelenow() || model.SupportsDb60() || model.SupportsLison()) { await RunPhoneAudioChatAsync(run); return; }
+            if (model.SupportsOrbitali() || model.SupportsTelenow() || model.SupportsDb60() || model.SupportsLison()) { await RunPhoneAudioChatAsync(run); return; }
             if (model.SupportsPhonic() || model.SupportsSuisseSpeech()) { await RunToolVoiceChatAsync(run); return; }
             if (model.SupportsAgentVoice()) { await RunAgentVoiceChatAsync(run); return; }
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);

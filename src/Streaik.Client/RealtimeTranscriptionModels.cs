@@ -26,7 +26,7 @@ public static class RealtimeTranscriptionModels
         ? KnownProvider(model.Id) ?? (model.Id.Split('/', 2) is [var provider, { Length: > 0 }] && provider.Length > 0
             && provider.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')
             && provider is not ("fourhz" or "kittenml" or "duudlaga" or "voicelab" or "openai" or "google" or "addisai" or "mistral" or "morph" or "fishaudio" or "breadtts" or "giggy"
-                or "reson8" or "returnzero" or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai" or "sm" or "shihab" or "plotweaver"
+                or "aquavoice" or "reson8" or "returnzero" or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai" or "sm" or "shihab" or "plotweaver"
             or "speechmatics" or "smallestai" or "cartesia" or "evomlabs" or "zeligate" or "vatistech" or "superagentslabs" or "meetwave") ? provider : null) : null;
 
     internal static string? KnownProvider(string model) => model switch
@@ -56,6 +56,7 @@ public static class RealtimeTranscriptionModels
         var id when id.Length <= 96 && id.StartsWith("deepl/", StringComparison.Ordinal) && DeepL.IsMatch(id) => "deepl",
         "voicemaker/transcribe" => "voicemaker",
         "plotweaver/storm-asr-2.0" => "plotweaver",
+        "aquavoice/dictation" => "aquavoice",
         "reson8/rumble-2" or "reson8/resonant-1" => "reson8",
         "aircapsai/aircaps-live-1" or "aircapsai/a5s-streaming-v1" => "aircapsai",
         "speechmatics/standard" or "speechmatics/enhanced" or "speechmatics/melia-1" or "speechmatics/oak-1" or "speechmatics/linden-1" => "speechmatics",
@@ -90,6 +91,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     }
     private static string? Text(JsonNode? value) => value is JsonValue text && text.TryGetValue<string>(out var result) ? result : null;
     internal string Provider => provider;
+    internal JsonObject? AquaContext => Options()["context"]?.DeepClone() as JsonObject;
     internal bool Reson8Turns => (Text(native?["mode"]) ?? (chat ? "turns" : "realtime")) == "turns";
     internal bool? RejectBackground => native?["reject_background_speech"]?.GetValue<bool>();
     internal string CommitLanguage => Language ?? language ?? "auto";
@@ -224,6 +226,9 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
     internal JsonObject Body()
     {
+        if (provider == "aquavoice") return Text(native?["Aqua-User"]) is { } member
+            ? new() { ["sessionConfig"] = new JsonObject { ["providerOptions"] = new JsonObject
+                { [provider] = new JsonObject { ["Aqua-User"] = member } } } } : new();
         if (provider == "reson8") return new();
         if (provider == "speechall") return new() { ["sessionConfig"] = new JsonObject { ["providerOptions"] = new JsonObject
             { ["speechall"] = new JsonObject { ["language"] = Language ?? "en" } } } };
@@ -309,6 +314,16 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "aquavoice")
+        {
+            if (model.Id != "aquavoice/dictation" || url != "wss://api.aquavoice.com/v1/dictations/ws" || token is null ||
+                !Regex.IsMatch(token, @"\Aaqcs_[a-zA-Z0-9._-]{1,8192}\z") || expiry.GetInt64() > now.ToUnixTimeSeconds() + 65)
+                throw InvalidCredential();
+            var partials = native?["partials"]?.GetValue<bool>() != false ? "true" : "false";
+            var target = url + "?input_format=pcm_16000&partials=" + partials;
+            if ((Language ?? language) is { Length: > 0 } lang) target += "&language=" + Uri.EscapeDataString(lang);
+            return new(new Uri(target), ["aqua", token]);
+        }
         if (provider == "reson8")
         {
             if (RealtimeTranscriptionModels.KnownProvider(model.Id) != provider || url != "wss://api.reson8.dev/v1/speech-to-text/realtime"

@@ -54,6 +54,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private bool IsVoiceMaker => request.Provider == "voicemaker";
     private bool IsAddis => request.Provider == "addisai";
     private Transcript? addisCompletion;
+    private readonly AquaDictation? aqua = request.Provider == "aquavoice" ? new() : null;
     private readonly List<TranscriptSegment> addisSegments = [];
 
     internal async Task<Transcript> RunAsync(IPcmAudioSource source, CancellationToken stop, CancellationToken cancellationToken,
@@ -78,6 +79,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             {
                 await receive.ConfigureAwait(false);
                 if (addisCompletion is { } completed) return completed;
+                if (aqua is not null) return aqua.Result;
                 if (airCaps is not null) return airCaps.Snapshot();
                 if (plotWeaver is not null) return plotWeaver.Snapshot();
                 if (vatis is not null) return vatis.Snapshot();
@@ -130,7 +132,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 try { await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, run.Token).ConfigureAwait(false); }
                 catch (WebSocketException) { /* Already disconnected after the final result. */ }
             }
-            return reson8?.Snapshot() ?? morph?.Result() ?? addisCompletion ?? plotWeaver?.Snapshot() ?? airCaps?.Snapshot() ?? streamingStt?.Snapshot() ?? Snapshot();
+            return aqua?.Result ?? reson8?.Snapshot() ?? morph?.Result() ?? addisCompletion ?? plotWeaver?.Snapshot() ?? airCaps?.Snapshot() ?? streamingStt?.Snapshot() ?? Snapshot();
         }
         finally
         {
@@ -146,6 +148,14 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ConfigureAsync(CancellationToken token)
     {
+        if (aqua is not null)
+        {
+            using var start = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
+            aqua.Start(start.RootElement);
+            if (request.AquaContext is { Count: > 0 } context)
+                await SendAsync(new() { ["type"] = "input.context", ["context"] = context }, token).ConfigureAwait(false);
+            return;
+        }
         if (reson8 is not null) return;
         if (plotWeaver is not null)
         {
@@ -324,6 +334,12 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             }
         }
         token.ThrowIfCancellationRequested();
+        if (aqua is not null)
+        {
+            Volatile.Write(ref ending, 1);
+            await SendAsync(new() { ["type"] = "input.close" }, token).ConfigureAwait(false);
+            return true;
+        }
         if (reson8 is not null && stop.IsCancellationRequested)
         {
             Volatile.Write(ref ending, 1);
@@ -444,7 +460,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (request.Provider == "speechmatics") native.SendingFrame();
             return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         }
-        if (reson8 is not null || plotWeaver is not null || vatis is not null || airCaps is not null || IsVoiceMaker || IsAddis || request.Provider is "deepgram" or "shihab") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
+        if (aqua is not null || reson8 is not null || plotWeaver is not null || vatis is not null || airCaps is not null || IsVoiceMaker || IsAddis || request.Provider is "deepgram" or "shihab") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         var audio = Convert.ToBase64String(frame.Span);
         if (request.Provider == "deepl") return SendAsync(new() { ["source_media_chunk"] = new JsonObject { ["data"] = audio } }, token);
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
@@ -468,6 +484,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 throw Disconnected();
             }
             var root = packet.RootElement;
+            if (aqua is not null)
+            {
+                if (aqua.Receive(root, preview)) return;
+                continue;
+            }
             if (reson8 is not null)
             {
                 if (reson8.Receive(root, Ending, preview, turns, SpeechStarted)) return;

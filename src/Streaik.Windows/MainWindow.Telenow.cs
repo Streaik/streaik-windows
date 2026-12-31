@@ -10,10 +10,12 @@ public sealed partial class MainWindow
         var token = lifetime.Token;
         await using IRealtimeChatSession session = run.Model.SupportsLison()
             ? await run.Gateway.ConnectLisonAsync(run.Model, _chatProviderOptions.GetValueOrDefault("voicelab"), token)
+            : run.Model.SupportsOrbitali()
+            ? await run.Gateway.ConnectOrbitaliAsync(run.Model, _chatProviderOptions.GetValueOrDefault("orbitali"), token)
             : run.Model.SupportsDb60()
             ? await run.Gateway.ConnectDb60Async(run.Model, token)
             : await run.Gateway.ConnectTelenowAsync(run.Model, token);
-        var audio = session switch { LisonChat live => live.Audio, Db60Chat call => call.Audio, _ => ((TelenowChat)session).Audio };
+        var audio = session switch { OrbitaliChat agent => agent.Audio, LisonChat live => live.Audio, Db60Chat call => call.Audio, _ => ((TelenowChat)session).Audio };
         using var speaker = await WindowsOmnioSpeaker.StartAsync(audio, token);
         if (!CurrentRealtime(run)) return;
         run.Session = session;
