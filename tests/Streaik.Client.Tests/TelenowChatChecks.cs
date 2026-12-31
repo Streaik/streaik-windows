@@ -40,6 +40,7 @@ internal static class TelenowChatChecks
         await Reject(() => gateway.ConnectTelenowAsync(Model, token), "fresh attempt also rejects its expired join");
         Check(requests == 2, "explicit retry requests a fresh credential");
 
+        await OrbitaliAsync(token);
         var socket = new ScriptedSocket();
         var outgoing = Channel.CreateUnbounded<JsonElement>();
         socket.OnSend = frame => outgoing.Writer.TryWrite(frame.Clone());
@@ -86,6 +87,41 @@ internal static class TelenowChatChecks
         await microphone.CancelAsync();
         try { await capture; } catch (OperationCanceledException) when (microphone.IsCancellationRequested) { }
         Check(mic.Disposed && mic.Stopped && !outgoing.Reader.TryRead(out _), "terminate without reconnecting or rebinding");
+    }
+
+    private static async Task OrbitaliAsync(CancellationToken token)
+    {
+        var model = Model with { Id = Model.Id.Replace("telenow/", "orbitali/") };
+        Check(model.SupportsChat() && model.SupportsOrbitali(), "Orbitali routing");
+        var now = DateTimeOffset.UtcNow;
+        const string url = "wss://eu.orbitali.ai/ws/agents/cce90897-5108-45bf-b849-693f0ec352b3?token=short&x=a%2Bb";
+        var lease = JsonSerializer.SerializeToElement(new { url, token = "short", expiresAt = now.AddSeconds(50).ToUnixTimeSeconds() });
+        Check(OrbitaliChat.ReadCredential(lease, now).Url.OriginalString == url, "unchanged signed regional URL");
+        await Reject(() => Task.FromResult(OrbitaliChat.ReadCredential(lease, now.AddMinutes(1))), "expired Orbitali credential");
+        using var socket = new ScriptedSocket();
+        var outgoing = Channel.CreateUnbounded<JsonElement>();
+        socket.OnSend = packet => outgoing.Writer.TryWrite(packet.Clone());
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+        await using var live = new OrbitaliChat(socket, model, lifetime.Token);
+        var mic = new AudioSource(new byte[640]);
+        await Reject(() => live.CaptureMicrophoneAsync(mic, token), "Orbitali waits for session.started");
+        socket.Push("""{"type":"session.started","callId":"test"}""");
+        await live.StartAsync(token);
+        var capture = live.CaptureMicrophoneAsync(mic, lifetime.Token);
+        var input = await outgoing.Reader.ReadAsync(token);
+        Check(input.GetProperty("type").ValueEquals("input_audio") && input.GetProperty("audio").GetBytesFromBase64().Length == 640, "PCM input");
+        var updates = Channel.CreateUnbounded<RealtimeChatUpdate>();
+        var receiving = live.ReceiveTurnsAsync(new ProgressSink(update => updates.Writer.TryWrite(update)));
+        socket.Push("""{"type":"output_audio","audio":"/38=","sampleRate":24000,"encoding":"pcm16"}""");
+        socket.Push("""{"type":"clear"}""");
+        socket.Push("""{"type":"transcript","role":"assistant","text":"Hi"}""");
+        Check((await updates.Reader.ReadAsync(token)).Message?.Role == Role.assistant, "Orbitali turn");
+        var pcm = new float[1]; live.Audio.Render(pcm);
+        Check(pcm[0] == 0 && live.Audio.SampleRate == 24000, "Orbitali barge-in");
+        await lifetime.CancelAsync();
+        try { await Task.WhenAll(capture, receiving); } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        await live.DisposeAsync();
+        Check((await outgoing.Reader.ReadAsync(token)).GetProperty("type").ValueEquals("stop"), "Orbitali stop");
     }
 
     private static async Task Reject(Func<Task> action, string reason)

@@ -7,6 +7,7 @@ internal static class RealtimeProviderParityChecks
     internal static async Task RunAsync(CancellationToken token)
     {
         await Reson8Async(token);
+        await AquaVoiceAsync(token);
         await PhonicAsync(token);
         await NovaAsync(token);
         await ShihabAsync(token);
@@ -14,6 +15,34 @@ internal static class RealtimeProviderParityChecks
         await MistralAsync(token);
         await PalabraPreviewAsync(token);
         await OpperAsync(token);
+    }
+
+    private static async Task AquaVoiceAsync(CancellationToken token)
+    {
+        const string url = "wss://api.aquavoice.com/v1/dictations/ws";
+        var model = Catalog("aquavoice/dictation", "transcription");
+        Check(model.SupportsRealtime() && !Catalog("aquavoice/avalon-2", "transcription").SupportsRealtime());
+        var request = new RealtimeTranscriptionRequest(model, "aquavoice", "nl", native: new() { ["context"] = new System.Text.Json.Nodes.JsonObject { ["app"] = "Test" } });
+        var now = DateTimeOffset.UtcNow;
+        var lease = JsonSerializer.SerializeToElement(new { url, token = "aqcs_short", expiresAt = now.AddSeconds(55).ToUnixTimeSeconds() });
+        var target = request.ReadTarget(lease, now);
+        Check(target.Uri.Query.Contains("input_format=pcm_16000") && !target.Uri.Query.Contains("aqcs_") && target.Subprotocols.SequenceEqual(["aqua", "aqcs_short"]));
+        Reject(() => request.ReadTarget(lease, now.AddMinutes(1)));
+        using var socket = new ScriptedSocket();
+        using var stop = new CancellationTokenSource();
+        var context = false;
+        socket.Push("""{"type":"dictation.started","request_id":"r"}""");
+        socket.OnBinarySend = _ => { Check(context); stop.Cancel(); };
+        socket.OnSend = frame =>
+        {
+            if (frame.GetProperty("type").ValueEquals("input.context")) { context = true; return; }
+            Check(frame.GetProperty("type").ValueEquals("input.close"));
+            socket.Push("""{"type":"dictation.partial","text":"draft"}""");
+            socket.Push("""{"type":"dictation.done","text":"Hi.","audio_duration_ms":3200,"request_id":"r"}""", fragment: true);
+        };
+        var result = await new RealtimeTranscriptionSession(socket, request).RunAsync(new AudioSource(new byte[8]), stop.Token, token, token);
+        Check(result.Text == "Hi." && result.DurationInSeconds == 3.2 && result.Usage?.GetProperty("audio_duration_ms").GetInt32() == 3200);
+        Check(result.GatewayCost == 10m * .49m / 3600m);
     }
 
     private static async Task Reson8Async(CancellationToken token)
