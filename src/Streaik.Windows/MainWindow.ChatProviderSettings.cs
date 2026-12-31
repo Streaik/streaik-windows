@@ -143,7 +143,7 @@ public sealed partial class MainWindow
             if (pluginExecution is { } settings) settings.Refresh();
         };
         _refreshSettingsConnectionActions = refreshTools;
-        if (profile is not null && RealtimeChatChoice() is { } suisseModel && (suisseModel.SupportsSuisseSpeech() || suisseModel.SupportsLison()) &&
+        if (profile is not null && RealtimeChatChoice() is { } suisseModel && (suisseModel.SupportsSuisseSpeech() || suisseModel.SupportsLison() || suisseModel.SupportsAmphion()) &&
             ProviderDirectory.Form(suisseModel, "audio", suisseModel.Id.Split('/')[0]) is { } suisseForm)
         {
             var suisseProvider = suisseModel.Id.Split('/')[0];

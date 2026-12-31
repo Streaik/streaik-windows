@@ -37,7 +37,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly BinaryNativeTranscript? native = request.Provider is "speechmatics" or "smallestai" or "cartesia" ? new(request) : null;
     private readonly NovaDeepLTranscript? liveText = request.Provider is "deepgram" or "deepl" or "shihab" ? new(request) : null;
     internal Action? SpeechStarted { get; init; }
-    private readonly StreamingSttTranscript? streamingStt = request.Provider is "assemblyai" or "elevenlabs" or "soniox" or "gladia" ? new(request) : null;
+    private readonly StreamingSttTranscript? streamingStt = request.Provider is "fourhz" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" ? new(request) : null;
     private readonly AirCapsTranscript? airCaps = request.Provider == "aircapsai" ? new(request.NativeModel) : null;
     private readonly VatisTranscript? vatis = request.Provider == "vatistech" ? new(request.NativeModel, request.VatisCommit) : null;
     private readonly GiggyLiveTranscript? giggy = request.Provider == "giggy" ? new() : null;
@@ -66,7 +66,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         }
         var capture = await source.StartAsync(request.SampleRate, startup).ConfigureAwait(false);
         using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        using var onStop = stop.Register(() => run.CancelAfter(TimeSpan.FromSeconds(15)));
+        using var onStop = stop.Register(() => run.CancelAfter(TimeSpan.FromSeconds(request.Provider == "fourhz" ? 70 : 15)));
         using var vatisStop = vatis is null ? default : stop.Register(() => Volatile.Write(ref ending, 1));
         var receive = ReceiveAsync(preview, run.Token, utterances);
         var send = SendAudioAsync(capture, stop, run.Token, onListening, utterances is not null);
@@ -165,7 +165,10 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             while (true)
             {
                 using var packet = await ReceivePacketAsync(token).ConfigureAwait(false) ?? throw Disconnected();
-                if (streamingStt.IsReady(packet.RootElement)) return;
+                if (!streamingStt.IsReady(packet.RootElement)) continue;
+                if (request.Provider == "fourhz" && request.RejectBackground is { } reject)
+                    await SendAsync(new() { ["type"] = "UpdateConfiguration", ["reject_background_speech"] = reject }, token).ConfigureAwait(false);
+                return;
             }
         }
         if (native is not null)
@@ -251,7 +254,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         var sentLimit = request.Provider == "elevenlabs" ? ScribeMinimumBytes : OpenAIMinimumBytes;
         var lastHeartbeat = Environment.TickCount64;
         var chatAudio = chat && request.IsOpenAIWire && request.ManualCommit ? new OpenAIChatAudio(request.SampleRate) : null;
-        var pcmChunk = airCaps is not null ? new byte[640] : request.Provider is "deepl" or "assemblyai" or "elevenlabs" or "addisai" or "vatistech" ? new byte[3200] : null;
+        var pcmChunk = request.Provider == "fourhz" ? new byte[16000] : airCaps is not null ? new byte[640] : request.Provider is "deepl" or "assemblyai" or "elevenlabs" or "addisai" or "vatistech" ? new byte[3200] : null;
         var buffered = 0;
         ValueTask Send(ReadOnlyMemory<byte> frame) => SendFrameAsync(frame, token);
         ValueTask Commit() => SendAsync(new() { ["type"] = "input_audio_buffer.commit" }, token);
@@ -315,6 +318,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
         }
         if (streamingStt is not null)
         {
+            if (request.Provider == "fourhz" && buffered > 0)
+            {
+                Array.Clear(pcmChunk!, buffered, 16000 - buffered);
+                await Send(pcmChunk!.AsMemory()).ConfigureAwait(false);
+            }
             if (request.Provider == "assemblyai" && buffered > 0)
             {
                 // AssemblyAI rejects audio frames shorter than 20 ms, even at Stop.
@@ -325,6 +333,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             Volatile.Write(ref ending, 1);
             switch (request.Provider)
             {
+                case "fourhz":
                 case "assemblyai": await SendAsync(new() { ["type"] = "Terminate" }, token).ConfigureAwait(false); break;
                 case "gladia": await SendAsync(new() { ["type"] = "stop_recording" }, token).ConfigureAwait(false); break;
                 case "soniox": await SendTextAsync("", token).ConfigureAwait(false); break;
@@ -449,7 +458,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (streamingStt is not null)
             {
                 token.ThrowIfCancellationRequested();
-                if (streamingStt.Receive(root, Ending, preview, turns)) return;
+                if (streamingStt.Receive(root, Ending, preview, turns, SpeechStarted))
+                {
+                    if (request.Provider == "fourhz") ReportUsage?.Invoke(root.Clone(), "fourhz");
+                    return;
+                }
                 continue;
             }
             var type = ReadString(root, "type");

@@ -18,6 +18,26 @@ public sealed partial class MainWindow
         var instructions = string.Join("\n\n", new[] { context?.SystemText(), context?.UserText(), context?.McpResourceInstructions }
             .Where(text => !string.IsNullOrWhiteSpace(text)));
         var local = new LocalToolContext(_models, _state, profile, run.Conversation.Id, _conversationLibrary);
+        if (run.Model.SupportsAmphion())
+        {
+            await using var live = await run.Gateway.ConnectAmphionAsync(run.Model, _chatProviderOptions.GetValueOrDefault("fourhz"),
+                instructions, mcp?.Tools ?? [], local, _preferences.ToolOutput, PlayAmphionAsync, ConfirmAmphionAsync, token);
+            if (!CurrentRealtime(run)) return;
+            run.Session = live;
+            RefreshChatControls();
+            var microphone = ToggleRealtimeDeviceAsync(camera: false);
+            try
+            {
+                await live.ReceiveTurnsAsync(new Progress<RealtimeChatUpdate>(update =>
+                {
+                    if (!CurrentRealtime(run)) return;
+                    OnRealtimeMessageUpdate(run, update);
+                    if (update.TurnComplete) { run.Waiting = false; RefreshChatControls(); }
+                }));
+            }
+            finally { run.Microphone?.Cancel(); await microphone; }
+            return;
+        }
         await using var session = await run.Gateway.ConnectFishRealtimeAsync(run.Model, _chatProviderOptions.GetValueOrDefault("fishaudio"),
             instructions, mcp?.Tools ?? [], local, _preferences.ToolOutput, token);
         using var speaker = await WindowsOmnioSpeaker.StartAsync(session.Audio, token);

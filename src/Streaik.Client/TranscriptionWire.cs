@@ -179,8 +179,9 @@ internal static partial class TranscriptionWire
               Property(moses, "words") is { ValueKind: JsonValueKind.Array } mosesWords ? mosesWords.Clone() :
               Property(pyai, "words") is { ValueKind: JsonValueKind.Array } pyaiWords ? pyaiWords.Clone() : null,
           Usage = Property(item, "usage") is { ValueKind: JsonValueKind.Object } usage ? usage.Clone() : null,
-          ProviderMetadata = native && provider == "kittenml" ? JsonSerializer.SerializeToElement(new { kittenml = item }) :
-              Property(metadata, "kittenml").ValueKind == JsonValueKind.Object || voiceLab.ValueKind == JsonValueKind.Object || Property(metadata, "duudlaga").ValueKind == JsonValueKind.Object
+          ProviderMetadata = native && provider == "fourhz" ? JsonSerializer.SerializeToElement(new { fourhz = item }) :
+              native && provider == "kittenml" ? JsonSerializer.SerializeToElement(new { kittenml = item }) :
+              Property(metadata, "fourhz").ValueKind == JsonValueKind.Object || Property(metadata, "kittenml").ValueKind == JsonValueKind.Object || voiceLab.ValueKind == JsonValueKind.Object || Property(metadata, "duudlaga").ValueKind == JsonValueKind.Object
               || meetwave.ValueKind == JsonValueKind.Object || addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
               || !native && (whissle.ValueKind == JsonValueKind.Object || readAloud.ValueKind == JsonValueKind.Object || moses.ValueKind == JsonValueKind.Object
                   || pyai.ValueKind == JsonValueKind.Object) ? metadata.Clone() :

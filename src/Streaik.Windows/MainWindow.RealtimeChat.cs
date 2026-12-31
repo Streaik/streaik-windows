@@ -207,7 +207,7 @@ public sealed partial class MainWindow
         {
             if (transcriber is not null) { await RunVoiceChatAsync(run, transcriber); return; }
             if (model.SupportsOmnio()) { await RunOmnioChatAsync(run); return; }
-            if (model.SupportsFishRealtime()) { await RunFishRealtimeChatAsync(run); return; }
+            if (model.SupportsFishRealtime() || model.SupportsAmphion()) { await RunFishRealtimeChatAsync(run); return; }
             if (model.SupportsGeminiLiveInteraction()) { await RunGeminiLiveInteractionAsync(run); return; }
             if (model.SupportsOpenAIRealtime()) { await RunOpenAIRealtimeChatAsync(run); return; }
             if (model.SupportsTelenow() || model.SupportsDb60() || model.SupportsLison()) { await RunPhoneAudioChatAsync(run); return; }

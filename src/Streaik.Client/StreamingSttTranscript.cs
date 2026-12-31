@@ -16,6 +16,9 @@ internal sealed class StreamingSttTranscript(RealtimeTranscriptionRequest reques
     private long assemblyOrder = -1, assemblyDraftOrder = -1, sonioxSequence;
     private string assemblyDraft = "";
     private int assemblyLength;
+    private readonly SortedDictionary<long, JsonElement> fourHzFinal = [];
+    private readonly SortedDictionary<long, string> fourHzDraft = [];
+    private readonly List<JsonElement> fourHzEvents = [];
     private double? finalAudioMs, totalAudioMs, duration;
     private string? language;
 
@@ -28,6 +31,12 @@ internal sealed class StreamingSttTranscript(RealtimeTranscriptionRequest reques
     internal bool IsReady(JsonElement root)
     {
         CheckError(root);
+        if (request.Provider == "fourhz" && ReadString(root, "type") == "Begin")
+        {
+            if (ReadString(root, "model") is { } actual && actual != request.NativeModel) throw new ClientFailure("Unexpected 4Hz model.");
+            fourHzEvents.Add(root.Clone());
+            return true;
+        }
         if (request.Provider == "assemblyai" && ReadString(root, "type") == "Begin")
         {
             if (ReadString(Field(root, "configuration"), "model") is { } model && model != request.NativeModel)
@@ -38,7 +47,7 @@ internal sealed class StreamingSttTranscript(RealtimeTranscriptionRequest reques
             : request.Provider == "gladia" && ReadString(root, "type") == "start_recording";
     }
 
-    internal bool Receive(JsonElement root, bool stopping, IProgress<RealtimeTranscriptionUpdate>? preview, IProgress<string>? turns)
+    internal bool Receive(JsonElement root, bool stopping, IProgress<RealtimeTranscriptionUpdate>? preview, IProgress<string>? turns, Action? speechStarted = null)
     {
         CheckError(root);
         var type = ReadString(root, "type");
@@ -46,6 +55,28 @@ internal sealed class StreamingSttTranscript(RealtimeTranscriptionRequest reques
         var done = false;
         switch (request.Provider)
         {
+            case "fourhz":
+                if (type is "Termination" or "FourHzPostprocessing" or "emotion.bucket")
+                {
+                    fourHzEvents.Add(root.Clone());
+                    done = type == "Termination";
+                    if (done) duration = Number(root, "audio_duration_seconds");
+                }
+                else if (type == "Turn" && Field(root, "turn_order") is { ValueKind: JsonValueKind.Number } number && number.TryGetInt64(out var turnOrder)
+                    && turnOrder >= 0 && !fourHzFinal.ContainsKey(turnOrder) && ReadString(root, "transcript") is { } snapshot)
+                {
+                    if (!stopping && !fourHzDraft.ContainsKey(turnOrder) && snapshot.Length > 0) speechStarted?.Invoke();
+                    if (True(root, "end_of_turn"))
+                    {
+                        fourHzDraft.Remove(turnOrder);
+                        fourHzFinal[turnOrder] = root.Clone();
+                        if (!stopping && !string.IsNullOrWhiteSpace(snapshot)) turns?.Report(snapshot.Trim());
+                    }
+                    else fourHzDraft[turnOrder] = snapshot;
+                }
+                else return false;
+                partial = string.Join(' ', fourHzDraft.Values);
+                break;
             case "assemblyai":
                 if (type == "Termination")
                 {
@@ -157,6 +188,9 @@ internal sealed class StreamingSttTranscript(RealtimeTranscriptionRequest reques
 
     internal Transcript Snapshot()
     {
+        if (request.Provider == "fourhz")
+            return new(string.Join(' ', fourHzFinal.Values.Select(e => ReadString(e, "transcript"))).Trim(), [], duration, language)
+            { ProviderMetadata = JsonSerializer.SerializeToElement(new { fourhz = new { turns = fourHzFinal.Values, events = fourHzEvents } }) };
         if (request.Provider == "assemblyai")
         {
             var ordered = assemblyTurns.Values.Select(turn => turn.Segment).ToArray();
@@ -182,7 +216,7 @@ internal sealed class StreamingSttTranscript(RealtimeTranscriptionRequest reques
     {
         var type = ReadString(root, "type");
         var message = ReadString(root, "message_type");
-        if (type is "Error" or "error" || request.Provider == "assemblyai" && Field(root, "error").ValueKind == JsonValueKind.String
+        if (type is "Error" or "error" or "session.error" || request.Provider == "assemblyai" && Field(root, "error").ValueKind == JsonValueKind.String
             || request.Provider == "soniox" && (Field(root, "error_code").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)
                 || ReadString(root, "error_type") is not null)
             || request.Provider == "elevenlabs" && message is "error" or "auth_error" or "quota_exceeded" or "throttled"

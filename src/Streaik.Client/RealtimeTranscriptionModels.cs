@@ -14,7 +14,7 @@ public static class RealtimeTranscriptionModels
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
     internal static bool SupportsChatTurns(CatalogItem model, string? language = null) => Provider(model) is "google" or "openai" or "morph" or "breadtts" or "deepgram" or "deepl"
-        or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "shihab" or "duudlaga" or "voicelab"
+        or "fourhz" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "shihab" or "duudlaga" or "voicelab"
         || Provider(model) == "meetwave" && MeetWaveSession.Live(model.Id.Split('/').ElementAtOrDefault(2) ?? language)
         || Provider(model) == "vatistech" && model.Id.StartsWith("vatistech/vatis_ro_", StringComparison.Ordinal)
         || Provider(model) == "aircapsai" && model.Id == "aircapsai/aircaps-live-1"
@@ -25,7 +25,7 @@ public static class RealtimeTranscriptionModels
     internal static string? Provider(CatalogItem model) => model.Type == "transcription" && model.Tags.Contains("realtime")
         ? KnownProvider(model.Id) ?? (model.Id.Split('/', 2) is [var provider, { Length: > 0 }] && provider.Length > 0
             && provider.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')
-            && provider is not ("kittenml" or "duudlaga" or "voicelab" or "openai" or "google" or "addisai" or "mistral" or "morph" or "fishaudio" or "breadtts" or "giggy"
+            && provider is not ("fourhz" or "kittenml" or "duudlaga" or "voicelab" or "openai" or "google" or "addisai" or "mistral" or "morph" or "fishaudio" or "breadtts" or "giggy"
                 or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai" or "sm" or "shihab"
             or "speechmatics" or "smallestai" or "cartesia" or "evomlabs" or "zeligate" or "vatistech" or "superagentslabs" or "meetwave") ? provider : null) : null;
 
@@ -33,6 +33,7 @@ public static class RealtimeTranscriptionModels
     {
         "meetwave/realtime" => "meetwave",
         "duudlaga/duudlaga-stt-1" => "duudlaga",
+        "fourhz/fourhz-spectrum" or "fourhz/fourhz-focus" => "fourhz",
         "voicelab/stt" => "voicelab",
         _ when model.Split('/') is ["meetwave", "realtime", var code] && MeetWaveSession.Live(code) => "meetwave",
         _ when Regex.IsMatch(model, @"\Avatistech/vatis_[a-z0-9_]+_realtime\z") => "vatistech",
@@ -87,6 +88,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     }
     private static string? Text(JsonNode? value) => value is JsonValue text && text.TryGetValue<string>(out var result) ? result : null;
     internal string Provider => provider;
+    internal bool? RejectBackground => native?["reject_background_speech"]?.GetValue<bool>();
     internal string CommitLanguage => Language ?? language ?? "auto";
     internal bool TicketedBinary => RealtimeTranscriptionModels.KnownProvider(model.Id) is null && RealtimeTranscriptionModels.Provider(model) == provider;
     internal JsonObject GiggySetup() => GiggyLiveTranscript.Setup(TranscriptionLanguage, Options());
@@ -226,7 +228,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
             if (Language is { } hint && hint != "auto") config["inputAudioTranscription"] = new JsonObject { ["language"] = hint };
             return new() { ["sessionConfig"] = config };
         }
-        if (provider is "duudlaga" or "voicelab" or "breadtts" or "deepgram" or "deepl" or "shihab" or "vatistech" or "meetwave") return new();
+        if (provider is "fourhz" or "duudlaga" or "voicelab" or "breadtts" or "deepgram" or "deepl" or "shihab" or "vatistech" or "meetwave") return new();
         if (provider == "voicemaker") { _ = VoiceMakerLanguage; return new(); }
         if (provider == "smallestai" && NativeModel == "pulse-2" && Locale is not (null or "en"))
             throw new ClientFailure("Smallest AI Pulse 2 supports English only.");
@@ -302,6 +304,27 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "fourhz")
+        {
+            if (url != $"wss://api.fourhz.ai/v1/asr/realtime?speech_model={NativeModel}" || token is not { Length: > 0 and <= 8192 }
+                || token.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))) throw InvalidCredential();
+            var focus = NativeModel == "fourhz-focus";
+            if (focus && string.IsNullOrWhiteSpace(Text(native?["fourhz_enrollment_id"]))) throw new ClientFailure("Focus requires an enrollment ID.");
+            string[] fields = focus ? ["fourhz_enrollment_id", "speaker_vad"] : ["language_code", "cleanup_level", "translate_mode",
+                "target_language", "cleanup_text_emotion", "keyterms_prompt", "hotword_pool_id"];
+            foreach (var name in fields)
+            {
+                if (name == "target_language" && native?["translate_mode"]?.GetValue<bool>() != true) continue;
+                var value = native?[name] switch
+                {
+                    JsonArray list => string.Join(',', list.Select(Text)),
+                    JsonValue flag when flag.TryGetValue<bool>(out var enabled) => enabled ? "true" : "false",
+                    var item => Text(item) ?? (name == "language_code" && Language != "auto" ? Language : null)
+                };
+                if (!string.IsNullOrWhiteSpace(value)) url += "&" + name + "=" + Uri.EscapeDataString(value);
+            }
+            return new(new Uri(url + "&token=" + Uri.EscapeDataString(token)), []);
+        }
         if (provider == "duudlaga")
         {
             if (url != "wss://api.duudlaga.dev/v1/stt/stream" || token == null || !Regex.IsMatch(token, @"\Adst_[A-Za-z0-9._-]{1,4092}\z")) throw InvalidCredential();

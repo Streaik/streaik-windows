@@ -35,6 +35,13 @@ if (args is ["--provider-forms"])
     return;
 }
 
+if (args is ["--fourhz"])
+{
+    await FourHzChecks.RunAsync();
+    Console.WriteLine("4Hz voice and transcription checks passed.");
+    return;
+}
+
 if (args is ["--realtime-chat"])
 {
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -46,6 +53,7 @@ if (args is ["--realtime-chat"])
     await Db60ChatChecks.RunAsync(timeout.Token);
     await SuisseSpeechAirCapsChecks.RunAsync(timeout.Token);
     await GeminiLiveInteractionChecks.RunAsync(timeout.Token);
+    await FourHzChecks.RunAsync();
     Console.WriteLine("Realtime chat checks passed.");
     return;
 }
@@ -62,6 +70,7 @@ if (args is ["--speech"])
 
 if (args is ["--transcription"])
 {
+    await FourHzChecks.RunAsync();
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
     await TranscriptionChecks.RunAsync(timeout.Token);
     await RealtimeTranscriptionChecks.RunAsync(timeout.Token);
@@ -337,6 +346,7 @@ await AgentVoiceChecks.RunAsync(token);
 await TranscriptionChecks.RunAsync(token);
 await TranscriptionSplitChecks.RunAsync(token);
 await RealtimeTranscriptionChecks.RunAsync(token);
+await FourHzChecks.RunAsync();
 BreadTranscriptionChecks.Run();
 await SpeechallTranscriptionChecks.RunAsync(token);
 await DictationChecks.RunAsync(token);

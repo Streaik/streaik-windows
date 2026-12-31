@@ -45,7 +45,7 @@ internal static class RealtimeUsage
         if (input is { } i) fields["promptTokens"] = i;
         if (output is { } o) fields["completionTokens"] = o;
         if (total is { } t) fields["totalTokens"] = t;
-        var duration = Seconds(Value(native, shape == "shihab" ? "audio_seconds" : "seconds"));
+        var duration = Seconds(Value(native, shape switch { "fourhz" => "audio_duration_seconds", "shihab" => "audio_seconds", _ => "seconds" }));
         if (shape == "google-interaction")
         {
             var durations = new[] { "total_audio_seconds", "total_audio_video_seconds", "total_standby_seconds" }.Select(key => Seconds(Value(native, key))).ToArray();
@@ -76,7 +76,8 @@ internal static class RealtimeUsage
         var tokens = Tokens(native, shape);
         if (tokens.Count > 0) row.Metadata!["usage"] = JsonSerializer.SerializeToElement(tokens);
         if (shape == "shihab") { cost = Rate(Value(native, "cost_usd")); final = true; }
-        row.Metadata!["providerMetadata"] = JsonSerializer.SerializeToElement(ProviderMetadata(shape is "openai" or "shihab" ? shape : "google",
+        if (shape == "fourhz") final = true;
+        row.Metadata!["providerMetadata"] = JsonSerializer.SerializeToElement(ProviderMetadata(shape is "openai" or "shihab" or "fourhz" ? shape : "google",
             Has(native) ? native : new Dictionary<string, object>(), scope, cost, final, steps));
     }
 
