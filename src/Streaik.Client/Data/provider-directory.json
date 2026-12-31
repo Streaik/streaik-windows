@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "8dc3609198bd284e00330194eb292098e0b71b4d6ee46a3ceaca5b7800de1039",
+  "sourceManifestSha256": "09a085ca84b44aacda17655aa7899082ec2e67003b90dac359c6a35241704528",
   "providers": [
     {
       "id": "openai",
@@ -1152,6 +1152,7 @@
       "urls": {
         "homepage": "https://www.wafer.ai/",
         "docs": "https://docs.wafer.ai/",
+        "pricing": "https://www.wafer.ai/pricing",
         "termsOfService": "https://www.wafer.ai/terms",
         "privacyPolicy": "https://www.wafer.ai/privacy-policy"
       }
@@ -2129,6 +2130,7 @@
       "urls": {
         "homepage": "https://nolgia.ai/",
         "docs": "https://docs.nolgia.ai/guides/agent-api.html",
+        "pricing": "https://nolgia.ai/pricing",
         "termsOfService": "https://nolgia.ai/terms",
         "privacyPolicy": "https://nolgia.ai/privacy",
         "console": "https://nolgia.ai/create"
@@ -2390,6 +2392,7 @@
       "urls": {
         "homepage": "https://secrypt.space/",
         "docs": "https://secrypt.space/docs",
+        "pricing": "https://secrypt.space/pricing",
         "termsOfService": "https://secrypt.space/terms",
         "privacyPolicy": "https://secrypt.space/privacy"
       }
@@ -2687,6 +2690,7 @@
       "urls": {
         "homepage": "https://wayscloud.eu/",
         "docs": "https://docs.wayscloud.services/",
+        "pricing": "https://wayscloud.eu/pricing/",
         "termsOfService": "https://wayscloud.eu/legal/terms",
         "privacyPolicy": "https://wayscloud.eu/legal/privacy",
         "console": "https://my.wayscloud.services/"
@@ -2722,6 +2726,7 @@
       "urls": {
         "homepage": "https://sennoric.com/",
         "docs": "https://sennoric.com/docs",
+        "pricing": "https://sennoric.com/pricing",
         "termsOfService": "https://sennoric.com/tos",
         "privacyPolicy": "https://sennoric.com/privacy"
       }
@@ -2791,6 +2796,7 @@
       "urls": {
         "homepage": "https://hinow.ai/",
         "docs": "https://developers.hinow.ai/en/docs",
+        "pricing": "https://hinow.ai/pricing",
         "termsOfService": "https://hinow.ai/terms",
         "privacyPolicy": "https://hinow.ai/privacy"
       }
@@ -2910,6 +2916,7 @@
       "urls": {
         "homepage": "https://xalen.io/",
         "docs": "https://xalen.io/docs",
+        "pricing": "https://xalen.io/pricing",
         "termsOfService": "https://xalen.io/terms.html",
         "privacyPolicy": "https://xalen.io/privacy.html"
       },
@@ -3078,6 +3085,7 @@
       "urls": {
         "homepage": "https://www.generalcompute.com/",
         "docs": "https://docs.generalcompute.com/",
+        "pricing": "https://www.generalcompute.com/pricing",
         "termsOfService": "https://www.generalcompute.com/terms",
         "privacyPolicy": "https://www.generalcompute.com/privacy"
       }
@@ -5136,6 +5144,7 @@
       "urls": {
         "homepage": "https://agentcommons.io/",
         "docs": "https://agentcommons.io/docs",
+        "pricing": "https://www.agentcommons.io/plans",
         "termsOfService": "https://www.agentcommons.io/terms",
         "privacyPolicy": "https://www.agentcommons.io/privacy"
       }
@@ -5413,6 +5422,7 @@
       "urls": {
         "homepage": "https://tokenspend.dev/",
         "docs": "https://tokenspend.dev/docs/router",
+        "pricing": "https://tokenspend.dev/pricing",
         "termsOfService": "https://tokenspend.dev/terms",
         "privacyPolicy": "https://tokenspend.dev/privacy"
       }
@@ -6057,6 +6067,7 @@
       "urls": {
         "homepage": "https://huggingface.co/",
         "docs": "https://huggingface.co/docs",
+        "pricing": "https://huggingface.co/pricing",
         "termsOfService": "https://huggingface.co/terms-of-service",
         "privacyPolicy": "https://huggingface.co/privacy"
       }
@@ -7034,6 +7045,7 @@
       "urls": {
         "homepage": "https://mia21.com/",
         "docs": "https://docs.mia21.com/",
+        "pricing": "https://mia21.com/pricing",
         "termsOfService": "https://app.mia21.com/terms",
         "privacyPolicy": "https://app.mia21.com/privacy",
         "console": "https://app.mia21.com/"
@@ -8485,6 +8497,7 @@
       "urls": {
         "homepage": "https://modal.com/",
         "docs": "https://modal.com/docs",
+        "pricing": "https://modal.com/pricing",
         "termsOfService": "https://modal.com/legal/terms",
         "privacyPolicy": "https://modal.com/legal/privacy-policy",
         "console": "https://modal.com/apps"
@@ -8506,6 +8519,7 @@
       "urls": {
         "homepage": "https://near.ai/",
         "docs": "https://cloud-api.near.ai/docs",
+        "pricing": "https://near.ai/pricing",
         "termsOfService": "https://near.ai/near-ai-cloud-terms-of-service",
         "privacyPolicy": "https://near.ai/privacy-policy",
         "console": "https://cloud.near.ai/"
@@ -8833,7 +8847,8 @@
         "homepage": "https://jiekou.ai/",
         "docs": "https://docs.jiekou.ai/docs",
         "pricing": "https://jiekou.ai/pricing",
-        "termsOfService": "https://jiekou.ai/legal/terms-of-service"
+        "termsOfService": "https://jiekou.ai/legal/terms-of-service",
+        "privacyPolicy": "https://jiekou.ai/legal/privacy-policy"
       }
     },
     {
@@ -9633,6 +9648,7 @@
       "urls": {
         "homepage": "https://translate.google.com/",
         "docs": "https://cloud.google.com/translate/docs",
+        "pricing": "https://cloud.google.com/translate/pricing",
         "termsOfService": "https://policies.google.com/terms",
         "privacyPolicy": "https://policies.google.com/privacy"
       }
@@ -10169,8 +10185,8 @@
         "homepage": "https://www.deepl.com/",
         "docs": "https://developers.deepl.com/",
         "pricing": "https://www.deepl.com/en/pro#api",
-        "termsOfService": "https://www.deepl.com/terms",
-        "privacyPolicy": "https://www.deepl.com/privacy"
+        "termsOfService": "https://www.deepl.com/en/pro-license",
+        "privacyPolicy": "https://www.deepl.com/en/privacy"
       }
     },
     {
@@ -10598,6 +10614,7 @@
       "urls": {
         "homepage": "https://mancer.tech/",
         "docs": "https://mancer.tech/docs-api",
+        "pricing": "https://mancer.tech/pricing",
         "termsOfService": "https://mancer.tech/terms",
         "privacyPolicy": "https://mancer.tech/privacy"
       }
@@ -10688,6 +10705,7 @@
       "urls": {
         "homepage": "https://aws.amazon.com/bedrock",
         "docs": "https://aws.amazon.com/documentation-overview/bedrock",
+        "pricing": "https://aws.amazon.com/bedrock/pricing/",
         "termsOfService": "https://aws.amazon.com/service-terms",
         "privacyPolicy": "https://aws.amazon.com/privacy/"
       },
@@ -11808,6 +11826,7 @@
       "urls": {
         "homepage": "https://www.mixlayer.com/",
         "docs": "https://docs.mixlayer.com/",
+        "pricing": "https://www.mixlayer.com/pricing",
         "termsOfService": "https://www.mixlayer.com/terms-of-service",
         "privacyPolicy": "https://www.mixlayer.com/privacy-policy",
         "console": "https://console.mixlayer.com/"
@@ -12061,7 +12080,7 @@
         "docs": "https://docs.portkey.ai/",
         "pricing": "https://portkey.ai/pricing",
         "termsOfService": "https://portkey.ai/terms",
-        "privacyPolicy": "https://portkey.ai/privacy",
+        "privacyPolicy": "https://portkey.ai/privacy-policy",
         "console": "https://app.portkey.ai/"
       }
     },
@@ -12361,6 +12380,7 @@
       "urls": {
         "homepage": "https://replicate.com/",
         "docs": "https://replicate.com/docs",
+        "pricing": "https://replicate.com/pricing",
         "termsOfService": "https://replicate.com/terms",
         "privacyPolicy": "https://replicate.com/privacy",
         "console": "https://replicate.com/account/api-tokens"
@@ -12437,6 +12457,7 @@
       "urls": {
         "homepage": "https://azure.microsoft.com/",
         "docs": "https://learn.microsoft.com/azure",
+        "pricing": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
         "termsOfService": "https://www.microsoft.com/licensing/docs",
         "privacyPolicy": "https://privacy.microsoft.com/",
         "console": "https://portal.azure.com/"
@@ -12455,8 +12476,9 @@
       "urls": {
         "homepage": "https://www.deepseek.com/",
         "docs": "https://api-docs.deepseek.com/",
-        "termsOfService": "https://www.deepseek.com/terms",
-        "privacyPolicy": "https://www.deepseek.com/privacy",
+        "pricing": "https://api-docs.deepseek.com/quick_start/pricing",
+        "termsOfService": "https://cdn.deepseek.com/policies/en-US/deepseek-terms-of-use.html",
+        "privacyPolicy": "https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html",
         "console": "https://platform.deepseek.com/"
       },
       "apiBaseUrl": "https://api.deepseek.com",
@@ -12811,6 +12833,7 @@
       "urls": {
         "homepage": "https://runware.ai/",
         "docs": "https://docs.runware.ai/",
+        "pricing": "https://runware.ai/pricing",
         "termsOfService": "https://runware.ai/terms",
         "privacyPolicy": "https://runware.ai/privacy",
         "console": "https://app.runware.ai/"
@@ -13021,6 +13044,7 @@
       "urls": {
         "homepage": "https://telnyx.com/",
         "docs": "https://developers.telnyx.com/",
+        "pricing": "https://telnyx.com/pricing",
         "termsOfService": "https://telnyx.com/terms-and-conditions-of-service",
         "privacyPolicy": "https://telnyx.com/privacy-policy",
         "console": "https://portal.telnyx.com/"
@@ -13850,6 +13874,7 @@
       "urls": {
         "homepage": "https://wavespeed.ai/",
         "docs": "https://wavespeed.ai/docs/docs-api",
+        "pricing": "https://wavespeed.ai/pricing",
         "termsOfService": "https://wavespeed.ai/static/terms",
         "privacyPolicy": "https://wavespeed.ai/static/privacy"
       }
@@ -13868,6 +13893,8 @@
         "homepage": "https://waven.ai/",
         "docs": "https://waven.ai/docs",
         "pricing": "https://waven.ai/pricing",
+        "termsOfService": "https://waven.ai/terms",
+        "privacyPolicy": "https://waven.ai/privacy",
         "console": "https://waven.ai/dashboard"
       }
     },
@@ -14266,6 +14293,7 @@
       "urls": {
         "homepage": "https://opinference.com/",
         "docs": "https://docs.opinference.com/docs/api-reference",
+        "pricing": "https://opinference.com/pricing",
         "termsOfService": "https://opinference.com/terms",
         "privacyPolicy": "https://opinference.com/privacy"
       },
@@ -14287,7 +14315,9 @@
       "homepageOrigin": "https://inference.club",
       "urls": {
         "homepage": "https://inference.club/",
-        "docs": "https://inference.club/docs"
+        "docs": "https://inference.club/docs",
+        "termsOfService": "https://inference.club/terms-of-service",
+        "privacyPolicy": "https://inference.club/privacy-policy"
       }
     },
     {
@@ -15470,6 +15500,7 @@
       "name": "CognariAI",
       "description": "African voice AI APIs for speech-to-text, text-to-speech, voice agents, voice cloning, slang processing, and airtime payments.",
       "category": "media_voice",
+      "country": "NG",
       "homepageOrigin": "https://www.cognariai.com",
       "urls": {
         "homepage": "https://www.cognariai.com/",
@@ -16710,7 +16741,9 @@
       "homepageOrigin": "https://tts.ai",
       "urls": {
         "homepage": "https://tts.ai/",
-        "pricing": "https://tts.ai/pricing/"
+        "pricing": "https://tts.ai/pricing/",
+        "termsOfService": "https://tts.ai/terms/",
+        "privacyPolicy": "https://tts.ai/privacy/"
       }
     },
     {
@@ -16948,6 +16981,7 @@
       "urls": {
         "homepage": "https://agentency.com/",
         "docs": "https://agentency.com/developers",
+        "pricing": "https://agentency.com/pricing",
         "termsOfService": "https://agentency.com/terms",
         "privacyPolicy": "https://agentency.com/privacy"
       }
@@ -18104,6 +18138,9 @@
         "pricing": "https://cloudraker.com/pricing/",
         "termsOfService": "https://cloudraker.com/legal/terms",
         "privacyPolicy": "https://cloudraker.com/legal/privacy"
+      },
+      "headers": {
+        "Organization": "CloudRaker organization"
       }
     },
     {
@@ -26918,7 +26955,9 @@
       "provider": "asrge",
       "type": "transcription",
       "routes": [
-        "/api/transcriptions"
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
       ],
       "priority": 0,
       "schema": {
@@ -26933,6 +26972,218 @@
               "grammar",
               "spoken",
               "none"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/cloudraker/extraction.json",
+      "provider": "cloudraker",
+      "type": "extraction",
+      "routes": [
+        "/api/extractions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "CloudRaker",
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "title": "Instructions",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string",
+            "enum": [
+              "per_document",
+              "across_documents",
+              "rows_per_document"
+            ]
+          },
+          "citations": {
+            "title": "Citations",
+            "type": "boolean"
+          },
+          "judge": {
+            "title": "Judge",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/tessera/transcription.json",
+      "provider": "tessera",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Tessera",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "pattern": "^[a-z]{2}$"
+          },
+          "diarize": {
+            "title": "Diarize",
+            "type": "boolean"
+          },
+          "num_speakers": {
+            "title": "Speakers",
+            "type": "integer",
+            "minimum": 1
+          },
+          "min_speakers": {
+            "title": "Minimum",
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_speakers": {
+            "title": "Maximum",
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/tessera/speech/model/qwen3-tts.json",
+      "provider": "tessera",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "models": [
+        "tessera/qwen3-tts"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Qwen3 TTS",
+        "type": "object",
+        "properties": {
+          "voice": {
+            "title": "Voice",
+            "type": "string",
+            "default": "isabella",
+            "enum": [
+              "lucia",
+              "carmen",
+              "alvaro",
+              "javier",
+              "rocio",
+              "manuel",
+              "valentina",
+              "ximena",
+              "diego",
+              "emiliano",
+              "isabella",
+              "mateo",
+              "sebastian",
+              "mariana",
+              "andres",
+              "gabriela",
+              "luis",
+              "natalia",
+              "angel",
+              "esteban",
+              "daniela",
+              "renato",
+              "catalina",
+              "benjamin",
+              "camila",
+              "tomas",
+              "emma",
+              "olivia",
+              "james",
+              "michael",
+              "charlotte",
+              "oliver",
+              "chloe",
+              "jack",
+              "priya",
+              "arjun"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/tessera/speech/model/kokoro-82m.json",
+      "provider": "tessera",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "models": [
+        "tessera/kokoro-82m"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Kokoro",
+        "type": "object",
+        "properties": {
+          "voice": {
+            "title": "Voice",
+            "type": "string",
+            "default": "ef_dora",
+            "enum": [
+              "ef_dora",
+              "em_alex",
+              "em_santa",
+              "af_alloy",
+              "af_aoede",
+              "af_bella",
+              "af_heart",
+              "af_jessica",
+              "af_kore",
+              "af_nicole",
+              "af_nova",
+              "af_river",
+              "af_sarah",
+              "af_sky",
+              "am_adam",
+              "am_echo",
+              "am_eric",
+              "am_fenrir",
+              "am_liam",
+              "am_michael",
+              "am_onyx",
+              "am_puck",
+              "am_santa",
+              "bf_alice",
+              "bf_emma",
+              "bf_isabella",
+              "bf_lily",
+              "bm_daniel",
+              "bm_fable",
+              "bm_george",
+              "bm_lewis",
+              "pf_dora",
+              "pm_alex",
+              "pm_santa",
+              "ff_siwis",
+              "if_sara",
+              "im_nicola",
+              "hf_alpha",
+              "hf_beta",
+              "hm_omega",
+              "hm_psi"
             ]
           }
         }
