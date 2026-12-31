@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "44f6881a39e958871b2e03a442bdc7ec2bfbc49435ae722e4bb446054fb3e02e",
+  "sourceManifestSha256": "415f77c31a06643fd4ca860f8d9e912c5144fad90f3416631f96fe8e1b7bbbf4",
   "providers": [
     {
       "id": "openai",
@@ -600,10 +600,13 @@
       "name": "PaperInstruments",
       "description": "Ultramarine model API with native streaming Chat Completions, Responses, and Anthropic Messages support.",
       "category": "model_provider",
+      "country": "US",
       "homepageOrigin": "https://paperinstruments.com",
       "urls": {
         "homepage": "https://paperinstruments.com/",
-        "docs": "https://docs.paperinstruments.com/docs"
+        "docs": "https://docs.paperinstruments.com/docs",
+        "termsOfService": "https://paperinstruments.com/terms",
+        "privacyPolicy": "https://paperinstruments.com/privacy"
       },
       "apiBaseUrl": "https://api.paperinstruments.com/v1",
       "endpoints": {
@@ -625,6 +628,8 @@
         "homepage": "https://www.coralbricks.ai/",
         "docs": "https://www.coralbricks.ai/docs",
         "pricing": "https://www.coralbricks.ai/models",
+        "termsOfService": "https://www.coralbricks.ai/terms",
+        "privacyPolicy": "https://www.coralbricks.ai/privacy",
         "console": "https://www.coralbricks.ai/api-keys"
       },
       "apiBaseUrl": "https://inference.coralbricks.ai/v1",
@@ -640,6 +645,7 @@
       "name": "Particle",
       "description": "OpenAI-compatible inference for Particle-1, DeepSeek V4.1 Flash, and GLM 5.3 Flash with 1M-token context, reasoning, vision, and tool use.",
       "category": "model_provider",
+      "country": "US",
       "homepageOrigin": "https://particle.ai",
       "urls": {
         "homepage": "https://particle.ai/",
@@ -660,6 +666,7 @@
       "name": "Upivia",
       "description": "Governed AI agents with persistent chat sessions, service dispatch, workflows, and budget controls.",
       "category": "app_tools",
+      "country": "CA",
       "homepageOrigin": "https://www.upivia.com",
       "urls": {
         "homepage": "https://www.upivia.com/",
@@ -673,10 +680,13 @@
       "name": "PAREL",
       "description": "Deploy and run stateful AI agents with sessions and plugins.",
       "category": "app_tools",
+      "country": "SG",
       "homepageOrigin": "https://parel.sh",
       "urls": {
         "homepage": "https://parel.sh/",
         "docs": "https://parel.sh/docs",
+        "termsOfService": "https://parel.sh/terms",
+        "privacyPolicy": "https://parel.sh/privacy",
         "console": "https://parel.sh/"
       }
     },
@@ -729,6 +739,8 @@
       "urls": {
         "homepage": "https://agenticworkforce.me/",
         "docs": "https://developer.agenticworkforce.me/",
+        "termsOfService": "https://agenticworkforce.me/terms",
+        "privacyPolicy": "https://agenticworkforce.me/privacy",
         "console": "https://console.agenticworkforce.me/"
       },
       "headers": {
@@ -740,10 +752,13 @@
       "name": "AgencyOSX",
       "description": "Specialist AI agents for agency workflows.",
       "category": "app_tools",
+      "country": "GB",
       "homepageOrigin": "https://agencyosx.ai",
       "urls": {
         "homepage": "https://agencyosx.ai/",
         "docs": "https://www.agencyosx.ai/api-docs",
+        "termsOfService": "https://app.agencyosx.ai/terms",
+        "privacyPolicy": "https://app.agencyosx.ai/privacy",
         "console": "https://app.agencyosx.ai/"
       }
     },
@@ -1034,6 +1049,7 @@
       "name": "GUID.AI",
       "description": "OpenAI-compatible gateway for chat completions, legacy text completions and the Responses API with SSE streaming.",
       "category": "gateway_router",
+      "country": "GB",
       "homepageOrigin": "https://www.guid.ai",
       "urls": {
         "homepage": "https://www.guid.ai/",
@@ -1309,10 +1325,13 @@
       "name": "Buildprint",
       "description": "AI agents for Bubble apps and Buildprint projects.",
       "category": "app_tools",
+      "country": "GB",
       "homepageOrigin": "https://buildprint.ai",
       "urls": {
         "homepage": "https://buildprint.ai/",
-        "docs": "https://docs.buildprint.ai/api-reference/getting-started-9tpqr"
+        "docs": "https://docs.buildprint.ai/api-reference/getting-started-9tpqr",
+        "termsOfService": "https://buildprint.ai/terms",
+        "privacyPolicy": "https://buildprint.ai/privacy"
       }
     },
     {
@@ -2299,7 +2318,9 @@
       "homepageOrigin": "https://groovedev.ai",
       "urls": {
         "homepage": "https://groovedev.ai/",
-        "docs": "https://docs.groovedev.ai/"
+        "docs": "https://docs.groovedev.ai/",
+        "termsOfService": "https://groovedev.ai/terms-of-service.html",
+        "privacyPolicy": "https://groovedev.ai/privacy-policy.html"
       }
     },
     {
@@ -2848,6 +2869,7 @@
       "name": "Runtimo",
       "description": "Explore and run text-to-text, text-to-image, image-to-text, video-to-text, and other multimodal models — all in a single developer-friendly platform. Create, transform, and distribute content as you like.",
       "category": "media_voice",
+      "country": "GB",
       "regions": [
         "World"
       ],
@@ -2883,6 +2905,7 @@
       "name": "XALEN",
       "description": "OpenAI-compatible AI gateway with frontier models and Vedika astrology models.",
       "category": "gateway_router",
+      "country": "IN",
       "homepageOrigin": "https://xalen.io",
       "urls": {
         "homepage": "https://xalen.io/",
@@ -3141,7 +3164,8 @@
       "homepageOrigin": "https://neuralring.eu",
       "urls": {
         "homepage": "https://neuralring.eu/",
-        "docs": "https://neuralring.eu/docs"
+        "docs": "https://neuralring.eu/docs",
+        "privacyPolicy": "https://neuralring.eu/privacy"
       }
     },
     {
@@ -3870,7 +3894,9 @@
       "homepageOrigin": "https://clawhub.ai",
       "urls": {
         "homepage": "https://clawhub.ai/",
-        "docs": "https://documentation.openclaw.ai/clawhub"
+        "docs": "https://documentation.openclaw.ai/clawhub",
+        "termsOfService": "https://clawhub.ai/legal/skills/terms",
+        "privacyPolicy": "https://clawhub.ai/legal/skills/privacy"
       }
     },
     {
@@ -4125,7 +4151,7 @@
       "name": "Oraicle",
       "description": "Oraicle unifies all AI models and Oracles, offering powerful, low-cost language APIs, custom pipelines, and a free-tier GPT-4 alternative to OpenAI, ideal for developers.",
       "category": "gateway_router",
-      "country": "HK",
+      "country": "ME",
       "regions": [
         "World"
       ],
@@ -4134,6 +4160,7 @@
         "homepage": "https://oraicle.me/",
         "docs": "https://docs.oraicle.me/",
         "pricing": "https://oraicle.me/#pricing",
+        "termsOfService": "https://oraicle.me/terms",
         "privacyPolicy": "https://oraicle.me/privacy"
       }
     },
@@ -4401,6 +4428,8 @@
         "homepage": "https://rucherio.com/",
         "docs": "https://rucherio.com/en/docs",
         "pricing": "https://rucherio.com/en/pricing",
+        "termsOfService": "https://rucherio.com/legal/terms",
+        "privacyPolicy": "https://rucherio.com/legal/privacy",
         "console": "https://rucherio.com/en/app"
       }
     },
@@ -5106,7 +5135,9 @@
       "homepageOrigin": "https://agentcommons.io",
       "urls": {
         "homepage": "https://agentcommons.io/",
-        "docs": "https://agentcommons.io/docs"
+        "docs": "https://agentcommons.io/docs",
+        "termsOfService": "https://www.agentcommons.io/terms",
+        "privacyPolicy": "https://www.agentcommons.io/privacy"
       }
     },
     {
@@ -6878,6 +6909,7 @@
       "urls": {
         "homepage": "https://www.freedomgpt.com/",
         "docs": "https://docs.freedomgpt.com/",
+        "pricing": "https://chat.freedomgpt.com/pricing",
         "termsOfService": "https://www.freedomgpt.com/terms-of-service",
         "privacyPolicy": "https://www.freedomgpt.com/privacy-policy"
       }
@@ -7186,7 +7218,9 @@
       "urls": {
         "homepage": "https://smartaipi.com/",
         "docs": "https://smartaipi.com/docs",
-        "pricing": "https://smartaipi.com/#pricing"
+        "pricing": "https://smartaipi.com/#pricing",
+        "termsOfService": "https://smartaipi.com/terms",
+        "privacyPolicy": "https://smartaipi.com/privacy-policy"
       }
     },
     {
@@ -7445,6 +7479,7 @@
       "name": "AgentSky",
       "description": "Claude Code, Codex, Hermes, pi & more — in the cloud, one call away. One API key, any agent, billed per use.",
       "category": "app_tools",
+      "country": "US",
       "regions": [
         "World"
       ],
@@ -7452,7 +7487,8 @@
       "urls": {
         "homepage": "https://agentsky.dev/",
         "docs": "https://agentsky.dev/docs",
-        "termsOfService": "https://agentsky.dev/terms"
+        "termsOfService": "https://agentsky.dev/terms",
+        "privacyPolicy": "https://agentsky.dev/privacy"
       }
     },
     {
@@ -7557,6 +7593,8 @@
         "homepage": "https://libertai.io/",
         "docs": "https://docs.libertai.io/apis",
         "pricing": "https://docs.libertai.io/apis/text/#pricing",
+        "termsOfService": "https://libertai.io/terms",
+        "privacyPolicy": "https://libertai.io/privacy-policy",
         "console": "https://console.libertai.io/"
       }
     },
@@ -7800,10 +7838,13 @@
       "name": "NiaVoice",
       "description": "Nia provides multilingual speech synthesis, transcription, translation, chat, embeddings and live voice APIs, including Indian languages and Arabic dialects.",
       "category": "media_voice",
+      "country": "IN",
       "homepageOrigin": "https://niavoices.com",
       "urls": {
         "homepage": "https://niavoices.com/",
-        "docs": "https://niavoices.com/docs"
+        "docs": "https://niavoices.com/docs",
+        "termsOfService": "https://niavoices.com/terms",
+        "privacyPolicy": "https://niavoices.com/privacy"
       }
     },
     {
@@ -10380,6 +10421,7 @@
         "homepage": "https://hostin.uz/",
         "docs": "https://api.hostin.uz/docs",
         "termsOfService": "https://hostin.uz/terms",
+        "privacyPolicy": "https://hostin.uz/privacy",
         "console": "https://voice.hostin.uz/"
       }
     },
@@ -10537,6 +10579,7 @@
       "urls": {
         "homepage": "https://ideogram.ai/",
         "docs": "https://developer.ideogram.ai/",
+        "pricing": "https://ideogram.ai/pricing",
         "termsOfService": "https://ideogram.ai/legal/api-tos",
         "privacyPolicy": "https://ideogram.ai/legal/privacy",
         "console": "https://ideogram.ai/api"
@@ -10674,6 +10717,7 @@
       "name": "SundayPyjamas",
       "description": "Managed AI agents with conversational sessions and autonomous task runs.",
       "category": "app_tools",
+      "country": "CA",
       "homepageOrigin": "https://sundaypyjamas.com",
       "urls": {
         "homepage": "https://sundaypyjamas.com/",
@@ -10795,6 +10839,7 @@
       "name": "ElectronHub",
       "description": "Electron Hub provides unified access to the world's leading AI technologies in one seamless platform.",
       "category": "gateway_router",
+      "country": "SG",
       "regions": [
         "World"
       ],
@@ -10950,6 +10995,7 @@
         "docs": "https://paraloncloud.com/docs",
         "pricing": "https://ai.paraloncloud.com/#pricing",
         "termsOfService": "https://paraloncloud.com/terms",
+        "privacyPolicy": "https://paraloncloud.com/privacy",
         "console": "https://ai.paraloncloud.com/console"
       }
     },
@@ -12957,6 +13003,8 @@
         "homepage": "https://fikraapi.co.ke/",
         "docs": "https://docs.fikraapi.co.ke/",
         "pricing": "https://fikraapi.co.ke/#pricing",
+        "termsOfService": "https://fikraapi.co.ke/terms",
+        "privacyPolicy": "https://fikraapi.co.ke/privacy",
         "console": "https://fikraapi.co.ke/dashboard"
       }
     },
@@ -13037,7 +13085,7 @@
     {
       "id": "nrouter",
       "name": "nRouter",
-      "description": "Enterprise LLM gateway with active AI guardrails, deterministic smart routing, and token budget enforcement, included on every multi-tenant cloud account.",
+      "description": "AI gateway with automatic model routing, guardrails and request-level usage reporting for chat, System One decisions, embeddings, images, audio and video.",
       "category": "gateway_router",
       "country": "US",
       "homepageOrigin": "https://nrouter.ai",
@@ -13406,6 +13454,8 @@
         "homepage": "https://lexiafrik.com/",
         "docs": "https://docs.lexiafrik.com/",
         "pricing": "https://lexiafrik.com/pricing",
+        "termsOfService": "https://lexiafrik.com/terms",
+        "privacyPolicy": "https://lexiafrik.com/privacy",
         "console": "https://lexiafrik.com/dashboard"
       }
     },
@@ -13721,6 +13771,7 @@
       "urls": {
         "homepage": "https://www.hedra.com/",
         "docs": "https://www.hedra.com/docs/pages/developer/v3/quickstart",
+        "pricing": "https://www.hedra.com/pricing",
         "termsOfService": "https://www.hedra.com/terms",
         "privacyPolicy": "https://www.hedra.com/privacy"
       }
@@ -14068,6 +14119,7 @@
       "urls": {
         "homepage": "https://gwdg.de/",
         "docs": "https://docs.hpc.gwdg.de/services/ai-services/index.html",
+        "termsOfService": "https://docs.ai.gwdg.de/en/user/terms-and-conditions/terms-of-use/index.html",
         "privacyPolicy": "https://docs.hpc.gwdg.de/services/ai-services/chat-ai/data-privacy/index.html"
       }
     },
@@ -14149,7 +14201,9 @@
       "homepageOrigin": "https://kiosapi.id",
       "urls": {
         "homepage": "https://kiosapi.id/",
-        "docs": "https://docs.kiosapi.com/"
+        "docs": "https://docs.kiosapi.com/",
+        "termsOfService": "https://kiosapi.id/terms",
+        "privacyPolicy": "https://kiosapi.id/privacy"
       }
     },
     {
@@ -14207,10 +14261,13 @@
       "name": "OPInference",
       "description": "One OpenAI-compatible API for text, image, video, speech, transcription and music.",
       "category": "gateway_router",
+      "country": "US",
       "homepageOrigin": "https://opinference.com",
       "urls": {
         "homepage": "https://opinference.com/",
-        "docs": "https://docs.opinference.com/docs/api-reference"
+        "docs": "https://docs.opinference.com/docs/api-reference",
+        "termsOfService": "https://opinference.com/terms",
+        "privacyPolicy": "https://opinference.com/privacy"
       },
       "apiBaseUrl": "https://api.opinference.com/v1",
       "endpoints": {
@@ -14309,6 +14366,7 @@
       "name": "VocalStack",
       "description": "Audio transcription, live transcription, and translation API.",
       "category": "media_voice",
+      "country": "GB",
       "regions": [
         "World"
       ],
@@ -14340,11 +14398,13 @@
       "name": "Boundless",
       "description": "Open-weight and proprietary model inference with OpenAI-compatible and Anthropic-compatible APIs and System One decision models.",
       "category": "inference_compute",
+      "country": "US",
       "homepageOrigin": "https://inference.boundless.network",
       "urls": {
         "homepage": "https://inference.boundless.network/",
         "docs": "https://inference.boundless.network/docs",
-        "pricing": "https://inference.boundless.network/models"
+        "pricing": "https://inference.boundless.network/models",
+        "termsOfService": "https://inference.boundless.network/terms"
       }
     },
     {
@@ -15321,7 +15381,9 @@
       "urls": {
         "homepage": "https://deprocess.ai/",
         "docs": "https://deprocess.ai/docs",
-        "pricing": "https://deprocess.ai/docs#pricing"
+        "pricing": "https://deprocess.ai/docs#pricing",
+        "termsOfService": "https://deprocess.ai/terms",
+        "privacyPolicy": "https://deprocess.ai/privacy"
       }
     },
     {
@@ -15502,7 +15564,7 @@
     {
       "id": "sonilo",
       "name": "Sonilo",
-      "description": "API platform for generating licensed music, sound effects, and dubbed video audio from text and video inputs.",
+      "description": "Language model gateway with image, video and text-to-music generation.",
       "category": "media_voice",
       "country": "US",
       "homepageOrigin": "https://sonilo.com",
@@ -15677,7 +15739,7 @@
     {
       "id": "simular",
       "name": "Simular",
-      "description": "Simular builds autonomous computer agents. Its Sai API lets developers send plain-language tasks to run on cloud or connected personal computers.",
+      "description": "Sai runs tasks on cloud or connected computers with session continuity, explicit approvals and structured results.",
       "category": "app_tools",
       "country": "US",
       "homepageOrigin": "https://www.simular.ai",
@@ -16432,8 +16494,8 @@
     },
     {
       "id": "sttai",
-      "name": "STTAI",
-      "description": "Speech-to-text platform with hosted Whisper models, speaker diarization, and realtime streaming API.",
+      "name": "STT.ai",
+      "description": "Audio and video transcription with speaker diarization and word timestamps, MadLAD-400 translation and all-MiniLM-L6-v2 sentence embeddings.",
       "category": "media_voice",
       "country": "US",
       "regions": [
@@ -16498,8 +16560,8 @@
     },
     {
       "id": "wavetranscribe",
-      "name": "WaveTranscribe",
-      "description": "Speaker-diarized speech-to-text API with synchronous and asynchronous transcription workflows.",
+      "name": "Wave Transcribe",
+      "description": "Synchronous file transcription with speaker diarization, word timestamps and zero transcript retention.",
       "category": "media_voice",
       "country": "US",
       "homepageOrigin": "https://transcribe.wave.co",
@@ -16588,6 +16650,8 @@
         "homepage": "https://parserkit.com/",
         "docs": "https://parserkit.com/docs",
         "pricing": "https://parserkit.com/pricing",
+        "termsOfService": "https://parserkit.com/terms",
+        "privacyPolicy": "https://parserkit.com/privacy",
         "console": "https://parserkit.com/app"
       },
       "apiBaseUrl": "https://api.parserkit.com",
@@ -16623,8 +16687,8 @@
     },
     {
       "id": "cantogen",
-      "name": "CantoGen",
-      "description": "Cantonese-first speech platform for text-to-speech and speech-to-text APIs, plus voice cloning and realtime dictation.",
+      "name": "Canto-Gen",
+      "description": "Cantonese-first speech synthesis with preset and designed voices, and audio file transcription.",
       "category": "media_voice",
       "country": "HK",
       "homepageOrigin": "https://canto-gen.com",
@@ -16650,6 +16714,18 @@
         "pricing": "https://voizum.com/en/pricing",
         "termsOfService": "https://voizum.com/en/terms",
         "privacyPolicy": "https://voizum.com/en/privacy"
+      }
+    },
+    {
+      "id": "ttsai",
+      "name": "TTSai",
+      "description": "Multilingual speech synthesis and transcription with model and voice discovery, word timestamps and speaker diarization.",
+      "category": "media_voice",
+      "country": "US",
+      "homepageOrigin": "https://tts.ai",
+      "urls": {
+        "homepage": "https://tts.ai/",
+        "pricing": "https://tts.ai/pricing/"
       }
     },
     {
@@ -16684,26 +16760,8 @@
       }
     },
     {
-      "id": "makuai",
-      "name": "MakuAI",
-      "description": "Cloud agent platform from Inference Shell that runs agents, flows, and tool/model calls on a shared pay-per-use balance.",
-      "category": "app_tools",
-      "country": "US",
-      "regions": [
-        "Europe",
-        "Americas"
-      ],
-      "homepageOrigin": "https://maku.ai",
-      "urls": {
-        "homepage": "https://maku.ai/",
-        "docs": "https://maku.ai/docs",
-        "pricing": "https://maku.ai/pricing",
-        "console": "https://app.inference.sh/"
-      }
-    },
-    {
       "id": "inferenceportai",
-      "name": "InferencePortAI",
+      "name": "InferencePort AI",
       "description": "Unified AI platform offering an OpenAI-compatible multi-model API, managed agents, deployments, storage, and abuse screening.",
       "category": "gateway_router",
       "country": "US",
@@ -16786,7 +16844,7 @@
     },
     {
       "id": "systemone",
-      "name": "System One",
+      "name": "SystemOne",
       "description": "Hosted API for typed choice, score, and yes/no decisions over text, JSON, and inline images on supported models.",
       "category": "model_provider",
       "homepageOrigin": "https://system-one.dev",
@@ -16835,7 +16893,9 @@
       "urls": {
         "homepage": "https://lyravox.app/",
         "docs": "https://lyravox.app/developers",
-        "pricing": "https://lyravox.app/pricing"
+        "pricing": "https://lyravox.app/pricing",
+        "termsOfService": "https://lyravox.app/terms",
+        "privacyPolicy": "https://lyravox.app/privacy"
       }
     },
     {
@@ -16843,6 +16903,7 @@
       "name": "Velqa",
       "description": "Multi-model API for chat, embeddings, speech, and transcription.",
       "category": "gateway_router",
+      "country": "US",
       "homepageOrigin": "https://velqa.dev",
       "urls": {
         "homepage": "https://velqa.dev/",
@@ -16861,7 +16922,9 @@
       "urls": {
         "homepage": "https://inferenceapis.com/",
         "docs": "https://inferenceapis.com/docs",
-        "pricing": "https://inferenceapis.com/pricing"
+        "pricing": "https://inferenceapis.com/pricing",
+        "termsOfService": "https://inferenceapis.com/terms",
+        "privacyPolicy": "https://inferenceapis.com/privacy"
       }
     },
     {
@@ -16872,7 +16935,9 @@
       "homepageOrigin": "https://gtokens.io",
       "urls": {
         "homepage": "https://gtokens.io/",
-        "docs": "https://gtokens.io/docs/"
+        "docs": "https://gtokens.io/docs/",
+        "termsOfService": "https://gtokens.io/terms",
+        "privacyPolicy": "https://gtokens.io/privacy"
       }
     },
     {
@@ -16880,10 +16945,13 @@
       "name": "Gizmo",
       "description": "Hosted AI agents and model APIs with asynchronous image generation.",
       "category": "app_tools",
+      "country": "US",
       "homepageOrigin": "https://gizmoplatforms.com",
       "urls": {
         "homepage": "https://gizmoplatforms.com/",
-        "docs": "https://gizmoplatforms.com/developers"
+        "docs": "https://gizmoplatforms.com/developers",
+        "termsOfService": "https://gizmoplatforms.com/terms",
+        "privacyPolicy": "https://gizmoplatforms.com/privacy"
       }
     },
     {
@@ -17277,8 +17345,8 @@
     },
     {
       "id": "ondeinference",
-      "name": "OndeInference",
-      "description": "On-device AI inference runtime with Apple Silicon support and OpenAI-compatible cloud fallback.",
+      "name": "Onde Inference",
+      "description": "On-device inference and OpenAI-compatible Onde Cloud chat with app-specific model discovery. Use the app ID and secret together as app-id:app-secret.",
       "category": "inference_compute",
       "country": "SE",
       "homepageOrigin": "https://ondeinference.com",
@@ -17448,8 +17516,8 @@
     },
     {
       "id": "olgu",
-      "name": "olgu",
-      "description": "Turkish-first language model platform with an OpenAI-compatible Chat Completions API for the Olgu 8B model.",
+      "name": "Olgu",
+      "description": "Turkish-first Chat Completions with function calling, structured JSON output and optional native web search.",
       "category": "model_provider",
       "country": "TR",
       "homepageOrigin": "https://olgu.ai",
@@ -17573,7 +17641,7 @@
     {
       "id": "kraftonai",
       "name": "KraftonAI",
-      "description": "KRAFTON AI's Raon API serving the raon-1-mini language model through OpenAI Chat Completions, OpenAI Responses and Anthropic Messages formats.",
+      "description": "KRAFTON AI's Raon API supports reasoning, tool calls, structured output and native web search through Chat Completions, Responses and Messages.",
       "category": "model_provider",
       "country": "KR",
       "homepageOrigin": "https://krafton.ai",
@@ -17582,7 +17650,7 @@
         "docs": "https://raon.krafton.ai/en/docs",
         "termsOfService": "https://raon.krafton.ai/en/terms",
         "privacyPolicy": "https://raon.krafton.ai/en/privacy",
-        "console": "https://raon.krafton.ai/"
+        "console": "https://raon-console.krafton.ai/"
       }
     },
     {
@@ -17676,8 +17744,8 @@
     },
     {
       "id": "msingiai",
-      "name": "MsingiAI",
-      "description": "Nairobi-based AI platform with Sauti Swahili speech synthesis and transcription APIs for East African voice applications.",
+      "name": "Msingi AI",
+      "description": "Swahili speech synthesis with workspace voices, WAV files and streaming PCM audio, plus audio transcription.",
       "category": "media_voice",
       "country": "KE",
       "homepageOrigin": "https://www.msingiai.com",
@@ -17703,8 +17771,8 @@
     },
     {
       "id": "s2speech",
-      "name": "s2speech",
-      "description": "Vietnamese speech AI platform with speech-to-text, text-to-speech, an OpenAI-style Vietnamese language model, live translation and AI voice experts.",
+      "name": "S2Speech",
+      "description": "AIVISION Vietnamese file transcription with word timestamps and confidence scores, and OpenAI-compatible chat completions.",
       "category": "media_voice",
       "country": "VN",
       "homepageOrigin": "https://s2speech.com",
@@ -17743,6 +17811,7 @@
         "homepage": "https://about.nuextract.ai/",
         "docs": "https://nuextract.ai/docs",
         "pricing": "https://about.nuextract.ai/pricing",
+        "termsOfService": "https://about.nuextract.ai/terms/saas",
         "console": "https://nuextract.ai/"
       }
     },
@@ -17907,7 +17976,7 @@
     {
       "id": "lowrouter",
       "name": "LowRouter",
-      "description": "Sovereign European AI gateway routing open and closed models across many providers by price, carbon and jurisdiction, with one key and one euro invoice.",
+      "description": "European gateway for chat, Responses, Messages and embeddings with regional routing, data retention controls and per-request energy and carbon estimates.",
       "category": "gateway_router",
       "country": "FR",
       "regions": [
@@ -17918,7 +17987,9 @@
       "urls": {
         "homepage": "https://www.lowrouter.ai/",
         "docs": "https://www.lowrouter.ai/docs",
-        "pricing": "https://www.lowrouter.ai/pricing"
+        "pricing": "https://www.lowrouter.ai/pricing",
+        "termsOfService": "https://www.lowrouter.ai/terms",
+        "privacyPolicy": "https://www.lowrouter.ai/privacy"
       }
     },
     {
@@ -17973,7 +18044,7 @@
     {
       "id": "aurora",
       "name": "Aurora",
-      "description": "Sovereign European cloud with OpenAI-compatible inference for open-weight models, S3-compatible storage and compute.",
+      "description": "European cloud with OpenAI-compatible chat and text completions, tenant-specific model discovery and an optional EU-only inference endpoint.",
       "category": "inference_compute",
       "country": "PL",
       "regions": [
@@ -17982,8 +18053,9 @@
       "homepageOrigin": "https://aurorainfra.ai",
       "urls": {
         "homepage": "https://aurorainfra.ai/",
-        "docs": "https://docs.aur.lu/docs/introduction",
+        "docs": "https://docs.aur.lu/docs/inference/getting-started",
         "pricing": "https://aurorainfra.ai/pricing",
+        "termsOfService": "https://docs.aur.lu/docs/legal/terms",
         "privacyPolicy": "https://docs.aur.lu/docs/legal/privacy-policy",
         "console": "https://portal.aur.lu/"
       }
@@ -18247,7 +18319,9 @@
       "homepageOrigin": "https://nusagate.com",
       "urls": {
         "homepage": "https://nusagate.com/",
-        "docs": "https://nusagate.com/docs"
+        "docs": "https://nusagate.com/docs",
+        "termsOfService": "https://nusagate.com/terms",
+        "privacyPolicy": "https://nusagate.com/privacy"
       }
     },
     {
@@ -18343,6 +18417,8 @@
         "homepage": "https://deepscript.com/",
         "docs": "https://deepscript.com/en/speech-to-text-api",
         "pricing": "https://deepscript.com/en/pricing",
+        "termsOfService": "https://deepscript.com/en/terms",
+        "privacyPolicy": "https://deepscript.com/en/privacy-policy",
         "console": "https://app.deepscript.com/"
       }
     },
@@ -18370,7 +18446,7 @@
       "homepageOrigin": "https://tsubasa.sh",
       "urls": {
         "homepage": "https://tsubasa.sh/",
-        "docs": "https://tsubasa.sh/api",
+        "docs": "https://tsubasa.sh/docs",
         "pricing": "https://tsubasa.sh/pricing",
         "termsOfService": "https://tsubasa.sh/terms",
         "privacyPolicy": "https://tsubasa.sh/privacy"
@@ -19016,6 +19092,254 @@
                 "type": "boolean"
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/duudlaga/transcription.json",
+      "provider": "duudlaga",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat",
+        "websocket"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Duudlaga",
+        "type": "object",
+        "properties": {
+          "languages": {
+            "title": "Languages",
+            "type": "array",
+            "maxItems": 3,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/siema_ai/language.json",
+      "provider": "siema_ai",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "siema_ai",
+        "type": "object",
+        "properties": {
+          "reasoning_effort": {
+            "title": "Reasoning",
+            "type": "string",
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicelab/transcription.json",
+      "provider": "voicelab",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VoiceLab",
+        "type": "object",
+        "properties": {
+          "include_speakers": {
+            "title": "Speakers",
+            "type": "boolean"
+          },
+          "dedupe": {
+            "title": "Deduplicate",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicelab/transcription/model/stt.json",
+      "provider": "voicelab",
+      "type": "transcription",
+      "routes": [
+        "websocket"
+      ],
+      "models": [
+        "voicelab/stt"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VoiceLab STT",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "pattern": "^(auto|[a-z]{2})$"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicelab/transcription/model/sado-v2-live.json",
+      "provider": "voicelab",
+      "type": "transcription",
+      "routes": [
+        "webrtc"
+      ],
+      "models": [
+        "voicelab/sado-v2-live"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Sado v2 Live",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "pattern": "^(auto|[a-z]{2})$"
+          },
+          "diarization_ms": {
+            "title": "Diarization (ms)",
+            "type": "integer",
+            "enum": [
+              0,
+              320,
+              640
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicelab/speech/tag/realtime.json",
+      "provider": "voicelab",
+      "type": "speech",
+      "routes": [
+        "websocket"
+      ],
+      "tag": "realtime",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VoiceLab speech",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicelab/speech.json",
+      "provider": "voicelab",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VoiceLab",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "use_cache": {
+            "title": "Cache",
+            "type": "boolean"
+          },
+          "segments": {
+            "title": "Speakers",
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "required": [
+                "text",
+                "voice_id"
+              ],
+              "properties": {
+                "voice_id": {
+                  "title": "Voice",
+                  "type": "string"
+                },
+                "text": {
+                  "title": "Text",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/voicelab/audio/model/lison-v2-live.json",
+      "provider": "voicelab",
+      "type": "audio",
+      "routes": [
+        "voicelab"
+      ],
+      "models": [
+        "voicelab/lison-v2-live"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Lison v2 Live",
+        "type": "object",
+        "properties": {
+          "agent_id": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "version_id": {
+            "title": "Version",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "enum": [
+              "auto",
+              "uz",
+              "ru",
+              "en"
+            ]
           }
         }
       }
@@ -19740,6 +20064,30 @@
                 "const": "auto"
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/olgu/language.json",
+      "provider": "olgu",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Olgu chat settings",
+        "type": "object",
+        "properties": {
+          "web_search": {
+            "type": "boolean",
+            "title": "Web search",
+            "default": false
           }
         }
       }
@@ -25883,7 +26231,8 @@
       "provider": "rucherio",
       "type": "transcription",
       "routes": [
-        "/api/transcriptions"
+        "/api/transcriptions",
+        "/api/chat"
       ],
       "priority": 0,
       "schema": {
@@ -26683,10 +27032,38 @@
       }
     },
     {
+      "id": "forms/sttai/language.json",
+      "provider": "sttai",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "STT.ai translation",
+        "type": "object",
+        "properties": {
+          "target": {
+            "title": "Target language code",
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "title": "Source language code",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "id": "forms/sttai/transcription.json",
       "provider": "sttai",
       "type": "transcription",
       "routes": [
+        "/api/chat",
         "/api/transcriptions",
         "/api/transcriptions/stream",
         "/v1/audio/transcriptions"
@@ -26694,41 +27071,93 @@
       "priority": 0,
       "schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "title": "STTAI transcription settings",
+        "title": "STT.ai transcription",
         "type": "object",
         "properties": {
-          "model": {
-            "title": "Model",
-            "enum": [
-              "large-v3-turbo",
-              "large-v3",
-              "stt-ai-enhanced",
-              "medium",
-              "small"
-            ]
-          },
-          "language": {
-            "title": "Language",
-            "type": "string"
-          },
           "diarize": {
             "title": "Speaker diarization",
             "type": "boolean"
           },
           "speakers": {
-            "title": "Expected speakers",
+            "title": "Speakers (0 = auto)",
             "type": "integer",
-            "minimum": 0,
-            "maximum": 20
+            "minimum": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/simular/language.json",
+      "provider": "simular",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/responses",
+        "/v1/chat/completions",
+        "/v1/messages"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Sai",
+        "type": "object",
+        "properties": {
+          "model": {
+            "title": "Sai model",
+            "type": "string",
+            "minLength": 1,
+            "default": "auto"
           },
-          "response_format": {
-            "title": "Response format",
-            "enum": [
-              "json",
-              "txt",
-              "srt",
-              "vtt"
-            ]
+          "autonomous": {
+            "title": "Run without approvals",
+            "type": "boolean",
+            "default": false
+          },
+          "options": {
+            "title": "Turn",
+            "type": "object",
+            "properties": {
+              "thinkingLevel": {
+                "title": "Thinking",
+                "type": "string",
+                "enum": [
+                  "off",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ]
+              },
+              "recordTrajectory": {
+                "title": "Record steps and screenshots",
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/sonilo/speech.json",
+      "provider": "sonilo",
+      "type": "speech",
+      "routes": [
+        "/api/chat",
+        "/api/speech",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Sonilo music",
+        "type": "object",
+        "properties": {
+          "duration": {
+            "title": "Duration (seconds)",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 360
           }
         }
       }
@@ -26738,36 +27167,31 @@
       "provider": "wavetranscribe",
       "type": "transcription",
       "routes": [
+        "/api/chat",
         "/api/transcriptions",
         "/v1/audio/transcriptions"
       ],
       "priority": 0,
       "schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "title": "WaveTranscribe file transcription settings",
+        "title": "Wave Transcribe",
         "type": "object",
         "properties": {
           "diarize": {
             "title": "Speaker diarization",
-            "type": "boolean"
+            "type": "boolean",
+            "default": true
           },
           "include_words": {
-            "title": "Include word timestamps",
-            "type": "boolean"
-          },
-          "allow_zh": {
-            "title": "Allow Chinese fallback",
-            "type": "boolean"
+            "title": "Word timestamps",
+            "type": "boolean",
+            "default": true
           },
           "speaker_similarity": {
-            "title": "Speaker merge similarity",
+            "title": "Speaker similarity",
             "type": "number",
             "minimum": 0.2,
             "maximum": 0.95
-          },
-          "zero_retention": {
-            "title": "Zero transcript retention",
-            "type": "boolean"
           }
         }
       }
@@ -26812,13 +27236,15 @@
             "minimum": 0,
             "maximum": 2
           },
-          "store": {
-            "title": "Store transcript",
+          "diarize": {
+            "title": "Speakers",
             "type": "boolean"
           },
-          "improve_model": {
-            "title": "Improve model",
-            "type": "boolean"
+          "num_speakers": {
+            "title": "Speaker count",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
           }
         }
       }
@@ -26861,12 +27287,18 @@
             "title": "Delayed speaker updates",
             "type": "boolean"
           },
-          "entities": {
-            "title": "Entity extraction",
+          "diarize": {
+            "title": "Speakers",
             "type": "boolean"
           },
-          "multichannel": {
-            "title": "Multichannel input",
+          "num_speakers": {
+            "title": "Speaker count",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "timestamps": {
+            "title": "Word timings",
             "type": "boolean"
           },
           "numbers": {
@@ -26885,14 +27317,69 @@
             "type": "number",
             "minimum": 0,
             "maximum": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/neuroblock/language.json",
+      "provider": "neuroblock",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "NeuroBlock chat",
+        "type": "object",
+        "properties": {
+          "allowed_tools": {
+            "title": "Search",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "web_search",
+                "rag"
+              ]
+            }
           },
-          "store": {
-            "title": "Store session metadata",
-            "type": "boolean"
-          },
-          "improve_model": {
-            "title": "Improve model",
-            "type": "boolean"
+          "dataset_uuids": {
+            "title": "Document IDs",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/learnya/transcription/tag/translate.json",
+      "provider": "learnya",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/api/transcriptions/stream",
+        "/v1/audio/transcriptions"
+      ],
+      "tag": "translate",
+      "priority": 2,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Learnya translation",
+        "type": "object",
+        "properties": {
+          "target_language": {
+            "title": "Target language",
+            "type": "string",
+            "pattern": "^[a-z]{2}$",
+            "default": "en"
           }
         }
       }
@@ -26903,6 +27390,7 @@
       "type": "transcription",
       "routes": [
         "/api/transcriptions",
+        "/api/transcriptions/stream",
         "/v1/audio/transcriptions"
       ],
       "priority": 0,
@@ -26926,10 +27414,6 @@
                 "pattern": "^[1-9][0-9]*-[1-9][0-9]*$"
               }
             ]
-          },
-          "reuseIfIdentical": {
-            "title": "Reuse identical upload",
-            "type": "boolean"
           },
           "glossary": {
             "title": "Per-request glossary",
