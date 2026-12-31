@@ -264,7 +264,7 @@ public static class ChatConfigurationSave
         var files = package.Data.Files.Where(file => file.Path != AgentPluginPackage.McpPath);
         return AgentPluginPackage.Load(package.Data with
         {
-            Files = servers.Count > 0 ? [.. files, AgentPluginPackage.WriteMcp(servers)] : files.ToArray()
+            Files = servers.Count > 0 ? [.. files, AgentPluginPackage.WriteMcp(servers, package.Manifest.Schema)] : files.ToArray()
         });
     }
 

@@ -22,7 +22,7 @@ internal sealed record ModelTokenLimits(int? ContextWindow, int? MaxTokens);
 internal sealed record ModelTokenPrices(decimal? InputPerMillion, decimal? OutputPerMillion);
 internal sealed record CatalogCardLink(Uri Uri, Icon Icon, string LabelKey);
 internal sealed record ProviderCategoryPresentation(string Key, string LabelKey, Icon Icon);
-internal sealed record PluginCardMetadata(int SkillCount, int ModelContextCount, IReadOnlyList<CatalogCardLink> Links);
+internal sealed record PluginCardMetadata(int SkillCount, int ModelContextCount, IReadOnlyList<CatalogCardLink> Links, byte[]? IconPng = null);
 
 // The repeater creates only cards near the viewport and rebinds their data context on reuse.
 public sealed class CatalogCard : Grid
@@ -97,7 +97,8 @@ public sealed class CatalogCard : Grid
         fallback.HorizontalAlignment = HorizontalAlignment.Center;
         fallback.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAccessibilityView(fallback, AccessibilityView.Raw);
-        mark.Children.Add(fallback);
+        if (item.Plugin?.IconPng is { } png) mark.Children.Add(PluginIcon.Preview(png, fallback));
+        else mark.Children.Add(fallback);
         if (item.Brand is { } brand)
             mark.Children.Add(new ProviderLogo(brand, visible => fallback.Visibility = visible ? Visibility.Collapsed : Visibility.Visible, 24, 0));
         header.Children.Add(new Border { Style = ResourceStyle("CatalogBadgeStyle"), Padding = new(0), Child = mark,

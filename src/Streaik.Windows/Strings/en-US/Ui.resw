@@ -2019,6 +2019,13 @@
   <data name="EditPlugin" xml:space="preserve"><value>Edit plugin</value></data>
   <data name="PluginSections" xml:space="preserve"><value>Plugin sections</value></data>
   <data name="PluginHomepage" xml:space="preserve"><value>Homepage</value></data>
+  <data name="PluginDisplayName" xml:space="preserve"><value>Display name</value></data>
+  <data name="PluginPrivacy" xml:space="preserve"><value>Publisher privacy policy</value></data>
+  <data name="PluginTerms" xml:space="preserve"><value>Publisher terms of service</value></data>
+  <data name="PluginUploadIcon" xml:space="preserve"><value>Upload PNG</value></data>
+  <data name="PluginReplaceIcon" xml:space="preserve"><value>Replace PNG</value></data>
+  <data name="PluginRemoveIcon" xml:space="preserve"><value>Remove icon</value></data>
+  <data name="PluginInvalidIcon" xml:space="preserve"><value>Choose a valid PNG up to 4 MiB and 4096 × 4096 pixels.</value></data>
   <data name="PluginRepository" xml:space="preserve"><value>Repository</value></data>
   <data name="PluginAuthor" xml:space="preserve"><value>Author</value></data>
   <data name="PluginAuthorName" xml:space="preserve"><value>Author name</value></data>

@@ -13,6 +13,7 @@ public sealed partial class MainWindow
     {
         private static readonly string[] Transports = ["streamable-http", "stdio", "sse"];
         private readonly List<ServerDraft> _servers = [];
+        private readonly string _schema;
         private readonly ComboBox _selector = PluginCombo("PluginMcpServers");
         private readonly ComboBox _transport = PluginCombo("PluginTransport");
         private readonly TextBox _name, _url, _command, _args, _env, _cwd, _headers;
@@ -25,6 +26,7 @@ public sealed partial class MainWindow
 
         public PluginMcpForm(AgentPluginPackage? package)
         {
+            _schema = package?.Manifest.Schema ?? AgentPluginPackage.ManifestSchema;
             _name = PluginField("PluginServerName", null);
             _url = PluginField("PluginEndpointUrl", null);
             _command = PluginField("PluginCommand", null);
@@ -80,7 +82,7 @@ public sealed partial class MainWindow
                 if (mcp.Data is null) _invalidFile = true;
                 else try
                 {
-                    foreach (var (name, value) in AgentPluginPackage.ReadMcp(mcp.Data))
+                    foreach (var (name, value) in AgentPluginPackage.ReadMcp(mcp.Data, _schema))
                         _servers.Add(new(name, Text(value, "type"), value, Text(value, "url"), Text(value, "command"),
                             Raw(value, "args"), Raw(value, "env"), Text(value, "cwd"), Raw(value, "headers")));
                 }
@@ -104,6 +106,8 @@ public sealed partial class MainWindow
                 if (configs.ContainsKey(name)) throw new ClientFailure(L.Text("PluginDuplicateServerName", name));
                 if (!draft.Modified && draft.Original is { } original) { configs.Add(name, original); continue; }
                 var config = new Dictionary<string, object> { ["type"] = draft.Transport };
+                if (_schema == AgentPluginPackage.ManifestSchema && draft.Original is { ValueKind: JsonValueKind.Object } source
+                    && source.TryGetProperty("extensions", out var extensions)) config["extensions"] = extensions;
                 if (draft.Transport == "stdio")
                 {
                     config["command"] = draft.Command;
@@ -117,11 +121,11 @@ public sealed partial class MainWindow
                     AddJson(config, "headers", draft.Headers, "PluginHeadersJson");
                 }
                 var json = JsonSerializer.SerializeToElement(config);
-                try { AgentPluginPackage.ValidateServer(json, denied); }
+                try { AgentPluginPackage.ValidateServer(json, denied, _schema); }
                 catch (ClientFailure error) { throw new ClientFailure($"{name}: {error.Message}"); }
                 configs.Add(name, json);
             }
-            var file = AgentPluginPackage.WriteMcp(configs);
+            var file = AgentPluginPackage.WriteMcp(configs, _schema);
             if (file.Data!.Length > AgentPluginPackage.JsonLimit) throw new ClientFailure(L.Text("PluginMcpFileTooLarge"));
             return (true, file);
         }

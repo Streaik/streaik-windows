@@ -27,6 +27,7 @@ internal static class AgentPluginPackageChecks
 
     public static async Task RunAsync(CancellationToken token)
     {
+        await CheckVersionedPackagesAsync(token);
         AgentPluginFile[] contents = [FileOf("plugin.json", Manifest), FileOf("mcp.json", Mcp), FileOf("skills/report/SKILL.md", Skill),
             FileOf("skills/report/references/guide.txt", "guide"), FileOf("skills/bad/SKILL.md", Skill),
             FileOf("skills/area/deeper/SKILL.md", Skill), FileOf("net.example.client/example.json", "{}"), FileOf("bin/fixture.exe", "inert fixture")];
@@ -145,6 +146,67 @@ internal static class AgentPluginPackageChecks
             var config = JsonSerializer.SerializeToElement(new { type = "streamable-http", url = endpoint });
             Fail(() => AgentPluginPackage.ValidateServer(config));
         }
+    }
+
+    private static async Task CheckVersionedPackagesAsync(CancellationToken token)
+    {
+        const string schema = "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json";
+        var metadata = new AgentPluginManifest("portable", "not-semver", DisplayName: "Library Tools", PrivacyPolicyUrl: "offline",
+            TermsOfServiceUrl: "https://example.test/terms", Extensions: JsonSerializer.SerializeToElement(
+                new Dictionary<string, object> { ["org.example"] = new { opaque = new object[] { 1, false } } }));
+        var root = AgentPluginPackage.WriteManifest(metadata);
+        const string hooks = """
+            {"$schema":"https://agent-plugins.org/schemas/1.1.0/hooks.schema.json","hooks":{
+              "SessionStart":[{"command":"./hooks/start","args":["${PLUGIN_ROOT}","../opaque"],"extensions":{"org.example":{"flag":true}}},
+                {"command":"never","extensions":{"org.example":false}}],"Unknown":[]}}
+            """;
+        var servers = new Dictionary<string, JsonElement>();
+        foreach (var transport in new[] { "stdio", "sse", "streamable-http" })
+            servers.Add(transport, JsonSerializer.SerializeToElement(new Dictionary<string, object> {
+                ["type"] = transport, [transport == "stdio" ? "command" : "url"] = transport == "stdio" ? "demo" : "https://example.test/mcp",
+                ["extensions"] = metadata.Extensions!.Value }));
+        servers.Add("invalid", JsonSerializer.SerializeToElement(new { type = "stdio", command = "demo", extensions = new[] { 1 } }));
+        var mcp = AgentPluginPackage.WriteMcp(servers);
+        Check(Encoding.UTF8.GetString(mcp.Data!).Contains("/schemas/1.1.0/mcp.schema.json"), "New MCP configuration must target 1.1.");
+        var package = Load(root, mcp, FileOf("skills/report/SKILL.md", Skill), FileOf("hooks.json", hooks),
+            FileOf("hooks/start", "inert"), FileOf("org.example/file", "other"), FileOf("assets/icon.png", "bad image"));
+        Check(package.Manifest.Schema == schema && package.Manifest.Title == "Library Tools" && package.Matches("library") && package.Matches("portable")
+            && package.Manifest.PrivacyPolicyUrl == "offline" && package.Manifest.TermsOfServiceUrl == metadata.TermsOfServiceUrl
+            && package.Manifest.Version == "not-semver" && package.Diagnostics.Count == 3 && package.Skills.Count == 1 && package.Servers.Count == 3
+            && package.Servers.All(server => JsonElement.DeepEquals(server.Configuration.GetProperty("extensions"), metadata.Extensions!.Value)),
+            "1.1 metadata, extension envelopes or isolated component errors were lost.");
+        Check((metadata with { DisplayName = "  " }).Title == "portable", "Blank display names must use the portable name.");
+        foreach (var field in new[] { "displayName", "privacyPolicyUrl", "termsOfServiceUrl", "extensions" })
+        {
+            var invalid = JsonNode.Parse(root.Data!)!.AsObject();
+            invalid[field] = 123;
+            Fail(() => Load(FileOf("plugin.json", invalid.ToJsonString())));
+        }
+        Fail(() => Load(FileOf("plugin.json", Manifest.Replace("1.0.0", "1.1.0"))));
+        var mixed = Load(root, FileOf("mcp.json", Mcp), FileOf("hooks.json", hooks.Replace("1.1.0", "1.0.0")), FileOf("skills/report/SKILL.md", Skill));
+        Check(mixed is { Servers.Count: 0, Skills.Count: 1, Diagnostics.Count: 2 }, "Mixed schema versions must not disable skills.");
+        var old = Load(FileOf("plugin.json", Manifest), FileOf("mcp.json", Mcp), FileOf("assets/icon.png", "opaque"));
+        var edited = Load(AgentPluginPackage.WriteManifest(old.Manifest with { License = "MIT" }),
+            AgentPluginPackage.WriteMcp(old.Servers.ToDictionary(server => server.Name, server => server.Configuration), old.Manifest.Schema));
+        Check(old.IconPng is null && edited.Manifest.Schema == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+            && edited.Manifest.Version == "dev" && edited.Servers.Count == 3, "Editing must not migrate a 1.0 plugin.");
+        foreach (var path in new[] { "assets/Icon.png", "assets/icon.PNG", "assets/icons/icon.png", "assets/icon.png.backup" })
+            Check(Load(root, FileOf(path, "other")).IconPng is null, "Noncanonical icon path was selected.");
+        using var linked = MakeZip(("plugin.json", Encoding.UTF8.GetString(root.Data!), 0), ("skills/report/SKILL.md", Skill, 0),
+            ("assets/icon.png", "outside", unchecked((int)0xa0000000)));
+        Check(await AgentPluginPackage.ImportZipAsync(linked, token) is { IconPng: null, Skills.Count: 1 },
+            "Linked artwork must not be read or break skill loading.");
+        var files = package.Data.Files.Where(file => file.Path != AgentPluginPackage.IconPath).ToArray();
+        var replacement = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        var updated = Load([.. files, new(AgentPluginPackage.IconPath, replacement)]);
+        Check(Load(files).IconPng is null && package.IconPng is not null, "Icon removal must leave the original package untouched.");
+        using var zip = new MemoryStream();
+        await updated.ExportZipAsync(zip, token);
+        zip.Position = 0;
+        var restored = await AgentPluginPackage.ImportZipAsync(zip, token);
+        Check(restored.IconPng!.SequenceEqual(replacement) && restored.Manifest.Schema == schema && restored.Servers.Count == 3
+            && files.All(file => restored.Data.Files.Single(entry => entry.Path == file.Path).Data!.SequenceEqual(file.Data!)),
+            "Icon, hooks, extensions and configuration must survive a ZIP round trip unchanged.");
     }
 
     private static async Task CheckAgentAttachmentAsync(AgentPluginPackage package, CancellationToken token)

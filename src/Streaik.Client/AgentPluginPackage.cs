@@ -10,10 +10,11 @@ public sealed record AgentPluginAuthor(string? Name = null, string? Email = null
 public sealed record AgentPluginManifest(
     string Name, string? Version = null, string? Description = null, AgentPluginAuthor? Author = null,
     string? Homepage = null, string? Repository = null, string? License = null, string[]? Keywords = null,
-    JsonElement? Extensions = null)
+    JsonElement? Extensions = null, string? DisplayName = null, string? PrivacyPolicyUrl = null, string? TermsOfServiceUrl = null)
 {
     [JsonPropertyName("$schema"), JsonPropertyOrder(-1)]
-    public string Schema => AgentPluginPackage.ManifestSchema;
+    public string Schema { get; init; } = AgentPluginPackage.ManifestSchema;
+    [JsonIgnore] public string Title => string.IsNullOrWhiteSpace(DisplayName) ? Name : DisplayName.Trim();
 }
 
 // A null payload denotes a directory. File paths are always relative, with slash separators.
@@ -24,10 +25,19 @@ public sealed record AgentPluginPackageData(Guid Id, AgentPluginFile[] Files, st
 /// <summary>A portable package snapshot for the library UI. It never runs code or connects to endpoints.</summary>
 public sealed partial class AgentPluginPackage
 {
-    public const string ManifestSchema = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
-    public const string McpSchema = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json";
+    public const string LegacyManifestSchema = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+    public const string ManifestSchema = "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json";
+    public const string McpSchema = "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json";
+    private static string McpSchemaFor(string schema) => schema switch
+    {
+        ManifestSchema => McpSchema,
+        LegacyManifestSchema => "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+        _ => throw new ClientFailure("Unsupported plugin schema.")
+    };
     public const string ManifestPath = "plugin.json";
     public const string McpPath = "mcp.json";
+    public const string IconPath = "assets/icon.png";
+    public const int IconLimit = 4 * 1024 * 1024;
     public const int JsonLimit = 256 * 1024;
     public const int PackageLimit = 32 * 1024 * 1024;
     private const int EntryLimit = 4096;
@@ -45,6 +55,8 @@ public sealed partial class AgentPluginPackage
 
     public AgentPluginPackageData Data { get; }
     public AgentPluginManifest Manifest { get; }
+    public byte[]? IconPng => Manifest.Schema == ManifestSchema
+        ? Data.Files.FirstOrDefault(file => file.Path == IconPath)?.Data : null;
     public IReadOnlyList<string> Skills { get; }
     public IReadOnlyList<AgentPluginServer> Servers { get; }
     public IReadOnlyList<string> Diagnostics { get; }
@@ -52,7 +64,7 @@ public sealed partial class AgentPluginPackage
     public bool Matches(string query)
     {
         bool Match(string? text) => text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
-        return query.Length == 0 || Match(Manifest.Name) || Match(Manifest.Description)
+        return query.Length == 0 || Match(Manifest.Name) || Match(Manifest.DisplayName) || Match(Manifest.Description)
             || Match(Manifest.Version) || Match(Manifest.Author?.Name) || Manifest.Keywords?.Any(Match) == true;
     }
 
@@ -64,8 +76,8 @@ public sealed partial class AgentPluginPackage
     public static AgentPluginFile WriteManifest(AgentPluginManifest manifest) => new(ManifestPath,
         JsonSerializer.SerializeToUtf8Bytes(manifest, PackageJson));
 
-    public static AgentPluginFile WriteMcp(IReadOnlyDictionary<string, JsonElement> servers) => new(McpPath,
-        JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object> { ["$schema"] = McpSchema, ["mcpServers"] = servers }, PackageJson));
+    public static AgentPluginFile WriteMcp(IReadOnlyDictionary<string, JsonElement> servers, string schema = ManifestSchema) => new(McpPath,
+        JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object> { ["$schema"] = McpSchemaFor(schema), ["mcpServers"] = servers }, PackageJson));
 
     public static AgentPluginFile[] SkillFiles(SkillDraft draft)
     {
@@ -114,23 +126,65 @@ public sealed partial class AgentPluginPackage
             if (!files.TryGetValue(McpPath, out var mcp) || mcp.Data is null) diagnostics.Add("mcp.json: expected a regular file.");
             else try
             {
-                foreach (var (name, config) in ReadMcp(mcp.Data))
+                foreach (var (name, config) in ReadMcp(mcp.Data, manifest.Schema))
                 {
-                    try { servers.Add(new(name, ValidateServer(config, data.DeniedPaths), config)); }
+                    try { servers.Add(new(name, ValidateServer(config, data.DeniedPaths, manifest.Schema), config)); }
                     catch (ClientFailure error) { diagnostics.Add($"mcp.json ({name}): {error.Message}"); }
                 }
             }
             catch (ClientFailure error) { diagnostics.Add(error.Message); }
         }
+        if (manifest.Schema == ManifestSchema && tree.TryGetValue("hooks.json", out var hooks) && hooks.Path == "hooks.json"
+            && !data.DeniedPaths.Contains("hooks.json"))
+        {
+            if (files.GetValueOrDefault("hooks.json")?.Data is not { } bytes) diagnostics.Add("hooks.json: expected a regular file.");
+            else try { InspectHooks(bytes, data.DeniedPaths, diagnostics); }
+            catch (ClientFailure error) { diagnostics.Add(error.Message); }
+        }
         return new(data, manifest, skills.Order(StringComparer.Ordinal).ToArray(), servers.ToArray(), diagnostics.ToArray());
+    }
+
+    // Diagnostics only: never materialize runnable handlers or rewrite the package bytes.
+    private static void InspectHooks(byte[] bytes, string[] denied, List<string> diagnostics)
+    {
+        const string problem = "hooks.json: invalid configuration or schema mismatch.";
+        using var json = ReadJson(bytes, "hooks.json");
+        var root = Object(json.RootElement, problem);
+        if (root.Count != 2 || OptionalText(root, "$schema", "hooks.json") != "https://agent-plugins.org/schemas/1.1.0/hooks.schema.json")
+            throw new ClientFailure(problem);
+        foreach (var (name, handlers) in Object(Value(root, "hooks"), problem))
+        {
+            if (name is not ("SessionStart" or "UserPromptSubmit" or "PreToolUse" or "PostToolUse" or "Stop")
+                || handlers.ValueKind != JsonValueKind.Array || handlers.GetArrayLength() == 0)
+            {
+                diagnostics.Add($"hooks.json: invalid event {name}.");
+                continue;
+            }
+            var index = 0;
+            foreach (var handler in handlers.EnumerateArray())
+            {
+                try
+                {
+                    var fields = Object(handler, problem);
+                    if (fields.Keys.Any(key => key is not ("command" or "args" or "extensions")) ||
+                        !ValidCommand(OptionalText(fields, "command", "hooks.json"), denied) ||
+                        fields.TryGetValue("args", out var args) && !Strings(args)) throw new ClientFailure(problem);
+                    if (fields.TryGetValue("extensions", out var extensions)) ValidateExtensions(extensions);
+                }
+                catch (ClientFailure) { diagnostics.Add($"hooks.json: invalid handler {name}[{index}]."); }
+                index++;
+            }
+        }
     }
 
     private static AgentPluginManifest ReadManifest(byte[] bytes, List<string> diagnostics)
     {
         using var json = ReadJson(bytes, ManifestPath);
         var root = Object(json.RootElement, "plugin.json must contain an object with unique fields.");
-        if (OptionalText(root, "$schema", ManifestPath) != ManifestSchema)
-            throw new ClientFailure("plugin.json must declare the Agent Plugins 1.0.0 schema.");
+        var schema = OptionalText(root, "$schema", ManifestPath);
+        if (schema is not (ManifestSchema or LegacyManifestSchema))
+            throw new ClientFailure("plugin.json must declare the Agent Plugins 1.0.0 or 1.1.0 schema.");
+        var current = schema == ManifestSchema;
         var name = OptionalText(root, "name", ManifestPath);
         if (name is null || !IsName(name))
             throw new ClientFailure("Use 1–64 lowercase letters, digits, hyphens or periods for the name. Start and end with a letter or digit; do not repeat hyphens or periods.");
@@ -151,38 +205,51 @@ public sealed partial class AgentPluginPackage
         JsonElement? extensions = null;
         if (root.TryGetValue("extensions", out var ext))
         {
+            if (current) ValidateExtensions(ext);
             if (ext.ValueKind == JsonValueKind.Object) extensions = ext.Clone();
             else diagnostics.Add("plugin.json: ignored non-object extensions.");
         }
-        foreach (var key in root.Keys.Where(key => !ManifestKeys.Contains(key)))
+        foreach (var key in root.Keys.Where(key => !ManifestKeys.Contains(key) &&
+            !(current && key is "displayName" or "privacyPolicyUrl" or "termsOfServiceUrl")))
             diagnostics.Add($"plugin.json: ignored unknown field {key}.");
         return new(name, OptionalText(root, "version", ManifestPath), OptionalText(root, "description", ManifestPath), author,
             OptionalText(root, "homepage", ManifestPath), OptionalText(root, "repository", ManifestPath),
-            OptionalText(root, "license", ManifestPath), keywords, extensions);
+            OptionalText(root, "license", ManifestPath), keywords, extensions,
+            current ? OptionalText(root, "displayName", ManifestPath) : null,
+            current ? OptionalText(root, "privacyPolicyUrl", ManifestPath) : null,
+            current ? OptionalText(root, "termsOfServiceUrl", ManifestPath) : null) { Schema = schema };
     }
 
-    public static Dictionary<string, JsonElement> ReadMcp(byte[] bytes)
+    private static void ValidateExtensions(JsonElement extensions)
+    {
+        const string problem = "Extensions must map reverse-domain namespaces to objects.";
+        foreach (var (key, value) in Object(extensions, problem))
+            if (value.ValueKind != JsonValueKind.Object || !key.Contains('.') || key.Split('.').Any(label =>
+                label.Length == 0 || label[0] == '-' || label[^1] == '-' || label.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
+                throw new ClientFailure(problem);
+    }
+
+    public static Dictionary<string, JsonElement> ReadMcp(byte[] bytes, string schema = ManifestSchema)
     {
         using var json = ReadJson(bytes, McpPath);
-        const string problem = "mcp.json must declare the matching Agent Plugins 1.0.0 schema and contain only an mcpServers object.";
+        const string problem = "mcp.json must declare the matching Agent Plugins schema and contain only an mcpServers object.";
         var root = Object(json.RootElement, problem);
-        if (root.Count != 2 || OptionalText(root, "$schema", McpPath) != McpSchema)
+        if (root.Count != 2 || OptionalText(root, "$schema", McpPath) != McpSchemaFor(schema))
             throw new ClientFailure(problem);
         return Object(Value(root, "mcpServers"), problem).ToDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal);
     }
 
-    public static string ValidateServer(JsonElement config, IReadOnlyList<string>? denied = null)
+    public static string ValidateServer(JsonElement config, IReadOnlyList<string>? denied = null, string schema = ManifestSchema)
     {
         var fields = Object(config, "Server configuration must be an object with unique fields.");
+        if (schema == ManifestSchema && fields.Remove("extensions", out var extensions)) ValidateExtensions(extensions);
         var type = OptionalText(fields, "type", "Server");
         if (type == "stdio")
         {
             if (fields.Keys.Any(key => key is not ("type" or "command" or "args" or "env" or "cwd")))
                 throw new ClientFailure("Unknown stdio field.");
             var command = OptionalText(fields, "command", "Server");
-            if (command is null || !(command.StartsWith("./", StringComparison.Ordinal)
-                ? Contained(command, denied, allowRoot: false)
-                : ValidSegment(command) && !command.Any(char.IsWhiteSpace)))
+            if (!ValidCommand(command, denied))
                 throw new ClientFailure("Command must be a bare executable name or a contained ./ path.");
             if (fields.TryGetValue("args", out var args) && !Strings(args))
                 throw new ClientFailure("Arguments must be a list of strings.");
@@ -216,6 +283,10 @@ public sealed partial class AgentPluginPackage
         }
         return type;
     }
+
+    private static bool ValidCommand(string? command, IReadOnlyList<string>? denied) => command is not null &&
+        (command.StartsWith("./", StringComparison.Ordinal) ? Contained(command, denied, allowRoot: false)
+            : ValidSegment(command) && !command.Any(char.IsWhiteSpace));
 
     private static bool RemoteUrl(string? value)
     {

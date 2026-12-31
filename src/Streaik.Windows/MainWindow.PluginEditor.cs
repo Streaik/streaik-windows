@@ -25,16 +25,29 @@ public sealed partial class MainWindow
 
         var name = PluginField("Name", manifest.Name);
         name.MaxLength = 64;
+        var current = manifest.Schema == AgentPluginPackage.ManifestSchema;
+        var displayName = PluginField("PluginDisplayName", manifest.DisplayName);
+        var privacy = PluginField("PluginPrivacy", manifest.PrivacyPolicyUrl);
+        var terms = PluginField("PluginTerms", manifest.TermsOfServiceUrl);
+        var uploadIcon = new Button();
+        var removeIcon = PluginAction("PluginRemoveIcon", Icon.Delete);
+        var iconRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var version = PluginField("Version", manifest.Version);
         var description = PluginField("Description", manifest.Description, multiline: true);
         var homepage = PluginField("PluginHomepage", manifest.Homepage);
         var repository = PluginField("PluginRepository", manifest.Repository);
         var license = PluginField("License", manifest.License);
         var general = PluginPanel(name, version, description, homepage, repository, license);
+        if (current)
+        {
+            general.Children.Insert(1, displayName);
+            general.Children.Insert(2, iconRow);
+        }
         var authorName = PluginField("PluginAuthorName", manifest.Author?.Name);
         var authorEmail = PluginField("PluginAuthorEmail", manifest.Author?.Email);
         var authorUrl = PluginField("PluginAuthorUrl", manifest.Author?.Url);
         var author = PluginPanel(authorName, authorEmail, authorUrl);
+        if (current) { author.Children.Add(privacy); author.Children.Add(terms); }
         var keywords = new List<string>();
         var keywordInput = new TextBox { MinWidth = 0 }.Localize(TextBox.PlaceholderTextProperty, "PluginKeyword")
             .Localize(AutomationProperties.NameProperty, "PluginKeyword");
@@ -149,6 +162,32 @@ public sealed partial class MainWindow
             files.RemoveAll(file => file.Path == path);
             RefreshFiles(packed.SelectedItem as string);
         };
+        uploadIcon.Click += async (_, _) => await RunPickerAsync(async () =>
+        {
+            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary };
+            InitializePluginPicker(picker);
+            picker.FileTypeFilter.Add(".png");
+            if (await picker.PickSingleFileAsync() is not { } picked) return;
+            using var stream = await picked.OpenStreamForReadAsync();
+            if (stream.Length > AgentPluginPackage.IconLimit) throw new ClientFailure(L.Text("PluginInvalidIcon"));
+            var data = new byte[(int)stream.Length];
+            await stream.ReadExactlyAsync(data, token);
+            if (await PluginIcon.DecodeAsync(data) is null) throw new ClientFailure(L.Text("PluginInvalidIcon"));
+            token.ThrowIfCancellationRequested();
+            var proposed = files.Where(file => file.Path != AgentPluginPackage.IconPath || file.Data is null).ToList();
+            proposed.Add(new(AgentPluginPackage.IconPath, data));
+            var blocked = denied.Where(path => path != AgentPluginPackage.IconPath).ToList();
+            ValidateContents(proposed, blocked);
+            files = proposed;
+            denied = blocked;
+            RefreshFiles(packed.SelectedItem as string, AgentPluginPackage.IconPath);
+        });
+        removeIcon.Click += (_, _) =>
+        {
+            if (busy) return;
+            files.RemoveAll(file => file.Path == AgentPluginPackage.IconPath && file.Data is not null);
+            RefreshFiles(packed.SelectedItem as string);
+        };
         choose.Click += async (_, _) => await RunPickerAsync(async () =>
         {
             var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
@@ -250,7 +289,8 @@ public sealed partial class MainWindow
                 a is { Name: null, Email: null, Url: null } && manifest.Author is null ? null : a,
                 Optional(homepage, manifest.Homepage), Optional(repository, manifest.Repository), Optional(license, manifest.License),
                 keywords.SequenceEqual(manifest.Keywords ?? [], StringComparer.Ordinal) ? manifest.Keywords : keywords.ToArray(),
-                manifest.Extensions);
+                manifest.Extensions, Optional(displayName, manifest.DisplayName), Optional(privacy, manifest.PrivacyPolicyUrl),
+                Optional(terms, manifest.TermsOfServiceUrl)) { Schema = manifest.Schema };
         }
 
         void AppendKeyword(string keyword)
@@ -283,12 +323,21 @@ public sealed partial class MainWindow
         void ValidateContents(List<AgentPluginFile> proposed, List<string> blocked)
         {
             var snapshot = proposed.Where(file => file.Path != AgentPluginPackage.ManifestPath)
-                .Append(AgentPluginPackage.WriteManifest(new("draft"))).ToArray();
+                .Append(AgentPluginPackage.WriteManifest(new("draft") { Schema = manifest.Schema })).ToArray();
             AgentPluginPackage.Load(new(id, snapshot, blocked.ToArray()));
         }
 
         void RefreshFiles(string? selectedSkill = null, string? selectedFile = null)
         {
+            if (current)
+            {
+                var icon = files.FirstOrDefault(file => file.Path == AgentPluginPackage.IconPath)?.Data;
+                iconRow.Children.Clear();
+                iconRow.Children.Add(PluginIcon.Preview(icon, FluentIconOf(Icon.PlugConnected)));
+                uploadIcon.Content = L.Text(icon is null ? "PluginUploadIcon" : "PluginReplaceIcon");
+                iconRow.Children.Add(uploadIcon);
+                if (icon is not null) iconRow.Children.Add(removeIcon);
+            }
             var skillPaths = files.Where(file => file.Data is not null && file.Path.StartsWith("skills/", StringComparison.Ordinal)
                 && file.Path.EndsWith("/SKILL.md", StringComparison.Ordinal) && file.Path.Count(c => c == '/') == 2)
                 .Select(file => file.Path.Split('/')[1]).Order(StringComparer.Ordinal).ToArray();

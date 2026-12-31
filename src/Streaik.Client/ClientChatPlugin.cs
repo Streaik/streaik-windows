@@ -10,6 +10,7 @@ public enum ClientPluginItemKind { Mcp, Skill }
 public sealed record ClientChatPlugin(string Id, string Name, IReadOnlyDictionary<string, SkillDraft> Skills, IReadOnlyDictionary<string, McpServer> Servers)
 {
     public const int EndpointLimit = 32;
+    public string Title { get; init; } = Name;
 
     public static async Task<ClientChatPlugin[]> ReadAsync(AppAgentDefinition? agent, ChatTarget target, CancellationToken token)
     {
@@ -40,7 +41,7 @@ public sealed record ClientChatPlugin(string Id, string Name, IReadOnlyDictionar
             var serverId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"plugin\n{name}/{remote.Name}\n{endpoint.AbsoluteUri}")).AsSpan(0, 16));
             servers.Add(remote.Name, new(serverId, remote.Name, new(endpoint.AbsoluteUri, []), null, [], [], UseAppAccount: false));
         }
-        return new(id, name, skills, servers);
+        return new(id, name, skills, servers) { Title = package.Manifest.Title };
     }
 
     private static string ArchiveId(string data) => Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(data.AsSpan())));

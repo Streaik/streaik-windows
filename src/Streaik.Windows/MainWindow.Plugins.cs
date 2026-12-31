@@ -105,13 +105,13 @@ public sealed partial class MainWindow
         void Render()
         {
             var query = search.Text.Trim();
-            var visible = items.Where(item => item.Matches(query)).OrderBy(item => item.Manifest.Name, StringComparer.Ordinal)
-                .Select(item => new CatalogCardData(item.Manifest.Name, "", item.Manifest.Version, item.Manifest.Description,
+            var visible = items.Where(item => item.Matches(query)).OrderBy(item => item.Manifest.Title, StringComparer.CurrentCultureIgnoreCase)
+                .Select(item => new CatalogCardData(item.Manifest.Title, "", item.Manifest.Version, item.Manifest.Description,
                     null, "", null,
                     async () => { if (Ready() && CanShowSettings) await ShowPluginDetailsAsync(item); }, IconOnlyDetails: true,
                     Edit: async () => await OpenEditorAsync(item),
                     Delete: async () => await DeleteAsync(item), ExportZip: async () => await RunTransferAsync((_, token) => ExportPluginAsync(item, token)),
-                    Plugin: new(item.Skills.Count, item.Servers.Count, PluginCardLinks(item.Manifest))))
+                    Plugin: new(item.Skills.Count, item.Servers.Count, PluginCardLinks(item.Manifest), item.IconPng)))
                 .ToArray();
             cards.ItemsSource = visible;
             filters.Visibility = items.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -145,7 +145,7 @@ public sealed partial class MainWindow
             var owner = profile;
             var error = Caption("");
             AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Polite);
-            var body = new StackPanel { Spacing = 8, Children = { BodyText(L.Text("DeletePluginConfirm", item.Manifest.Name)), error } };
+            var body = new StackPanel { Spacing = 8, Children = { BodyText(L.Text("DeletePluginConfirm", item.Manifest.Title)), error } };
             await ShowSettingsDialogAsync(L.Text("DeletePlugin"), SettingsScroll(body), 420, 94, modal =>
             {
                 modal.CloseButtonText = L.Text("Cancel");
@@ -215,7 +215,7 @@ public sealed partial class MainWindow
             token.ThrowIfCancellationRequested();
             await ChangeAsync(owner, library => [.. library, imported], token);
             if (Active() && owner == profile && !token.IsCancellationRequested)
-            { message = L.Text("PluginImported", imported.Manifest.Name); search.Text = ""; }
+            { message = L.Text("PluginImported", imported.Manifest.Title); search.Text = ""; }
         }
     }
 
@@ -269,6 +269,8 @@ public sealed partial class MainWindow
         var links = new List<CatalogCardLink>(2);
         Add(manifest.Homepage, Icon.Globe, "PluginHomepage");
         Add(manifest.Repository, Icon.Link, "PluginRepository");
+        Add(manifest.PrivacyPolicyUrl, Icon.Shield, "PluginPrivacy");
+        Add(manifest.TermsOfServiceUrl, Icon.BookOpen, "PluginTerms");
         return links;
 
         void Add(string? value, Icon icon, string label)

@@ -38,7 +38,7 @@ public sealed partial class AgentPluginPackage
                 throw new ClientFailure("The plugin root must contain a regular plugin.json file.");
             if (manifest.Entry.Length > JsonLimit) throw new ClientFailure("plugin.json exceeds 256 KiB.");
             var manifestBytes = await ReadEntryAsync(manifest.Entry, ct);
-            ReadManifest(manifestBytes, []);
+            var current = ReadManifest(manifestBytes, []).Schema == ManifestSchema;
 
             var files = new List<AgentPluginFile>();
             var denied = new List<string>();
@@ -48,12 +48,16 @@ public sealed partial class AgentPluginPackage
                 ct.ThrowIfCancellationRequested();
                 if (prefix.Length > 0 && fullPath.Length < prefix.Length) continue;
                 var path = fullPath[prefix.Length..];
+                var optionalIcon = current && path == IconPath && !directory;
+                if (optionalIcon && entry.IsEncrypted) { denied.Add(path); continue; }
                 if (entry.IsEncrypted) throw new ClientFailure("Encrypted plugin ZIP entries are not supported.");
                 if (IsLinked(entry)) { denied.Add(path); continue; }
                 if (entry.Length < 0 || entry.Length > remaining) throw TooLarge();
                 if (directory && entry.Length != 0) throw new InvalidDataException();
                 remaining -= entry.Length;
-                files.Add(new(path, directory ? null : entry == manifest.Entry ? manifestBytes : await ReadEntryAsync(entry, ct)));
+                try { files.Add(new(path, directory ? null : entry == manifest.Entry ? manifestBytes : await ReadEntryAsync(entry, ct))); }
+                catch (Exception error) when (optionalIcon && error is InvalidDataException or IOException or NotSupportedException)
+                { denied.Add(path); }
             }
             return Load(new(Guid.NewGuid(), files.ToArray(), denied.ToArray()));
         }
@@ -77,7 +81,7 @@ public sealed partial class AgentPluginPackage
         if (manifestPath is null || (File.GetAttributes(manifestPath) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
             throw new ClientFailure("The plugin root must contain a regular plugin.json file.");
         var manifest = await ReadFileAsync(manifestPath, ManifestPath, JsonLimit);
-        ReadManifest(manifest, []);
+        var current = ReadManifest(manifest, []).Schema == ManifestSchema;
         remaining -= manifest.Length;
         await WalkAsync(root, "");
         return Load(new(Guid.NewGuid(), files.ToArray(), denied.ToArray()));
@@ -91,11 +95,11 @@ public sealed partial class AgentPluginPackage
                 var name = Path.GetFileName(child);
                 var relative = prefix + name;
                 if (relative.Length > 512 || !ValidSegment(name)) throw new ClientFailure("Plugin package contains an unsafe path.");
-                var attributes = File.GetAttributes(child);
-                if (relative == ManifestPath) { files.Add(new(relative, manifest)); continue; }
-                if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0) { denied.Add(relative); continue; }
                 try
                 {
+                    var attributes = File.GetAttributes(child);
+                    if (relative == ManifestPath) { files.Add(new(relative, manifest)); continue; }
+                    if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0) { denied.Add(relative); continue; }
                     if (attributes.HasFlag(FileAttributes.Directory))
                     {
                         // Hold the directory open without delete sharing while walking it. DLLs,
@@ -113,6 +117,8 @@ public sealed partial class AgentPluginPackage
                     }
                 }
                 catch (OutsidePluginException) { denied.Add(relative); }
+                catch (Exception error) when (current && relative == IconPath && error is IOException or UnauthorizedAccessException or InvalidDataException)
+                { denied.Add(relative); }
             }
         }
 

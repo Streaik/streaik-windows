@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         public IEnumerable<(string PluginId, string Name, McpServer Server)> ActiveServers() => (Packages ?? [])
             .SelectMany(plugin => Selection.Servers(plugin).Select(item => (plugin.Id, item.Key, item.Value)));
         public IEnumerable<(string PluginId, string PluginName, string Key, SkillDraft Skill)> ActiveSkills() => (Packages ?? [])
-            .SelectMany(plugin => Selection.Skills(plugin).Select(item => (plugin.Id, plugin.Name, item.Key, item.Value)));
+            .SelectMany(plugin => Selection.Skills(plugin).Select(item => (plugin.Id, plugin.Title, item.Key, item.Value)));
     }
 
     private readonly Dictionary<ChatPluginScope, ClientChatPluginSelection> _chatPluginSelections = [];
@@ -186,10 +186,10 @@ public sealed partial class MainWindow
         {
             foreach (var plugin in preview.Packages ?? [])
                 if (preview.Selection.IsEnabled(plugin.Id))
-                    items[(plugin.Id, null)] = (plugin.Name, Icon.PlugConnected);
+                    items[(plugin.Id, null)] = (plugin.Title, Icon.PlugConnected);
             if (preview.Catalog is { } catalog && preview.Preferences.UseHosted(preview.Route.Target))
                 foreach (var plugin in catalog.Selected(preview.Preferences))
-                    items[(ChatPluginCatalog.InstalledId(plugin), null)] = (plugin.Manifest.Name, Icon.PlugConnected);
+                    items[(ChatPluginCatalog.InstalledId(plugin), null)] = (plugin.Manifest.Title, Icon.PlugConnected);
             foreach (var (id, name, key, skill) in preview.ActiveSkills())
                 items[(id, key)] = ($"{name} · {skill.Name}", SkillsIcon);
         }
@@ -243,10 +243,10 @@ public sealed partial class MainWindow
             var choices = new List<(string Name, Action Enable)>();
             foreach (var plugin in catalog.ClientAttachments)
                 if (!preview.Selection.IsEnabled(plugin.Id))
-                    choices.Add((plugin.Name, () => ChangeChatPlugin(preview, selection => selection.SetEnabled(plugin.Id, true))));
+                    choices.Add((plugin.Title, () => ChangeChatPlugin(preview, selection => selection.SetEnabled(plugin.Id, true))));
             foreach (var plugin in catalog.Installed)
                 if (!preview.Preferences.IsEnabled(plugin.Data.Id))
-                    choices.Add((plugin.Manifest.Name, () => SetInstalledChatPlugin(preview, plugin, true)));
+                    choices.Add((plugin.Manifest.Title, () => SetInstalledChatPlugin(preview, plugin, true)));
             foreach (var (name, enable) in choices.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 var item = new MenuFlyoutItem { Text = name };

@@ -1753,6 +1753,13 @@
   <data name="EditPlugin" xml:space="preserve"><value>Editar plugin</value></data>
   <data name="PluginSections" xml:space="preserve"><value>Secciones del plugin</value></data>
   <data name="PluginHomepage" xml:space="preserve"><value>Sitio web</value></data>
+  <data name="PluginDisplayName" xml:space="preserve"><value>Nombre para mostrar</value></data>
+  <data name="PluginPrivacy" xml:space="preserve"><value>Política de privacidad del editor</value></data>
+  <data name="PluginTerms" xml:space="preserve"><value>Condiciones de servicio del editor</value></data>
+  <data name="PluginUploadIcon" xml:space="preserve"><value>Subir PNG</value></data>
+  <data name="PluginReplaceIcon" xml:space="preserve"><value>Reemplazar PNG</value></data>
+  <data name="PluginRemoveIcon" xml:space="preserve"><value>Eliminar icono</value></data>
+  <data name="PluginInvalidIcon" xml:space="preserve"><value>Elige un PNG válido de hasta 4 MiB y 4096 × 4096 píxeles.</value></data>
   <data name="PluginRepository" xml:space="preserve"><value>Repositorio</value></data>
   <data name="PluginAuthor" xml:space="preserve"><value>Autor</value></data>
   <data name="PluginAuthorName" xml:space="preserve"><value>Nombre del autor</value></data>

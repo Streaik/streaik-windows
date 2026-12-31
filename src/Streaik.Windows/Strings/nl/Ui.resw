@@ -1753,6 +1753,13 @@
   <data name="EditPlugin" xml:space="preserve"><value>Plugin bewerken</value></data>
   <data name="PluginSections" xml:space="preserve"><value>Pluginonderdelen</value></data>
   <data name="PluginHomepage" xml:space="preserve"><value>Website</value></data>
+  <data name="PluginDisplayName" xml:space="preserve"><value>Weergavenaam</value></data>
+  <data name="PluginPrivacy" xml:space="preserve"><value>Privacybeleid van de uitgever</value></data>
+  <data name="PluginTerms" xml:space="preserve"><value>Gebruiksvoorwaarden van de uitgever</value></data>
+  <data name="PluginUploadIcon" xml:space="preserve"><value>PNG uploaden</value></data>
+  <data name="PluginReplaceIcon" xml:space="preserve"><value>PNG vervangen</value></data>
+  <data name="PluginRemoveIcon" xml:space="preserve"><value>Pictogram verwijderen</value></data>
+  <data name="PluginInvalidIcon" xml:space="preserve"><value>Kies een geldige PNG van maximaal 4 MiB en 4096 × 4096 pixels.</value></data>
   <data name="PluginRepository" xml:space="preserve"><value>Bronrepository</value></data>
   <data name="PluginAuthor" xml:space="preserve"><value>Auteur</value></data>
   <data name="PluginAuthorName" xml:space="preserve"><value>Naam auteur</value></data>

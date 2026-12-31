@@ -17,11 +17,14 @@ public sealed partial class MainWindow
     {
         var manifest = package.Manifest;
         var general = PluginPanel(Caption(L.Text("PluginComponentCounts", package.Skills.Count, package.Servers.Count)));
+        if (manifest.Title != manifest.Name) Field(general, "Name", manifest.Name);
         Field(general, "Description", manifest.Description);
         Field(general, "Version", manifest.Version);
         Field(general, "License", manifest.License);
         Field(general, "PluginHomepage", manifest.Homepage);
         Field(general, "PluginRepository", manifest.Repository);
+        Field(general, "PluginPrivacy", manifest.PrivacyPolicyUrl);
+        Field(general, "PluginTerms", manifest.TermsOfServiceUrl);
         Field(general, "PluginKeywords", manifest.Keywords is { } keywords ? string.Join(" · ", keywords.Where(keyword => !string.IsNullOrWhiteSpace(keyword))) : null);
 
         var author = PluginPanel();
@@ -96,7 +99,7 @@ public sealed partial class MainWindow
 
         try
         {
-            await ShowSettingsDialogAsync(manifest.Name, TopSections(L.Text("PluginSections"), sections.ToArray()), 680, 500,
+            await ShowSettingsDialogAsync(manifest.Title, TopSections(L.Text("PluginSections"), sections.ToArray()), 680, 500,
                 modal => modal.Closing += (_, args) => { if (busy && !_closed) args.Cancel = true; });
         }
         finally { lifetime.Cancel(); }

@@ -87,12 +87,12 @@ public sealed partial class MainWindow
                 {
                     var (package, entries, index) = attachments[position];
                     if (package is not null && !package.Matches(query)) continue;
-                    var name = package?.Manifest.Name ?? L.Text("AgentSavedPlugin", position + 1);
+                    var name = package?.Manifest.Title ?? L.Text("AgentSavedPlugin", position + 1);
                     Row(name, true, () => Remove(entries, index));
                 }
                 foreach (var package in installed.Where(package => package.Matches(query) && !attachments.Any(item =>
                     item.Package?.Manifest.Name == package.Manifest.Name)))
-                    Row(package.Manifest.Name, false, () => _ = AttachAsync(package));
+                    Row(package.Manifest.Title, false, () => _ = AttachAsync(package));
                 if (rows.Children.Count == 0) Empty(rows, query.Length == 0 ? "AgentNoPlugins" : "AgentNoMatchingPlugins");
             }
 
