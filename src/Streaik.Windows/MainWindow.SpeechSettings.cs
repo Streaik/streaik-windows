@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -64,6 +65,8 @@ public sealed partial class MainWindow
                 var provider = form.Provider;
                 if (provider == "openai" && !native) tabs.Add(("OpenAI", Form(compatible: true, general: false)));
                 else if (provider == "google") tabs.Add((ModelPickerPresentation.ProviderLabel(provider), GoogleForm()));
+                else if (form.Id == "forms/soynade/speech.json")
+                    tabs.Add((ModelPickerPresentation.ProviderLabel(provider), SoynadeForm(form.Schema)));
                 else if (form.Id == "forms/jassieai/speech/model/jassie-beat.json")
                 {
                     var beat = new JassieBeatSpeechForm(draft.Providers.GetValueOrDefault(provider));
@@ -123,6 +126,38 @@ public sealed partial class MainWindow
                 }
             }
             host.Content = TopSections(L.Text("SpeechSettingsSections"), tabs.ToArray());
+        }
+
+        FrameworkElement SoynadeForm(JsonElement schema)
+        {
+            var options = draft.Providers.GetValueOrDefault("soynade") ?? new();
+            var fields = JsonObject.Create(schema)!;
+            var properties = fields["properties"]!.AsObject();
+            var languages = properties["language"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>()).ToArray();
+            properties.Remove("language");
+            properties.Remove("reference_voice");
+            var editor = new ProviderSchemaEditor(JsonSerializer.SerializeToElement(fields), options, () => { });
+            var language = Choice(L.Text("Language"), languages, (string?)options["language"]);
+            var speaker = Choice(L.Text("Voice"), [], null);
+            void Refresh(string? selected)
+            {
+                var code = language.SelectedIndex > 0 ? language.SelectedItem as string : native ? null : draft.Vercel.Language;
+                var group = code is "fr" or "en" ? code : "west";
+                var names = schema.GetProperty("definitions").GetProperty(group).GetProperty("enum").EnumerateArray().Select(v => v.GetString()!).ToArray();
+                speaker.ItemsSource = names;
+                speaker.SelectedIndex = Math.Max(0, Array.IndexOf(names, selected));
+            }
+            Refresh((string?)options["reference_voice"]);
+            language.SelectionChanged += (_, _) => Refresh(speaker.SelectedItem as string);
+            inputs.Add(() =>
+            {
+                var next = editor.Draft;
+                if (language.SelectedIndex > 0) next["language"] = language.SelectedItem as string; else next.Remove("language");
+                if (speaker.SelectedIndex > 0) next["reference_voice"] = speaker.SelectedItem as string; else next.Remove("reference_voice");
+                draft.Providers["soynade"] = next;
+                return null;
+            });
+            return new StackPanel { Spacing = 10, Children = { SpeechFieldRow(language, speaker), editor.View } };
         }
 
         FrameworkElement GoogleForm()

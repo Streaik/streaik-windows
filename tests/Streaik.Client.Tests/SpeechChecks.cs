@@ -228,6 +228,10 @@ internal static class SpeechChecks
         wav.Content.Headers.ContentType = new("audio/wav");
         var finalized = await SpeechWire.ReadAsync(wav, SpeechRoute.AudioSpeech, "sawtakarabi", "wav", null, token);
         Check(finalized.Bytes.SequenceEqual(saved.Bytes), "Sawtak finalizes both WAV length fields");
+        using var soynade = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(unfinished) };
+        soynade.Content.Headers.ContentType = new("audio/wav");
+        var oolel = await SpeechWire.ReadAsync(soynade, SpeechRoute.AudioSpeech, "soynade", "wav", null, token);
+        Check(oolel.Bytes.SequenceEqual(saved.Bytes) && oolel.GatewayCost is null, "Soynade finalizes streamed WAV without estimating a cost");
         var raya = new CatalogItem("raya/bakbak-tts/m1/mr/voice_001", "Bakbak", null, ["raya"], "speech") { Tags = ["voice"] };
         Check(SpeechRoute.Automatic.Resolve(raya) == SpeechRoute.ApiStream && !raya.SupportsRealtimeSpeech(), "Raya defaults to HTTP streaming");
         var rayaBody = StreaikApi.SpeechBody(raya.Id, "raya", "नमस्कार", new SpeechSettings { Route = SpeechRoute.ApiStream });

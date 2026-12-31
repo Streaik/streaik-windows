@@ -305,7 +305,7 @@ internal static class SpeechWire
         token.ThrowIfCancellationRequested();
         if (audio.Length == 0) throw new ClientFailure("The gateway did not return speech audio.");
         var bytes = audio.ToArray();
-        if (provider == "sawtakarabi" && mediaType == "audio/wav" && route != SpeechRoute.ApiSpeech)
+        if (provider is "sawtakarabi" or "soynade" && mediaType == "audio/wav" && route != SpeechRoute.ApiSpeech)
         {
             if (bytes.Length <= 44 || bytes.Length % 2 != 0 || !bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8)
                 || !bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8) || !bytes.AsSpan(36, 4).SequenceEqual("data"u8))

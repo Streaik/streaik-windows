@@ -1,5 +1,5 @@
 {
-  "sourceManifestSha256": "415f77c31a06643fd4ca860f8d9e912c5144fad90f3416631f96fe8e1b7bbbf4",
+  "sourceManifestSha256": "8dc3609198bd284e00330194eb292098e0b71b4d6ee46a3ceaca5b7800de1039",
   "providers": [
     {
       "id": "openai",
@@ -16201,21 +16201,6 @@
       }
     },
     {
-      "id": "earendil",
-      "name": "Earendil",
-      "description": "Builds Pi, Radius, and Lefos to help people harness AI with open, user-shaped tools.",
-      "category": "app_tools",
-      "country": "AT",
-      "homepageOrigin": "https://earendil.com",
-      "urls": {
-        "homepage": "https://earendil.com/",
-        "docs": "https://radius.earendil.com/docs",
-        "pricing": "https://radius.earendil.com/pricing",
-        "termsOfService": "https://radius.earendil.com/terms",
-        "privacyPolicy": "https://radius.earendil.com/privacy"
-      }
-    },
-    {
       "id": "inferway",
       "name": "Inferway",
       "description": "OpenAI-compatible multimodal model gateway with chat, image, video, and decision APIs.",
@@ -19308,6 +19293,358 @@
       }
     },
     {
+      "id": "forms/voxo/speech.json",
+      "provider": "voxo",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "VOXO",
+        "type": "object",
+        "properties": {
+          "controls": {
+            "$ref": "#/definitions/delivery"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer",
+            "minimum": -1
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "number"
+          },
+          "top_k": {
+            "title": "Top K",
+            "type": "integer"
+          },
+          "turns": {
+            "title": "Dialogue",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 40,
+            "items": {
+              "type": "object",
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 5000
+                },
+                "voice_id": {
+                  "type": "string"
+                },
+                "controls": {
+                  "$ref": "#/definitions/delivery"
+                }
+              }
+            }
+          }
+        },
+        "definitions": {
+          "delivery": {
+            "title": "Delivery",
+            "type": "object",
+            "properties": {
+              "emotion": {
+                "title": "Emotion",
+                "type": "string"
+              },
+              "style": {
+                "title": "Style",
+                "type": "string",
+                "enum": [
+                  "singing",
+                  "shouting",
+                  "whispering"
+                ]
+              },
+              "prosody": {
+                "title": "Prosody",
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/soynade/speech.json",
+      "provider": "soynade",
+      "type": "speech",
+      "routes": [
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech",
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Oolel Voices",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string",
+            "enum": [
+              "wo",
+              "bm",
+              "fr",
+              "en"
+            ]
+          },
+          "reference_voice": {
+            "title": "Speaker",
+            "type": "string",
+            "enum": [
+              "default",
+              "female-1",
+              "fatima",
+              "pape",
+              "modou",
+              "bintou",
+              "rokia",
+              "sory",
+              "sekou",
+              "bakary",
+              "nadia",
+              "camille",
+              "samba",
+              "ibrahima",
+              "leo",
+              "maya",
+              "clara",
+              "zainab",
+              "chloe",
+              "david",
+              "lamine"
+            ]
+          },
+          "exaggeration": {
+            "title": "Expression",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "cfg_weight": {
+            "title": "Pace",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "repetition_penalty": {
+            "title": "Repetition",
+            "type": "number"
+          },
+          "min_p": {
+            "title": "Min P",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "top_p": {
+            "title": "Top P",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "max_tokens": {
+            "title": "Tokens",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1500
+          }
+        },
+        "definitions": {
+          "west": {
+            "enum": [
+              "default",
+              "female-1",
+              "fatima",
+              "pape",
+              "modou",
+              "bintou",
+              "rokia",
+              "sory",
+              "sekou",
+              "bakary"
+            ]
+          },
+          "fr": {
+            "enum": [
+              "default",
+              "nadia",
+              "camille",
+              "samba",
+              "ibrahima",
+              "leo",
+              "maya"
+            ]
+          },
+          "en": {
+            "enum": [
+              "default",
+              "clara",
+              "zainab",
+              "chloe",
+              "david",
+              "lamine"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "language"
+              ],
+              "properties": {
+                "language": {
+                  "const": "fr"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reference_voice": {
+                  "$ref": "#/definitions/fr"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "language"
+              ],
+              "properties": {
+                "language": {
+                  "const": "en"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reference_voice": {
+                  "$ref": "#/definitions/en"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "language": {
+                  "enum": [
+                    "wo",
+                    "bm"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reference_voice": {
+                  "$ref": "#/definitions/west"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "forms/soynade/transcription.json",
+      "provider": "soynade",
+      "type": "transcription",
+      "routes": [
+        "/api/transcriptions",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Soynade speech translation",
+        "type": "object",
+        "properties": {
+          "target_language": {
+            "title": "Translate to",
+            "type": "string",
+            "enum": [
+              "fr",
+              "en",
+              "wo"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/soynade/language/model/oolel-speech-v1.json",
+      "provider": "soynade",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "soynade/oolel-speech-v1"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Soynade text translation",
+        "type": "object",
+        "properties": {
+          "target_language": {
+            "title": "Target",
+            "type": "string",
+            "enum": [
+              "fr",
+              "en",
+              "wo"
+            ]
+          },
+          "source_language": {
+            "title": "Source",
+            "type": "string",
+            "enum": [
+              "wo",
+              "fr",
+              "en"
+            ]
+          },
+          "system_prompt": {
+            "title": "Instruction",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
       "id": "forms/voicelab/audio/model/lison-v2-live.json",
       "provider": "voicelab",
       "type": "audio",
@@ -20301,6 +20638,442 @@
             "title": "Pending tool window (seconds)",
             "minimum": 1,
             "maximum": 600
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/bodhanai/language/model/indic-translate.json",
+      "provider": "bodhanai",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "bodhanai/indic-translate"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Bodhan translation",
+        "type": "object",
+        "properties": {
+          "target_language": {
+            "title": "Target",
+            "enum": [
+              "as",
+              "bn",
+              "brx",
+              "doi",
+              "en",
+              "gu",
+              "hi",
+              "kn",
+              "kok",
+              "ks",
+              "ks-Deva",
+              "mai",
+              "ml",
+              "mni",
+              "mni-Beng",
+              "mr",
+              "ne",
+              "or",
+              "pa",
+              "sa",
+              "sat",
+              "sd",
+              "sd-Arab",
+              "ta",
+              "te",
+              "ur"
+            ]
+          },
+          "script": {
+            "title": "Script",
+            "enum": [
+              "native",
+              "roman",
+              "codemix"
+            ],
+            "default": "native"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/bodhanai/language/model/indic-transliterate.json",
+      "provider": "bodhanai",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "bodhanai/indic-transliterate"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Bodhan transliteration",
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "enum": [
+              "as",
+              "bn",
+              "brx",
+              "doi",
+              "gu",
+              "hi",
+              "kn",
+              "kok",
+              "ks",
+              "ks-Deva",
+              "mai",
+              "ml",
+              "mni",
+              "mni-Beng",
+              "mr",
+              "ne",
+              "or",
+              "pa",
+              "sa",
+              "sat",
+              "sd",
+              "sd-Arab",
+              "ta",
+              "te",
+              "ur"
+            ]
+          },
+          "script": {
+            "title": "Script",
+            "enum": [
+              "roman",
+              "native"
+            ],
+            "default": "roman"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/bodhanai/language/model/indic-ocr.json",
+      "provider": "bodhanai",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "bodhanai/indic-ocr"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Bodhan OCR",
+        "type": "object",
+        "properties": {
+          "table_format": {
+            "title": "Tables",
+            "enum": [
+              "html",
+              "markdown"
+            ],
+            "default": "html"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/bodhanai/speech.json",
+      "provider": "bodhanai",
+      "type": "speech",
+      "routes": [
+        "/api/chat",
+        "/api/speech",
+        "/api/speech/stream",
+        "/v1/audio/speech"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Bodhan speech",
+        "type": "object",
+        "properties": {
+          "lang": {
+            "title": "Language",
+            "enum": [
+              "as",
+              "bn",
+              "brx",
+              "doi",
+              "en",
+              "gu",
+              "hi",
+              "kn",
+              "kok",
+              "ks",
+              "mai",
+              "ml",
+              "mni",
+              "mr",
+              "ne",
+              "or",
+              "pa",
+              "sa",
+              "sat",
+              "sd",
+              "ta",
+              "te",
+              "ur"
+            ]
+          },
+          "style": {
+            "title": "Style",
+            "enum": [
+              "AIR style news",
+              "Customer Care",
+              "TV style news",
+              "advertisements",
+              "anger",
+              "children's stories",
+              "disgust",
+              "educational lecture",
+              "fear",
+              "happy",
+              "news",
+              "sad",
+              "single person narration audiobook",
+              "surprise"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/cicora/decision.json",
+      "provider": "cicora",
+      "type": "decision",
+      "routes": [
+        "/api/decisions",
+        "/v1/decisions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Cicora decisions",
+        "type": "object",
+        "properties": {
+          "systemone": {
+            "title": "System One",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/cicora/image.json",
+      "provider": "cicora",
+      "type": "image",
+      "routes": [
+        "/api/chat",
+        "/api/images",
+        "/v1/images/generations",
+        "/v1/images/edits"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Cicora images",
+        "type": "object",
+        "properties": {
+          "resolution": {
+            "title": "Resolution",
+            "type": "string"
+          },
+          "quality": {
+            "title": "Quality",
+            "type": "string"
+          },
+          "async": {
+            "title": "Durable job",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/cicora/transcription.json",
+      "provider": "cicora",
+      "type": "transcription",
+      "routes": [
+        "/api/chat",
+        "/api/transcriptions",
+        "/v1/audio/transcriptions"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Cicora transcription",
+        "type": "object",
+        "properties": {
+          "diarize": {
+            "title": "Speaker labels",
+            "type": "boolean"
+          },
+          "keyterms": {
+            "title": "Key terms",
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/cicora/music.json",
+      "provider": "cicora",
+      "type": "music",
+      "routes": [
+        "/api/chat"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Cicora music",
+        "type": "object",
+        "properties": {
+          "instrumental": {
+            "title": "Instrumental",
+            "type": "boolean"
+          },
+          "duration_ms": {
+            "title": "Duration (ms)",
+            "type": "integer",
+            "minimum": 3000,
+            "maximum": 600000
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/oyu/language/model/orchu.json",
+      "provider": "oyu",
+      "type": "language",
+      "routes": [
+        "/api/chat",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ],
+      "models": [
+        "oyu/orchu"
+      ],
+      "priority": 3,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Orchu translation",
+        "type": "object",
+        "properties": {
+          "source": {
+            "title": "Source",
+            "enum": [
+              "auto",
+              "mn",
+              "en",
+              "ko",
+              "ja",
+              "zh",
+              "ru"
+            ],
+            "default": "auto"
+          },
+          "target": {
+            "title": "Target",
+            "enum": [
+              "mn",
+              "en",
+              "ko",
+              "ja",
+              "zh",
+              "ru"
+            ],
+            "default": "mn"
+          },
+          "preserve_format": {
+            "title": "Keep formatting",
+            "type": "boolean",
+            "default": true
+          }
+        }
+      }
+    },
+    {
+      "id": "forms/oyu/image.json",
+      "provider": "oyu",
+      "type": "image",
+      "routes": [
+        "/api/chat",
+        "/api/images",
+        "/v1/images/edits"
+      ],
+      "priority": 0,
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Shidten portrait",
+        "type": "object",
+        "properties": {
+          "gender": {
+            "title": "Gender",
+            "enum": [
+              "woman",
+              "man"
+            ]
+          },
+          "outfit": {
+            "title": "Outfit",
+            "enum": [
+              "hoodie",
+              "sweater",
+              "cardigan",
+              "shirt",
+              "tee",
+              "striped",
+              "turtleneck",
+              "jacket"
+            ]
+          },
+          "emotion": {
+            "title": "Expression",
+            "enum": [
+              "smile",
+              "laugh",
+              "surprised",
+              "sad",
+              "thinking",
+              "wink",
+              "angry",
+              "calm",
+              "love"
+            ]
+          },
+          "glasses": {
+            "title": "Glasses",
+            "type": "boolean"
           }
         }
       }
