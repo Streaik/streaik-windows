@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Streaik.Client;
-using Streaik.Vercel.Models;
 using Windows.System;
 using Icon = FluentIcons.Common.Icon;
 
@@ -11,14 +10,6 @@ namespace Streaik.Windows;
 public sealed partial class MainWindow
 {
     private bool _openingReplyAttachment;
-
-    private static IEnumerable<UIMessage> ReplyRounds(ReplyView view)
-    {
-        var rounds = new Stack<UIMessage>();
-        for (ReplyView? current = view; current is not null; current = current.PreviousRound)
-            if (current.Message is { } message) rounds.Push(message);
-        return rounds;
-    }
 
     private Button ReplyAttachmentButton(ReplyView view)
     {

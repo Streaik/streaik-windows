@@ -24,16 +24,14 @@ public sealed partial class MainWindow
         public Dictionary<int, ActivityCard> Activities { get; } = [];
         public Dictionary<int, ReplyTextView> Text { get; } = [];
         public TextBlock Summary { get; } = Caption("");
-        public UIMessage? Message;
+        public IReadOnlyList<UIMessage> Rounds = [];
         public bool Live = true;
-        public bool FoldTrailing;
         public bool? ProviderLogo;
         public string? CopyText;
         public ReplyUsage? Usage;
         public Button Copy = null!;
         public Button Attachments = null!;
         public IReadOnlyList<LibraryDocument> Files = [];
-        public ReplyView? PreviousRound { get; init; }
     }
 
     private sealed class ReplyTextView
@@ -52,9 +50,9 @@ public sealed partial class MainWindow
         }
     }
 
-    private ReplyView AppendReply(ChatTarget target, string? modelId, string? providerId, ReplyView? previousRound = null)
+    private ReplyView AppendReply(ChatTarget target, string? modelId, string? providerId)
     {
-        var view = new ReplyView(target, modelId, providerId) { PreviousRound = previousRound };
+        var view = new ReplyView(target, modelId, providerId);
         UpdateReplyHeader(view);
         view.Copy = MessageCopyButton("reply", () => view.CopyText);
         view.Copy.Visibility = Visibility.Collapsed;
@@ -121,14 +119,13 @@ public sealed partial class MainWindow
         view.Header.Children.Add(view.Timestamp);
     }
 
-    private void UpdateReply(ReplyView view, UIMessage message, bool live, bool foldTrailing)
+    private void UpdateReply(ReplyView view, IReadOnlyList<UIMessage> rounds, bool live)
     {
-        if (view.Message?.Id != message.Id) SetMessageTime(view.Timestamp, ChatMessageTime.Read(message));
-        view.Message = message;
+        if (view.Rounds.FirstOrDefault()?.Id != rounds[0].Id) SetMessageTime(view.Timestamp, ChatMessageTime.Read(rounds[0]));
+        view.Rounds = rounds;
         view.Live = live;
-        view.FoldTrailing = foldTrailing;
-        var groups = ChatTranscript.Group(message, _preferences.ShowDecisions, foldTrailing);
-        var completeText = !live && !PortableConversations.WasInterrupted(message);
+        var groups = ChatTranscript.Group(rounds, _preferences.ShowDecisions, foldTrailingActivity: !live);
+        var completeText = !live && !rounds.Any(PortableConversations.WasInterrupted);
         var visuals = new List<UIElement>();
         foreach (var group in groups)
         {
@@ -150,7 +147,7 @@ public sealed partial class MainWindow
             }
         }
 
-        if (!live && PartSummary(message) is { } summary)
+        if (!live && PartSummary(rounds.SelectMany(round => round.Parts), Role.assistant) is { } summary)
         {
             view.Summary.Text = summary;
             visuals.Add(view.Summary);
@@ -165,11 +162,11 @@ public sealed partial class MainWindow
             children.Insert(i, visuals[i]);
         }
 
-        if (!live) view.CopyText = PortableConversations.Text(message);
+        view.CopyText = live ? null : string.Join("\n\n", rounds.Select(PortableConversations.Text).Where(text => text.Length != 0));
         view.Copy.Visibility = view.CopyText is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
-        view.Files = live || foldTrailing ? ConversationDocuments.OutputForReply(ReplyRounds(view)) : [];
+        view.Files = ConversationDocuments.OutputForReply(rounds);
         view.Attachments.Visibility = view.Files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var usage = ReplyUsage.From(message);
+        var usage = ReplyUsage.ForRounds(rounds);
         if (usage != view.Usage)
         {
             view.Usage = usage;
@@ -252,7 +249,7 @@ public sealed partial class MainWindow
         {
             UpdateReplyHeader(view);
             view.Usage = null; // Rebuild the badges with the new visibility settings.
-            if (view.Message is { } message) UpdateReply(view, message, view.Live, view.FoldTrailing);
+            if (view.Rounds.Count != 0) UpdateReply(view, view.Rounds, view.Live);
         }
         RefreshComposerUsage();
         if (follow) FollowTranscript();

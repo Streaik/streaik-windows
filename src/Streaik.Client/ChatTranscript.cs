@@ -16,14 +16,51 @@ public sealed record ActivityPage(int Index, string Title, string? Reasoning, st
 /// <summary>Display only: projecting a portable message does not modify history or make tools actionable.</summary>
 public static class ChatTranscript
 {
-    public static IReadOnlyList<ReplyGroup> Group(UIMessage message, bool showDecisions, bool foldTrailingActivity)
+    // Windows stores tool continuations as separate requests. A request ending in
+    // activity is still part of the same reply, not a new assistant header.
+    public static IEnumerable<IReadOnlyList<UIMessage>> Turns(IEnumerable<UIMessage> messages)
+    {
+        List<UIMessage> rounds = [];
+        foreach (var message in messages)
+        {
+            if (message.Parts.Count == 0 && HasRealtimeUsage(message)) continue;
+            if (message.Role != Role.assistant || HasRealtimeUsage(message))
+            {
+                if (rounds.Count != 0) yield return rounds;
+                rounds = [];
+                yield return [message];
+                continue;
+            }
+
+            rounds.Add(message);
+            if (message.Parts.LastOrDefault(IsVisiblePart)?.Type == "text")
+            {
+                yield return rounds;
+                rounds = [];
+            }
+        }
+        if (rounds.Count != 0) yield return rounds;
+
+        static bool IsVisiblePart(UIMessagePart part) => part.Type switch
+        {
+            "text" => !string.IsNullOrEmpty(String(Element(part), "text")),
+            "reasoning" => !string.IsNullOrWhiteSpace(String(Element(part), "text")),
+            _ => part.Type == "dynamic-tool" || part.Type.StartsWith("tool-", StringComparison.Ordinal)
+        };
+    }
+
+    public static IReadOnlyList<ReplyGroup> Group(UIMessage message, bool showDecisions, bool foldTrailingActivity) =>
+        Group([message], showDecisions, foldTrailingActivity);
+
+    public static IReadOnlyList<ReplyGroup> Group(IEnumerable<UIMessage> rounds, bool showDecisions, bool foldTrailingActivity)
     {
         var groups = new List<ReplyGroup>();
         List<ActivityPage>? pages = null;
         var text = new StringBuilder();
         var textStart = 0;
 
-        foreach (var (index, part) in message.Parts.Index())
+        // Index before filtering so a selected page survives decision toggles and new rounds.
+        foreach (var (index, part) in rounds.SelectMany(round => round.Parts).Index())
         {
             var value = Element(part);
             var body = String(value, "text");
@@ -109,6 +146,13 @@ public static class ChatTranscript
 
 public sealed record ReplyUsage(double? Input, double? Output, double? Total, double? Cost, double? TimeToFirstToken, double? TokensPerSecond)
 {
+    public static ReplyUsage ForRounds(IEnumerable<UIMessage> rounds) => rounds.Select(From).Aggregate((previous, current) => new(
+        Add(previous.Input, current.Input), Add(previous.Output, current.Output), Add(previous.Total, current.Total),
+        Add(previous.Cost, current.Cost), current.TimeToFirstToken ?? previous.TimeToFirstToken,
+        current.TokensPerSecond ?? previous.TokensPerSecond));
+
+    private static double? Add(double? left, double? right) => left + right ?? left ?? right;
+
     public static ReplyUsage From(UIMessage message)
     {
         JsonElement Field(string key) => message.Metadata?.GetValueOrDefault(key) switch

@@ -43,9 +43,9 @@ public sealed partial class MainWindow
     private readonly List<ReplyView> _replyViews = [];
     private bool _composingPrompt;
 
-    private static string? PartSummary(UIMessage message)
+    private static string? PartSummary(IEnumerable<UIMessagePart> source, Role role)
     {
-        var parts = message.Parts.Where(p => p.Type is not ("text" or "step-start" or "file") && (message.Role != Role.assistant
+        var parts = source.Where(p => p.Type is not ("text" or "step-start" or "file") && (role != Role.assistant
             || (p.Type is not ("reasoning" or "dynamic-tool") && !p.Type.StartsWith("tool-", StringComparison.Ordinal)))).ToArray();
         if (parts.Length == 0) return null;
         var types = parts.Select(p => p.Type.StartsWith("tool-", StringComparison.Ordinal) || p.Type == "dynamic-tool"
@@ -328,7 +328,7 @@ public sealed partial class MainWindow
     {
         StopRealtimeChat(refresh: false);
         _liveOutput = null;
-        _displayedRounds.Clear();
+        _displayedParts.Clear();
         SetChatProgress(CurrentRun?.Progress);
         SetStatus(CurrentRun?.Notice ?? _runNotices.GetValueOrDefault(_conversation.Id) ?? "");
         _savedComposerUsage = default;
@@ -337,24 +337,21 @@ public sealed partial class MainWindow
         _turns.Children.Clear();
         _replyViews.Clear();
         _messageTimes.Clear();
-        var messages = _conversation.Messages.Where(message => message.Parts.Count != 0 || !PortableConversations.HasRealtimeUsage(message)).ToList();
-        var lastPrompt = CurrentRun?.Reply is null ? messages.Count : messages.FindLastIndex(item => item.Role == Role.user);
-        ReplyView? previousRound = null;
-        for (var i = 0; i < messages.Count; i++)
+        // On reattachment RenderStream owns the entire active reply, including saved tool rounds.
+        var active = CurrentRun is { Reply: not null } run ? run : null;
+        var history = _conversation.Messages.Take(active?.ReplyStart ?? _conversation.Messages.Count);
+        foreach (var rounds in ChatTranscript.Turns(history))
         {
-            var turn = messages[i];
+            var turn = rounds[^1];
             if (turn.Role == Role.user) AppendUserTurn(turn);
             if (turn.Role == Role.assistant)
             {
                 var reply = AppendReply(_conversation.TargetFor(turn), PortableConversations.MetadataString(turn, "model"),
-                    PortableConversations.MetadataString(turn, "provider"), previousRound);
-                UpdateReply(reply, turn, live: false, foldTrailing: i + 1 == messages.Count || messages[i + 1].Role != Role.assistant);
-                if (i > lastPrompt) _displayedRounds.Add((turn, turn.Parts, reply));
-                previousRound = reply;
+                    PortableConversations.MetadataString(turn, "provider"));
+                UpdateReply(reply, rounds, live: false);
             }
-            else previousRound = null;
         }
-        if (CurrentRun is { Reply: not null } active) RenderStream(active);
+        if (active is not null) RenderStream(active);
         PlaceComposer();
         RefreshComposerMetadata(ActiveChatRoute);
         FollowTranscript();
@@ -388,7 +385,7 @@ public sealed partial class MainWindow
             bubble.Children.Add(new Border { Style = (Style)Application.Current.Resources["ChatBadgeStyle"],
                 HorizontalAlignment = HorizontalAlignment.Right, Child = AttachmentBadgeContent(name, Icon.Attach) });
         }
-        if (PartSummary(message) is { } other) bubble.Children.Add(BodyText(other));
+        if (PartSummary(message.Parts, message.Role) is { } other) bubble.Children.Add(BodyText(other));
         if (prompt.Length > 0)
         {
             var copy = MessageCopyButton("message", () => PortableConversations.Text(message));
@@ -641,11 +638,13 @@ public sealed partial class MainWindow
                 var following = IsFollowingTranscript();
                 var output = _liveOutput;
                 _liveOutput = null;
-                _displayedRounds.Clear();
+                _displayedParts.Clear();
                 _liveComposerReply = null;
                 _prompt.IsReadOnly = false;
                 SetChatProgress(null);
-                if (committed && message is not { Parts.Count: > 0 })
+                if (output is not null && conversation.Messages.Count > execution.ReplyStart)
+                    UpdateReply(output, execution.ReplyRounds(), live: false);
+                else if (committed && message is not { Parts.Count: > 0 })
                 {
                     if (output is not null)
                     {
@@ -653,12 +652,8 @@ public sealed partial class MainWindow
                         _replyViews.Remove(output);
                         _messageTimes.Remove(output.Timestamp);
                     }
-                    var last = _replyViews.LastOrDefault();
-                    if (last?.Message is { } previous && conversation.Messages.LastOrDefault() == previous)
-                        UpdateReply(last, previous, live: false, foldTrailing: true);
-                    else if (completed) SetStatus(L.Text("TheServiceFinishedWithoutAReply"));
+                    if (completed) SetStatus(L.Text("TheServiceFinishedWithoutAReply"));
                 }
-                else if (output is not null && message is { Parts.Count: > 0 }) UpdateReply(output, message, live: false, foldTrailing: true);
                 if (following) FollowTranscript();
             }
             if (!_closed)
@@ -752,8 +747,7 @@ public sealed partial class MainWindow
     // the accumulator and the completed native tool rounds, never by replay.
     private readonly Dictionary<string, string> _runNotices = new();
     private ReplyView? _liveOutput;
-    private int _displayedMessages;
-    private readonly List<(UIMessage Message, List<UIMessagePart> Parts, ReplyView View)> _displayedRounds = [];
+    private readonly List<List<UIMessagePart>> _displayedParts = [];
 
     private void RenderStream(ConversationRun execution)
     {
@@ -765,28 +759,22 @@ public sealed partial class MainWindow
         if (_liveOutput is null)
         {
             _mcpContextReply = (conversation, execution.Context, assembler);
-            _displayedMessages = conversation.Messages.Count;
-            _liveOutput = AppendReply(conversation.Target, answer?.Id, provider, _displayedRounds.LastOrDefault().View);
+            _liveOutput = AppendReply(conversation.Target, answer?.Id, provider);
             SetMessageTime(_liveOutput.Timestamp, conversation.Updated);
         }
-        for (var i = 0; i < _displayedRounds.Count; i++)
+        _liveComposerReply = assembler.Snapshot(completed: false);
+        var rounds = execution.ReplyRounds(_liveComposerReply);
+        // A late async tool result replaces the parts of an already counted round.
+        for (var i = 0; i < rounds.Count - 1; i++)
         {
-            var (round, parts, view) = _displayedRounds[i];
-            if (ReferenceEquals(parts, round.Parts)) continue;
-            _displayedRounds[i] = (round, round.Parts, view);
-            UpdateReply(view, round, live: false, foldTrailing: false);
+            var parts = rounds[i].Parts;
+            if (i == _displayedParts.Count) { _displayedParts.Add(parts); continue; }
+            if (ReferenceEquals(_displayedParts[i], parts)) continue;
+            _displayedParts[i] = parts;
             _savedComposerUsage = default;
             _summarizedChatMessages = 0;
         }
-        while (_displayedMessages < conversation.Messages.Count)
-        {
-            var round = conversation.Messages[_displayedMessages++];
-            UpdateReply(_liveOutput, round, live: false, foldTrailing: false);
-            _displayedRounds.Add((round, round.Parts, _liveOutput));
-            _liveOutput = AppendReply(conversation.Target, answer?.Id, provider, _liveOutput);
-        }
-        _liveComposerReply = assembler.Snapshot(completed: false);
-        UpdateReply(_liveOutput, _liveComposerReply, live: true, foldTrailing: false);
+        UpdateReply(_liveOutput, rounds, live: true);
         RefreshComposerUsage();
         if (following) FollowTranscript();
     }

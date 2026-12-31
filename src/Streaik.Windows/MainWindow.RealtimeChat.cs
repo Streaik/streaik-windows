@@ -340,7 +340,7 @@ public sealed partial class MainWindow
                 PlaceComposer();
             }
             Extend(run.Output, delta);
-            UpdateReply(run.Reply!, run.Output, live: true, foldTrailing: false);
+            UpdateReply(run.Reply!, new[] { run.Output }, live: true);
             FollowTranscript();
         }
         if (update.TurnComplete)
@@ -380,7 +380,7 @@ public sealed partial class MainWindow
         if (run.Output is { } output)
         {
             run.Conversation.Messages.Add(output);
-            UpdateReply(run.Reply!, output, live: false, foldTrailing: true);
+            UpdateReply(run.Reply!, new[] { output }, live: false);
             run.Output = null; run.Reply = null;
         }
         run.Waiting = false;

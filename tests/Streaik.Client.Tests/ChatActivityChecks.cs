@@ -18,6 +18,7 @@ internal static class ChatActivityChecks
 
     public static async Task RunAsync(CatalogItem model, CancellationToken token)
     {
+        VerifyContinuationGrouping();
         await VerifyLyriaReplayAsync(token);
         await VerifyOpenAIAudioReplayAsync(token);
         var saved = PortableConversations.Parse("""
@@ -92,6 +93,59 @@ internal static class ChatActivityChecks
         await VerifyStreamedMarkdownAsync(model, token);
         await VerifyNativeMetricsAsync(model, token);
         await VerifyPreferencesAndReplayAsync(model, token);
+    }
+
+    private static void VerifyContinuationGrouping()
+    {
+        var chat = PortableConversations.Parse("""
+            {"id":"rounds","messages":[
+              {"id":"prompt","role":"user","parts":[{"type":"text","text":"Latest updates?"}]},
+              {"id":"clock","role":"assistant","metadata":{"totalTokens":10,"cost":0.125},"parts":[
+                {"type":"dynamic-tool","toolName":"get_current_date_time","toolCallId":"date","state":"output-available"}]},
+              {"id":"lookup","role":"assistant","parts":[
+                {"type":"step-start"},{"type":"reasoning","text":"Check the sources."},
+                {"type":"tool-web_search","toolCallId":"search1","state":"output-available"},
+                {"type":"text","text":""},{"type":"reasoning","text":"Compare results."}]},
+              {"id":"answer","role":"assistant","metadata":{"totalTokens":20,"cost":0.25},"parts":[
+                {"type":"tool-open_page","toolCallId":"page","state":"output-available"},
+                {"type":"tool-web_search","toolCallId":"search2","state":"output-available"},
+                {"type":"text","text":"The updates."}]}
+            ]}
+            """);
+        var saved = PortableConversations.Write(chat);
+        var rounds = chat.Messages[1..];
+        var runs = new ConversationRuns();
+        var run = runs.Start(new Conversation { Messages = [chat.Messages[0]] }, CancellationToken.None)!;
+        run.Reply = new(null, ChatTarget.Gateway, DateTimeOffset.UtcNow);
+        run.Conversation.Messages.Add(rounds[0]);
+        Check(ChatTranscript.Group(run.ReplyRounds(rounds[1]), false, false) is [ReplyActivity { Pages.Count: 4 }],
+            "An intermediate request split the live activity pager.");
+        run.Conversation.Messages.Add(rounds[1]);
+        VerifyPages(ChatTranscript.Group(run.ReplyRounds(rounds[2]), false, false));
+        run.Reply = null;
+        run.Conversation.Messages.Add(rounds[2]);
+        VerifyPages(ChatTranscript.Group(run.ReplyRounds(), false, true));
+        Check(run.Conversation.Messages.SequenceEqual(chat.Messages), "A live snapshot leaked into replay history.");
+        runs.Finish(run);
+        var turns = ChatTranscript.Turns(PortableConversations.Parse(saved).Messages).ToList();
+        Check(turns is [{ Count: 1 }, { Count: 3 }], "Reopening created a separate reply header per request.");
+        VerifyPages(ChatTranscript.Group(turns[1], false, true));
+        Check(ReplyUsage.ForRounds(turns[1]) is { Total: 30, Cost: 0.375 } && saved == PortableConversations.Write(chat),
+            "Grouping lost request usage or modified replay history.");
+
+        var progress = PortableConversations.TextMessage(Role.assistant, "Still checking.");
+        Check(ChatTranscript.Group([rounds[0], progress, rounds[1], rounds[2]], false, true) is
+            [ReplyActivity { Pages.Count: 1 }, ReplyText { Text: "Still checking." }, ReplyActivity { Pages.Count: 5 }, ReplyText],
+            "Activity crossed intervening assistant text.");
+        Check(ChatTranscript.Turns([rounds[0], chat.Messages[0], rounds[1]]).Count() == 3,
+            "Activity crossed a user prompt.");
+
+        static void VerifyPages(IReadOnlyList<ReplyGroup> groups) => Check(
+            groups is [ReplyActivity { Start: 0 } activity, ReplyText { Start: 8, Text: "The updates." }]
+            && activity.Pages.Select(page => page.Index).SequenceEqual([0, 2, 3, 5, 6, 7])
+            && activity.Pages.Select(page => page.Title).SequenceEqual(
+                ["get_current_date_time", "Reasoning", "web_search", "Reasoning", "open_page", "web_search"]),
+            "Expected one six-page activity group with stable part indices before the answer.");
     }
 
     private static async Task VerifyStreamedMarkdownAsync(CatalogItem model, CancellationToken token)

@@ -59,7 +59,7 @@ public sealed partial class MainWindow
         {
             if (!run.OmnioReplies.TryGetValue(row.Id, out var reply))
                 run.OmnioReplies.Add(row.Id, reply = AppendReply(ChatTarget.Gateway, run.Model.Id, ReplyIdentity.ProviderId(ChatTarget.Gateway, run.Model)));
-            UpdateReply(reply, row, live: update.Provisional, foldTrailing: !update.Provisional);
+            UpdateReply(reply, new[] { row }, live: update.Provisional);
         }
         else if (run.OmnioReplies.Remove(row.Id, out var removed))
         {

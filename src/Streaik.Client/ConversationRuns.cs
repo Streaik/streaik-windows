@@ -1,3 +1,5 @@
+using Streaik.Vercel.Models;
+
 namespace Streaik.Client;
 
 // One registry per open client session. Mutations run on the owning context,
@@ -34,7 +36,25 @@ public sealed class ConversationRun
 
     public Conversation Conversation { get; }
     public CancellationTokenSource Cancellation { get; }
-    public ReplyAccumulator? Reply { get; set; }
+    public int ReplyStart { get; private set; }
+    public ReplyAccumulator? Reply
+    {
+        get;
+        set
+        {
+            if (value is not null && field is null) ReplyStart = Conversation.Messages.Count;
+            field = value;
+        }
+    }
+
+    // Only the current request is unsaved. Never append its snapshot to replay history.
+    public IReadOnlyList<UIMessage> ReplyRounds(UIMessage? live = null)
+    {
+        var rounds = Conversation.Messages[ReplyStart..];
+        if (live is not null) rounds.Add(live);
+        return rounds;
+    }
+
     public CatalogItem? Answer { get; set; }
     public ChatMcpTurn? Mcp { get; set; }
     public RequestContext? Context { get; set; }
