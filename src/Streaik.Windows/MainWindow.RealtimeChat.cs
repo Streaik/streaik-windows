@@ -76,7 +76,12 @@ public sealed partial class MainWindow
         _dock.Children.Insert(_dock.Children.IndexOf(_prompt), _realtimeCameraPreview);
         _realtimeMicButton = IconButton("Mute microphone", Icon.Mic, async (_, _) =>
         {
-            if (_realtimeChat?.TranscriptionMic is { } mic) { mic.IsMuted = !mic.IsMuted; RefreshRealtimeChat(); }
+            if (_realtimeChat?.TranscriptionMic is { } mic)
+            {
+                mic.IsMuted = !mic.IsMuted;
+                if (_realtimeChat.Session is PhonicChat phonic) phonic.SetMuted(mic.IsMuted);
+                RefreshRealtimeChat();
+            }
             else await ToggleRealtimeDeviceAsync(camera: false);
         });
         _realtimeCameraButton = IconButton("Enable camera", Icon.Video, async (_, _) => await ToggleRealtimeDeviceAsync(camera: true));
@@ -211,7 +216,7 @@ public sealed partial class MainWindow
             if (model.SupportsGeminiLiveInteraction()) { await RunGeminiLiveInteractionAsync(run); return; }
             if (model.SupportsOpenAIRealtime()) { await RunOpenAIRealtimeChatAsync(run); return; }
             if (model.SupportsTelenow() || model.SupportsDb60() || model.SupportsLison()) { await RunPhoneAudioChatAsync(run); return; }
-            if (model.SupportsSuisseSpeech()) { await RunSuisseSpeechChatAsync(run); return; }
+            if (model.SupportsPhonic() || model.SupportsSuisseSpeech()) { await RunToolVoiceChatAsync(run); return; }
             if (model.SupportsAgentVoice()) { await RunAgentVoiceChatAsync(run); return; }
             await using IRealtimeChatSession session = await gateway.ConnectRealtimeChatAsync(model, lifetime.Token);
             if (!CurrentRealtime(run)) return;
@@ -298,7 +303,7 @@ public sealed partial class MainWindow
                 RefreshChatControls();
                 return;
             }
-            if (session is AgentVoiceChat) { run.Waiting = false; RefreshChatControls(); }
+            if (session is AgentVoiceChat or PhonicChat) { run.Waiting = false; RefreshChatControls(); }
             var message = PortableConversations.Message(Role.user, [new TextUIPart { Text = text }], timestamp: DateTimeOffset.UtcNow);
             run.Conversation.Messages.Add(message);
             AppendUserTurn(message); PlaceComposer(); FollowTranscript();
@@ -423,7 +428,7 @@ public sealed partial class MainWindow
             else
             {
                 var microphone = new WindowsMicrophone();
-                if (session is OmnioChat) { run.TranscriptionMic = microphone; RefreshRealtimeChat(); }
+                if (session is OmnioChat or PhonicChat) { run.TranscriptionMic = microphone; RefreshRealtimeChat(); }
                 await session.CaptureMicrophoneAsync(microphone, device.Token);
             }
         }
@@ -433,7 +438,7 @@ public sealed partial class MainWindow
         finally
         {
             if (camera) run.Camera = null; else run.Microphone = null;
-            if (!camera && session is OmnioChat) run.TranscriptionMic = null;
+            if (!camera && session is (OmnioChat or PhonicChat)) run.TranscriptionMic = null;
             if (CurrentRealtime(run))
             {
                 if (camera) { _realtimeCameraPreview.Source = null; _realtimeCameraPreview.Visibility = Visibility.Collapsed; }

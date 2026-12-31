@@ -154,7 +154,11 @@ internal static partial class TranscriptionWire
         var scribe = Property(Property(addis, "response"), "data");
         var meetwave = Property(Property(metadata, "meetwave"), "transcript");
         var voiceLab = Property(metadata, "voicelab");
-        var providerSegments = Property(voiceLab, "segments") is { ValueKind: JsonValueKind.Array } captions
+        var reson8 = Property(metadata, "reson8");
+        var returnZero = Property(metadata, "returnzero");
+        var providerSegments = reson8.ValueKind == JsonValueKind.Object ? MillisecondSegments(Property(reson8, "segments"), "text", "start_ms", "duration_ms", "speaker_id")
+            : returnZero.ValueKind == JsonValueKind.Object ? MillisecondSegments(Property(Property(returnZero, "results"), "utterances"), "msg", "start_at", "duration", "spk")
+            : Property(voiceLab, "segments") is { ValueKind: JsonValueKind.Array } captions
             ? captions.EnumerateArray().Where(x => Number(x, "start_ms") != null && Number(x, "end_ms") != null)
                 .Select(x => new TranscriptSegment(Text(x, "text") ?? "", Number(x, "start_ms")!.Value / 1000,
                     Number(x, "end_ms")!.Value / 1000, Text(x, "speaker"))).ToArray()
@@ -181,6 +185,7 @@ internal static partial class TranscriptionWire
           Usage = Property(item, "usage") is { ValueKind: JsonValueKind.Object } usage ? usage.Clone() : null,
           ProviderMetadata = native && provider == "fourhz" ? JsonSerializer.SerializeToElement(new { fourhz = item }) :
               native && provider == "kittenml" ? JsonSerializer.SerializeToElement(new { kittenml = item }) :
+              reson8.ValueKind == JsonValueKind.Object || returnZero.ValueKind == JsonValueKind.Object ||
               Property(metadata, "fourhz").ValueKind == JsonValueKind.Object || Property(metadata, "kittenml").ValueKind == JsonValueKind.Object || voiceLab.ValueKind == JsonValueKind.Object || Property(metadata, "duudlaga").ValueKind == JsonValueKind.Object
               || meetwave.ValueKind == JsonValueKind.Object || addis.ValueKind == JsonValueKind.Object || Property(google, "annotations").ValueKind == JsonValueKind.Array
               || !native && (whissle.ValueKind == JsonValueKind.Object || readAloud.ValueKind == JsonValueKind.Object || moses.ValueKind == JsonValueKind.Object
@@ -208,6 +213,16 @@ internal static partial class TranscriptionWire
 
         static double? Offset(string? value) => value is not null && value.EndsWith('s') && double.TryParse(value.AsSpan(0, value.Length - 1),
             NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) && double.IsFinite(seconds) ? seconds : null;
+    }
+
+    private static TranscriptSegment[] MillisecondSegments(JsonElement items, string text, string start, string duration, string speaker)
+    {
+        if (items.ValueKind != JsonValueKind.Array) return [];
+        var segments = new List<TranscriptSegment>();
+        foreach (var item in items.EnumerateArray())
+            if (Text(item, text) is { } content && Number(item, start) is { } from && Number(item, duration) is { } length && from >= 0 && length >= 0)
+                segments.Add(new(content, from / 1000, (from + length) / 1000, Number(item, speaker) is null ? null : Property(item, speaker).GetRawText()));
+        return segments.ToArray();
     }
 
     private static TranscriptSegment[] Segments(JsonElement value, bool speaker)

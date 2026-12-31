@@ -5,7 +5,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private async Task RunSuisseSpeechChatAsync(RealtimeRun run)
+    private async Task RunToolVoiceChatAsync(RealtimeRun run)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(run.Lifetime.Token);
         var token = lifetime.Token;
@@ -20,9 +20,29 @@ public sealed partial class MainWindow
         var instructions = string.Join("\n\n", new[] { context?.SystemText(), context?.UserText(), context?.McpResourceInstructions }
             .Where(text => !string.IsNullOrWhiteSpace(text)));
         var local = new LocalToolContext(_models, _state, profile, run.Conversation.Id, _conversationLibrary);
-        await using var session = await run.Gateway.ConnectSuisseSpeechAsync(run.Model, _chatProviderOptions.GetValueOrDefault("suissespeech"),
-            instructions, mcp?.Tools ?? [], local, _preferences.ToolOutput, choice, _preferences.ToolPolicy, token);
-        using var speaker = await WindowsOmnioSpeaker.StartAsync(session.Audio, token);
+        var dispatcher = DispatcherQueue;
+        async Task<bool> ApproveAsync(ChatToolApproval request, CancellationToken ct)
+        {
+            var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!dispatcher.TryEnqueue(async () =>
+            {
+                try
+                {
+                    await _realtimeElicitation.WaitAsync(ct);
+                    try { answer.TrySetResult(CurrentRealtime(run) && !run.Stopping && await ShowToolApprovalAsync(request, ct)); }
+                    finally { _realtimeElicitation.Release(); }
+                }
+                catch (Exception error) { answer.TrySetException(error); }
+            })) return false;
+            return await answer.Task.WaitAsync(ct).ConfigureAwait(false);
+        }
+        await using IRealtimeChatSession session = run.Model.SupportsPhonic()
+            ? await run.Gateway.ConnectPhonicAsync(run.Model, _chatProviderOptions.GetValueOrDefault("phonic"),
+                instructions, mcp?.Tools ?? [], local, _preferences.ToolOutput, choice, _preferences.ToolPolicy, ApproveAsync, token)
+            : await run.Gateway.ConnectSuisseSpeechAsync(run.Model, _chatProviderOptions.GetValueOrDefault("suissespeech"),
+                instructions, mcp?.Tools ?? [], local, _preferences.ToolOutput, choice, _preferences.ToolPolicy, token);
+        var audio = session is PhonicChat phonic ? phonic.Audio : ((SuisseSpeechChat)session).Audio;
+        using var speaker = await WindowsOmnioSpeaker.StartAsync(audio, token);
         if (!CurrentRealtime(run)) return;
         run.Session = session;
         RefreshChatControls();
@@ -34,7 +54,7 @@ public sealed partial class MainWindow
             {
                 await lifetime.CancelAsync();
                 await receiving.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-                throw new ClientFailure("SuisseSpeech audio output stopped unexpectedly.");
+                throw new ClientFailure("Voice audio output stopped unexpectedly.");
             }
             await receiving;
             if (CurrentRealtime(run) && !run.Stopping) SetStatus("The voice session ended.");

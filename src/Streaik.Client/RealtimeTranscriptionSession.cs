@@ -40,6 +40,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
     private readonly StreamingSttTranscript? streamingStt = request.Provider is "fourhz" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" ? new(request) : null;
     private readonly AirCapsTranscript? airCaps = request.Provider == "aircapsai" ? new(request.NativeModel) : null;
     private readonly PlotWeaverTranscript? plotWeaver = request.Provider == "plotweaver" ? new() : null;
+    private readonly Reson8Transcript? reson8 = request.Provider == "reson8" ? new(request.Reson8Turns) : null;
     private readonly VatisTranscript? vatis = request.Provider == "vatistech" ? new(request.NativeModel, request.VatisCommit) : null;
     private readonly GiggyLiveTranscript? giggy = request.Provider == "giggy" ? new() : null;
     private string? googleLanguage;
@@ -88,6 +89,16 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                     if (await Task.WhenAny(receive, morph.Drained).WaitAsync(run.Token).ConfigureAwait(false) == receive)
                         await receive.ConfigureAwait(false);
                 }
+                else if (reson8 is not null)
+                {
+                    try { await receive.WaitAsync(TimeSpan.FromSeconds(3), run.Token).ConfigureAwait(false); }
+                    catch (TimeoutException)
+                    {
+                        await run.CancelAsync().ConfigureAwait(false);
+                        await receive.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                        if (!reson8.IdleTurn) throw new ClientFailure("Reson8 did not finish transcription.");
+                    }
+                }
                 else if (plotWeaver is not null)
                 {
                     // The end event flushes speech but does not require the server to close the session.
@@ -119,7 +130,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 try { await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, run.Token).ConfigureAwait(false); }
                 catch (WebSocketException) { /* Already disconnected after the final result. */ }
             }
-            return morph?.Result() ?? addisCompletion ?? plotWeaver?.Snapshot() ?? airCaps?.Snapshot() ?? streamingStt?.Snapshot() ?? Snapshot();
+            return reson8?.Snapshot() ?? morph?.Result() ?? addisCompletion ?? plotWeaver?.Snapshot() ?? airCaps?.Snapshot() ?? streamingStt?.Snapshot() ?? Snapshot();
         }
         finally
         {
@@ -135,6 +146,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ConfigureAsync(CancellationToken token)
     {
+        if (reson8 is not null) return;
         if (plotWeaver is not null)
         {
             if (request.PlotWeaverSetup() is { } setup) await SendAsync(setup, token).ConfigureAwait(false);
@@ -312,6 +324,12 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             }
         }
         token.ThrowIfCancellationRequested();
+        if (reson8 is not null && stop.IsCancellationRequested)
+        {
+            Volatile.Write(ref ending, 1);
+            await SendAsync(reson8.Flush, token).ConfigureAwait(false);
+            return true;
+        }
         if (chat && stop.IsCancellationRequested && airCaps is null && plotWeaver is null && vatis is null && request.Provider != "shihab") return false;
         if (!stop.IsCancellationRequested) throw new ClientFailure("The microphone stopped unexpectedly.");
         if (plotWeaver is not null)
@@ -426,7 +444,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
             if (request.Provider == "speechmatics") native.SendingFrame();
             return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         }
-        if (plotWeaver is not null || vatis is not null || airCaps is not null || IsVoiceMaker || IsAddis || request.Provider is "deepgram" or "shihab") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
+        if (reson8 is not null || plotWeaver is not null || vatis is not null || airCaps is not null || IsVoiceMaker || IsAddis || request.Provider is "deepgram" or "shihab") return SendNativeFrameAsync(frame, WebSocketMessageType.Binary, token);
         var audio = Convert.ToBase64String(frame.Span);
         if (request.Provider == "deepl") return SendAsync(new() { ["source_media_chunk"] = new JsonObject { ["data"] = audio } }, token);
         return SendAsync(IsGoogle ? new() { ["realtimeInput"] = new JsonObject
@@ -437,7 +455,7 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
 
     private async Task ReceiveAsync(IProgress<RealtimeTranscriptionUpdate>? preview, CancellationToken token, IProgress<string>? turns)
     {
-        var utterances = turns is null || plotWeaver is not null || vatis is not null || airCaps is not null || native is not null || liveText is not null || streamingStt is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
+        var utterances = turns is null || reson8 is not null || plotWeaver is not null || vatis is not null || airCaps is not null || native is not null || liveText is not null || streamingStt is not null ? null : new RealtimeChatUtterances(request.Provider, turns);
         while (true)
         {
             using var packet = await ReceivePacketAsync(token).ConfigureAwait(false);
@@ -450,6 +468,11 @@ internal sealed class RealtimeTranscriptionSession(WebSocket socket, RealtimeTra
                 throw Disconnected();
             }
             var root = packet.RootElement;
+            if (reson8 is not null)
+            {
+                if (reson8.Receive(root, Ending, preview, turns, SpeechStarted)) return;
+                continue;
+            }
             if (plotWeaver is not null)
             {
                 if (plotWeaver.Receive(root, Ending, preview, turns, SpeechStarted)) return;

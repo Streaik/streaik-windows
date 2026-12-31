@@ -14,7 +14,7 @@ public static class RealtimeTranscriptionModels
     public static bool SupportsRealtime(this CatalogItem model) => Provider(model) is not null;
 
     internal static bool SupportsChatTurns(CatalogItem model, string? language = null) => Provider(model) is "google" or "openai" or "morph" or "breadtts" or "deepgram" or "deepl"
-        or "fourhz" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "shihab" or "duudlaga" or "voicelab" or "plotweaver"
+        or "reson8" or "fourhz" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "shihab" or "duudlaga" or "voicelab" or "plotweaver"
         || Provider(model) == "meetwave" && MeetWaveSession.Live(model.Id.Split('/').ElementAtOrDefault(2) ?? language)
         || Provider(model) == "vatistech" && model.Id.StartsWith("vatistech/vatis_ro_", StringComparison.Ordinal)
         || Provider(model) == "aircapsai" && model.Id == "aircapsai/aircaps-live-1"
@@ -26,7 +26,7 @@ public static class RealtimeTranscriptionModels
         ? KnownProvider(model.Id) ?? (model.Id.Split('/', 2) is [var provider, { Length: > 0 }] && provider.Length > 0
             && provider.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')
             && provider is not ("fourhz" or "kittenml" or "duudlaga" or "voicelab" or "openai" or "google" or "addisai" or "mistral" or "morph" or "fishaudio" or "breadtts" or "giggy"
-                or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai" or "sm" or "shihab" or "plotweaver"
+                or "reson8" or "returnzero" or "deepgram" or "assemblyai" or "elevenlabs" or "soniox" or "gladia" or "deepl" or "voicemaker" or "aircapsai" or "sm" or "shihab" or "plotweaver"
             or "speechmatics" or "smallestai" or "cartesia" or "evomlabs" or "zeligate" or "vatistech" or "superagentslabs" or "meetwave") ? provider : null) : null;
 
     internal static string? KnownProvider(string model) => model switch
@@ -56,6 +56,7 @@ public static class RealtimeTranscriptionModels
         var id when id.Length <= 96 && id.StartsWith("deepl/", StringComparison.Ordinal) && DeepL.IsMatch(id) => "deepl",
         "voicemaker/transcribe" => "voicemaker",
         "plotweaver/storm-asr-2.0" => "plotweaver",
+        "reson8/rumble-2" or "reson8/resonant-1" => "reson8",
         "aircapsai/aircaps-live-1" or "aircapsai/a5s-streaming-v1" => "aircapsai",
         "speechmatics/standard" or "speechmatics/enhanced" or "speechmatics/melia-1" or "speechmatics/oak-1" or "speechmatics/linden-1" => "speechmatics",
         "smallestai/pulse" or "smallestai/pulse-2" => "smallestai",
@@ -89,6 +90,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
     }
     private static string? Text(JsonNode? value) => value is JsonValue text && text.TryGetValue<string>(out var result) ? result : null;
     internal string Provider => provider;
+    internal bool Reson8Turns => (Text(native?["mode"]) ?? (chat ? "turns" : "realtime")) == "turns";
     internal bool? RejectBackground => native?["reject_background_speech"]?.GetValue<bool>();
     internal string CommitLanguage => Language ?? language ?? "auto";
     internal bool TicketedBinary => RealtimeTranscriptionModels.KnownProvider(model.Id) is null && RealtimeTranscriptionModels.Provider(model) == provider;
@@ -222,6 +224,7 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
     internal JsonObject Body()
     {
+        if (provider == "reson8") return new();
         if (provider == "speechall") return new() { ["sessionConfig"] = new JsonObject { ["providerOptions"] = new JsonObject
             { ["speechall"] = new JsonObject { ["language"] = Language ?? "en" } } } };
         if (TicketedBinary)
@@ -306,6 +309,13 @@ internal sealed class RealtimeTranscriptionRequest(CatalogItem model, string pro
 
         var url = ReadString(payload, "url");
         var token = ReadString(payload, "token");
+        if (provider == "reson8")
+        {
+            if (RealtimeTranscriptionModels.KnownProvider(model.Id) != provider || url != "wss://api.reson8.dev/v1/speech-to-text/realtime"
+                || token is null || !Regex.IsMatch(token, @"\A[A-Za-z0-9._-]{1,8192}\z") || expiry.GetInt64() > now.ToUnixTimeSeconds() + 605)
+                throw InvalidCredential();
+            return new(Reson8Transcript.Target(NativeModel, Reson8Turns, Language ?? language, Options()), ["bearer", token]);
+        }
         if (provider == "plotweaver")
         {
             if (model.Id != "plotweaver/storm-asr-2.0" || url != "wss://api.plotweaver.app/v1/transcriptions/stream"

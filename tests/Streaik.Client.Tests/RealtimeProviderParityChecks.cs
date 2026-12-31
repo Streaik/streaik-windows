@@ -6,12 +6,101 @@ internal static class RealtimeProviderParityChecks
 {
     internal static async Task RunAsync(CancellationToken token)
     {
+        await Reson8Async(token);
+        await PhonicAsync(token);
         await NovaAsync(token);
         await ShihabAsync(token);
         await DeepLAsync(token);
         await MistralAsync(token);
         await PalabraPreviewAsync(token);
         await OpperAsync(token);
+    }
+
+    private static async Task Reson8Async(CancellationToken token)
+    {
+        const string url = "wss://api.reson8.dev/v1/speech-to-text/realtime";
+        var model = Catalog("reson8/rumble-2", "transcription");
+        Check(model.SupportsRealtime() && RealtimeTranscriptionModels.SupportsChatTurns(model));
+        Check(!Catalog("returnzero/whisper", "transcription").SupportsRealtime());
+        Check(!Catalog("reson8/rumble-2-flash", "transcription").SupportsRealtime());
+        var request = new RealtimeTranscriptionRequest(model, "reson8", "nl", native: new() { ["diarize"] = true, ["max_speakers"] = 3 });
+        var now = DateTimeOffset.UtcNow;
+        var target = request.ReadTarget(Lease(url), now);
+        Check(target.Uri.Query.Contains("diarize=true") && !target.Uri.Query.Contains("fixture") && target.Subprotocols.SequenceEqual(["bearer", "fixture"]));
+        Reject(() => request.ReadTarget(Lease(url + "?token=bad"), now));
+        using var socket = new ScriptedSocket();
+        using var stop = new CancellationTokenSource();
+        socket.OnBinarySend = _ => stop.Cancel();
+        socket.OnSend = frame =>
+        {
+            Check(frame.GetProperty("type").ValueEquals("flush_request") && frame.GetProperty("id").ValueEquals("stop"));
+            socket.Push("""{"type":"flush_confirmation","id":"unrelated"}""");
+            socket.Push("""{"type":"transcript","is_final":false,"text":"draft"}""");
+            socket.Push("""{"type":"transcript","is_final":true,"text":"Hello","speaker_id":0,"start_ms":120,"duration_ms":880}""");
+            socket.Push("""{"type":"flush_confirmation","id":"stop"}""");
+        };
+        var result = await new RealtimeTranscriptionSession(socket, request).RunAsync(new AudioSource(new byte[8]), stop.Token, token, token);
+        Check(result.Text == "Hello" && result.Segments.Single().Speaker == "0" && result.Usage is null && result.GatewayCost is null);
+        var turns = new RealtimeTranscriptionRequest(model, "reson8", null, chat: true, native: new() { ["diarize"] = true });
+        var turnUrl = turns.ReadTarget(Lease(url), now).Uri;
+        Check(turnUrl.AbsolutePath.EndsWith("/turns") && !turnUrl.Query.Contains("diarize") && !turnUrl.Query.Contains("interim"));
+        var transcript = new Reson8Transcript(true);
+        var committed = new List<string>();
+        var sink = new ProgressSink<string>(committed.Add);
+        foreach (var frame in new[] { """{"type":"turn_start"}""", """{"type":"turn_end_candidate","text":"draft"}""",
+            """{"type":"turn_end_candidate","text":"final"}""", """{"type":"turn_end"}""", """{"type":"turn_end"}""" })
+            transcript.Receive(Json(frame), false, null, sink, null);
+        Check(committed.SequenceEqual(["final"]) && transcript.Flush.Count == 1);
+    }
+
+    private static async Task PhonicAsync(CancellationToken token)
+    {
+        const string model = "phonic/agents/main/help", url = "wss://api.phonic.ai/v1/sts/ws";
+        Check(Catalog(model, "audio").SupportsPhonic());
+        Check(PhonicChat.Recoverable(1001, "restarting") && !PhonicChat.Recoverable(1001, null) && !PhonicChat.Recoverable(4800, null));
+        var target = PhonicChat.Target(Lease(url, "ph_session_temporary"), DateTimeOffset.UtcNow, "c/1");
+        Check(target.Query.Contains("reconnect_conv_id=c%2F1"));
+        using var initial = new ScriptedSocket { ServerCloseStatus = (System.Net.WebSockets.WebSocketCloseStatus)1012 };
+        using var resumed = new ScriptedSocket();
+        var sent = System.Threading.Channels.Channel.CreateUnbounded<JsonElement>();
+        initial.OnSend = resumed.OnSend = frame => sent.Writer.TryWrite(frame.Clone());
+        var count = 0; var approvals = 0;
+        var tool = new LocalTool("lookup", "Lookup", Json("""{"type":"object","properties":{},"required":[],"additionalProperties":false}"""),
+            (_, _, _) => { count++; return ValueTask.FromResult<object>(new { result = "ok" }); }) { RequiresReview = true };
+        var (config, tools) = PhonicChat.Setup(model, null, "Help", [tool], ChatToolChoice.Automatic);
+        await using var session = new PhonicChat(initial, (id, _) =>
+        {
+            Check(id == "c/1"); return Task.FromResult<System.Net.WebSockets.WebSocket>(resumed);
+        }, tools, new([], null!, "test", "active"), new(), new(), (_, _) => Task.FromResult(++approvals > 1), token);
+        initial.Push("""{"type":"conversation_created","conversation_id":"c/1"}""");
+        initial.Push("""{"type":"ready_to_start_conversation"}""");
+        await session.StartAsync(config, token);
+        var first = await sent.Reader.ReadAsync(token);
+        Check(first.GetProperty("agent").ValueEquals("help") && first.GetProperty("tools")[0].GetProperty("tool_schema").GetProperty("function").GetProperty("strict").GetBoolean());
+        var updates = new System.Collections.Concurrent.ConcurrentQueue<RealtimeChatUpdate>();
+        var receiving = session.ReceiveTurnsAsync(new ProgressSink<RealtimeChatUpdate>(updates.Enqueue));
+        const string call = """{"type":"tool_call","tool_call_id":"first","tool_name":"lookup","parameters":{}}""";
+        initial.Push(call);
+        var denied = await sent.Reader.ReadAsync(token);
+        Check(count == 0 && denied.GetProperty("output").GetProperty("error").GetString()!.Contains("declined"));
+        initial.CloseFromServer();
+        resumed.Push("""{"type":"conversation_reconnected"}""");
+        resumed.Push(call); resumed.Push(call.Replace("first", "second"));
+        var answer = await sent.Reader.ReadAsync(token);
+        Check(answer.GetProperty("type").ValueEquals("tool_call_output") && answer.GetProperty("tool_call_id").ValueEquals("second")
+            && !answer.GetProperty("output").TryGetProperty("error", out _));
+        resumed.Push("""{"type":"input_text","language":"en","text":"Hi"}""");
+        resumed.Push("""{"type":"user_finished_speaking"}""");
+        resumed.Push("""{"type":"input_text","language":"en","text":" there"}""");
+        resumed.Push("""{"type":"assistant_started_speaking"}""");
+        resumed.Push("""{"type":"audio_chunk","audio":"/38AQA==","text":"Hello there"}""");
+        resumed.Push("""{"type":"interrupted_response","text":"Hello"}""");
+        resumed.Push("""{"type":"assistant_ended_conversation"}""");
+        await receiving;
+        Check(count == 1 && approvals == 2 && !sent.Reader.TryRead(out _));
+        Check(updates.Any(u => u.Message is { } row && PortableConversations.Text(row) == "Hi there"));
+        Check(updates.Any(u => u.Message is { } row && PortableConversations.Text(row) == "Hello"));
+        Check(!updates.Any(u => u.Message is { } row && PortableConversations.HasRealtimeUsage(row)));
     }
 
     private static async Task PalabraPreviewAsync(CancellationToken token)
