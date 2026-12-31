@@ -57,17 +57,7 @@ public static class OpenAIShellSkills
         draft = LocalSkills.Validate(draft);
         using var archive = new MemoryStream();
         using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            await AddAsync("SKILL.md", Encoding.UTF8.GetBytes(LocalSkills.Manifest(draft)));
-            foreach (var file in draft.Files) await AddAsync(file.Path, file.Data);
-
-            async Task AddAsync(string path, byte[] data)
-            {
-                ct.ThrowIfCancellationRequested();
-                using var stream = zip.CreateEntry(draft.Name + "/" + path, CompressionLevel.Fastest).Open();
-                await stream.WriteAsync(data, ct);
-            }
-        }
+            await LocalSkills.WriteEntriesAsync(zip, draft, ct);
         return Inline(draft.Name, draft.Description, archive);
     }
 

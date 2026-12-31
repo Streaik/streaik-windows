@@ -68,7 +68,11 @@ public sealed partial class MainWindow
             ProviderDirectory.All.Select(provider => provider.Country).OfType<string>(), code => CountryName(code) ?? code) : null;
         var regionFilter = providers ? OverviewFilter("AIRegion", "AllRegions",
             ProviderDirectory.All.SelectMany(ProviderRegions), ProviderRegionName) : null;
-        var filters = providers ? OverviewFilters(search, countryFilter!, regionFilter!) : OverviewFilters(search, providerFilter!);
+        var rows = CatalogExport.ModelRows(_models, _directModels);
+        var download = CatalogDownload(providers ? "providers.csv" : "models.csv", () => rows,
+            (stream, records, ct) => stream.WriteAsync(providers ? CatalogExport.ProvidersCsv() : CatalogExport.Csv(records), ct).AsTask());
+        download.IsEnabled = providers || rows.Any();
+        var filters = providers ? OverviewFilters(search, download, countryFilter!, regionFilter!) : OverviewFilters(search, download, providerFilter!);
         var summary = BodyText("");
         summary.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);

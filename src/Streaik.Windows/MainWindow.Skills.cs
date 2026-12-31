@@ -83,8 +83,9 @@ public sealed partial class MainWindow
         string? centralError = null;
 
         var tabs = FilterTabs(L.Ref("SkillSources"), SkillSourceTabs);
+        var download = CatalogDownload("skills.zip", () => local, CatalogExport.SkillsAsync);
         Place(page, header, 0);
-        Place(page, search, 1);
+        Place(page, OverviewFilters(search, download), 1);
         Place(page, tabs, 2);
         Place(page, results, 3);
         create.Click += async (_, _) =>
@@ -328,6 +329,7 @@ public sealed partial class MainWindow
             cards.ItemsSource = items;
 
             add.IsEnabled = CanChangeLocal();
+            download.IsEnabled = CanChangeLocal() && local.Count > 0;
             SetStatusText(importStatus, importing is { IsCancellationRequested: false } ? "Importing skills…" : importMessage);
             SetStatusText(localStatus, !showLocal ? null : loadingLocal ? "Loading local skills…"
                 : localError ?? (profile is null ? "Local skills are kept only for this session until you sign in." : null));

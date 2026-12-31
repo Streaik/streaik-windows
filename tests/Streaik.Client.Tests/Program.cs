@@ -86,6 +86,7 @@ await Db60ChatChecks.RunAsync(token);
 await SuisseSpeechAirCapsChecks.RunAsync(token);
 await GeminiLiveInteractionChecks.RunAsync(token);
 await AgentPluginPackageChecks.RunAsync(token);
+await CatalogExportChecks.RunAsync(token);
 await ChatConfigurationSaveChecks.RunAsync(token);
 await DocumentLibraryChecks.RunAsync(token);
 await ChatParityChecks.RunAsync(token);
@@ -392,6 +393,9 @@ using (var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(new H
 }))))
 {
     var entries = await Api(http).CatalogAsync(token);
+    var originals = CatalogExport.ModelRows(entries).ToArray();
+    Check(originals.Length == 3 && originals[0].GetProperty("context_window").GetInt32() == 64000,
+        "Original model rows were merged or renamed for export.");
     Check(entries.Count == 2 && entries.Single(item => item.Type == "speech").Id == model.Id,
         "The same provider-qualified ID can appear under more than one catalog type.");
     var entry = entries.Single(item => item.Type == "language");

@@ -61,29 +61,8 @@ public static class ChatConfigurationSave
         draft["name"] = name;
         if (string.IsNullOrWhiteSpace(Text(draft["instructions"]))) draft["instructions"] = "You are a helpful assistant.";
         if (string.IsNullOrWhiteSpace(Text(draft["description"]))) draft["description"] = "Saved chat configuration.";
-        foreach (var model in Models(draft).Concat(draft["model"] is JsonObject legacy ? [legacy] : []).Distinct())
-        {
-            SanitizeHeaders(model, "providerHeaders");
-            if (model["providerMetadata"] is JsonObject native)
-            {
-                if (ChatProviderSettings.ProviderId(Text(model["id"])) == "openai")
-                    model["providerMetadata"] = native = OpenAIChatOptions.Persistent(native, keepInlineShellSkills: true);
-                if (native["tools"] is JsonArray nativeTools)
-                    foreach (var tool in nativeTools.OfType<JsonObject>()) CleanTool(tool);
-            }
-        }
+        await CleanAgentAsync(draft, token).ConfigureAwait(false);
         var tools = (JsonArray)draft["tools"]!;
-        foreach (var tool in tools.OfType<JsonObject>())
-        {
-            CleanTool(tool);
-            if (Text(tool["type"]) != "plugins" || tool["plugins"] is not JsonArray archives) continue;
-            for (var i = 0; i < archives.Count; i++)
-            {
-                var package = await AgentPluginArchives.UnpackAsync(archives[i], token).ConfigureAwait(false);
-                var portable = PortablePackage(package);
-                if (!ReferenceEquals(portable, package)) archives[i] = await AgentPluginArchives.PackAsync(portable, token).ConfigureAwait(false);
-            }
-        }
         var additions = new JsonArray();
         foreach (var skill in local)
             additions.Add(await OpenAIShellSkills.InlineAgentAsync(skill.Current.Draft,
@@ -100,6 +79,33 @@ public static class ChatConfigurationSave
             tools.Add(new JsonObject { ["type"] = "plugins", ["execution"] = hostedPlugins ? "server" : "client", ["plugins"] = archives });
         }
         return ToDefinition(draft);
+    }
+
+    internal static async Task CleanAgentAsync(JsonObject draft, CancellationToken token)
+    {
+        foreach (var model in Models(draft).Concat(draft["model"] is JsonObject legacy ? [legacy] : []).Distinct())
+        {
+            SanitizeHeaders(model, "providerHeaders");
+            if (model["providerMetadata"] is JsonObject native)
+            {
+                if (ChatProviderSettings.ProviderId(Text(model["id"])) == "openai")
+                    model["providerMetadata"] = native = OpenAIChatOptions.Persistent(native, keepInlineShellSkills: true);
+                if (native["tools"] is JsonArray nativeTools)
+                    foreach (var tool in nativeTools.OfType<JsonObject>()) CleanTool(tool);
+            }
+        }
+        if (draft["tools"] is not JsonArray tools) return;
+        foreach (var tool in tools.OfType<JsonObject>())
+        {
+            CleanTool(tool);
+            if (Text(tool["type"]) != "plugins" || tool["plugins"] is not JsonArray archives) continue;
+            for (var i = 0; i < archives.Count; i++)
+            {
+                var package = await AgentPluginArchives.UnpackAsync(archives[i], token).ConfigureAwait(false);
+                var portable = PortablePackage(package);
+                if (!ReferenceEquals(portable, package)) archives[i] = await AgentPluginArchives.PackAsync(portable, token).ConfigureAwait(false);
+            }
+        }
     }
 
     public static async Task<(AgentPluginPackage Package, bool Omitted)> PluginAsync(string name, JsonObject draft,

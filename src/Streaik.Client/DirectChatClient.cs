@@ -70,19 +70,20 @@ public sealed class DirectChatClient : IDisposable
             catch (Exception error) when (error is ClientFailure or HttpRequestException or IOException or JsonException or OperationCanceledException)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return (Models: Array.Empty<CatalogItem>(), Error: $"Could not load Direct models for {target.Profile.Name}.");
+                return (Models: new ModelCatalog([], []), Error: $"Could not load Direct models for {target.Profile.Name}.");
             }
         }));
         cancellationToken.ThrowIfCancellationRequested();
         var models = results.SelectMany(result => result.Models).DistinctBy(model => model.Id, StringComparer.Ordinal).ToArray();
         if (models.Length == 0 && results.FirstOrDefault(result => result.Error is not null).Error is { } error) throw new ClientFailure(error);
-        return models;
+        return new ModelCatalog(models, results.SelectMany(result => result.Models.Rows).ToArray());
     }
 
-    private async Task<CatalogItem[]> ListAsync(Destination target, CancellationToken token)
+    private async Task<ModelCatalog> ListAsync(Destination target, CancellationToken token)
     {
         var provider = target.Profile.Id;
         var models = new List<CatalogItem>();
+        var rows = new List<JsonElement>();
         var cursors = new HashSet<string>(StringComparer.Ordinal);
         string? after = null;
         do
@@ -99,6 +100,7 @@ public sealed class DirectChatClient : IDisposable
             {
                 var native = Text(model, "id");
                 if (native is null) continue;
+                rows.Add(model.Clone());
                 var outputs = Value(Value(model, "architecture"), "output_modalities");
                 var type = outputs.ValueKind == JsonValueKind.Array
                     ? outputs.EnumerateArray().Any(value => value.ValueKind == JsonValueKind.String && value.GetString() == "text") ? "language" : "non-text"
@@ -119,7 +121,7 @@ public sealed class DirectChatClient : IDisposable
                     throw new ClientFailure("The provider returned an invalid model-list cursor.");
             }
         } while (after is not null);
-        return models.ToArray();
+        return new ModelCatalog(models.ToArray(), rows.ToArray());
     }
 
     private static bool IsLanguage(string provider, string id, string? type)

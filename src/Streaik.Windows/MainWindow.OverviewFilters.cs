@@ -6,7 +6,7 @@ namespace Streaik.Windows;
 
 public sealed partial class MainWindow
 {
-    private static Grid OverviewFilters(TextBox search, params FrameworkElement[] filters)
+    private static Grid OverviewFilters(TextBox search, Button download, params FrameworkElement[] filters)
     {
         const double filterWidth = 176;
         const double spacing = 8;
@@ -20,11 +20,13 @@ public sealed partial class MainWindow
             row.Children.Add(filter);
         }
 
+        download.VerticalAlignment = VerticalAlignment.Bottom;
+        row.Children.Add(download);
         var stacked = false;
         Layout(false);
         row.SizeChanged += (_, e) =>
         {
-            var narrow = e.NewSize.Width < 180 + (filterWidth + spacing) * filters.Length;
+            var narrow = e.NewSize.Width < 180 + download.Width + spacing + (filterWidth + spacing) * filters.Length;
             if (narrow != stacked) Layout(narrow);
         };
         return row;
@@ -42,7 +44,10 @@ public sealed partial class MainWindow
                 else row.ColumnDefinitions.Add(new() { Width = new(filterWidth) });
                 Grid.SetRow(filters[i], narrow ? i + 1 : 0);
                 Grid.SetColumn(filters[i], narrow ? 0 : i + 1);
+                Grid.SetColumnSpan(filters[i], narrow ? 2 : 1);
             }
+            Grid.SetColumn(download, row.ColumnDefinitions.Count);
+            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         }
     }
 

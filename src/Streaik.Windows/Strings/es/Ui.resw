@@ -2123,6 +2123,8 @@
   <data name="MediaWarnings" xml:space="preserve"><value>Advertencias</value></data>
   <data name="MediaSources" xml:space="preserve"><value>Fuentes</value></data>
   <data name="MediaDownload" xml:space="preserve"><value>Descargar</value></data>
+  <data name="DownloadCatalog" xml:space="preserve"><value>Descargar {0}</value></data>
+  <data name="CatalogDownloadFailed" xml:space="preserve"><value>No se pudo descargar {0}.</value></data>
   <data name="Effort" xml:space="preserve"><value>Esfuerzo</value></data>
   <data name="Summary" xml:space="preserve"><value>Resumen</value></data>
   <data name="Mode" xml:space="preserve"><value>Modo</value></data>

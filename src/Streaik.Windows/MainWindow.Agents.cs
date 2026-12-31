@@ -208,7 +208,8 @@ public sealed partial class MainWindow
         search.Localize(AutomationProperties.NameProperty, "SearchAgents");
         var owners = new OverviewMultiFilter("Owner", "AllOwners");
         var tags = new OverviewMultiFilter("Tags", "AllTags");
-        var filters = OverviewFilters(search, owners.Field, tags.Field);
+        var download = CatalogDownload("agents.zip", () => _effectiveAppAgents.Defaults, CatalogExport.AgentsAsync);
+        var filters = OverviewFilters(search, download, owners.Field, tags.Field);
         var header = new Grid { ColumnSpacing = 8 };
         header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -320,6 +321,7 @@ public sealed partial class MainWindow
         void Update(bool resetScroll)
         {
             add.IsEnabled = CanEditAgents();
+            download.IsEnabled = _effectiveAppAgents.Defaults.Length > 0;
             var source = SelectedFilter(tabs);
             var favoritesOnly = source == "favorites";
             var favorites = Favorites.Agents;

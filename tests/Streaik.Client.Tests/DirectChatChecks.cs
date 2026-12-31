@@ -76,7 +76,12 @@ internal static class DirectChatChecks
             }
         }));
 
-        var catalog = (await client.CatalogAsync(keys.Keys, token)).ToDictionary(model => model.Id);
+        var loaded = await client.CatalogAsync(keys.Keys, token);
+        var rows = CatalogExport.ModelRows(loaded).ToArray();
+        Check(rows.Any(row => row.GetProperty("id").GetString() == "vendor/image" && row.TryGetProperty("architecture", out _))
+            && rows.Any(row => row.GetProperty("id").GetString() == "claude-test" && row.GetProperty("type").GetString() == "model"),
+            "Direct export lost original IDs, native types, pagination or non-chat rows.");
+        var catalog = loaded.ToDictionary(model => model.Id);
         Check(catalog.Count == 3 && catalog.ContainsKey(openai) && catalog.ContainsKey(anthropic) && catalog.ContainsKey(router)
             && requests.Contains("https://second.example/v1/models?after_id=page%2F2"), "Discovery did not apply catalog filtering or native pagination.");
         Check(client.Routes([catalog[openai]]).SequenceEqual([ChatProtocol.Responses]) && client.Routes(catalog.Values, requireAll: true).Length == 0,

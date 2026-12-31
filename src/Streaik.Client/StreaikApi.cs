@@ -28,6 +28,13 @@ public static class ChatRoutes
     };
 }
 
+// Keep source records with the load, not on individual models sent to chat or storage.
+internal sealed class ModelCatalog(CatalogItem[] items, JsonElement[] rows)
+    : System.Collections.ObjectModel.ReadOnlyCollection<CatalogItem>(items)
+{
+    internal JsonElement[] Rows { get; } = rows;
+}
+
 public sealed record CatalogItem(string Id, string Name, string? Description, string[] Providers, string? Type)
 {
     public string? OwnedBy { get; init; }
@@ -64,7 +71,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
         if (Property(json.RootElement, "data") is not { ValueKind: JsonValueKind.Array } data)
             throw new ClientFailure("The service returned an invalid catalog.");
 
-        return data.EnumerateArray().Select(entry =>
+        var rows = data.EnumerateArray().Where(entry => !string.IsNullOrWhiteSpace(Text(entry, "id"))).Select(entry => entry.Clone()).ToArray();
+        var items = rows.Select(entry =>
         {
             var id = Text(entry, "id");
             return new CatalogItem(id, Text(entry, "name") is { Length: > 0 } name ? name : id,
@@ -74,7 +82,8 @@ public sealed partial class StreaikApi(HttpClient http, Uri root,
                 Tags = Strings(entry, "tags"), ContextWindow = TokenLimit(entry, "context_window"), MaxTokens = TokenLimit(entry, "max_tokens"),
                 Pricing = Property(entry, "pricing") is { ValueKind: JsonValueKind.Object } pricing ? pricing.Clone() : null
             };
-        }).Where(m => !string.IsNullOrWhiteSpace(m.Id)).DistinctBy(m => (m.Id, m.Type)).ToArray();
+        }).DistinctBy(m => (m.Id, m.Type)).ToArray();
+        return new ModelCatalog(items, rows);
     }
 
     public async Task<DecisionResult> DecideAsync(DecisionRequest decision, CancellationToken cancellationToken)

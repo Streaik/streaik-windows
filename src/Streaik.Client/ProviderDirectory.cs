@@ -37,10 +37,12 @@ public static class ProviderDirectory
 {
     private sealed record Snapshot(string SourceManifestSha256, ProviderProfile[] Providers, ProviderFormDefinition[] Forms);
 
+    internal static Stream OpenSnapshot() => typeof(ProviderDirectory).Assembly.GetManifestResourceStream("Streaik.ProviderDirectory.json")
+            ?? throw new InvalidDataException("The bundled provider directory is missing.");
+
     private static readonly Lazy<Snapshot> Bundled = new(() =>
     {
-        using var stream = typeof(ProviderDirectory).Assembly.GetManifestResourceStream("Streaik.ProviderDirectory.json")
-            ?? throw new InvalidDataException("The bundled provider directory is missing.");
+        using var stream = OpenSnapshot();
         return JsonSerializer.Deserialize<Snapshot>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))
             ?? throw new InvalidDataException("The bundled provider directory is empty.");
     });

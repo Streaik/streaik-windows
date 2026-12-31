@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -22,6 +23,19 @@ public sealed record LocalSkill(Guid Id, int DefaultVersion, SkillVersion[] Vers
 
 public static partial class LocalSkills
 {
+    internal static async Task WriteEntriesAsync(ZipArchive zip, SkillDraft draft, CancellationToken ct)
+    {
+        await AddAsync("SKILL.md", Encoding.UTF8.GetBytes(Manifest(draft)));
+        foreach (var file in draft.Files) await AddAsync(file.Path, file.Data);
+
+        async Task AddAsync(string path, byte[] data)
+        {
+            ct.ThrowIfCancellationRequested();
+            using var stream = zip.CreateEntry(draft.Name + "/" + path, CompressionLevel.Fastest).Open();
+            await stream.WriteAsync(data, ct);
+        }
+    }
+
     public const int ManifestLimit = 256 * 1024;
     public const int BundleLimit = 16 * 1024 * 1024;
     private static readonly ISerializer ManifestYaml = new SerializerBuilder().DisableAliases()

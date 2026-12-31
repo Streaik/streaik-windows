@@ -137,14 +137,21 @@ public sealed partial class AgentPluginPackage
     public async Task ExportZipAsync(Stream destination, CancellationToken ct = default)
     {
         using var zip = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
+        await WriteEntriesAsync(zip, "", ct);
+    }
+
+    internal async Task WriteEntriesAsync(ZipArchive zip, string prefix, CancellationToken ct)
+    {
         foreach (var file in Data.Files.OrderBy(file => file.Path, StringComparer.Ordinal))
         {
             ct.ThrowIfCancellationRequested();
-            var entry = zip.CreateEntry(file.Data is null ? file.Path + "/" : file.Path);
+            var entry = zip.CreateEntry(prefix + file.Path + (file.Data is null ? "/" : ""));
             if (file.Data is not null)
             {
                 using var target = entry.Open();
-                await target.WriteAsync(file.Data, ct);
+                var bytes = prefix.Length > 0 && file.Path is ManifestPath or McpPath or "hooks.json"
+                    ? CatalogExport.PortableConfig(file.Data) : file.Data;
+                await target.WriteAsync(bytes, ct);
             }
         }
     }

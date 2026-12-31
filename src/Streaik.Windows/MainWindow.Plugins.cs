@@ -49,12 +49,14 @@ public sealed partial class MainWindow
         var status = Caption("");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         var scroll = CatalogScroll(heading.Text, CatalogCard.MeasurePluginItemHeight(), out var cards, columns: 2);
+        AgentPluginPackage[] items = [];
+        var download = CatalogDownload("plugins.zip", () => items, CatalogExport.PluginsAsync);
+        var filters = OverviewFilters(search, download);
         Place(page, header, 0);
-        Place(page, search, 1);
+        Place(page, filters, 1);
         Place(page, status, 2);
         Place(page, scroll, 3);
 
-        AgentPluginPackage[] items = [];
         string? profile = null;
         bool loaded = false, loading = false;
         string? loadError = null, message = null;
@@ -112,7 +114,8 @@ public sealed partial class MainWindow
                     Plugin: new(item.Skills.Count, item.Servers.Count, PluginCardLinks(item.Manifest))))
                 .ToArray();
             cards.ItemsSource = visible;
-            search.Visibility = items.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            filters.Visibility = items.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            download.IsEnabled = Ready() && items.Length > 0;
             scroll.Visibility = visible.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             add.IsEnabled = Ready();
             SetStatusText(status, loading || (!loaded && _connecting) ? L.Text("LoadingPlugins")
